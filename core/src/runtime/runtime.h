@@ -5,7 +5,8 @@
 #include <stdint.h>
 
 #define GEOZL_GPU_MAX_BUFFERS 32
-#define GEOZL_GPU_MAX_KERNELS 8
+// Entry points of a program, and also dispatches of a batch.
+#define GEOZL_GPU_MAX_KERNELS 12
 // Buffers bound from staging start at multiples of this, which meets the
 // offset rules of Metal, CUDA, HIP and Vulkan.
 #define GEOZL_GPU_STAGING_ALIGNMENT 256
