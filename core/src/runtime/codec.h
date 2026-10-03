@@ -30,13 +30,17 @@ typedef struct {
 } GeozlGpuJobFrame;
 
 // One batch of a codec's program. The kernels can still be running after end,
-// so what they read and status must be in staging.
+// so what they read and status must be in staging. A codec with more batches
+// links them with next in the order in which they run, up to a NULL, and frees
+// them in end. They all get the same memory for the samples, as much as the
+// largest resultBytes.
 //
 // output is the index of the buffer for the samples. A codec that also uses
 // that memory as scratch sets temporary to an alias of it, and the others to
 // -1. The decoder binds output to resultBytes of its own memory. When it binds
-// the caller's target instead, temporary gets those resultBytes.
-typedef struct {
+// the caller's target instead, temporary gets those resultBytes, and what a
+// kernel writes in one of the two is not in the other.
+typedef struct GeozlGpuWork {
   GeozlGpuBuffer *buffers;
   size_t bufferCount;
   const GeozlGpuDispatch *dispatches;
@@ -45,10 +49,15 @@ typedef struct {
   int temporary;
   size_t resultBytes;
   const uint32_t *status;
+  const struct GeozlGpuWork *next;
 } GeozlGpuWork;
 
 // The device frames for one codec in a call. Frames sent to the host leave
 // before build, and the remaining frames are packed in call order.
+//
+// build sets scratchBytes to the device memory that its batches share besides
+// the output. A GEOZL_GPU_EXTERNAL buffer whose memory is NULL lies there, at
+// its memoryOffset.
 typedef struct {
   GeozlGpuBackendId backend;
   size_t elementBytes;
@@ -60,6 +69,7 @@ typedef struct {
   uint8_t *payload; // in staging, with GEOZL_GPU_PAYLOAD_PADDING bytes after it
   size_t payloadBytes;
   size_t outputBytes;
+  size_t scratchBytes;
   void *state; // owned by the codec until end
   GeozlGpuWork work;
 } GeozlGpuJob;
@@ -95,7 +105,8 @@ typedef struct {
                              void *scratch);
   // Plans the frames still on the device and sets work.
   int (*build)(GeozlGpuJob *job, char *error, size_t errorCapacity);
-  // Optional. Checks work.status after the kernels finish.
+  // Optional. Checks the status of each batch that has one, after the kernels
+  // of all of them finish.
   int (*check)(const uint32_t *status, char *error, size_t errorCapacity);
 } GeozlGpuCodec;
 

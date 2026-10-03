@@ -36,8 +36,6 @@ enum { ROUTE_HOST, ROUTE_FALLBACK, ROUTE_FAILED, ROUTE_DEVICE };
 enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 
 #define WIDTHS 5
-// One batch per device codec and place source, and each call starts empty.
-#define MAX_WAVE_BATCHES (CODECS + SOURCES)
 // CUDA caps grid Y at 65535 and place covers four rows per group. Its threads
 // step across a row 128 samples at a time, which must not wrap 32 bits.
 #define PLACE_MAX_ROWS ((size_t)65535 * 4)
@@ -45,8 +43,8 @@ enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 // Device frames share 32-bit sample and byte offsets in their kernels.
 #define DEVICE_BUDGET ((size_t)UINT32_MAX - 4096)
 
-// check reads status after the batch finishes. Both are NULL when the codec
-// has no kernel status to check.
+// check reads status after the batch finishes. Both are NULL when the batch has
+// no kernel status to check.
 typedef struct {
   GeozlGpuBatch *batch;
   int (*check)(const uint32_t *status, char *error, size_t errorCapacity);
@@ -57,8 +55,9 @@ typedef struct {
 // the next call while CUDA or HIP runs the previous one on the same stream.
 typedef struct {
   GeozlGpuArena staging;
-  Queued queued[MAX_WAVE_BATCHES];
+  Queued *queued;
   size_t queuedCount;
+  size_t queuedCapacity;
   GeozlGpuMemory *target;
 } Wave;
 
@@ -351,6 +350,8 @@ void geozl_gpu_destroy(GeozlGpu *gpu) {
   if (gpu == NULL)
     return;
   finish_pending(gpu, 0, NULL, 0);
+  free(gpu->waves[0].queued);
+  free(gpu->waves[1].queued);
   geozl_gpu_memory_destroy(gpu->scratch);
   if (gpu->place[0] != NULL) {
     geozl_gpu_arena_destroy(&gpu->waves[0].staging);
@@ -742,6 +743,16 @@ static int queue(Wave *wave, Queued queued, const GeozlGpuDispatch dispatches[],
                  size_t errorCapacity) {
   if (queued.batch == NULL)
     return 1;
+  if (wave->queuedCount == wave->queuedCapacity) {
+    const size_t capacity = 2 * wave->queuedCapacity + 8;
+    Queued *grown = realloc(wave->queued, capacity * sizeof(*grown));
+    if (grown == NULL) {
+      geozl_gpu_batch_destroy(queued.batch);
+      return geozl_gpu_error(error, errorCapacity, "out of memory");
+    }
+    wave->queued = grown;
+    wave->queuedCapacity = capacity;
+  }
   wave->queued[wave->queuedCount++] = queued;
   return geozl_gpu_batch_enqueue(queued.batch, dispatches, dispatchCount,
                                  stream, error, errorCapacity);
@@ -899,6 +910,29 @@ static GeozlGpuBuffer external(const GeozlGpuMemory *memory, size_t offset,
                           .alias = -1,
                           .memory = memory,
                           .memoryOffset = offset};
+}
+
+// The scratch that the samples of a job take, enough for each of its batches.
+// Direct ones need it only for a codec's temporary space.
+static size_t result_bytes(const GeozlGpuWork *work, int direct) {
+  size_t bytes = 0;
+  for (; work != NULL; work = work->next) {
+    if ((!direct || work->temporary >= 0) && work->resultBytes > bytes)
+      bytes = work->resultBytes;
+  }
+  return bytes;
+}
+
+// Gives memory to the buffers that the batches of a job share.
+static void bind_shared(const GeozlGpuWork *work, const GeozlGpuMemory *memory,
+                        size_t offset) {
+  for (size_t i = 0; i < work->bufferCount; ++i) {
+    GeozlGpuBuffer *buffer = &work->buffers[i];
+    if ((buffer->flags & GEOZL_GPU_EXTERNAL) == 0 || buffer->memory != NULL)
+      continue;
+    buffer->memory = memory;
+    buffer->memoryOffset += offset;
+  }
 }
 
 // Arguments are checked before begin_wave, so an invalid call reports its own
@@ -1110,8 +1144,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       goto done;
   }
 
-  // Jobs use separate regions of one scratch allocation. Direct frames need
-  // it only for a codec's temporary space.
+  // Jobs use separate regions of one scratch allocation.
   GeozlGpuProgram *programs[CODECS] = {NULL};
   size_t scratchOffsets[CODECS] = {0};
   size_t scratchBytes = 0;
@@ -1124,13 +1157,23 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     if (programs[c] == NULL ||
         codecs[c]->build(&jobs[c], error, errorCapacity) != 0)
       goto done;
-    if (direct && jobs[c].work.temporary < 0)
+    const size_t resultBytes = result_bytes(&jobs[c].work, direct);
+    if (resultBytes == 0)
       continue;
     scratchOffsets[c] = round_up(scratchBytes, GEOZL_GPU_STAGING_ALIGNMENT);
-    scratchBytes = scratchOffsets[c] + jobs[c].work.resultBytes;
+    scratchBytes = scratchOffsets[c] + resultBytes;
   }
-  if (scratchBytes != 0 && ensure_scratch(gpu, scratchBytes, target->stream,
-                                          error, errorCapacity) != 0)
+  // What the batches of a job share goes after the samples of all of them.
+  size_t sharedOffsets[CODECS] = {0};
+  size_t deviceBytes = scratchBytes;
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].scratchBytes == 0)
+      continue;
+    sharedOffsets[c] = round_up(deviceBytes, GEOZL_GPU_STAGING_ALIGNMENT);
+    deviceBytes = sharedOffsets[c] + jobs[c].scratchBytes;
+  }
+  if (deviceBytes != 0 && ensure_scratch(gpu, deviceBytes, target->stream,
+                                         error, errorCapacity) != 0)
     goto done;
   for (size_t i = 0; i < frameCount && !direct; ++i) {
     if (routes[i] >= ROUTE_DEVICE)
@@ -1182,30 +1225,33 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   for (size_t c = 0; c < CODECS; ++c) {
     if (jobs[c].frameCount == 0)
       continue;
-    const GeozlGpuWork *work = &jobs[c].work;
-    GeozlGpuBuffer *buffers = work->buffers;
-    if (direct) {
-      buffers[work->output] =
-          external(wave->target, target->offset, targetBytes, sampleBytes);
-      for (size_t b = 0; b < work->bufferCount; ++b) {
-        if (buffers[b].alias == work->output)
-          buffers[b].bytes = targetBytes;
+    for (const GeozlGpuWork *work = &jobs[c].work; work != NULL;
+         work = work->next) {
+      GeozlGpuBuffer *buffers = work->buffers;
+      bind_shared(work, gpu->scratch, sharedOffsets[c]);
+      if (direct) {
+        buffers[work->output] =
+            external(wave->target, target->offset, targetBytes, sampleBytes);
+        for (size_t b = 0; b < work->bufferCount; ++b) {
+          if (buffers[b].alias == work->output)
+            buffers[b].bytes = targetBytes;
+        }
+        if (work->temporary >= 0)
+          buffers[work->temporary] =
+              external(gpu->scratch, scratchOffsets[c], work->resultBytes,
+                       buffers[work->temporary].elementBytes);
+      } else {
+        buffers[work->output] = external(gpu->scratch, scratchOffsets[c],
+                                         work->resultBytes, sampleBytes);
       }
-      if (work->temporary >= 0)
-        buffers[work->temporary] =
-            external(gpu->scratch, scratchOffsets[c], work->resultBytes,
-                     buffers[work->temporary].elementBytes);
-    } else {
-      buffers[work->output] = external(gpu->scratch, scratchOffsets[c],
-                                       work->resultBytes, sampleBytes);
+      const Queued queued = {
+          geozl_gpu_batch_create(programs[c], buffers, work->bufferCount, error,
+                                 errorCapacity),
+          work->status != NULL ? codecs[c]->check : NULL, work->status};
+      if (queue(wave, queued, work->dispatches, work->dispatchCount,
+                target->stream, error, errorCapacity) != 0)
+        goto done;
     }
-    const Queued queued = {geozl_gpu_batch_create(programs[c], buffers,
-                                                  work->bufferCount, error,
-                                                  errorCapacity),
-                           codecs[c]->check, work->status};
-    if (queue(wave, queued, work->dispatches, work->dispatchCount,
-              target->stream, error, errorCapacity) != 0)
-      goto done;
   }
   for (size_t s = 0; s < SOURCES; ++s) {
     const PlaceSource *source = &sources[s];
