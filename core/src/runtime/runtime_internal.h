@@ -53,6 +53,8 @@ struct GeozlGpuBackendOps {
   const char *(*program_device)(const GeozlGpuProgram *program);
   // External buffer offset alignment. Defaults to 1 when absent.
   size_t (*binding_alignment)(const GeozlGpuProgram *program);
+  // Whether the device shares its memory with the CPU. Not when absent.
+  int (*integrated)(const GeozlGpuProgram *program);
   // Returns staging with data set; runtime.c fills the other fields.
   GeozlGpuStaging *(*staging_create)(GeozlGpuProgram *program, size_t bytes,
                                      char *error, size_t errorCapacity);

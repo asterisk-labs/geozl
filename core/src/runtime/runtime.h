@@ -77,6 +77,9 @@ const char *geozl_gpu_program_backend(const GeozlGpuProgram *program);
 const char *geozl_gpu_program_device(const GeozlGpuProgram *program);
 // Required offset alignment for external buffers, or 1 if none is needed.
 size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program);
+// Whether a Vulkan device shares its memory with the CPU. Drivers of such
+// devices stop a dispatch that takes about a second.
+int geozl_gpu_program_integrated(const GeozlGpuProgram *program);
 
 // Staging gives the GPU access to host-written inputs without another host
 // copy. CUDA and HIP page lock it, Metal shares it and Vulkan maps it. Programs

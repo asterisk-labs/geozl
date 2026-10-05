@@ -81,6 +81,11 @@ size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program) {
              : program->ops->binding_alignment(program);
 }
 
+int geozl_gpu_program_integrated(const GeozlGpuProgram *program) {
+  return program != NULL && program->ops->integrated != NULL &&
+         program->ops->integrated(program);
+}
+
 GeozlGpuStaging *geozl_gpu_staging_create(GeozlGpuProgram *program,
                                           size_t bytes, char *error,
                                           size_t errorCapacity) {

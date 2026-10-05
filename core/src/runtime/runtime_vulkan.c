@@ -1123,6 +1123,10 @@ static size_t vulkan_binding_alignment(const GeozlGpuProgram *program) {
   return (size_t)((const VulkanProgram *)program)->device->alignment;
 }
 
+static int vulkan_integrated(const GeozlGpuProgram *program) {
+  return ((const VulkanProgram *)program)->device->unified;
+}
+
 static GeozlGpuStaging *vulkan_staging_create(GeozlGpuProgram *base,
                                               size_t bytes, char *error,
                                               size_t errorCapacity) {
@@ -1976,6 +1980,7 @@ const GeozlGpuBackendOps geozl_gpu_vulkan_ops = {
     .program_destroy = vulkan_program_destroy,
     .program_device = vulkan_program_device,
     .binding_alignment = vulkan_binding_alignment,
+    .integrated = vulkan_integrated,
     .staging_create = vulkan_staging_create,
     .staging_destroy = vulkan_staging_destroy,
     .batch_create = vulkan_batch_create,
