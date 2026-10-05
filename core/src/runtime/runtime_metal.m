@@ -149,8 +149,14 @@ metal_program_create(const void *module, size_t moduleSize, int deviceIndex,
       return NULL;
     }
     NSError *metalError = nil;
+    // Kernels may count on floats that hold integers, which fast math rounds.
+    MTLCompileOptions *options = [MTLCompileOptions new];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations" // from macOS 15
+    options.fastMathEnabled = NO;
+#pragma clang diagnostic pop
     id<MTLLibrary> library = [device newLibraryWithSource:source
-                                                  options:nil
+                                                  options:options
                                                     error:&metalError];
     if (library == nil) {
       geozl_gpu_error(errorBuffer, errorCapacity,
