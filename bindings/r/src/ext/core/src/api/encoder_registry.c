@@ -14,6 +14,7 @@
 #include "codecs/quant_linear/encode_quant_linear_binding.h"
 #include "codecs/quant_log/encode_quant_log_binding.h"
 #include "codecs/quant_sqrt/encode_quant_sqrt_binding.h"
+#include "codecs/wavelet/encode_wavelet_binding.h"
 #include "codecs/wp_static/encode_wp_static_binding.h"
 
 #include "codecs/quant_linear/quant_linear_check.h" // quant_linear_params_ok
@@ -21,6 +22,7 @@
 #include "codecs/quant_log/quant_log_check.h"       // quant_log_params_ok
 #include "codecs/quant_sqrt/graph_quant_sqrt.h"     // QUANT_SQRT_PARAM_*
 #include "codecs/quant_sqrt/quant_sqrt_check.h"     // quant_sqrt_params_ok
+#include "codecs/wavelet/encode_wavelet_kernel.h"   // wavelet_groups_refused
 #include "common/endian.h"                          // geozl_st_le64
 #include "common/graph_num1to1.h"                   // GEOZL_PARAM_WIDTH
 #include "common/recipe_parse.h"                    // geozl_recipe_fail
@@ -232,6 +234,31 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
   return ZL_RES_isError(r) ? ZL_NODE_ILLEGAL : ZL_RES_value(r);
 }
 
+ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width, uint32_t planes,
+                             const wavelet_group *groups, size_t numGroups) {
+  if (c == NULL || width == 0 || width > WAVELET_MAX_EXTENT ||
+      wavelet_groups_refused(groups, numGroups, planes, NULL, 0))
+    return ZL_NODE_ILLEGAL;
+  const ZL_TypedEncoderDesc desc = EI_WAVELET(GEOZL_CTID_WAVELET);
+  ZL_NodeID base = register_encoder(c, &desc);
+  if (!ZL_NodeID_isValid(base))
+    return base;
+  const ZL_IntParam ip[2] = {
+      {.paramId = GEOZL_PARAM_WIDTH, .paramValue = (int)width},
+      {.paramId = GEOZL_PARAM_PLANES, .paramValue = (int)planes},
+  };
+  const ZL_CopyParam cp = {.paramId = WAVELET_PARAM_GROUPS,
+                           .paramPtr = groups,
+                           .paramSize = numGroups * sizeof(*groups)};
+  ZL_LocalParams lp = {
+      .intParams = {.intParams = ip, .nbIntParams = 2},
+      .copyParams = {.copyParams = &cp, .nbCopyParams = 1},
+  };
+  ZL_NodeParameters np = {.localParams = &lp};
+  ZL_RESULT_OF(ZL_NodeID) r = ZL_Compressor_parameterizeNode(c, base, &np);
+  return ZL_RES_isError(r) ? ZL_NODE_ILLEGAL : ZL_RES_value(r);
+}
+
 ZL_NodeID geozl_node_lossy(ZL_Compressor *c, const geozl_lossy_plan *plan,
                            int dtype) {
   switch (plan->family) {
@@ -241,6 +268,7 @@ ZL_NodeID geozl_node_lossy(ZL_Compressor *c, const geozl_lossy_plan *plan,
     return geozl_node_quant_log(c, &plan->as.log, dtype);
   case GEOZL_LOSSY_SQRT:
     return geozl_node_quant_sqrt(c, &plan->as.sqrt, dtype);
+  case GEOZL_LOSSY_WAVELET: // needs the groups of its planes too
   case GEOZL_LOSSY_NONE:
     break;
   }
@@ -289,6 +317,12 @@ ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error, uint32_t width,
   if (recipe.family == GEOZL_LOSSY_NONE) {
     geozl_recipe_fail(errCtx, errCtxSize,
                       "a lossless recipe has no quantizer node");
+    return ZL_NODE_ILLEGAL;
+  }
+  if (recipe.family == GEOZL_LOSSY_WAVELET) {
+    geozl_recipe_fail(errCtx, errCtxSize,
+                      "a WAVELET recipe has no quantizer node, build one with "
+                      "geozl_node_wavelet");
     return ZL_NODE_ILLEGAL;
   }
   // The fit and the scans skip NaN already.

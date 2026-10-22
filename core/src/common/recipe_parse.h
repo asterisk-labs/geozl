@@ -1,4 +1,4 @@
-// KEY=VALUE fields, the grammar the three error recipes share.
+// KEY=VALUE fields, the grammar the error recipes share.
 
 #ifndef GEOZL_COMMON_RECIPE_PARSE_H
 #define GEOZL_COMMON_RECIPE_PARSE_H

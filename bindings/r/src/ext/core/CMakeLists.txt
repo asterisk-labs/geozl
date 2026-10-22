@@ -163,6 +163,10 @@ list(APPEND GEOZL_KERNELS
     src/codecs/quant_sqrt/quant_sqrt_fit.c
     src/common/simd.c
     src/common/version.c)
+# A codec of many files, its two kernels are only the way in.
+file(GLOB GEOZL_WAVELET_PARTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+    CONFIGURE_DEPENDS src/codecs/wavelet/decode/*.c src/codecs/wavelet/encode/*.c)
+list(APPEND GEOZL_KERNELS src/codecs/wavelet/layout.c ${GEOZL_WAVELET_PARTS})
 
 # The R package vendors VERSION beside core/ too.
 set(GEOZL_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
@@ -208,6 +212,7 @@ if(GEOZL_BUILD_FULL)
         ${GEOZL_KERNELS}
         src/api/2d.c
         src/api/dctx_pool.c
+        src/api/products.c
         src/api/encoder_registry.c
         src/api/decoder_registry.c)
     add_library(geozl::geozl ALIAS geozl)

@@ -18,6 +18,23 @@
 #include <stdio.h>
 #include <string.h>
 
+static int parse_wavelet(const char *s, double *rmse, char *err,
+                         size_t errSize) {
+  const char *cur = s + strlen("WAVELET:");
+  const char *vb, *ve;
+  if (geozl_recipe_keyed(&cur, "RMSE", &vb, &ve) != 0 || *cur != '\0')
+    return geozl_recipe_fail(err, errSize,
+                             "error \"%s\": RMSE is the one key it takes", s);
+  if (geozl_recipe_number(vb, ve, rmse))
+    return geozl_recipe_fail(err, errSize, "error \"%s\": RMSE takes one number",
+                             s);
+  if (!(*rmse > 0.0 && *rmse <= UINT16_MAX))
+    return geozl_recipe_fail(
+        err, errSize, "error \"%s\": RMSE must be positive and at most %d", s,
+        UINT16_MAX);
+  return 0;
+}
+
 // family lands last, so a recipe that did not parse stays NONE and reads as
 // lossless rather than as a family sitting over an uninitialised spec.
 int geozl_lossy_parse(const char *s, geozl_lossy_recipe *out, char *err,
@@ -46,9 +63,15 @@ int geozl_lossy_parse(const char *s, geozl_lossy_recipe *out, char *err,
     out->family = GEOZL_LOSSY_SQRT;
     return 0;
   }
+  if (strncmp(s, "WAVELET:", 8) == 0) {
+    if (parse_wavelet(s, &out->as.rmse, err, errSize) != 0)
+      return 1;
+    out->family = GEOZL_LOSSY_WAVELET;
+    return 0;
+  }
   return geozl_recipe_fail(err, errSize,
-              "error \"%s\": the families are LINEAR, LOG and SQRT, each "
-              "followed by a colon",
+              "error \"%s\": the families are LINEAR, LOG, SQRT and WAVELET, "
+              "each followed by a colon",
               s);
 }
 
@@ -86,6 +109,10 @@ int geozl_lossy_resolve(const geozl_lossy_recipe *r, const void *src, int dtype,
 
   switch (r->family) {
   case GEOZL_LOSSY_NONE:
+    return 0;
+
+  case GEOZL_LOSSY_WAVELET:
+    out->as.rmse = r->as.rmse;
     return 0;
 
   case GEOZL_LOSSY_LINEAR: {
@@ -234,6 +261,7 @@ static int scan_domain(geozl_lossy_plan *p, const void *src, int dtype,
       return quant_log_scan(src, dtype, nbElts, &p->domain.log);
     case GEOZL_LOSSY_SQRT:
       return quant_sqrt_scan(src, dtype, nbElts, &p->domain.sqrt);
+    case GEOZL_LOSSY_WAVELET:
     case GEOZL_LOSSY_NONE:
       return 0;
     }
@@ -262,6 +290,7 @@ static int scan_domain(geozl_lossy_plan *p, const void *src, int dtype,
     p->domain.sqrt.hi = sc.hi;
     p->domain.sqrt.anyNegative = sc.anyNegative;
     return 0;
+  case GEOZL_LOSSY_WAVELET:
   case GEOZL_LOSSY_NONE:
     return 0;
   }
@@ -347,6 +376,7 @@ int geozl_lossy_check_domain(const geozl_lossy_plan *plan, const void *src,
     return 0;
   }
 
+  case GEOZL_LOSSY_WAVELET: // takes every uint16 sample
   case GEOZL_LOSSY_NONE:
     return 0;
   }
@@ -361,6 +391,8 @@ double geozl_lossy_guard_radius(const geozl_lossy_recipe *r, double s) {
   switch (r->family) {
   case GEOZL_LOSSY_NONE:
     return 0.0;
+  case GEOZL_LOSSY_WAVELET: // bounds a mean over many samples
+    return INFINITY;
   case GEOZL_LOSSY_LINEAR:
     return r->as.linear.max_error >= 0.0 ? r->as.linear.max_error : INFINITY;
   case GEOZL_LOSSY_LOG: {

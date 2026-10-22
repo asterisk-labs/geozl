@@ -9,6 +9,7 @@
 #include "geozl/quant_log_params.h"
 #include "geozl/quant_sqrt_params.h"
 #include "geozl/version.h"
+#include "geozl/wavelet_params.h"
 
 #include "openzl/zl_compressor.h"
 #include "openzl/zl_ctransform.h"
@@ -24,6 +25,12 @@ extern "C" {
 
 // Register all geozl decoders in dctx.
 GEOZL_API ZL_Report geozl_register_decoders(ZL_DCtx *dctx);
+
+// Register the decoder of geozl_node_wavelet so that it reads only some groups,
+// bit k for group k, or all of them for 0. The planes of the others come back
+// as 0. Call it before geozl_register_decoders, because OpenZL keeps the first
+// decoder of a codec.
+GEOZL_API ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups);
 
 // Return nonzero when ctid is in geozl's reserved range.
 GEOZL_API int geozl_owns_ctid(uint32_t ctid);
@@ -73,6 +80,23 @@ GEOZL_API ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
                                           const quant_sqrt_params *params,
                                           int dtype);
 
+// Build the node of a lossy codec for the bands of satellite images. The stream
+// holds planes rasters of uint16 samples in rows of width, 64 of them at most,
+// and every plane goes in exactly one group. The planes of a group are coded
+// together and may be predicted from groups before it. A plane whose pixels
+// repeat 2, 3 or 6 times in both directions is coded once for each. The root
+// mean square error is rmse at most in each tile the codec cuts, over the
+// pixels of the group that have data, where a repeated one counts once. A
+// sample of 0 has no data and comes back as 0, all the others come back as 1 or
+// more. The output is compressed, so its successor is store. Disable
+// ZL_CParam_contentChecksum.
+// Returns ZL_NODE_ILLEGAL when c is NULL, width is 0 or over 2^20, or the
+// groups break one of these rules or a limit in wavelet_params.h.
+GEOZL_API ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width,
+                                       uint32_t planes,
+                                       const wavelet_group *groups,
+                                       size_t numGroups);
+
 // Build a quantizer node from an error recipe, as geozl_2d_graph_open_c does.
 // error takes the LINEAR, LOG and SQRT recipes geozl_2d_compress_c lists. src
 // holds numElts samples of dtype and fixes the grid. A SQRT recipe without A
@@ -115,6 +139,11 @@ GEOZL_API ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
 //   "LINEAR:MAX_ERROR=V"       |x - x^| <= V
 //   "LOG:MAX_ERROR=P%"         |x - x^| <= (P/100) * |x|
 //   "SQRT:MAX_ERROR=VN"        |x - x^| <= V * sqrt(a + b*x)
+//   "WAVELET:RMSE=V"           root mean square of x - x^ <= V in every tile
+//
+// WAVELET goes with the methods "ec-l1c", "ec-l2a", "ec-landsat-l1" and
+// "ec-landsat-l2", and they take no other error. src is then a uint16 raster
+// with one plane for each band of the product.
 //
 // A SQRT recipe without A and B fits src. Supply both values to reuse one grid
 // across tiles. nodataBits contains the sentinel's low eltWidth bytes and is
@@ -134,8 +163,8 @@ GEOZL_API int geozl_2d_compress_c(const char *method, uint32_t width,
 // compression. That is a negative sample when src had none, a floating-point
 // sample whose magnitude exceeds src's largest magnitude under LINEAR, or a
 // value outside src's range under SQRT. Integer LINEAR and every LOG grid span
-// the whole dtype. A graph serves one call at a time; distinct graphs are
-// independent.
+// the whole dtype, and WAVELET takes nothing from src. A graph serves one call
+// at a time; distinct graphs are independent.
 typedef struct geozl_2d_graph_s geozl_2d_graph;
 
 // *out is NULL after a failure. src must be aligned to eltWidth and may be NULL

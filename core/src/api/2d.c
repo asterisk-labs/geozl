@@ -30,6 +30,7 @@
 #include "dctx_pool.h"
 #include "lossy_node.h"   // geozl_node_lossy
 #include "lossy_recipe.h" // geozl_lossy_parse and friends
+#include "products.h"
 
 #include <float.h>
 #include <stdint.h>
@@ -57,6 +58,8 @@
 // a sorted table of the values present, so data with few distinct values, such
 // as floats that came from an integer grid, reaches the predictor as small
 // integers. Frames are self-describing on decode.
+//
+// The recipes of products.c are one codec instead, and nodata can go before it.
 
 // ID and DELTA_1D do not use zigzag.
 typedef enum {
@@ -415,14 +418,11 @@ static ZL_GraphID build_candidate(ZL_Compressor *c, geozl_predictor p,
   }
 }
 
-// Add optional tokenize, quantizer and nodata stages around a candidate.
+// Add optional tokenize and quantizer stages before a candidate.
 static ZL_GraphID build_graph(ZL_Compressor *c, geozl_predictor p,
-                                 geozl_terminal t, int tokenize,
-                                 uint32_t width, uint32_t planes,
-                                 size_t eltWidth,
-                                 const geozl_lossy_plan *plan, int dtype,
-                                 int nodataMode, uint64_t nodataBits,
-                                 double guardRadius) {
+                              geozl_terminal t, int tokenize, uint32_t width,
+                              uint32_t planes, size_t eltWidth,
+                              const geozl_lossy_plan *plan, int dtype) {
   // Indices use 1, 2 or 4 bytes depending on the tile. Check the widest
   // possible width, and refuse transpose because indices may be 1 byte.
   size_t candWidth = eltWidth;
@@ -449,13 +449,14 @@ static ZL_GraphID build_graph(ZL_Compressor *c, geozl_predictor p,
     if (!ZL_NodeID_isValid(q))
       return ZL_GRAPH_ILLEGAL;
     sel = ZL_Compressor_registerStaticGraph_fromNode1o(c, q, sel);
-    if (!ZL_GraphID_isValid(sel))
-      return ZL_GRAPH_ILLEGAL;
   }
+  return sel;
+}
 
-  if (nodataMode == GEOZL_NODATA_NONE)
-    return sel;
-
+// Put a nodata stage before sel, which takes the raster without its holes.
+static ZL_GraphID nodata_graph(ZL_Compressor *c, ZL_GraphID sel, uint32_t width,
+                               int nodataMode, uint64_t nodataBits,
+                               size_t eltWidth, int dtype, double guardRadius) {
   // The sentinel arrives as 64 bits whatever the sample width, so cut it down
   // to the bits an element actually holds before it reaches the header.
   uint64_t bits = 0;
@@ -753,9 +754,10 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
   if (method == NULL)
     method = "(null)";
   const char *recipeName = tokenize ? method + tokenizeLen : method;
-  geozl_predictor pred;
-  geozl_terminal term;
-  if (parse_candidate(recipeName, &pred, &term) != 0) {
+  const geozl_product *product = geozl_product_find(method);
+  geozl_predictor pred = GEOZL_PRED_ID;
+  geozl_terminal term = GEOZL_TERM_ENTROPY;
+  if (product == NULL && parse_candidate(recipeName, &pred, &term) != 0) {
     const char *name = renamed(recipeName);
     if (name != NULL)
       geozl_recipe_fail(errCtx, errCtxSize, "method \"%s\" is now \"%s%s\"",
@@ -770,6 +772,23 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
   geozl_lossy_plan plan;
   if (geozl_lossy_parse(error, &recipe, errCtx, errCtxSize) != 0)
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
+  if ((product != NULL) != (recipe.family == GEOZL_LOSSY_WAVELET)) {
+    geozl_recipe_fail(errCtx, errCtxSize,
+                      product != NULL
+                          ? "method \"%s\" needs the error \"WAVELET:RMSE=V\""
+                          : "method \"%s\" does not take a WAVELET error, only "
+                            "the ec methods do",
+                      method);
+    return ZL_returnError(ZL_ErrorCode_parameter_invalid);
+  }
+  if (product != NULL) {
+    if (geozl_product_refused(product, width, planes, dtype, errCtx,
+                              errCtxSize))
+      return ZL_returnError(ZL_ErrorCode_parameter_invalid);
+    // The codec gives back every 0 by itself.
+    if ((nodataBits & UINT16_MAX) == 0)
+      nodataMode = GEOZL_NODATA_NONE;
+  }
   // The fit and the scans read src as dtype. A lossless path does not, and
   // Python passes dtype 0 for a lossless dtype that has no code.
   if (recipe.family != GEOZL_LOSSY_NONE &&
@@ -819,9 +838,13 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
           ? (recipe.family == GEOZL_LOSSY_NONE ? 0.0 : GEOZL_F64_INF)
           : geozl_lossy_guard_radius(&recipe,
                                      sentinel_value(dtype, sentinelBits));
-  ZL_GraphID g = build_graph(e->c, pred, term, tokenize, width, planes,
-                             eltWidth, &plan, dtype, nodataMode, nodataBits,
-                             radius);
+  ZL_GraphID g = product != NULL
+                     ? geozl_product_graph(e->c, product, width, plan.as.rmse)
+                     : build_graph(e->c, pred, term, tokenize, width, planes,
+                                   eltWidth, &plan, dtype);
+  if (ZL_GraphID_isValid(g) && nodataMode != GEOZL_NODATA_NONE)
+    g = nodata_graph(e->c, g, width, nodataMode, nodataBits, eltWidth, dtype,
+                     radius);
   if (!ZL_GraphID_isValid(g)) {
     if (has_err) {
       if (tokenize)

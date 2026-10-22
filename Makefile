@@ -104,8 +104,13 @@ CTEST_BINS    := $(patsubst test/%.c,$(CTEST_DIR)/%,$(CTEST_SRCS))
 # scan.h dispatches through geozl_simd_now, so anything including it needs
 # simd.c at link time. Listed by hand, like train_wp_static.c, because neither
 # matches the kernel glob.
-CTEST_KERNELS := $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
-                 $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c) \
+# The wavelet codec has many files, so only its own test builds them.
+WAVELET       := $(CORE)/src/codecs/wavelet
+CTEST_WAVELET := $(wildcard $(WAVELET)/*_kernel.c) $(WAVELET)/layout.c \
+                 $(wildcard $(WAVELET)/decode/*.c $(WAVELET)/encode/*.c)
+CTEST_KERNELS := $(filter-out $(CTEST_WAVELET), \
+                   $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
+                   $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c)) \
                  $(CORE)/src/api/coeffs.c \
                  $(CORE)/src/codecs/wp_static/train_wp_static.c \
                  $(CORE)/src/api/lossy_recipe.c \
@@ -118,7 +123,8 @@ CTEST_KERNELS := $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
 # header leaves every test binary stale, and they pass against the old code.
 CTEST_HEADERS := $(wildcard $(CORE)/include/geozl/*.h) \
                  $(wildcard $(CORE)/src/*/*.h) \
-                 $(wildcard $(CORE)/src/codecs/*/*.h)
+                 $(wildcard $(CORE)/src/codecs/*/*.h) \
+                 $(wildcard $(WAVELET)/*/*.h)
 # include/ too: the quant kernels take their parameter blocks from
 # geozl/quant_*_params.h, public because the node builders over them are.
 # -ffp-contract=off for the same reason core/CMakeLists.txt sets it, the
@@ -136,6 +142,11 @@ ifeq ($(SAN),ON)
   # and the test still passes.
   CTEST_CFLAGS += -fsanitize=address,undefined,float-cast-overflow \
                   -fno-sanitize-recover=all -fno-omit-frame-pointer
+  # Neither checker sees a variable that is read before it is set. Where the
+  # compiler can, each one starts as rubbish, so the tests go wrong instead.
+  CTEST_CFLAGS += $(shell $(CC) -ftrivial-auto-var-init=pattern -x c -c \
+                    /dev/null -o /dev/null 2>/dev/null && \
+                    echo -ftrivial-auto-var-init=pattern)
 endif
 ifeq ($(OS),Windows_NT)
   CTEST_LIBS := -lm
@@ -212,8 +223,10 @@ RUST_ENV = GEOZL_LIB_DIR=$(abspath $(BUILD_DIR)) \
 rust: lib
 	GEOZL_WRITE_BINDINGS=1 $(RUST_ENV) $(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
 
-# Every test/test_*.c links against all kernels, so a new test can call any of
-# them without touching this file.
+# Every test/test_*.c links against all kernels but wavelet's, so a new test can
+# call any of them without touching this file.
+$(CTEST_DIR)/test_wavelet: CTEST_KERNELS += $(CTEST_WAVELET)
+$(CTEST_DIR)/test_wavelet: $(CTEST_WAVELET)
 $(CTEST_DIR)/%: test/%.c $(CTEST_KERNELS) $(CTEST_HEADERS)
 	@mkdir -p $(CTEST_DIR)
 	@$(CC) $(CTEST_CFLAGS) $(CFLAGS) $< $(CTEST_KERNELS) $(CTEST_LIBS) -o $@

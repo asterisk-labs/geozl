@@ -12,7 +12,8 @@ typedef enum {
   GEOZL_LOSSY_NONE = 0,
   GEOZL_LOSSY_LINEAR,
   GEOZL_LOSSY_LOG,
-  GEOZL_LOSSY_SQRT
+  GEOZL_LOSSY_SQRT,
+  GEOZL_LOSSY_WAVELET
 } geozl_lossy_family;
 
 typedef struct {
@@ -21,6 +22,7 @@ typedef struct {
     quant_linear_spec linear;
     quant_log_spec log;
     quant_sqrt_spec sqrt;
+    double rmse; // WAVELET
   } as;
 } geozl_lossy_recipe;
 
@@ -30,6 +32,7 @@ typedef struct {
     quant_linear_params linear;
     quant_log_params log;
     quant_sqrt_params sqrt;
+    double rmse; // WAVELET
   } as;
   union {
     quant_linear_stats linear;
@@ -38,7 +41,7 @@ typedef struct {
   } domain;
 } geozl_lossy_plan;
 
-// Parse a LINEAR, LOG or SQRT recipe. NULL and "" select lossless mode.
+// Parse a LINEAR, LOG, SQRT or WAVELET recipe. NULL and "" select lossless mode.
 int geozl_lossy_parse(const char *s, geozl_lossy_recipe *out, char *err,
                       size_t errSize);
 
@@ -58,7 +61,7 @@ int geozl_lossy_resolve(const geozl_lossy_recipe *r, const void *src, int dtype,
                         geozl_lossy_plan *out, char *err, size_t errSize);
 
 // Refuse samples outside the domain used to resolve plan. This is a no-op for a
-// lossless plan and does not rebuild the quantizer parameters.
+// lossless or WAVELET plan and does not rebuild the quantizer parameters.
 int geozl_lossy_check_domain(const geozl_lossy_plan *plan, const void *src,
                              int dtype, size_t nbElts, int ignoreValue,
                              uint64_t ignoredBits, char *err, size_t errSize);

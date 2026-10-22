@@ -14,6 +14,7 @@
 #include "codecs/quant_linear/decode_quant_linear_binding.h"
 #include "codecs/quant_log/decode_quant_log_binding.h"
 #include "codecs/quant_sqrt/decode_quant_sqrt_binding.h"
+#include "codecs/wavelet/decode_wavelet_binding.h"
 #include "codecs/wp_static/decode_wp_static_binding.h"
 
 #include "codec_list.h"
@@ -76,6 +77,12 @@ ZL_Report geozl_register_decoders(ZL_DCtx *dctx) {
       return r;
   }
   return ZL_returnSuccess();
+}
+
+ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups) {
+  ZL_TypedDecoderDesc desc = DI_WAVELET(GEOZL_CTID_WAVELET);
+  desc.opaque = (ZL_OpaquePtr){.ptr = (void *)(uintptr_t)groups};
+  return ZL_DCtx_registerTypedDecoder(dctx, &desc);
 }
 
 int geozl_owns_ctid(uint32_t ctid) {

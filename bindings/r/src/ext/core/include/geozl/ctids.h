@@ -23,6 +23,7 @@ typedef enum {
   GEOZL_CTID_QUANT_LINEAR = 0x72D781,
   GEOZL_CTID_QUANT_LOG = 0x72D782,
   GEOZL_CTID_QUANT_SQRT = 0x72D783,
+  GEOZL_CTID_WAVELET = 0x72D784,
 } GeozlCtid;
 
 // The retired ids above. The decoder registry fails to compile when a codec
