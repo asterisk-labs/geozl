@@ -71,6 +71,15 @@ def main(outdir):
     tilesub = tilef.copy()
     tilesub[0] = np.arange(w, dtype=np.float64) * 1.40129846432481707e-45
 
+    # Two bands and a coarser one with its pixels repeated, over a hole.
+    y, x = np.mgrid[:64, :64]
+    fine = 1000 + 9 * x + 5 * y + lane_rng.normal(0, 20, (64, 64))
+    bands = np.stack([fine, 0.7 * fine, np.kron(fine[::2, ::2], np.ones((2, 2)))])
+    bands[:, 40:, 50:] = 0
+    first = geozl.lossy.Group([0, 1], rmse=12)
+    wavelet = geozl.lossy.Wavelet(
+        64, 3, [first, geozl.lossy.Group([2], rmse=12, predicted_by=[first])])
+
     # One seed per decode path, a mutator will not invent a coherent header
     # for one curve out of another's.
     seeds = {
@@ -103,6 +112,7 @@ def main(outdir):
         "planar_zigzag_lanes": _compress_recipe(
             lane16, "planar_zigzag_lanes"),
         "lanes": _compress_recipe(lane8, "lanes"),
+        "wavelet": _compress(wavelet, bands.astype(np.uint16), lossy=True),
     }
 
     assert _varint(0x72D712) in seeds["planar_zigzag_lanes"][:64]

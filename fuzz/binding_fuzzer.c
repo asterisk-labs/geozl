@@ -52,6 +52,7 @@ static const codec_slot kSlots[] = {
     {GEOZL_CTID_NODATA, 2, 0},
     {GEOZL_CTID_PLANAR_ZIGZAG_LANES, 2, 2},
     {GEOZL_CTID_LANES, 2, 2},
+    {GEOZL_CTID_WAVELET, 1, 1},
 };
 
 #define NB_SLOTS (sizeof(kSlots) / sizeof(kSlots[0]))
