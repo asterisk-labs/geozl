@@ -13,6 +13,7 @@
 #include "openzl/zl_input.h"
 #include "openzl/codecs/zl_bitunpack.h"
 #include "openzl/codecs/zl_entropy.h"
+#include "openzl/codecs/zl_store.h"
 
 #include <float.h>
 #include <math.h>
@@ -55,11 +56,10 @@ static void fill(void) {
     }
 }
 
-// The frame a hand built quantizer -> entropy graph writes. Frees c.
-static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, void *dst,
-                             size_t cap) {
-  ZL_GraphID g =
-      ZL_Compressor_registerStaticGraph_fromNode1o(c, q, ZL_GRAPH_ENTROPY);
+// The frame a hand built graph of a lossy node and next writes. Frees c.
+static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, ZL_GraphID next,
+                             void *dst, size_t cap) {
+  ZL_GraphID g = ZL_Compressor_registerStaticGraph_fromNode1o(c, q, next);
   CHECK(!ZL_isError(ZL_Compressor_selectStartingGraphID(c, g)));
   ZL_CCtx *cctx = ZL_CCtx_create();
   CHECK(!ZL_isError(ZL_CCtx_refCompressor(cctx, c)));
@@ -88,7 +88,7 @@ static size_t compress_node(const char *recipe, int nodataMode,
     ZL_Compressor_free(c);
     return 0;
   }
-  return compress_graph(c, q, dst, cap);
+  return compress_graph(c, q, ZL_GRAPH_ENTROPY, dst, cap);
 }
 
 // Within the bound the recipe declares, so the node used the resolved grid.
@@ -277,7 +277,7 @@ static int decodes(ZL_Compressor *c, ZL_NodeID q) {
   }
   const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
   unsigned char *frame = malloc(cap);
-  const size_t n = compress_graph(c, q, frame, cap);
+  const size_t n = compress_graph(c, q, ZL_GRAPH_ENTROPY, frame, cap);
   char err[256] = {0};
   size_t got = 0;
   const int ok = n != 0 &&
@@ -321,6 +321,68 @@ static void quant_builders_take_valid_parameters(void) {
   c = ZL_Compressor_create();
   CHECK(decodes(c, geozl_node_quant_sqrt(c, &sq, GEOZL_DT_U16)));
   moved_within(sq.step * sq.step + 0.5, 0.0, sq.step, sq.offset);
+}
+
+// src as two planes of half its rows, the first one predicts the second.
+static ZL_NodeID two_planes(ZL_Compressor *c, double rmse, unsigned char from) {
+  const wavelet_group g[2] = {{1, {0}, 0, rmse}, {1, {1}, from, rmse}};
+  return geozl_node_wavelet(c, W, 2, g, 2);
+}
+
+// Decodes frame into back, only the wavelet groups whose bit is set, or all of
+// them with 0.
+static int reads_groups(const unsigned char *frame, size_t size,
+                        uint32_t groups) {
+  ZL_DCtx *dctx = ZL_DCtx_create();
+  ZL_OutputInfo info;
+  CHECK(!ZL_isError(geozl_register_wavelet(dctx, groups)));
+  CHECK(!ZL_isError(geozl_register_decoders(dctx)));
+  memset(back, 0x5A, sizeof back);
+  const ZL_Report r =
+      ZL_DCtx_decompressTyped(dctx, &info, back, sizeof back, frame, size);
+  if (ZL_isError(r))
+    printf("  decode: %s\n", ZL_DCtx_getErrorContextString(dctx, r));
+  ZL_DCtx_free(dctx);
+  return !ZL_isError(r) && info.decompressedByteSize == sizeof src;
+}
+
+static int close_to_src(int plane, double rmse) {
+  double sum = 0.0;
+  for (size_t i = plane * N / 2; i < (plane + 1) * N / 2; ++i)
+    sum += ((double)src[i] - back[i]) * ((double)src[i] - back[i]);
+  return sum > 0.0 && sqrt(sum / (N / 2)) <= rmse;
+}
+
+static int all_zero(int plane) {
+  uint16_t any = 0;
+  for (size_t i = plane * N / 2; i < (plane + 1) * N / 2; ++i)
+    any |= back[i];
+  return any == 0;
+}
+
+static void wavelet_reads_some_groups(void) {
+  const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
+  unsigned char *frame = malloc(cap);
+  ZL_Compressor *c = ZL_Compressor_create();
+  const ZL_NodeID node = two_planes(c, 40.0, 1);
+  CHECK(ZL_NodeID_isValid(node));
+  const size_t n = compress_graph(c, node, ZL_GRAPH_STORE, frame, cap);
+  CHECK(n > 0 && n < sizeof src / 8);
+  CHECK(reads_groups(frame, n, 0) && close_to_src(0, 40.0) &&
+        close_to_src(1, 40.0));
+  CHECK(reads_groups(frame, n, 1) && close_to_src(0, 40.0) && all_zero(1));
+  // the second group needs the first one, and there is no third
+  CHECK(reads_groups(frame, n, 2) && all_zero(0) && close_to_src(1, 40.0));
+  CHECK(reads_groups(frame, n, 4) && all_zero(0) && all_zero(1));
+  free(frame);
+
+  c = ZL_Compressor_create();
+  CHECK(!ZL_NodeID_isValid(two_planes(NULL, 40.0, 1)));
+  CHECK(!ZL_NodeID_isValid(two_planes(c, 0.0, 1)));
+  CHECK(!ZL_NodeID_isValid(two_planes(c, NAN, 1)));
+  CHECK(!ZL_NodeID_isValid(two_planes(c, 40.0, 2))); // predicted by itself
+  CHECK(!ZL_NodeID_isValid(geozl_node_wavelet(c, W, 2, NULL, 2)));
+  ZL_Compressor_free(c);
 }
 
 static void frame_dsize_tells_empty_from_unreadable(void) {
@@ -929,6 +991,7 @@ int main(void) {
   quant_builders_refuse_bad_input();
   builders_refuse_a_null_compressor();
   quant_builders_take_valid_parameters();
+  wavelet_reads_some_groups();
   frame_dsize_tells_empty_from_unreadable();
   compress_bound_covers_noise();
   nodata_modes_need_their_dtype();
