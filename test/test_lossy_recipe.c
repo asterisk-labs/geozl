@@ -49,6 +49,7 @@ static void test_routing(void) {
   CHECK(parse_family("LINEAR:MAX_ERROR=0.5") == GEOZL_LOSSY_LINEAR);
   CHECK(parse_family("LOG:MAX_ERROR=1%") == GEOZL_LOSSY_LOG);
   CHECK(parse_family("SQRT:MAX_ERROR=0.5N") == GEOZL_LOSSY_SQRT);
+  CHECK(parse_family("WAVELET:RMSE=20") == GEOZL_LOSSY_WAVELET);
 
   // A family without its colon is refused.
   geozl_lossy_recipe r;
@@ -58,6 +59,34 @@ static void test_routing(void) {
 
   // A refused recipe reads as lossless, so ignoring the return code is safe.
   CHECK(r.family == GEOZL_LOSSY_NONE);
+}
+
+// WAVELET has no quantizer to set in the plan. Its error goes there as it is in
+// the recipe, and no tile is outside its domain.
+static void test_wavelet(void) {
+  static const char *refused[] = {
+      "WAVELET:",           "WAVELET:RMSE=",        "WAVELET:RMSE=0",
+      "WAVELET:RMSE=-1",    "WAVELET:RMSE=65536",   "WAVELET:RMSE=nan",
+      "WAVELET:RMSE=1%",    "WAVELET:RMSE=1N",      "WAVELET:RMSE=1,RMSE=2",
+      "WAVELET:RMSE=1,A=2", "WAVELET:MAX_ERROR=20", "wavelet:RMSE=20"};
+  geozl_lossy_recipe r;
+  char err[256];
+  for (unsigned i = 0; i < sizeof(refused) / sizeof(*refused); ++i) {
+    err[0] = '\0';
+    CHECK(geozl_lossy_parse(refused[i], &r, err, sizeof(err)) != 0);
+    CHECK(r.family == GEOZL_LOSSY_NONE && err[0] != '\0');
+  }
+
+  const uint16_t tile[] = {0, 7, 65535};
+  geozl_lossy_plan p;
+  CHECK(geozl_lossy_parse("WAVELET:RMSE=0.5", &r, err, sizeof(err)) == 0);
+  CHECK(geozl_lossy_resolve(&r, tile, GEOZL_DT_U16, 1, 0, 0, &p, err,
+                            sizeof(err)) == 0);
+  CHECK(p.family == GEOZL_LOSSY_WAVELET && p.as.rmse == 0.5);
+  CHECK(geozl_lossy_check_domain(&p, tile, GEOZL_DT_U16, 3, 0, 0, err,
+                                 sizeof(err)) == 0);
+  // A mean over many samples says nothing about one of them.
+  CHECK(isinf(geozl_lossy_guard_radius(&r, 100.0)));
 }
 
 static void test_fit_geometry(void) {
@@ -74,8 +103,8 @@ static void test_fit_geometry(void) {
 
   // A no-op for every family that is not a curveless SQRT.
   const char *quiet[] = {"", "LINEAR:MAX_ERROR=0.5", "LOG:MAX_ERROR=1%",
-                         "SQRT:MAX_ERROR=0.5N,A=100,B=1"};
-  for (unsigned i = 0; i < 4; ++i) {
+                         "SQRT:MAX_ERROR=0.5N,A=100,B=1", "WAVELET:RMSE=20"};
+  for (unsigned i = 0; i < sizeof(quiet) / sizeof(*quiet); ++i) {
     CHECK(geozl_lossy_parse(quiet[i], &r, err, sizeof(err)) == 0);
     before = r;
     CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, SIDE, N, 0, 0, err,
@@ -276,6 +305,7 @@ static void test_a_sentinel_stays_out_of_the_plan(void) {
 int main(void) {
   build_raster();
   test_routing();
+  test_wavelet();
   test_fit_geometry();
   test_blind_fit();
   test_resolve();

@@ -57,6 +57,10 @@ static void mode_route(const uint8_t *d, size_t n) {
     if (!okSqrt || r.as.sqrt.k != sq.k || r.as.sqrt.have_ab != sq.have_ab)
       abort();
     break;
+  case GEOZL_LOSSY_WAVELET:
+    if (okLin || okLog || okSqrt || !(r.as.rmse > 0.0 && r.as.rmse <= 65535.0))
+      abort();
+    break;
   default:
     abort(); // a family outside the enum
   }
@@ -71,6 +75,7 @@ static const char *kRecipes[] = {
     "SQRT:MAX_ERROR=0.5N",
     "SQRT:MAX_ERROR=0.5N,A=100,B=1",
     "SQRT:MAX_ERROR=2N",
+    "WAVELET:RMSE=20",
 };
 #define NB_RECIPES (sizeof(kRecipes) / sizeof(*kRecipes))
 
@@ -174,6 +179,12 @@ static void mode_chain(const uint8_t *d, size_t n) {
     geozl_lossy_plan zero;
     memset(&zero, 0, sizeof(zero));
     if (memcmp(&p, &zero, sizeof(p)) != 0)
+      abort();
+    return;
+  }
+
+  if (p.family == GEOZL_LOSSY_WAVELET) {
+    if (p.as.rmse != r.as.rmse)
       abort();
     return;
   }
