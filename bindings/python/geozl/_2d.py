@@ -70,7 +70,7 @@ def _nodata_args(arr: np.ndarray, nodata: Any) -> tuple[int, int]:
 def _added_codecs(nd_mode: int, error: str | None) -> str:
     """Spell the codecs that nodata and error put in front of a recipe."""
     added = "" if nd_mode == _NODATA_NONE else "nodata>"
-    if error is not None:
+    if error is not None and not error.startswith("WAVELET:"):
         added += f"quant_{error.partition(':')[0].lower()}>"
     return added
 
@@ -140,7 +140,8 @@ def _normalize_error(error: Error) -> str | None:
         return f"LOG:MAX_ERROR={value}%"
 
     raise ValueError(f"error must be a number, a percentage such as \"10%\", "
-                     f"or a LINEAR, LOG or SQRT recipe, got {error!r}")
+                     f"or a LINEAR, LOG, SQRT or WAVELET recipe, got "
+                     f"{error!r}")
 
 
 def _error_arg(error: str | None) -> Any:
@@ -380,6 +381,12 @@ def graph(raster: ArrayLike, method: str, *, width: SupportsIndex | None = None,
     domain checked by ``compress``; use data spanning the product. ``nodata``
     sets a sentinel; NaNs are detected when it is omitted for floating-point
     rasters.
+
+    The methods ``ec-l1c``, ``ec-l2a``, ``ec-landsat-l1`` and
+    ``ec-landsat-l2`` take a ``uint16`` raster with one plane for each band of
+    the product and need ``error="WAVELET:RMSE=V"``, a root mean square error
+    in units of the samples. A sample of 0 has no data and comes back as 0.
+    Such a graph takes only the dtype and the geometry from the raster.
     """
     if not isinstance(method, str) or not method:
         raise ValueError(f"method must be a recipe name, got {method!r}")

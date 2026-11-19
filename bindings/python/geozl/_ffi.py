@@ -72,6 +72,15 @@ int quant_sqrt_resolve(const quant_sqrt_spec* sp, int dtype, const quant_sqrt_st
 int quant_sqrt_encode(void* dst, const void* src, const quant_sqrt_params* p, int dtype, size_t nb_elts);
 int quant_sqrt_decode(void* dst, const void* src, const quant_sqrt_params* p, int dtype, size_t nb_elts);
 
+// wavelet, a codec of its own for tensors of satellite bands
+#define WAVELET_MAX_GROUP_PLANES 8
+typedef struct { unsigned char numPlanes; unsigned char planes[WAVELET_MAX_GROUP_PLANES]; unsigned char predictedBy; double rmse; } wavelet_group;
+int wavelet_groups_refused(const wavelet_group* groups, size_t numGroups, size_t planes, char* err, size_t errSize);
+size_t wavelet_encode_bound(size_t N, size_t Y, size_t X);
+int wavelet_encode(uint8_t* dst, size_t* size, uint8_t* header, size_t* headerSize, const uint16_t* src, size_t N, size_t Y, size_t X, const wavelet_group* groups, size_t numGroups);
+int wavelet_open(size_t shape[3], size_t* scratch, const uint8_t* header, size_t headerSize, const uint8_t* src, size_t size);
+int wavelet_decode(uint16_t* dst, const uint8_t* header, size_t headerSize, const uint8_t* src, size_t size, unsigned want, void* scratch);
+
 typedef struct { double* mu; double* s2; size_t n; size_t cap; size_t stride; size_t seen; int failed; } quant_sqrt_accum;
 void quant_sqrt_accum_init(quant_sqrt_accum* acc);
 void quant_sqrt_accum_free(quant_sqrt_accum* acc);
