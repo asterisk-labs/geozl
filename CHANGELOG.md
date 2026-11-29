@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-11-29
+
 ### Added
 
 - CUDA and Metal decode 4-byte `lanes` frames (`id>lanes`,
@@ -909,7 +911,8 @@ First release.
   `register_decoders` for reading frames back.
 - A libFuzzer harness over the decode path.
 
-[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.34.1...HEAD
+[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/asterisk-labs/geozl/compare/v0.34.1...v0.35.0
 [0.34.1]: https://github.com/asterisk-labs/geozl/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/asterisk-labs/geozl/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/asterisk-labs/geozl/compare/v0.32.0...v0.33.0
