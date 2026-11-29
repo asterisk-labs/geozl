@@ -62,7 +62,7 @@ struct GeozlGpu {
   int verify;
   GeozlGpuProgram *place[PLACE_WIDTHS];
   GeozlPforGpuDecoder *pfor[2];
-  GeozlPivcoGpuDecoder *pivco[2];
+  GeozlPivcoGpuDecoder *pivco[4];
   GeozlGpuMemory *scratch;
   Worker *workers;
   Wave waves[2];
@@ -352,10 +352,10 @@ void geozl_gpu_destroy(GeozlGpu *gpu) {
       worker_destroy(&gpu->workers[i]);
   }
   free(gpu->workers);
-  for (size_t i = 0; i < 2; ++i) {
+  for (size_t i = 0; i < 2; ++i)
     geozl_pfor_gpu_decoder_destroy(gpu->pfor[i]);
+  for (size_t i = 0; i < 4; ++i)
     geozl_pivco_gpu_decoder_destroy(gpu->pivco[i]);
-  }
   for (size_t i = 0; i < PLACE_WIDTHS; ++i)
     geozl_gpu_program_destroy(gpu->place[i]);
   free(gpu);
@@ -885,7 +885,9 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       place_program(gpu, sampleBytes, error, errorCapacity);
   if (place == NULL)
     return 1;
-  const int device = elementBytes == sampleBytes && sampleBytes <= 2;
+  // PFOR decodes 1- and 2-byte elements on the device, PivCo also 4-byte ones.
+  const int device = elementBytes == sampleBytes &&
+                     (sampleBytes <= 2 || sampleBytes == 4);
   Wave *wave = &gpu->waves[gpu->wave];
   GeozlGpuArena *staging = &wave->staging;
   geozl_gpu_arena_reset(staging);
@@ -924,6 +926,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     routes[i] = device && (forceHost == NULL || forceHost[i] == 0)
                     ? (uint8_t)route_of(&frames[i], &planar[i])
                     : ROUTE_HOST;
+    if (routes[i] == ROUTE_PFOR && elementBytes > 2)
+      routes[i] = ROUTE_HOST;
     if (routes[i] != ROUTE_HOST) {
       const size_t payload = routes[i] == ROUTE_PFOR ? pforBytes : pivcoBytes;
       const size_t output = frames[i].decodedBytes <= DEVICE_BUDGET

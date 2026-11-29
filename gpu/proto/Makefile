@@ -80,8 +80,8 @@ CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 .PHONY: metal cuda hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
 	check-gpu-decode check-runtime-metal \
 	check-pivco-metal check-pfor-cuda check-pivco-cuda geozl-static
-metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/decode_metal
-cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/decode_cuda
+metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal build/decode_metal
+cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx build/decode_cuda
 hosts-cuda: build/pfor_cuda build/pivco_cuda build/decode_cuda
 check-slang:
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
@@ -98,15 +98,15 @@ check: $(CHECKS)
 check-pfor-metal: build/test_pfor_decode_metal build/test_pfor_list_metal build/pzp1.metal build/pzp2.metal
 	./build/test_pfor_decode_metal build/pzp1.metal build/pzp2.metal
 	./build/test_pfor_list_metal build/pzp1.metal build/pzp2.metal
-check-pivco-metal: build/test_pivco_decode_metal build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal
+check-pivco-metal: build/test_pivco_decode_metal build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal
 	./build/test_pivco_decode_metal build/pzv1.metal
-	./build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal
+	./build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal
 check-pfor-cuda: build/test_pfor_decode_cuda build/test_pfor_list_cuda build/pzp1.ptx build/pzp2.ptx
 	./build/test_pfor_decode_cuda build/pzp1.ptx build/pzp2.ptx
 	./build/test_pfor_list_cuda build/pzp1.ptx build/pzp2.ptx
-check-pivco-cuda: build/test_pivco_decode_cuda build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx
+check-pivco-cuda: build/test_pivco_decode_cuda build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx
 	./build/test_pivco_decode_cuda build/pzv1.ptx
-	./build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx
+	./build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx
 check-metal: check-slang check-runtime-metal check-pfor-metal check-pivco-metal \
 	check-gpu-decode
 check-runtime-metal: build/test_runtime_metal

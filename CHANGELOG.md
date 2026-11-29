@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- CUDA and Metal decode 4-byte `lanes` frames (`id>lanes`,
+  `planar>zigzag>lanes`) on the device, so `float32`, `int32` and `uint32`
+  rasters no longer stage through the host. The frame format is unchanged, so
+  existing frames gain this with the new library.
+
 ### Changed
 
 - Release builds of the shared library leave out the debug information that

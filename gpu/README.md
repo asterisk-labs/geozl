@@ -1,7 +1,9 @@
 # GPU decode
 
-Decode-only implementation for the PFOR- and PivCo-backed lossless graphs. It
-supports 1- and 2-byte elements without changing their frame format, and
+Decode-only implementation for the PFOR- and PivCo-backed lossless graphs.
+PFOR supports 1- and 2-byte elements and PivCo 1-, 2- and 4-byte elements,
+so `float32` and `int32` `lanes` frames decode on the device too, without
+changing their frame format, and
 `core/include/geozl/gpu.h` exposes it for readers such as Rumi.
 
 The kernels are written in [Slang](https://shader-slang.org) and compiled to

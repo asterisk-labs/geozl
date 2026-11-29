@@ -37,9 +37,9 @@ GeozlPivcoGpuDecoder *
 geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
                                size_t moduleSize, size_t elementBytes,
                                int device, char *error, size_t errorCapacity) {
-  if (elementBytes != 1 && elementBytes != 2) {
+  if (elementBytes != 1 && elementBytes != 2 && elementBytes != 4) {
     geozl_gpu_error(error, errorCapacity,
-                    "PivCo GPU decoding supports 1- or 2-byte elements");
+                    "PivCo GPU decoding supports 1-, 2- or 4-byte elements");
     return NULL;
   }
   GeozlPivcoGpuDecoder *decoder = calloc(1, sizeof(*decoder));

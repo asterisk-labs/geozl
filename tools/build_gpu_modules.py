@@ -35,7 +35,7 @@ MODULES = {
     "pivco": (
         ["decode_symbols", "unpack_lane_blocks", "join_lanes", *SCAN,
          "copy_raw"],
-        [1, 2],
+        [1, 2, 4],
     ),
     "place": (["place"], [1, 2, 4, 8, 16]),
 }

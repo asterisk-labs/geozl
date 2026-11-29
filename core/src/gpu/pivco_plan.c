@@ -267,7 +267,7 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
     return 1;
   *plan = (PivcoGpuPlan){0};
   if (frames == NULL || shapes == NULL || payload == NULL || frameCount == 0 ||
-      (elementBytes != 1 && elementBytes != 2)) {
+      (elementBytes != 1 && elementBytes != 2 && elementBytes != 4)) {
     plan->error = "invalid GPU plan input";
     plan->errorFrame = SIZE_MAX;
     plan->errorLane = SIZE_MAX;
