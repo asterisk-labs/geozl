@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Release builds of the shared library leave out the debug information that
+  OpenZL compiles in, so wheels and archives are much smaller.
+  `RelWithDebInfo` builds keep it.
+
 ## [0.34.1] - 2026-11-29
 
 ### Fixed
