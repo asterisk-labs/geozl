@@ -684,22 +684,8 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
 
-  // No node takes any other mode, and that failure would blame the method.
-  if (nodataMode != GEOZL_NODATA_NONE && nodataMode != GEOZL_NODATA_NAN &&
-      nodataMode != GEOZL_NODATA_VALUE) {
-    copy_err(errCtx, errCtxSize, "unknown nodata mode");
+  if (geozl_nodata_refused(nodataMode, dtype, errCtx, errCtxSize))
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
-  }
-  // NaN mode reads each sample's bits as a float of its width. An integer has
-  // no NaN, and under a quantizer the samples shaped like one become holes
-  // outside the bound.
-  if (nodataMode == GEOZL_NODATA_NAN && dtype <= GEOZL_DT_LAST_INT) {
-    geozl_recipe_fail(errCtx, errCtxSize,
-                      "NaN nodata needs a float dtype, and dtype %d is an "
-                      "integer",
-                      dtype);
-    return ZL_returnError(ZL_ErrorCode_parameter_invalid);
-  }
   // The node reads the sentinel at the dtype, and refuses every tile otherwise.
   if (nodataMode == GEOZL_NODATA_VALUE &&
       geozl_dtype_width(dtype) != eltWidth) {

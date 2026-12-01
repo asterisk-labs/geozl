@@ -190,9 +190,11 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
                                 const quant_sqrt_params *params, int dtype);</code></pre>
       <p>Build a quantizer node from resolved parameters, the structs in <a href="https://github.com/asterisk-labs/geozl/tree/main/core/include/geozl" rel="noopener noreferrer"><code>geozl/quant_*_params.h</code></a> that a frame header carries. <code>geozl_node_quant</code> resolves them from a recipe.</p>
 <pre><code class="proto language-c">ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error,
-                           uint32_t width, int dtype, const void *src,
+                           uint32_t width, int dtype, int nodataMode,
+                           uint64_t nodataBits, const void *src,
                            size_t numElts, char *errCtx, size_t errCtxSize);</code></pre>
       <p>Builds a quantizer node from an error recipe with the same parse, fit and resolve as <code>geozl_2d_graph_open_c</code>. <code>error</code> takes the <code>LINEAR</code>, <code>LOG</code> and <code>SQRT</code> recipes, and <code>src</code> holds <code>numElts</code> samples of <code>dtype</code> that fix the grid. A <code>SQRT</code> recipe without <code>A</code> and <code>B</code> fits them from <code>src</code> read as rows of <code>width</code> samples, and <code>width</code> is unused otherwise.</p>
+      <p><code>nodataMode</code> and <code>nodataBits</code> are the <code>geozl_2d_*</code> arguments. In value mode the samples whose low <code>dtype</code> bytes equal <code>nodataBits</code> stay out of the fit and the grid, and NaN mode needs a float <code>dtype</code>. The node does not fill holes, so put <code>geozl_node_nodata</code> in front of it.</p>
       <p>The node does not check later tiles against <code>src</code>, so compress only tiles inside its domain. Returns <code>ZL_NODE_ILLEGAL</code> on failure, including a lossless recipe, with a message in <code>errCtx</code>. Set <code>ZL_CParam_contentChecksum</code> to <code>ZL_TernaryParam_disable</code> on the compression context, since the decoded samples differ from the input.</p>
 <pre><code class="proto language-c">ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
                             geozl_nodata_mode mode, uint64_t valueBits,

@@ -57,8 +57,11 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c, const quant_sqrt_params *param
 // runs. src fixes the grid and later tiles are not checked against it. A SQRT
 // recipe without A and B reads src as rows of width samples for its fit.
 // ZL_NODE_ILLEGAL on failure, including a lossless recipe, with errCtx set.
+// nodataMode and nodataBits as in geozl_2d_*: VALUE keeps the sentinel out of the
+// fit and the grid, NAN needs a float dtype. Put geozl_node_nodata in front.
 ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error, uint32_t width, int dtype,
-                           const void *src, size_t numElts, char *errCtx, size_t errCtxSize);
+                           int nodataMode, uint64_t nodataBits, const void *src,
+                           size_t numElts, char *errCtx, size_t errCtxSize);
 
 typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2 } geozl_nodata_mode;
 // VALUE mode needs the sample dtype. The geozl_2d_* calls refuse NAN with an

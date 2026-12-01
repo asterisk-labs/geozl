@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `geozl_node_quant` takes `nodataMode` and `nodataBits` after `dtype`, as the
+  `geozl_2d_*` calls do, and leaves a value sentinel out of the fit and the
+  grid. Callers add `GEOZL_NODATA_NONE, 0` to keep the old behaviour.
 - A plain `entropy` terminal is refused when the graph is built for 4- and
   8-byte elements, where every compress failed inside OpenZL, and the grid for
   those widths no longer offers it (56 names instead of 64).
