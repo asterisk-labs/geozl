@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A one-row tile of more than 2^32 samples is refused with a message instead of
+  failing inside a 2D predictor, or of being coded as rows of the truncated
+  width when the predictor node runs without a width.
 - A graph built with `nodata=value` leaves the sentinel out when it resolves the
   lossy grid and fits a SQRT curve. A build tile with holes was refused (SQRT,
   or LINEAR with a `-FLT_MAX` sentinel) or gave a wider grid than its valid

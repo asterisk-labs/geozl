@@ -855,6 +855,13 @@ static ZL_Report graph_run(geozl_2d_graph *e, const void *src, size_t numElts,
                       (unsigned)e->width);
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
+  if (e->pred != GEOZL_PRED_ID && e->pred != GEOZL_PRED_DELTA_1D &&
+      (e->width == 0 || e->width > numElts) && numElts > UINT32_MAX) {
+    geozl_recipe_fail(errCtx, errCtxSize,
+                      "a row holds at most %u samples, and this one is %zu",
+                      (unsigned)UINT32_MAX, numElts);
+    return ZL_returnError(ZL_ErrorCode_parameter_invalid);
+  }
   if (e->plan.family != GEOZL_LOSSY_NONE) {
     const int ignoreValue = e->nodataMode == GEOZL_NODATA_VALUE;
     if (geozl_lossy_check_domain(&e->plan, src, e->dtype, numElts,
