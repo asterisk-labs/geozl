@@ -46,8 +46,6 @@ ZL_Report EI_geozl_planar_zigzag_lanes(ZL_Encoder *eictx,
   geozl_st_le32(header + 13, planes);
   geozl_st_le32(header + 17, (uint32_t)blockSize);
 
-  if (nbElts > SIZE_MAX / eltWidth)
-    return ZL_returnError(ZL_ErrorCode_node_invalid_input);
   uint8_t *lanes = NULL;
   if (nbElts != 0) {
     lanes = ZL_Encoder_getScratchSpace(eictx, nbElts * eltWidth);
