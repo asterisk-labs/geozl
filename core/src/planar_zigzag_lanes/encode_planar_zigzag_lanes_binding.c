@@ -12,7 +12,6 @@
 #include "pivco_lanes/pivco_lanes.h"
 
 #include <assert.h>
-#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -31,9 +30,6 @@ ZL_Report EI_geozl_planar_zigzag_lanes(ZL_Encoder *eictx,
            "a lanes stream holds at most %zu MiB, and this one is %zu "
            "elements of width %zu",
            GEOZL_PIVCO_LANES_MAX_BYTES >> 20, nbElts, eltWidth);
-  // The lane histogram counts in unsigned, as OpenZL's encoder does.
-  if (nbElts > UINT_MAX)
-    return ZL_returnError(ZL_ErrorCode_node_invalid_input);
 
   uint32_t width, planes;
   geozl_param_geometry(eictx, nbElts, &width, &planes);

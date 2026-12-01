@@ -9,7 +9,6 @@
 #include "openzl/zl_input.h"
 
 #include <assert.h>
-#include <limits.h>
 #include <string.h>
 
 ZL_Report EI_geozl_lanes(ZL_Encoder *encoder, const ZL_Input *input) {
@@ -26,8 +25,6 @@ ZL_Report EI_geozl_lanes(ZL_Encoder *encoder, const ZL_Input *input) {
            "a lanes stream holds at most %zu MiB, and this one is %zu "
            "elements of width %zu",
            GEOZL_PIVCO_LANES_MAX_BYTES >> 20, count, width);
-  if (count > UINT_MAX)
-    return ZL_returnError(ZL_ErrorCode_node_invalid_input);
 
   uint8_t header[LANES_HEADER_MAX];
   const size_t headerSize =
