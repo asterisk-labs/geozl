@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The GPU plan fuzzer and the mock decode test cover 4-byte `lanes` frames.
 - `make -C gpu/proto check SAN=ON` runs the GPU host tests under ASan and UBSan,
   and CI runs it on Linux.
+- `geozl_version` returns the release a library was built from, and the Python
+  package refuses a `libgeozl` or `libgeozl_kernels` from another release.
 
 ### Changed
 

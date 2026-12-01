@@ -162,7 +162,20 @@ list(APPEND GEOZL_KERNELS
     src/quant_log/quant_log_spec.c
     src/quant_sqrt/quant_sqrt_spec.c
     src/quant_sqrt/quant_sqrt_fit.c
-    src/common/simd.c)
+    src/common/simd.c
+    src/common/version.c)
+
+# The R package vendors VERSION beside core/ too.
+set(GEOZL_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+if(NOT EXISTS "${GEOZL_VERSION_FILE}")
+    message(FATAL_ERROR "geozl reads its version from ${GEOZL_VERSION_FILE}")
+endif()
+file(STRINGS "${GEOZL_VERSION_FILE}" GEOZL_VERSION LIMIT_COUNT 1)
+string(STRIP "${GEOZL_VERSION}" GEOZL_VERSION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${GEOZL_VERSION_FILE}")
+set_source_files_properties(src/common/version.c PROPERTIES
+    COMPILE_DEFINITIONS "GEOZL_VERSION_STRING=\"${GEOZL_VERSION}\"")
 
 if(GEOZL_BUILD_FULL)
     if(GEOZL_USE_SYSTEM_OPENZL)

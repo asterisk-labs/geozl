@@ -8,6 +8,7 @@
 #include "geozl/quant_linear_params.h"
 #include "geozl/quant_log_params.h"
 #include "geozl/quant_sqrt_params.h"
+#include "geozl/version.h"
 
 #include "openzl/zl_compressor.h"
 #include "openzl/zl_ctransform.h"

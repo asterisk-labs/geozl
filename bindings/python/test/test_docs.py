@@ -20,7 +20,7 @@ SKILL = ROOT / ".claude" / "skills" / "geozl"
 CODEX_SKILL = ROOT / ".agents" / "skills" / "geozl"
 PUBLIC_HEADERS = [
     ROOT / "core" / "include" / "geozl" / name
-    for name in ("geozl.h", "coeffs.h", "gpu.h")
+    for name in ("geozl.h", "coeffs.h", "gpu.h", "version.h")
 ]
 
 

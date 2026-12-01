@@ -22,10 +22,11 @@ Public headers live in `core/include/geozl/`. `geozl.h` includes all of them exc
 
 ## 2. What `geozl.h` declares
 
-Decoders and CTids:
+Decoders, CTids and the version:
 
 ```c
 ZL_Report geozl_register_decoders(ZL_DCtx *dctx);   // every geozl codec
+const char *geozl_version(void);   // VERSION the library was built from
 int geozl_owns_ctid(uint32_t ctid);
 int geozl_ctid_is_lossy(uint32_t ctid);
 ```

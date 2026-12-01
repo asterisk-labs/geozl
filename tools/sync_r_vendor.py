@@ -55,6 +55,7 @@ def main() -> None:
     shutil.rmtree(VENDOR, ignore_errors=True)
 
     copy(ROOT / "core" / "CMakeLists.txt", VENDOR / "core" / "CMakeLists.txt")
+    copy(ROOT / "VERSION", VENDOR / "VERSION")
     copy(ROOT / "core" / "include", VENDOR / "core" / "include")
     # The R package builds without the GPU runtime but still needs its stub.
     copy(ROOT / "core" / "src", VENDOR / "core" / "src", "gpu")

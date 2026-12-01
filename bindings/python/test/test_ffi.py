@@ -4,6 +4,7 @@ import importlib.metadata as md
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -211,3 +212,43 @@ def test_the_noise_fit_shares_a_curve_across_tiles_without_openzl():
     out = _python(_SCENE, openzl=False)
     assert out.startswith("SQRT:MAX_ERROR=1N,A=")
     assert out == _python(_SCENE, openzl=True)
+
+
+def test_both_libraries_report_the_release_in_version():
+    release = (Path(__file__).resolve().parents[3] / "VERSION").read_text().strip()
+    assert _ffi.ffi.string(_ffi.lib.geozl_version()).decode() == release
+    if _HAVE_FULL:
+        full = _ffi._load_lib_full()
+        assert _ffi.ffi.string(full.geozl_version()).decode() == release
+
+
+@pytest.mark.parametrize("release, spelled", [
+    ("0.36.0", "0.36.0"), ("0.36.0-alpha.2", "0.36.0a2"),
+    ("0.36.0-beta.1", "0.36.0b1"), ("1.0.0-rc.3", "1.0.0rc3")])
+def test_a_release_is_spelled_as_the_package_metadata_spells_it(release, spelled):
+    assert _ffi._pep440(release) == spelled
+
+
+def test_a_library_from_another_release_is_refused(monkeypatch):
+    monkeypatch.setattr(md, "version", lambda name: "0.0.1")
+    with pytest.raises(OSError, match="but the package is 0.0.1"):
+        _ffi._same_release("libgeozl_kernels", _ffi.lib)
+
+
+def test_a_library_older_than_geozl_version_is_refused(monkeypatch):
+    class Old:
+        def __getattr__(self, name):
+            raise AttributeError(name)
+
+    monkeypatch.setattr(md, "version", lambda name: "0.36.0")
+    with pytest.raises(OSError, match="without geozl_version"):
+        _ffi._same_release("old.so", Old())
+
+
+def test_a_source_tree_without_metadata_loads_any_library(monkeypatch):
+    def missing(name):
+        raise md.PackageNotFoundError(name)
+
+    monkeypatch.setattr(md, "version", missing)
+    handle = object()
+    assert _ffi._same_release("any.so", handle) is handle
