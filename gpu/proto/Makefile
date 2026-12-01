@@ -88,8 +88,6 @@ SAN_FLAGS := -fsanitize=address,undefined,float-cast-overflow \
 	-fno-sanitize-recover=all -fno-omit-frame-pointer -g
 CFLAGS += $(SAN_FLAGS)
 PIVCO_CFLAGS += $(SAN_FLAGS)
-# The binaries share build/ with unsanitized ones, so always relink them.
-.PHONY: $(CHECKS)
 endif
 
 .PHONY: metal cuda hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
@@ -132,6 +130,14 @@ check-gpu-decode: build/test_gpu_decode
 
 build:
 	mkdir -p build
+
+# Both flavours link into build/, so a stamp names the last one and switching
+# SAN relinks the host tests.
+FLAVOUR := build/.san-$(SAN)
+$(FLAVOUR): | build
+	rm -f build/.san-*
+	touch $@
+$(CHECKS): $(FLAVOUR)
 
 build/pzp%.metal: $(PFOR_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
