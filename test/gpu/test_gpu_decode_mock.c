@@ -46,8 +46,10 @@ typedef struct {
 } MockMemory;
 
 // refuse makes PFOR batches report frame 0 and failPlace fails place batches.
-// hold parks the next PFOR batch until the test sets released.
+// hold parks the next PFOR batch until the test sets released. pivcoBatches
+// counts the PivCo batches, which shows a frame reached the device.
 static int refuse, failPlace, hold, held, released;
+static size_t pivcoBatches;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static int failures;
@@ -112,6 +114,7 @@ static GeozlGpuBatch *batch_create(GeozlGpuProgram *program,
     return NULL;
   }
   geozl_gpu_batch_init(batch, program, buffers, bufferCount);
+  pivcoBatches += ((MockProgram *)program)->kind == PIVCO;
   return batch;
 }
 
@@ -261,6 +264,7 @@ const GeozlGpuModule geozl_gpu_modules[] = {
     {"place1", module, 1}, {"place2", module, 1},  {"place4", module, 1},
     {"place8", module, 1}, {"place16", module, 1}, {"pfor1", module, 1},
     {"pfor2", module, 1},  {"pivco1", module, 1},  {"pivco2", module, 1},
+    {"pivco4", module, 1},
 };
 const size_t geozl_gpu_module_count =
     sizeof(geozl_gpu_modules) / sizeof(geozl_gpu_modules[0]);
@@ -268,17 +272,25 @@ const size_t geozl_gpu_module_count =
 static uint8_t data[2][2 * FRAME_BYTES];
 static GeozlGpuFrame frames[2];
 static GeozlGpuCopy copies[2];
+static uint8_t lanesData[2 * FRAME_BYTES];
+static GeozlGpuFrame lanesFrame;
 
-// A stored id>pfor frame, which routes to the device.
-static size_t pfor_frame(uint8_t *dst, size_t capacity, const uint16_t *src,
-                         size_t count) {
+// A stored id>pfor frame, or id>lanes for 4-byte samples, which routes to the
+// device.
+static size_t device_frame(uint8_t *dst, size_t capacity, const void *src,
+                           size_t bytes, size_t count) {
   size_t written = 0;
   ZL_Compressor *compressor = ZL_Compressor_create();
   ZL_CCtx *context = ZL_CCtx_create();
   if (compressor != NULL && context != NULL) {
-    const ZL_GraphID graph = ZL_Compressor_registerStaticGraph_fromNode(
-        compressor, geozl_node_pfor(compressor), ZL_GRAPHLIST(ZL_GRAPH_STORE));
-    ZL_TypedRef *input = ZL_TypedRef_createNumeric(src, 2, count);
+    const ZL_GraphID graph =
+        bytes == 4 ? ZL_Compressor_registerStaticGraph_fromNode(
+                         compressor, geozl_node_lanes(compressor),
+                         ZL_GRAPHLIST(ZL_GRAPH_STORE, ZL_GRAPH_STORE))
+                   : ZL_Compressor_registerStaticGraph_fromNode(
+                         compressor, geozl_node_pfor(compressor),
+                         ZL_GRAPHLIST(ZL_GRAPH_STORE));
+    ZL_TypedRef *input = ZL_TypedRef_createNumeric(src, bytes, count);
     if (input != NULL && ZL_GraphID_isValid(graph) &&
         !ZL_isError(ZL_Compressor_selectStartingGraphID(compressor, graph)) &&
         !ZL_isError(ZL_CCtx_refCompressor(context, compressor)) &&
@@ -448,6 +460,29 @@ static void check_overlap(const Run *run) {
   synchronize_expect(run, "synchronize after it", NULL);
 }
 
+// A 4-byte lanes frame is planned on the host and queued for the PivCo kernels.
+static void check_lanes(const Run *run) {
+  const size_t before = pivcoBatches;
+  const GeozlGpuCopy copy = {.frame = 0,
+                             .sourceRow = FRAME_BYTES,
+                             .sourceStep = 4,
+                             .destinationRow = FRAME_BYTES,
+                             .destinationStep = 4,
+                             .width = FRAME_BYTES / 4,
+                             .rows = 1};
+  char error[256] = "";
+  check(run, "a 4-byte lanes frame",
+        geozl_gpu_decode(run->gpu, &lanesFrame, 1, &copy, 1, 4, 4, &run->target,
+                         NULL, error, sizeof(error)),
+        error, NULL);
+  synchronize_expect(run, "synchronize after lanes", NULL);
+  if (pivcoBatches == before) {
+    fprintf(stderr, "test_gpu_decode_mock: %s: lanes stayed on the host\n",
+            run->device);
+    ++failures;
+  }
+}
+
 int main(void) {
   uint16_t source[ROWS * WIDTH];
   for (size_t i = 0; i < ROWS * WIDTH; ++i)
@@ -456,7 +491,7 @@ int main(void) {
   // go through place.
   for (size_t f = 0; f < 2; ++f) {
     const size_t size =
-        pfor_frame(data[f], sizeof(data[f]), source, ROWS * WIDTH);
+        device_frame(data[f], sizeof(data[f]), source, 2, ROWS * WIDTH);
     if (size == 0) {
       fprintf(stderr, "test_gpu_decode_mock: cannot build a frame\n");
       return 1;
@@ -471,6 +506,16 @@ int main(void) {
                                .width = WIDTH / 2,
                                .rows = ROWS};
   }
+  uint32_t wide[FRAME_BYTES / 4];
+  for (size_t i = 0; i < FRAME_BYTES / 4; ++i)
+    wide[i] = (uint32_t)(1000 + i % 37);
+  const size_t lanesSize =
+      device_frame(lanesData, sizeof(lanesData), wide, 4, FRAME_BYTES / 4);
+  if (lanesSize == 0) {
+    fprintf(stderr, "test_gpu_decode_mock: cannot build a lanes frame\n");
+    return 1;
+  }
+  lanesFrame = (GeozlGpuFrame){lanesData, lanesSize, FRAME_BYTES};
 
   static const struct {
     int type;
@@ -502,6 +547,7 @@ int main(void) {
     check_invalid_call(&run);
     check_wide_target(&run);
     check_overlap(&run);
+    check_lanes(&run);
     geozl_gpu_free(memory);
     geozl_gpu_destroy(run.gpu);
   }

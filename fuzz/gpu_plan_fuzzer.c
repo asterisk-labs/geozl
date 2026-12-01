@@ -751,7 +751,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 2)
     return 0;
   Input in = {data + 1, size - 1, 0};
-  const size_t elementBytes = (data[0] & 2u) ? 2 : 1;
+  // Bit 2 selects the bands only when bit 0 is clear, so with bit 0 set it
+  // turns PivCo's 2 bytes into 4.
+  const size_t elementBytes =
+      (data[0] & 2u) ? ((data[0] & 5u) == 5u ? 4 : 2) : 1;
   if (data[0] & 1u)
     fuzz_pivco(&in, data[0], elementBytes);
   else if (data[0] & 4u)

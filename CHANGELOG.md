@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The GPU plan fuzzer and the mock decode test cover 4-byte `lanes` frames.
+
 ### Changed
 
 - A plain `entropy` terminal is refused when the graph is built for 4- and
