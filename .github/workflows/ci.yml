@@ -197,6 +197,13 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
+      # The host code parses untrusted frame headers, so run it under ASan and UBSan.
+      - name: Run the host tests under ASan and UBSan
+        if: runner.os == 'Linux'
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 4
+        run: make -C gpu/proto check SAN=ON
+
           python-version: '3.12'
 
       - name: Install deps

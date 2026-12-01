@@ -6,6 +6,8 @@ SLANGC ?= slangc
 PYTHON ?= python3
 # Extra cmake options for the static GeoZL, e.g. -DGEOZL_WERROR=ON.
 CMAKE_FLAGS ?=
+# SAN=ON builds the host tests and their static GeoZL with ASan and UBSan.
+SAN ?= OFF
 SLANG_VERSION := 2026.19
 UNAME := $(shell uname -s)
 CORE := ../../core
@@ -38,6 +40,10 @@ endif
 # inside, where the internal symbols the spy decoder and the planner use are
 # reachable.
 STATIC := $(CORE)/build-gpu
+ifeq ($(SAN),ON)
+STATIC := $(CORE)/build-gpu-san
+override CMAKE_FLAGS += -DGEOZL_SANITIZE=ON
+endif
 PIVCO_LIBS := $(STATIC)/libgeozl.a $(STATIC)/openzl/libopenzl.a \
 	$(STATIC)/openzl/zstd_build/lib/libzstd.a $(STATIC)/openzl/lz4_build/liblz4.a
 PIVCO_SRCS := pivco_bench.c $(CORE)/src/gpu/pivco_capture.c \
@@ -76,6 +82,15 @@ GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
 CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 	build/test_pivco_plan build/test_planar_scan build/test_runtime_validation \
 	build/test_c_api build/test_gpu_decode_mock
+ifeq ($(SAN),ON)
+# Every rule compiles and links in one command, so the flags reach the link.
+SAN_FLAGS := -fsanitize=address,undefined,float-cast-overflow \
+	-fno-sanitize-recover=all -fno-omit-frame-pointer -g
+CFLAGS += $(SAN_FLAGS)
+PIVCO_CFLAGS += $(SAN_FLAGS)
+# The binaries share build/ with unsanitized ones, so always relink them.
+.PHONY: $(CHECKS)
+endif
 
 .PHONY: metal cuda hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
 	check-gpu-decode check-runtime-metal \
