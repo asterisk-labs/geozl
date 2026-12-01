@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A plain `entropy` terminal is refused when the graph is built for 4- and
   8-byte elements, where every compress failed inside OpenZL, and the grid for
   those widths no longer offers it (56 names instead of 64).
+- Every workflow pins its actions by commit SHA and emsdk by tag, and only
+  the coverage badge job can write to the repository.
 
 ### Fixed
 
