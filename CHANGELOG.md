@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A failed allocation while fitting a SQRT curve is reported as out of memory
   instead of a raster too small to measure.
 - A `lanes` stream over 256 MiB fails with a message that names the limit.
+- The deinterleave decoders refuse a frame that carries a codec header, which
+  the encoder never writes.
 
 ## [0.35.0] - 2026-11-29
 
