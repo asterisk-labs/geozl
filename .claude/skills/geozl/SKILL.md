@@ -74,8 +74,8 @@ recipes that fail. Treat these as starting points, not fixed recommendations.
 - `decompress` returns flat `uint8`; dtype and shape are external metadata. Restore them
   with `.view(dtype).reshape(shape)` and do not guess either value.
 - Recipe spelling is exact. Copy a recipe from `profile`, but remember that it skips
-  failures. `transpose>*` needs 2- to 8-byte elements, `categorical` accepts at most 2-byte elements, and plain `entropy`
-  fails during compression above 2 bytes.
+  failures. `transpose>*` needs 2- to 8-byte elements, `categorical` and plain `entropy`
+  accept at most 2-byte elements.
 - A `Graph` fixes the exact dtype and predictor geometry, while `compress` does not check
   the ndarray shape, only that a row predictor gets whole rows of the graph's width once a
   tile is longer than one row. Keep one graph per intended column count and plane layout.

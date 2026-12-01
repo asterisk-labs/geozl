@@ -298,6 +298,9 @@ static ZL_GraphID build_candidate(ZL_Compressor *c, geozl_predictor p,
 
   switch (t) {
   case GEOZL_TERM_ENTROPY:
+    // ZL_GRAPH_ENTROPY takes 1 or 2 bytes, and wider would fail every compress.
+    if (eltWidth > 2)
+      return ZL_GRAPH_ILLEGAL;
     return chain(c, head, n, ZL_GRAPH_ENTROPY);
   case GEOZL_TERM_FIELD_LZ:
     return chain(c, head, n, ZL_GRAPH_FIELD_LZ);
@@ -777,8 +780,8 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     if (has_err)
       snprintf(errCtx, errCtxSize,
                "method \"%s\" does not apply to %zu-byte elements; the "
-               "transpose terminals need 2 to 8, categorical needs 1 or 2, "
-               "and lanes needs 1, 2, 4 or 8",
+               "transpose terminals need 2 to 8, entropy needs 1 or 2, "
+               "categorical needs 1 or 2, and lanes needs 1, 2, 4 or 8",
                method, eltWidth);
     r = ZL_returnError(ZL_ErrorCode_graph_invalid);
     goto fail;
@@ -1327,9 +1330,10 @@ GEOZL_API int geozl_2d_grid_c(const char *prior, size_t eltWidth, char *names,
            (geozl_terminal)t == GEOZL_TERM_T_ZSTD) &&
           (eltWidth < 2 || eltWidth > 8))
         continue;
-      // categorical's entropy arm tops out at 2, the same place ZL_GRAPH_ENTROPY
-      // does
-      if ((geozl_terminal)t == GEOZL_TERM_CATEGORICAL && eltWidth > 2)
+      // ZL_GRAPH_ENTROPY tops out at 2, and so does categorical's entropy arm
+      if (((geozl_terminal)t == GEOZL_TERM_ENTROPY ||
+           (geozl_terminal)t == GEOZL_TERM_CATEGORICAL) &&
+          eltWidth > 2)
         continue;
       // lanes takes 1, 2, 4 or 8 bytes, the widths its lane header names
       if ((geozl_terminal)t == GEOZL_TERM_LANES && eltWidth != 1 &&

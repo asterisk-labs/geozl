@@ -29,8 +29,7 @@ def _bound(nbytes, coeffs=0):
 
 
 # dstCapacity_tooSmall and internalBuffer_tooSmall, the failures a short buffer
-# causes. A recipe may fail on noise for other reasons, such as entropy on
-# samples wider than 2 bytes.
+# causes. A recipe may fail on noise for other reasons.
 _SHORT = ("(ZL error code 5)", "(ZL error code 71)")
 
 
@@ -120,6 +119,8 @@ def test_lossy_and_nodata_frames_stay_inside_the_bound(dtype, error):
     written = 0
     for name in ("planar>zigzag>entropy", "id>zstd", "planar>zigzag>pfor",
                  "id>lanes", "delta_1d>sparse"):
+        if name == "planar>zigzag>entropy" and tile.itemsize > 2:
+            continue  # entropy takes 1 or 2 bytes
         frame = _frame(tile, geozl.graph(tile, name, error=error, nodata=nodata))
         if frame is not None:
             assert len(frame) <= _bound(tile.nbytes), name

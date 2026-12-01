@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A plain `entropy` terminal is refused when the graph is built for 4- and
+  8-byte elements, where every compress failed inside OpenZL, and the grid for
+  those widths no longer offers it (56 names instead of 64).
+
 ### Fixed
 
 - A graph built with `nodata=value` leaves the sentinel out when it resolves the

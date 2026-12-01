@@ -24,8 +24,8 @@ id><terminal>                     no predictor
 `<terminal>` is one of `entropy`, `field_lz`, `zstd`, `categorical`,
 `transpose>entropy`, `transpose>zstd`, `pfor`, `lanes`, `sparse`.
 
-That gives 72 candidates before width filtering. A 1-byte grid offers 56 and a
-2-byte grid offers 72. Anything else, such as
+That gives 72 candidates before width filtering. A 1-byte grid offers 56, a
+2-byte grid 72, and 4- and 8-byte grids 56. Anything else, such as
 `planar>entropy`, `id>zigzag>entropy` or `planar_zigzag>entropy`, is
 `unknown method`.
 
@@ -65,7 +65,7 @@ bit for bit through their integer representation.
 
 | Terminal | What it does | Element widths | Notes |
 | --- | --- | --- | --- |
-| `entropy` | OpenZL adaptive FSE or Huffman on the numeric stream | 1, 2 only in practice | builds at 4 and 8 bytes but `compress` fails (`Input does not respect conditions for this node`, mentioning `eltWidth != 2`) |
+| `entropy` | OpenZL adaptive FSE or Huffman on the numeric stream | 1, 2 (refused above at build) | |
 | `field_lz` | OpenZL field-aware LZ on the numeric stream | 1, 2, 4, 8 | catches repetition entropy misses |
 | `zstd` | numeric to serial little endian, then Zstandard | 1, 2, 4, 8 | |
 | `categorical` | one pass counts the dominant value's share: all equal goes to `constant`, above 0.95 to `field_lz`, else `entropy`; the frame records the arm | 1, 2 (refused above at build) | cloud masks sit near 0.97, land cover near 0.50 |
@@ -81,11 +81,11 @@ bit for bit through their integer representation.
 | --- | --- | --- | --- |
 | 1 byte (`uint8`, `int8`, `bool`) | 56 | 56 | the three `transpose` terminals |
 | 2 bytes (`uint16`, `int16`, `float16`) | 72 | 72 | none |
-| 4 bytes (`uint32`, `int32`, `float32`) | 64 | 56 | `categorical` at build; plain `entropy` fails at compress |
-| 8 bytes (`uint64`, `int64`, `float64`) | 64 | 56 | same as 4 bytes |
+| 4 bytes (`uint32`, `int32`, `float32`) | 56 | 56 | `categorical` and plain `entropy`, both refused at build |
+| 8 bytes (`uint64`, `int64`, `float64`) | 56 | 56 | same as 4 bytes |
 
-With the default `prior="planar"` the sweep has 14, 18, 16 (14 usable) and 16
-(14 usable) names respectively.
+With the default `prior="planar"` the sweep has 14, 18, 14 and 14 names
+respectively.
 
 ## 5. Fused codecs behind recipe names
 
