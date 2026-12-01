@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   samples.
 - A failed allocation while fitting a SQRT curve is reported as out of memory
   instead of a raster too small to measure.
+- A `lanes` stream over 256 MiB fails with a message that names the limit.
 
 ## [0.35.0] - 2026-11-29
 

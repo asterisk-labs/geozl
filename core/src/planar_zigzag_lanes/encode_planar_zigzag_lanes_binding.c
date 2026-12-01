@@ -24,8 +24,13 @@ ZL_Report EI_geozl_planar_zigzag_lanes(ZL_Encoder *eictx,
 
   const size_t eltWidth = ZL_Input_eltWidth(in);
   const size_t nbElts = ZL_Input_numElts(in);
-  if (!geozl_pivco_lanes_size_ok(nbElts, eltWidth))
+  if (!geozl_pivco_lanes_width_ok(eltWidth))
     return ZL_returnError(ZL_ErrorCode_node_invalid_input);
+  if (!geozl_pivco_lanes_size_ok(nbElts, eltWidth))
+    ZL_ERR(node_invalid_input,
+           "a lanes stream holds at most %zu MiB, and this one is %zu "
+           "elements of width %zu",
+           GEOZL_PIVCO_LANES_MAX_BYTES >> 20, nbElts, eltWidth);
   // The lane histogram counts in unsigned, as OpenZL's encoder does.
   if (nbElts > UINT_MAX)
     return ZL_returnError(ZL_ErrorCode_node_invalid_input);
