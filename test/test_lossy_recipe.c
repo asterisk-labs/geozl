@@ -66,8 +66,10 @@ static void test_fit_geometry(void) {
 
   // Not a rectangle, so there is nothing to measure blocks on.
   CHECK(geozl_lossy_parse("SQRT:MAX_ERROR=0.5N", &r, err, sizeof(err)) == 0);
-  CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, 0, N, err, sizeof(err)) != 0);
-  CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, 7, N, err, sizeof(err)) != 0);
+  CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, 0, N, 0, 0, err,
+                        sizeof(err)) != 0);
+  CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, 7, N, 0, 0, err,
+                        sizeof(err)) != 0);
   CHECK(r.as.sqrt.have_ab == 0);
 
   // A no-op for every family that is not a curveless SQRT.
@@ -76,7 +78,7 @@ static void test_fit_geometry(void) {
   for (unsigned i = 0; i < 4; ++i) {
     CHECK(geozl_lossy_parse(quiet[i], &r, err, sizeof(err)) == 0);
     before = r;
-    CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, SIDE, N, err,
+    CHECK(geozl_lossy_fit(&r, raster, GEOZL_DT_F32, SIDE, N, 0, 0, err,
                           sizeof(err)) == 0);
     CHECK(memcmp(&r, &before, sizeof(r)) == 0);
   }
@@ -88,8 +90,8 @@ static void test_blind_fit(void) {
   geozl_lossy_recipe r;
   char err[256] = {0};
   CHECK(geozl_lossy_parse("SQRT:MAX_ERROR=0.5N", &r, err, sizeof(err)) == 0);
-  if (geozl_lossy_fit(&r, raster, GEOZL_DT_F32, SIDE, N, err, sizeof(err)) !=
-      0) {
+  if (geozl_lossy_fit(&r, raster, GEOZL_DT_F32, SIDE, N, 0, 0, err,
+                      sizeof(err)) != 0) {
     printf("  FAIL the fit found no curve: %s\n", err);
     ++failures;
     return;
@@ -100,7 +102,7 @@ static void test_blind_fit(void) {
 
   // A recipe that already carries a curve is left alone.
   geozl_lossy_recipe again = r;
-  CHECK(geozl_lossy_fit(&again, raster, GEOZL_DT_F32, SIDE, N, err,
+  CHECK(geozl_lossy_fit(&again, raster, GEOZL_DT_F32, SIDE, N, 0, 0, err,
                         sizeof(err)) == 0);
   CHECK(memcmp(&again, &r, sizeof(r)) == 0);
 }
@@ -113,7 +115,7 @@ static void test_resolve(void) {
     geozl_lossy_plan p;
     char err[256] = {0};
     CHECK(geozl_lossy_parse(recipes[i], &r, err, sizeof(err)) == 0);
-    if (geozl_lossy_resolve(&r, raster, GEOZL_DT_F32, N, &p, err,
+    if (geozl_lossy_resolve(&r, raster, GEOZL_DT_F32, N, 0, 0, &p, err,
                             sizeof(err)) != 0) {
       printf("  FAIL resolve refused \"%s\": %s\n", recipes[i], err);
       ++failures;
@@ -134,7 +136,7 @@ static void test_resolve(void) {
   geozl_lossy_plan p;
   char err[256] = {0};
   CHECK(geozl_lossy_parse("SQRT:MAX_ERROR=0.5N", &r, err, sizeof(err)) == 0);
-  CHECK(geozl_lossy_resolve(&r, raster, GEOZL_DT_F32, N, &p, err,
+  CHECK(geozl_lossy_resolve(&r, raster, GEOZL_DT_F32, N, 0, 0, &p, err,
                             sizeof(err)) != 0);
 }
 
@@ -142,7 +144,7 @@ static int plan_for(const char *text, const void *src, int dtype, size_t n,
                     geozl_lossy_plan *plan, char *err, size_t errSize) {
   geozl_lossy_recipe recipe;
   return geozl_lossy_parse(text, &recipe, err, errSize) ||
-         geozl_lossy_resolve(&recipe, src, dtype, n, plan, err, errSize);
+         geozl_lossy_resolve(&recipe, src, dtype, n, 0, 0, plan, err, errSize);
 }
 
 static void test_reuse_domain(void) {
@@ -220,6 +222,57 @@ static void test_reuse_domain(void) {
                                  err, sizeof(err)) != 0);
 }
 
+// A declared sentinel is taken out by the nodata node before the quantizer, so
+// neither the fit nor the grid may see it.
+static void test_a_sentinel_stays_out_of_the_plan(void) {
+  static float holed[N], filled[N], nan[N];
+  const float s = -9999.0f;
+  uint32_t bits;
+  memcpy(&bits, &s, sizeof bits);
+  for (int i = 0; i < N; ++i) {
+    const int hole = i % 997 == 500;
+    holed[i] = hole ? s : raster[i];
+    filled[i] = hole ? raster[i - 1] : raster[i]; // same valid samples
+    nan[i] = hole ? NAN : raster[i];
+  }
+
+  static const char *recipes[] = {"LINEAR:MAX_ERROR=0.5", "LOG:MAX_ERROR=1%",
+                                  "SQRT:MAX_ERROR=0.5N,A=100,B=1"};
+  for (unsigned i = 0; i < 3; ++i) {
+    geozl_lossy_recipe r;
+    geozl_lossy_plan p, q;
+    char err[256] = {0};
+    CHECK(geozl_lossy_parse(recipes[i], &r, err, sizeof(err)) == 0);
+    CHECK(geozl_lossy_resolve(&r, holed, GEOZL_DT_F32, N, 1, bits, &p, err,
+                              sizeof(err)) == 0);
+    CHECK(geozl_lossy_resolve(&r, filled, GEOZL_DT_F32, N, 0, 0, &q, err,
+                              sizeof(err)) == 0);
+    CHECK(memcmp(&p, &q, sizeof(p)) == 0);
+  }
+
+  // The fit skips a block the sentinel reaches as it skips a non-finite one.
+  geozl_lossy_recipe a, b;
+  char err[256] = {0};
+  CHECK(geozl_lossy_parse("SQRT:MAX_ERROR=0.5N", &a, err, sizeof(err)) == 0);
+  b = a;
+  CHECK(geozl_lossy_fit(&a, holed, GEOZL_DT_F32, SIDE, N, 1, bits, err,
+                        sizeof(err)) == 0);
+  CHECK(geozl_lossy_fit(&b, nan, GEOZL_DT_F32, SIDE, N, 0, 0, err,
+                        sizeof(err)) == 0);
+  CHECK(a.as.sqrt.have_ab && a.as.sqrt.a == b.as.sqrt.a &&
+        a.as.sqrt.b == b.as.sqrt.b);
+
+  // A tile of nothing but holes reaches the quantizer as zeros.
+  const float none[4] = {s, s, s, s};
+  for (unsigned i = 0; i < 3; ++i) {
+    geozl_lossy_recipe r;
+    geozl_lossy_plan p;
+    CHECK(geozl_lossy_parse(recipes[i], &r, err, sizeof(err)) == 0);
+    CHECK(geozl_lossy_resolve(&r, none, GEOZL_DT_F32, 4, 1, bits, &p, err,
+                              sizeof(err)) == 0);
+  }
+}
+
 int main(void) {
   build_raster();
   test_routing();
@@ -227,6 +280,7 @@ int main(void) {
   test_blind_fit();
   test_resolve();
   test_reuse_domain();
+  test_a_sentinel_stays_out_of_the_plan();
 
   if (failures) {
     printf("test_lossy_recipe: %d failed\n", failures);

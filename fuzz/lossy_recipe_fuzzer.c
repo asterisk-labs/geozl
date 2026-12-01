@@ -101,7 +101,8 @@ static void mode_fit(const uint8_t *d, size_t n) {
     abort(); // the table is fixed, a failure here is a parser regression
   before = r;
 
-  if (geozl_lossy_fit(&r, src, dtype, width, elts, err, sizeof(err)) != 0) {
+  if (geozl_lossy_fit(&r, src, dtype, width, elts, 0, 0, err, sizeof(err)) !=
+      0) {
     // A refused fit leaves the recipe to be tried against another raster.
     if (memcmp(&r, &before, sizeof(r)) != 0)
       abort();
@@ -126,7 +127,8 @@ static void mode_fit(const uint8_t *d, size_t n) {
 
   // Twice over one raster gives one grid, not two.
   geozl_lossy_recipe again = r;
-  if (geozl_lossy_fit(&again, src, dtype, width, elts, err, sizeof(err)) != 0)
+  if (geozl_lossy_fit(&again, src, dtype, width, elts, 0, 0, err,
+                      sizeof(err)) != 0)
     abort();
   if (memcmp(&again, &r, sizeof(r)) != 0)
     abort();
@@ -155,9 +157,10 @@ static void mode_chain(const uint8_t *d, size_t n) {
   geozl_lossy_plan p;
   if (geozl_lossy_parse(rec, &r, err, sizeof(err)) != 0)
     abort();
-  if (geozl_lossy_fit(&r, src, dtype, width, elts, err, sizeof(err)) != 0)
+  if (geozl_lossy_fit(&r, src, dtype, width, elts, 0, 0, err, sizeof(err)) != 0)
     return; // no geometry or no curve, so there is nothing to resolve
-  if (geozl_lossy_resolve(&r, src, dtype, elts, &p, err, sizeof(err)) != 0)
+  if (geozl_lossy_resolve(&r, src, dtype, elts, 0, 0, &p, err, sizeof(err)) !=
+      0)
     return; // refused, so there is nothing to measure
 
   // Routing in and dispatching out are two switches. This catches them
@@ -186,7 +189,8 @@ static void mode_chain(const uint8_t *d, size_t n) {
 
   // Same raster, same grid, or compress, bench and profile disagree.
   geozl_lossy_plan again;
-  if (geozl_lossy_resolve(&r, src, dtype, elts, &again, err, sizeof(err)) != 0)
+  if (geozl_lossy_resolve(&r, src, dtype, elts, 0, 0, &again, err,
+                          sizeof(err)) != 0)
     abort();
   if (memcmp(&again, &p, sizeof(p)) != 0)
     abort();

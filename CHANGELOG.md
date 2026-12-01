@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A graph built with `nodata=value` leaves the sentinel out when it resolves the
+  lossy grid and fits a SQRT curve. A build tile with holes was refused (SQRT,
+  or LINEAR with a `-FLT_MAX` sentinel) or gave a wider grid than its valid
+  samples.
+- A failed allocation while fitting a SQRT curve is reported as out of memory
+  instead of a raster too small to measure.
+
 ## [0.35.0] - 2026-11-29
 
 ### Added

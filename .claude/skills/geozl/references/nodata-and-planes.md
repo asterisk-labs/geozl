@@ -85,16 +85,13 @@ The codec refuses an empty tile. It runs before the quantizer and the predictor.
 
 ## 3. NoData with bounded error
 
-- In **later tiles** the sentinel is excluded from the lossy domain check.
-- In the **build raster** it is not. `graph()` resolves the quantizer from the raw raster,
-  sentinel included: a `-9999` sentinel widens LINEAR and LOG domains, removes the
-  non-negative clamp (so tiles with real negatives are accepted), and makes SQRT refuse
-  (`a shot bound is defined at or above -A/B ...`). Build from the valid samples, which
-  keeps holes exact and the domain to valid samples:
+- The sentinel is left out of the lossy domain both in the **build raster**, where
+  `graph()` resolves the quantizer and fits a SQRT curve, and in the check on **later
+  tiles**. A raster with holes builds the same grid as its valid samples, and a build
+  raster made only of holes resolves against zeros, the values the nodata stage fills in:
 
   ```python
-  valid = raster[raster != -9999.0]      # 1-D, sentinel free
-  g = geozl.graph(valid, best, width=raster.shape[1], planes=1, error=0.5, nodata=-9999.0)
+  g = geozl.graph(raster, best, width=raster.shape[1], planes=1, error=0.5, nodata=-9999.0)
   frame = geozl.compress(raster, graph=g)
   ```
 

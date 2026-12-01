@@ -237,3 +237,36 @@ def test_a_declared_nodata_value_is_not_part_of_the_lossy_domain():
     out = _back(geozl.compress(tile, graph=g), tile)
     assert (out[tile == -9999] == -9999).all()
     assert np.abs(out[tile != -9999] - tile[tile != -9999]).max() <= 1
+
+
+@pytest.mark.parametrize("error,sentinel", [
+    ("LINEAR:MAX_ERROR=1", -9999.0),
+    ("LINEAR:MAX_ERROR=0.01", float(np.finfo(np.float32).min)),
+    ("LOG:MAX_ERROR=1%", -9999.0),
+    ("SQRT:MAX_ERROR=1N,A=1,B=1", -9999.0),
+])
+def test_a_graph_opened_on_holes_cuts_the_grid_of_its_valid_samples(error, sentinel):
+    base = np.linspace(1, 100, W * W, dtype=np.float32).reshape(W, W)
+    tile = base.copy()
+    tile[1::5, 1::7] = sentinel  # leaves the smallest and largest sample
+    g = geozl.graph(tile, "id>transpose>entropy", error=error, nodata=sentinel)
+    frame = geozl.compress(tile, graph=g)
+    clean = geozl.graph(base, "id>transpose>entropy", error=error, nodata=sentinel)
+    assert frame == geozl.compress(tile, graph=clean)
+    out = _back(frame, tile)
+    assert (out[tile == sentinel] == sentinel).all()
+
+
+def test_a_fitted_graph_opened_on_holes_fits_around_them():
+    rng = np.random.default_rng(0)
+    mu = np.linspace(50, 4000, 256 * 256).reshape(256, 256)
+    tile = (mu + rng.normal(0, np.sqrt(100 + mu))).astype(np.float32)
+    tile[3::37, 5::41] = -9999
+    g = geozl.graph(tile, "id>transpose>entropy", error="SQRT:MAX_ERROR=1N",
+                    nodata=-9999)
+    out = _back(geozl.compress(tile, graph=g), tile)
+    hole = tile == -9999
+    assert (out[hole] == -9999).all()
+    x = tile[~hole].astype(np.float64)
+    # drawn at a=100, b=1; the fitted curve sits near it
+    assert (np.abs(out[~hole] - x) <= 2 * np.sqrt(100 + x)).all()

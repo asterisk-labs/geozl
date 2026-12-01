@@ -287,9 +287,9 @@ ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error,
     return ZL_NODE_ILLEGAL;
   }
   geozl_lossy_plan plan;
-  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, errCtx,
+  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, 0, 0, errCtx,
                       errCtxSize) != 0 ||
-      geozl_lossy_resolve(&recipe, src, dtype, numElts, &plan, errCtx,
+      geozl_lossy_resolve(&recipe, src, dtype, numElts, 0, 0, &plan, errCtx,
                           errCtxSize) != 0)
     return ZL_NODE_ILLEGAL;
   ZL_NodeID node = geozl_node_lossy(c, &plan, dtype);

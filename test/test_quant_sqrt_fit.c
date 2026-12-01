@@ -51,8 +51,8 @@ static void build(void) {
 static void test_recovers_the_curve(void) {
   quant_sqrt_noise n;
   char err[256] = {0};
-  if (quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, &n, err, sizeof(err)) !=
-      0) {
+  if (quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, 0, 0, &n, err,
+                     sizeof(err)) != 0) {
     printf("  FAIL no curve on a raster that has one: %s\n", err);
     ++failures;
     return;
@@ -69,12 +69,14 @@ static void test_refusals(void) {
   char err[256];
 
   // No dynamic range, so nothing separates a from b.
-  CHECK(quant_sqrt_fit(flat, GEOZL_DT_F32, SIDE, SIDE, &n, err, sizeof(err)) !=
-        0);
+  CHECK(quant_sqrt_fit(flat, GEOZL_DT_F32, SIDE, SIDE, 0, 0, &n, err,
+                       sizeof(err)) != 0);
 
   // Too small to hold blocks.
-  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, 4, 4, &n, err, sizeof(err)) != 0);
-  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, 0, 0, &n, err, sizeof(err)) != 0);
+  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, 4, 4, 0, 0, &n, err, sizeof(err)) !=
+        0);
+  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, 0, 0, 0, 0, &n, err, sizeof(err)) !=
+        0);
 
   // A refused fit leaves ok clear, whatever else it wrote.
   CHECK(n.ok == 0);
@@ -85,7 +87,7 @@ static void test_refusals(void) {
 static void test_pooling_beats_its_parts(void) {
   quant_sqrt_noise alone, pooled;
   char err[256] = {0};
-  CHECK(quant_sqrt_fit(bright, GEOZL_DT_F32, SIDE, SIDE, &alone, err,
+  CHECK(quant_sqrt_fit(bright, GEOZL_DT_F32, SIDE, SIDE, 0, 0, &alone, err,
                        sizeof(err)) == 0);
 
   quant_sqrt_accum acc;
@@ -107,7 +109,7 @@ static void test_pooling_beats_its_parts(void) {
 static void test_accum_matches_fit_on_one_raster(void) {
   quant_sqrt_noise one, viaAcc;
   char err[256] = {0};
-  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, &one, err,
+  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, 0, 0, &one, err,
                        sizeof(err)) == 0);
 
   quant_sqrt_accum acc;
@@ -135,8 +137,8 @@ static void test_solve_refuses_null(void) {
   quant_sqrt_noise n;
   CHECK(quant_sqrt_accum_solve(NULL, &n, err, sizeof(err)) != 0);
   CHECK(quant_sqrt_accum_solve(NULL, NULL, err, sizeof(err)) != 0);
-  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, NULL, err, sizeof(err)) !=
-        0);
+  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, SIDE, SIDE, 0, 0, NULL, err,
+                       sizeof(err)) != 0);
 }
 
 // Past the cap the buffer thins itself out, and blocks still counts every block
@@ -156,6 +158,24 @@ static void test_blocks_counts_what_was_measured(void) {
   quant_sqrt_accum_free(&acc);
 }
 
+// A raster this wide cannot have its band allocated, and the fit returns
+// before it reads a sample.
+static void test_out_of_memory_is_not_too_small(void) {
+  if (sizeof(size_t) < 8)
+    return;
+  quant_sqrt_noise n;
+  char err[256] = {0};
+  CHECK(quant_sqrt_fit(wide, GEOZL_DT_F32, (size_t)1 << 44, 10, 0, 0, &n, err,
+                       sizeof(err)) != 0);
+  CHECK(strstr(err, "out of memory") != NULL);
+}
+
+// Under ASan an allocation this large aborts unless it may return NULL.
+const char *__asan_default_options(void);
+const char *__asan_default_options(void) {
+  return "allocator_may_return_null=1";
+}
+
 int main(void) {
   build();
   test_recovers_the_curve();
@@ -165,6 +185,7 @@ int main(void) {
   test_free_of_an_empty_accum();
   test_solve_refuses_null();
   test_blocks_counts_what_was_measured();
+  test_out_of_memory_is_not_too_small();
 
   if (failures) {
     printf("test_quant_sqrt_fit: %d failed\n", failures);

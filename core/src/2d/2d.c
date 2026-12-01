@@ -729,10 +729,13 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     copy_err(errCtx, errCtxSize, "dtype width is not eltWidth");
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
-  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, errCtx,
-                      errCtxSize) != 0 ||
-      geozl_lossy_resolve(&recipe, src, dtype, numElts, &plan, errCtx,
-                          errCtxSize) != 0)
+  // The nodata node takes a declared sentinel out before the quantizer, so the
+  // grid is cut without it, as later tiles are checked without it.
+  const int ignoreValue = nodataMode == GEOZL_NODATA_VALUE;
+  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, ignoreValue,
+                      nodataBits, errCtx, errCtxSize) != 0 ||
+      geozl_lossy_resolve(&recipe, src, dtype, numElts, ignoreValue, nodataBits,
+                          &plan, errCtx, errCtxSize) != 0)
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
 
   e = calloc(1, sizeof(*e));
