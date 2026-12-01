@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   those widths no longer offers it (56 names instead of 64).
 - Every workflow pins its actions by commit SHA and emsdk by tag, and only
   the coverage badge job can write to the repository.
+- The Python package is classified as beta, since nothing is stable before 1.0.
 
 ### Fixed
 
