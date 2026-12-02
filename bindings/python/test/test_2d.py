@@ -506,7 +506,7 @@ def test_profile_rejects_an_empty_prior():
 
 
 def test_profile_raises_the_reason_when_every_graph_fails():
-    with pytest.raises(RuntimeError, match="families are LINEAR, LOG and SQRT"):
+    with pytest.raises(RuntimeError, match="families are LINEAR, LOG, SQRT and WAVELET"):
         geozl.profile(_tile(), error="NOPE:1", reps=1)
 
 

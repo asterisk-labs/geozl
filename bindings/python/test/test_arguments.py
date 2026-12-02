@@ -61,6 +61,12 @@ def test_a_graph_prints_the_codecs_error_and_nodata_add(kwargs, added):
     assert repr(g).startswith(f"<geozl.Graph {added}{METHOD}, uint16,")
 
 
+def test_the_error_of_a_product_adds_no_codec():
+    cube = np.stack([_tile()] * 8)
+    g = geozl.graph(cube, "ec-landsat-l2", error="WAVELET:RMSE=20")
+    assert repr(g).startswith("<geozl.Graph ec-landsat-l2, uint16,")
+
+
 def test_a_graph_prints_nodata_when_it_finds_a_nan():
     tile = _tile(np.float32)
     tile[3, 4] = np.nan
