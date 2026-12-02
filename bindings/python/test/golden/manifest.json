@@ -739,6 +739,114 @@
       "sha256_frame": "0a2d4d24a72af38573a595ba098ae745aa30dd578fe46a6f88e3fc8689afab78"
     },
     {
+      "name": "wavelet-ec-l1c-uint16",
+      "file": "wavelet-ec-l1c-uint16.zl",
+      "codec": "wavelet",
+      "layout": "four groups, two predicted",
+      "graph": "ec-l1c",
+      "error": "WAVELET:RMSE=4",
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        13,
+        64,
+        64
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "33744bb22c62ccaf72b97968b0e55c373ef528e0724058523d09e0ec5fff1b1a",
+      "sha256_frame": "77bebee70a7eecf8bcb353a04bbf7fbdb13201200c05a9b842375d09cb0047ec"
+    },
+    {
+      "name": "wavelet-ec-l2a-uint16",
+      "file": "wavelet-ec-l2a-uint16.zl",
+      "codec": "wavelet",
+      "layout": "clouds, classes and filters",
+      "graph": "ec-l2a",
+      "error": "WAVELET:RMSE=12",
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        12,
+        160,
+        160
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "8ca7b0ae04d44b1fd0df2aa31b35b1a5aa055da762830e7af609b8ba638a37c2",
+      "sha256_frame": "fb82297bb237d52fb532ecb5422d3d7501ce2767044f54b4c123c8280ff69c91"
+    },
+    {
+      "name": "wavelet-ec-landsat-l1-uint16",
+      "file": "wavelet-ec-landsat-l1-uint16.zl",
+      "codec": "wavelet",
+      "layout": "clouds in the bands that B8 predicts",
+      "graph": "ec-landsat-l1",
+      "error": "WAVELET:RMSE=50",
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        11,
+        98,
+        126
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "447f5c5d7cf3f05e62743a8e0b8b156271de76e7975d38e1d67d2b78192ba202",
+      "sha256_frame": "fc766f69e982df6222cabd3ec5c52b7b42c2680ab335712ebeeb4ca59d10f2f0"
+    },
+    {
+      "name": "wavelet-holes-uint16",
+      "file": "wavelet-holes-uint16.zl",
+      "codec": "wavelet",
+      "layout": "holes of some bands in a large tile",
+      "graph": "wavelet>store (low level)",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        3,
+        300,
+        300
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "138ed92c4fff214643041ce385be1fbbd451cf1ba1fe2c5cf2df990394acce4a",
+      "sha256_frame": "e85f24216d6d63b1b2fb4f88b990179e7b63760dcdee9a993e1acb0c578ee76f"
+    },
+    {
+      "name": "wavelet-stored-uint16",
+      "file": "wavelet-stored-uint16.zl",
+      "codec": "wavelet",
+      "layout": "tile of plain samples",
+      "graph": "wavelet>store (low level)",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        2,
+        64,
+        64
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "6a95499379e6838fd0a13ba605243775b4cfdf6ed2afe87839b031c7a03f1d74",
+      "sha256_frame": "e0d4d983599a0849b245ca5890d2091633adf9b50dd7c8c7e6f747d8c67c723c"
+    },
+    {
+      "name": "wavelet-empty-uint16",
+      "file": "wavelet-empty-uint16.zl",
+      "codec": "wavelet",
+      "layout": "tiles without data",
+      "graph": "wavelet>store (low level)",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        2,
+        64,
+        64
+      ],
+      "written_by": "geozl 0.38.0",
+      "sha256_decoded": "4fe7b59af6de3b665b67788cc2f99892ab827efae3a467342b3bb4e3bc8e5bfe",
+      "sha256_frame": "14438b03bda156d14c2493422aab3b9058374285d786706edfe38f42f111f447"
+    },
+    {
       "name": "coeffs-uint16",
       "file": "coeffs-uint16.zl",
       "codec": "coeffs",
