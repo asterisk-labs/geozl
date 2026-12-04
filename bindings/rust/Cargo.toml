@@ -1,0 +1,7 @@
+[package]
+name = "geozl"
+version = "0.1.0"
+edition = "2024"
+description = "Rust bindings to GeoZL via bindgen"
+repository = "https://github.com/asterisk-labs/geozl"
+license = "BSD-3-Clause"
