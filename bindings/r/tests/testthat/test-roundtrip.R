@@ -124,6 +124,9 @@ test_that("a graph keeps its fields and prints them", {
   expect_identical(f$method, "pfor")
   expect_output(print(f), "<geozl_graph> nodata>quant_log>pfor, uint16,",
                 fixed = TRUE)
+  p <- geozl_graph(array(1, c(16, 16, 8)), "ec-landsat-l2", dtype = "UInt16",
+                   error = "WAVELET:RMSE=20")
+  expect_output(print(p), "<geozl_graph> ec-landsat-l2, uint16,", fixed = TRUE)
   hole <- matrix(c(NaN, 1:63), 8)
   expect_output(print(geozl_graph(hole, "lanes")), "<geozl_graph> nodata>lanes,",
                 fixed = TRUE)

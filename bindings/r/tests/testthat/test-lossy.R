@@ -15,7 +15,7 @@ test_that("error expands like the Python API", {
   expect_error(normalize(Inf), "finite")
   expect_error(normalize(TRUE), "logical")
   expect_error(normalize("100%"), "between")
-  expect_error(normalize("abc"), "LINEAR, LOG or SQRT")
+  expect_error(normalize("abc"), "LINEAR, LOG, SQRT or WAVELET")
 })
 
 x <- smooth_raster(64, 48, 200, 3000) +

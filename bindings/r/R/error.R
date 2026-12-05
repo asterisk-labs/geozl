@@ -66,6 +66,6 @@
     return(paste0("LOG:MAX_ERROR=", value, "%"))
   }
   stop(sprintf(paste0("`error` must be a number, a percentage such as \"10%%\", ",
-                      "or a LINEAR, LOG or SQRT recipe, got \"%s\""), error),
+                      "or a LINEAR, LOG, SQRT or WAVELET recipe, got \"%s\""), error),
        call. = FALSE)
 }

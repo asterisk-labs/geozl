@@ -22,7 +22,11 @@ later tile holding them may be accepted, and they then decode to finite
 values. Only a graph with NaN nodata, set or found in \code{x}, keeps NaN.}
 
 \item{method}{A recipe such as \code{"planar_zigzag_pfor"} or
-\code{"planar>zigzag>transpose>entropy"}; see \code{\link[=geozl_profile]{geozl_profile()}}.}
+\code{"planar>zigzag>transpose>entropy"}; see \code{\link[=geozl_profile]{geozl_profile()}}. The methods
+\code{"ec-l1c"}, \code{"ec-l2a"}, \code{"ec-landsat-l1"} and \code{"ec-landsat-l2"} take a
+uint16 raster with one plane for each band of a satellite image and need
+\code{error = "WAVELET:RMSE=V"}, a root mean square error. Their graph takes no
+domain from \code{x}.}
 
 \item{width, planes}{Row width in samples and number of stacked images.}
 

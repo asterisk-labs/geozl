@@ -80,5 +80,5 @@ function _normalize_error(error)
         return "LOG:MAX_ERROR=$value%"
     end
     throw(ArgumentError("`error` must be a number, a percentage such as \"10%\", " *
-                        "or a LINEAR, LOG or SQRT recipe, got $(repr(error))"))
+                        "or a LINEAR, LOG, SQRT or WAVELET recipe, got $(repr(error))"))
 end

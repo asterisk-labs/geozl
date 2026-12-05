@@ -85,7 +85,11 @@
 #'   later tile holding them may be accepted, and they then decode to finite
 #'   values. Only a graph with NaN nodata, set or found in `x`, keeps NaN.
 #' @param method A recipe such as `"planar_zigzag_pfor"` or
-#'   `"planar>zigzag>transpose>entropy"`; see [geozl_profile()].
+#'   `"planar>zigzag>transpose>entropy"`; see [geozl_profile()]. The methods
+#'   `"ec-l1c"`, `"ec-l2a"`, `"ec-landsat-l1"` and `"ec-landsat-l2"` take a
+#'   uint16 raster with one plane for each band of a satellite image and need
+#'   `error = "WAVELET:RMSE=V"`, a root mean square error. Their graph takes no
+#'   domain from `x`.
 #' @param width,planes Row width in samples and number of stacked images.
 #' @param error `NULL` or `0` for lossless, a positive number for an absolute
 #'   bound (LINEAR), a percentage such as `"1%"` (LOG), or a full `LINEAR`,
@@ -131,7 +135,7 @@ geozl_graph <- function(x, method, width = NULL, planes = NULL, error = NULL,
 
 # The codecs that nodata and error put in front of a recipe, as print shows them.
 .added_codecs <- function(nodata_mode, error) {
-  quantizer <- if (!is.null(error))
+  quantizer <- if (!is.null(error) && !startsWith(error, "WAVELET:"))
     paste0("quant_", tolower(sub(":.*", "", error)), ">")
   paste0(if (nodata_mode == 0L) "" else "nodata>", quantizer)
 }

@@ -100,7 +100,8 @@ end
 
 # The codecs that nodata and error put in front of a recipe, as show prints them.
 function _added_codecs(nodata_mode, error)
-    quantizer = error === nothing ? "" : "quant_" * lowercase(first(split(error, ':'))) * ">"
+    quantizer = error === nothing || startswith(error, "WAVELET:") ? "" :
+                "quant_" * lowercase(first(split(error, ':'))) * ">"
     return (nodata_mode == _NODATA_NONE ? "" : "nodata>") * quantizer
 end
 
@@ -195,8 +196,10 @@ reset at each plane; use `width = nx * ny, planes = 1` to predict across bands.
 
 `error` is `nothing` or `0` for lossless, a positive number for an absolute
 bound (LINEAR), a percentage such as `"1%"` (LOG), or a full `LINEAR`, `LOG` or
-`SQRT` recipe. For a lossy graph `x` fixes the domain later tiles are checked
-against, so use data spanning the product.
+`SQRT` recipe. The methods `"ec-l1c"`, `"ec-l2a"`, `"ec-landsat-l1"` and
+`"ec-landsat-l2"` need `"WAVELET:RMSE=V"`, a root mean square error, and a
+`UInt16` raster with one plane for each band. For any other lossy graph `x` fixes
+the domain later tiles are checked against, so use data spanning the product.
 
 `nodata` sets a sentinel, a number or NaN; `missing` values in `x` are stored as
 it. NaN holes in a float raster are found without asking.

@@ -149,6 +149,8 @@ end
     h = GeoZL.graph(x, "pfor"; error = "1%", nodata = 0)
     @test h.method == "pfor"
     @test startswith(repr(h), "GeoZL.Graph(nodata>quant_log>pfor, uint16,")
+    p = GeoZL.graph(ones(UInt16, 16, 16, 8), "ec-landsat-l2"; error = "WAVELET:RMSE=20")
+    @test startswith(repr(p), "GeoZL.Graph(ec-landsat-l2, uint16,")
     hole = Float32.(x)
     hole[3, 4] = NaN
     @test startswith(repr(GeoZL.graph(hole, "lanes")), "GeoZL.Graph(nodata>lanes, float32,")
