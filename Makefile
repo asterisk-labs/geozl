@@ -11,6 +11,7 @@
 # make r-vendor   copy the native sources into the R source package
 # make r-check    vendor, build and R CMD check the R source package
 # make julia      test the Julia package against this checkout's libgeozl
+# make rust       generate the Rust bindings
 # make fuzz       build and run the fuzzers, report in fuzz/out (needs clang)
 # make fuzz-check same, but exits non-zero on any finding, for CI
 # make fuzz-replay replay the saved inputs once and exit
@@ -30,6 +31,7 @@ GEN    ?= Ninja
 FULL   ?= ON
 SAN    ?= OFF
 EMCMAKE ?= emcmake
+CARGO  ?= cargo
 CMAKE  ?= cmake
 JULIA  ?= julia
 
@@ -49,6 +51,7 @@ WASM_BUILD_DIR := core/build-wasm
 PY_DIR     := bindings/python
 R_DIR      := bindings/r
 JL_DIR     := bindings/julia
+RUST_DIR   := bindings/rust
 R_BUILD    := core/build-r
 PY_LIB_DIR := $(PY_DIR)/geozl/_lib
 UNAME      := $(shell uname -s)
@@ -141,7 +144,7 @@ endif
 .PHONY: all build configure lib python test test-c test-san test-notebooks test-notebooks-gpu docs-examples \
         wasm wasm-test fuzz fuzz-build \
         fuzz-seed fuzz-report fuzz-check fuzz-replay clean-fuzz \
-        exhaustive r r-vendor r-check julia \
+        exhaustive r r-vendor r-check julia rust \
         install submodules clean help
 
 all: python
@@ -200,6 +203,9 @@ python: lib
 	  || { echo "missing runtime deps, install: numpy cffi"; exit 1; }
 	$(PYTHON) -m pip install -e $(PY_DIR) -q
 	$(SAN_ENV) $(PYTHON) -c "import geozl; print('geozl', geozl.__version__)"
+
+rust: lib
+	$(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
 
 # Every test/test_*.c links against all kernels, so a new test can call any of
 # them without touching this file.
@@ -400,6 +406,7 @@ clean: clean-fuzz
 	rm -f $(PY_LIB_DIR)/libgeozl.dylib $(PY_LIB_DIR)/libgeozl.so* $(PY_LIB_DIR)/geozl.dll
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	find . -type f -name '*.pyc' -delete
+	$(CARGO) clean --manifest-path $(RUST_DIR)/Cargo.toml
 
 help:
 	@echo "make            build, stage the kernels lib, editable install, smoke load"
@@ -417,6 +424,7 @@ help:
 	@echo "make r-vendor   copy the native sources into the R source package"
 	@echo "make r-check    vendor, build and R CMD check the R source package"
 	@echo "make julia      test the Julia package against this checkout's libgeozl"
+	@echo "make rust       generate the Rust bindings"
 	@echo "make fuzz       build and run the fuzzers, report in fuzz/out (needs clang)"
 	@echo "make fuzz-check run the fuzzers and fail on a finding"
 	@echo "make fuzz-replay run each saved corpus once"
