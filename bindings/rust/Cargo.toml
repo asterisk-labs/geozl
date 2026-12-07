@@ -1,6 +1,6 @@
 [workspace]
-members = ["geozl", "geozl-sys"]
 resolver = "3"
+members = ["geozl", "geozl-sys"]
 
 [workspace.package]
 version = "0.35.0"

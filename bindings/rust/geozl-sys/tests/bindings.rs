@@ -1,6 +1,5 @@
-use std::env;
-use std::fs;
 use std::path::Path;
+use std::{env, fs};
 
 // Fails when the headers changed and src/geozl.rs was not regenerated.
 // GEOZL_WRITE_BINDINGS=1 writes the new file instead.
