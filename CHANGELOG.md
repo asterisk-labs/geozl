@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and CI runs it on Linux.
 - `geozl_version` returns the release a library was built from, and the Python
   package refuses a `libgeozl` or `libgeozl_kernels` from another release.
+- First Rust bindings in `bindings/rust`, by Wei Ji (@weiji14). Not on
+  crates.io yet.
 
 ### Changed
 
