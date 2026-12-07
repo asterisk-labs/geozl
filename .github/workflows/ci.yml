@@ -404,4 +404,4 @@ jobs:
         run: python -m pip install cmake ninja
 
       - name: Test
-        run: make rust
+        run: make test-rust

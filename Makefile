@@ -2,6 +2,7 @@
 # make build      build libgeozl.a and the kernels lib only
 # make test       run the C tests under test/ then pytest
 # make test-c     run the C tests only, builds straight from source
+# make test-rust  run the Rust tests only
 # make exhaustive the C tests over every value of a type, minutes
 # make test-san   run both suites against an ASan and UBSan build
 # make docs-examples run the Python, R and Julia examples in docs/
@@ -208,7 +209,7 @@ RUST_ENV = GEOZL_LIB_DIR=$(abspath $(BUILD_DIR)) \
            $(if $(filter Darwin,$(UNAME)),DYLD_LIBRARY_PATH,LD_LIBRARY_PATH)=$(abspath $(BUILD_DIR))
 
 rust: lib
-	$(RUST_ENV) $(CARGO) test --manifest-path $(RUST_DIR)/Cargo.toml
+	$(RUST_ENV) $(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
 
 # Every test/test_*.c links against all kernels, so a new test can call any of
 # them without touching this file.
@@ -219,6 +220,9 @@ $(CTEST_DIR)/%: test/%.c $(CTEST_KERNELS) $(CTEST_HEADERS)
 test-c: $(CTEST_BINS)
 	@if [ -z "$(CTEST_BINS)" ]; then echo "no C tests under test/"; else \
 	  for t in $(CTEST_BINS); do "$$t" || exit 1; done; fi
+
+test-rust:
+	$(RUST_ENV) $(CARGO) test --manifest-path $(RUST_DIR)/Cargo.toml
 
 test: test-c python
 	@$(PYTHON) -c 'import pytest' 2>/dev/null || { echo "pytest not installed"; exit 1; }
@@ -409,13 +413,14 @@ clean: clean-fuzz
 	rm -f $(PY_LIB_DIR)/libgeozl.dylib $(PY_LIB_DIR)/libgeozl.so* $(PY_LIB_DIR)/geozl.dll
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	find . -type f -name '*.pyc' -delete
-	rm -rf $(RUST_DIR)/target
+	$(CARGO) clean --manifest-path $(RUST_DIR)/Cargo.toml || rm -rf $(RUST_DIR)/target
 
 help:
 	@echo "make            build, stage the kernels lib, editable install, smoke load"
 	@echo "make build      build libgeozl.a and the kernels lib only"
 	@echo "make test       run the C tests under test/ then pytest"
 	@echo "make test-c     run the C tests only, builds straight from source"
+	@echo "make test-rust  run the Rust tests only"
 	@echo "make exhaustive the C tests over every value of a type, minutes"
 	@echo "make test-san   run both suites against an ASan and UBSan build"
 	@echo "make test-notebooks     run the CPU example notebooks, minutes"
