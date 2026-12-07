@@ -91,6 +91,10 @@ def main() -> None:
          f"Version: {r_package_version(version)}"),
         (ROOT / "bindings" / "julia" / "Project.toml",
          r'(?m)^version = ".*"$', f'version = "{version}"'),
+        (ROOT / "bindings" / "rust" / "Cargo.toml",
+         r'(?m)^version = ".*"$', f'version = "{version}"'),
+        (ROOT / "bindings" / "rust" / "Cargo.toml",
+         r'(?m)^(geozl-sys = .*version = "=)[^"]*"', rf'\g<1>{version}"'),
         (ROOT / "tools" / "wasm" / "js" / "package.json",
          r'(?m)^  "version": ".*",$', f'  "version": "{version}",'),
     )

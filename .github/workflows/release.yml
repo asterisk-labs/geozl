@@ -37,6 +37,8 @@ jobs:
           file="$(tr -d '[:space:]' < VERSION)"
           jl="$(sed -n 's/^version = "\(.*\)"$/\1/p' bindings/julia/Project.toml)"
           [ "$jl" = "$file" ] || { echo "::error::bindings/julia/Project.toml $jl != VERSION $file"; exit 1; }
+          rs="$(sed -n 's/^version = "\(.*\)"$/\1/p' bindings/rust/Cargo.toml)"
+          [ "$rs" = "$file" ] || { echo "::error::bindings/rust/Cargo.toml $rs != VERSION $file"; exit 1; }
           js="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' tools/wasm/js/package.json)"
           [ "$js" = "$file" ] || { echo "::error::tools/wasm/js/package.json $js != VERSION $file"; exit 1; }
           echo "version=$file" >> "$GITHUB_OUTPUT"
