@@ -86,6 +86,13 @@ jobs:
       - name: Test
         run: python -m pytest -q bindings/python
 
+      - name: Test Rust
+        if: matrix.arch == 'x64'
+        run: |
+          $env:GEOZL_LIB_DIR = "$PWD\core\build"
+          $env:PATH = "$PWD\core\build;$env:PATH"
+          cargo test --manifest-path bindings/rust/Cargo.toml -p geozl
+
   wasm:
     name: WebAssembly (wasm64)
     runs-on: ubuntu-24.04
