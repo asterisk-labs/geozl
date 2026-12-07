@@ -1,10 +1,13 @@
-[package]
-name = "geozl"
+[workspace]
+members = ["geozl", "geozl-sys"]
+resolver = "3"
+
+[workspace.package]
 version = "0.35.0"
 edition = "2024"
-description = "Rust bindings to GeoZL via bindgen"
+rust-version = "1.85"
 repository = "https://github.com/asterisk-labs/geozl"
 license = "BSD-3-Clause"
 
-[build-dependencies]
-bindgen = "0.73.2"
+[workspace.dependencies]
+geozl-sys = { path = "geozl-sys", version = "=0.35.0" }

@@ -204,8 +204,11 @@ python: lib
 	$(PYTHON) -m pip install -e $(PY_DIR) -q
 	$(SAN_ENV) $(PYTHON) -c "import geozl; print('geozl', geozl.__version__)"
 
+RUST_ENV = GEOZL_LIB_DIR=$(abspath $(BUILD_DIR)) \
+           $(if $(filter Darwin,$(UNAME)),DYLD_LIBRARY_PATH,LD_LIBRARY_PATH)=$(abspath $(BUILD_DIR))
+
 rust: lib
-	$(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
+	$(RUST_ENV) $(CARGO) test --manifest-path $(RUST_DIR)/Cargo.toml
 
 # Every test/test_*.c links against all kernels, so a new test can call any of
 # them without touching this file.
@@ -406,7 +409,7 @@ clean: clean-fuzz
 	rm -f $(PY_LIB_DIR)/libgeozl.dylib $(PY_LIB_DIR)/libgeozl.so* $(PY_LIB_DIR)/geozl.dll
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	find . -type f -name '*.pyc' -delete
-	$(CARGO) clean --manifest-path $(RUST_DIR)/Cargo.toml
+	rm -rf $(RUST_DIR)/target
 
 help:
 	@echo "make            build, stage the kernels lib, editable install, smoke load"

@@ -66,6 +66,13 @@ dependencies = [
 name = "geozl"
 version = "0.35.0"
 dependencies = [
+ "geozl-sys",
+]
+
+[[package]]
+name = "geozl-sys"
+version = "0.35.0"
+dependencies = [
  "bindgen",
 ]
 
