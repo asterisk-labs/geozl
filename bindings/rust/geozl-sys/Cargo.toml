@@ -1,0 +1,13 @@
+[package]
+name = "geozl-sys"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Rust bindings to GeoZL via bindgen"
+repository.workspace = true
+license.workspace = true
+links = "geozl"
+exclude = ["tests/bindings.rs"]
+
+[dev-dependencies]
+bindgen = "0.73.2"
