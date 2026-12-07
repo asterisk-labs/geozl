@@ -1,1 +1,1 @@
-#include "../../core/include/geozl/geozl.h"
+#include "geozl/geozl.h"
