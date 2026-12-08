@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the coverage badge job and the release publish job can write to the
   repository.
 - The Python package is classified as beta, since nothing is stable before 1.0.
+- The Python package supports Python 3.11 through 3.15.
 
 ### Fixed
 

@@ -256,7 +256,7 @@ packing, so the cross-reader test can compare two independent bindings.
 
 CI (`.github/workflows/ci.yml`) on every push and pull request:
 
-- Tests on Python 3.11 to 3.14 with `make python FULL=ON`; ruff and mypy on 3.12; Python
+- Tests on Python 3.11 to 3.15 with `make python FULL=ON`; ruff and mypy on 3.12; Python
   coverage badge committed on `main`.
 - Golden frame decode on macOS arm64.
 - Sanitizers with `FULL=OFF` and with the full library (the latter covers `2d.c`).
