@@ -9,5 +9,5 @@ license.workspace = true
 links = "geozl"
 exclude = ["tests/bindings.rs"]
 
-[dev-dependencies]
-bindgen = "0.73.2"
+[build-dependencies]
+bindgen = "0.73"
