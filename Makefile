@@ -221,9 +221,9 @@ test-c: $(CTEST_BINS)
 	@if [ -z "$(CTEST_BINS)" ]; then echo "no C tests under test/"; else \
 	  for t in $(CTEST_BINS); do "$$t" || exit 1; done; fi
 
-test-rust:
+test-rust: rust
 	git diff --exit-code bindings/rust/geozl-sys/src/geozl.rs \
-        || { echo "src/geozl.rs is stale, run GEOZL_WRITE_BINDINGS=1 make rust"; exit 1; }
+        || { echo "src/geozl.rs differs from the committed file, commit the regenerated bindings"; exit 1; }
 	$(RUST_ENV) $(CARGO) test --manifest-path $(RUST_DIR)/Cargo.toml
 
 test: test-c python

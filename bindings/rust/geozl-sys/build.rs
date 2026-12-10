@@ -4,6 +4,7 @@ use std::path::PathBuf;
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=GEOZL_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=GEOZL_WRITE_BINDINGS");
 
     // GEOZL_LIB_DIR is the folder with the library the linker needs, libgeozl.so,
     // libgeozl.dylib or geozl.lib. Without it the linker looks in the system paths.
@@ -27,7 +28,7 @@ fn main() {
     // Tell cargo to tell rustc to link the geozl shared library.
     println!("cargo:rustc-link-lib=dylib=geozl");
 
-    // Skip bindings generation if GEOZL_WRITE_BINDINGS=0 or unset
+    // Skip bindings generation unless GEOZL_WRITE_BINDINGS is set
     if std::env::var("GEOZL_WRITE_BINDINGS").is_err() {
         return;
     }
