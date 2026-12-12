@@ -13,8 +13,9 @@ publication, so review the candidate and its CI artifacts first.
   rebuild after an update.
 - Prebuilt Python wheels target Linux x86-64 with CUDA and macOS arm64 with
   Metal. The platform matrix also checks source builds elsewhere.
-- The OpenZL pin is the integrated `dev` commit `b7f498b`. Check frame
-  compatibility with the Python OpenZL 0.3.x dependency before changing it.
+- The OpenZL pin is the `v0.3.0` release, the OpenZL of the Python `openzl`
+  0.3.x dependency and of the `openzl-sys` 0.3.0 crate. Check frame
+  compatibility with both before changing it.
 
 ## Validate the candidate
 

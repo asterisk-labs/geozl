@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pin OpenZL to `v0.3.0`, the release of the `openzl` wheel and `openzl-sys`.
+  R loses the OpenZL abort and log hooks until the next OpenZL release.
 - `geozl_node_quant` takes `nodataMode` and `nodataBits` after `dtype`, as the
   `geozl_2d_*` calls do, and leaves a value sentinel out of the fit and the
   grid. Callers add `GEOZL_NODATA_NONE, 0` to keep the old behaviour.
