@@ -209,7 +209,7 @@ RUST_ENV = GEOZL_LIB_DIR=$(abspath $(BUILD_DIR)) \
            $(if $(filter Darwin,$(UNAME)),DYLD_LIBRARY_PATH,LD_LIBRARY_PATH)=$(abspath $(BUILD_DIR))
 
 rust: lib
-	$(RUST_ENV) $(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
+	GEOZL_WRITE_BINDINGS=1 $(RUST_ENV) $(CARGO) build --manifest-path $(RUST_DIR)/Cargo.toml
 
 # Every test/test_*.c links against all kernels, so a new test can call any of
 # them without touching this file.
@@ -222,6 +222,8 @@ test-c: $(CTEST_BINS)
 	  for t in $(CTEST_BINS); do "$$t" || exit 1; done; fi
 
 test-rust: rust
+	git diff --exit-code bindings/rust/geozl-sys/src/geozl.rs \
+        || { echo "src/geozl.rs differs from the committed file, commit the regenerated bindings"; exit 1; }
 	$(RUST_ENV) $(CARGO) test --manifest-path $(RUST_DIR)/Cargo.toml
 
 test: test-c python
