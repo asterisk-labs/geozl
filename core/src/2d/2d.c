@@ -298,6 +298,9 @@ static ZL_GraphID build_candidate(ZL_Compressor *c, geozl_predictor p,
 
   switch (t) {
   case GEOZL_TERM_ENTROPY:
+    // ZL_GRAPH_ENTROPY takes 1 or 2 bytes, and wider would fail every compress.
+    if (eltWidth > 2)
+      return ZL_GRAPH_ILLEGAL;
     return chain(c, head, n, ZL_GRAPH_ENTROPY);
   case GEOZL_TERM_FIELD_LZ:
     return chain(c, head, n, ZL_GRAPH_FIELD_LZ);
@@ -681,22 +684,8 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
 
-  // No node takes any other mode, and that failure would blame the method.
-  if (nodataMode != GEOZL_NODATA_NONE && nodataMode != GEOZL_NODATA_NAN &&
-      nodataMode != GEOZL_NODATA_VALUE) {
-    copy_err(errCtx, errCtxSize, "unknown nodata mode");
+  if (geozl_nodata_refused(nodataMode, dtype, errCtx, errCtxSize))
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
-  }
-  // NaN mode reads each sample's bits as a float of its width. An integer has
-  // no NaN, and under a quantizer the samples shaped like one become holes
-  // outside the bound.
-  if (nodataMode == GEOZL_NODATA_NAN && dtype <= GEOZL_DT_LAST_INT) {
-    geozl_recipe_fail(errCtx, errCtxSize,
-                      "NaN nodata needs a float dtype, and dtype %d is an "
-                      "integer",
-                      dtype);
-    return ZL_returnError(ZL_ErrorCode_parameter_invalid);
-  }
   // The node reads the sentinel at the dtype, and refuses every tile otherwise.
   if (nodataMode == GEOZL_NODATA_VALUE &&
       geozl_dtype_width(dtype) != eltWidth) {
@@ -729,10 +718,13 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     copy_err(errCtx, errCtxSize, "dtype width is not eltWidth");
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
-  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, errCtx,
-                      errCtxSize) != 0 ||
-      geozl_lossy_resolve(&recipe, src, dtype, numElts, &plan, errCtx,
-                          errCtxSize) != 0)
+  // The nodata node takes a declared sentinel out before the quantizer, so the
+  // grid is cut without it, as later tiles are checked without it.
+  const int ignoreValue = nodataMode == GEOZL_NODATA_VALUE;
+  if (geozl_lossy_fit(&recipe, src, dtype, width, numElts, ignoreValue,
+                      nodataBits, errCtx, errCtxSize) != 0 ||
+      geozl_lossy_resolve(&recipe, src, dtype, numElts, ignoreValue, nodataBits,
+                          &plan, errCtx, errCtxSize) != 0)
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
 
   e = calloc(1, sizeof(*e));
@@ -774,8 +766,8 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
     if (has_err)
       snprintf(errCtx, errCtxSize,
                "method \"%s\" does not apply to %zu-byte elements; the "
-               "transpose terminals need 2 to 8, categorical needs 1 or 2, "
-               "and lanes needs 1, 2, 4 or 8",
+               "transpose terminals need 2 to 8, entropy needs 1 or 2, "
+               "categorical needs 1 or 2, and lanes needs 1, 2, 4 or 8",
                method, eltWidth);
     r = ZL_returnError(ZL_ErrorCode_graph_invalid);
     goto fail;
@@ -861,6 +853,13 @@ static ZL_Report graph_run(geozl_2d_graph *e, const void *src, size_t numElts,
     geozl_recipe_fail(errCtx, errCtxSize,
                       "%zu samples do not divide into rows of %u", numElts,
                       (unsigned)e->width);
+    return ZL_returnError(ZL_ErrorCode_parameter_invalid);
+  }
+  if (e->pred != GEOZL_PRED_ID && e->pred != GEOZL_PRED_DELTA_1D &&
+      (e->width == 0 || e->width > numElts) && numElts > UINT32_MAX) {
+    geozl_recipe_fail(errCtx, errCtxSize,
+                      "a row holds at most %u samples, and this one is %zu",
+                      (unsigned)UINT32_MAX, numElts);
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
   if (e->plan.family != GEOZL_LOSSY_NONE) {
@@ -1324,9 +1323,10 @@ GEOZL_API int geozl_2d_grid_c(const char *prior, size_t eltWidth, char *names,
            (geozl_terminal)t == GEOZL_TERM_T_ZSTD) &&
           (eltWidth < 2 || eltWidth > 8))
         continue;
-      // categorical's entropy arm tops out at 2, the same place ZL_GRAPH_ENTROPY
-      // does
-      if ((geozl_terminal)t == GEOZL_TERM_CATEGORICAL && eltWidth > 2)
+      // ZL_GRAPH_ENTROPY tops out at 2, and so does categorical's entropy arm
+      if (((geozl_terminal)t == GEOZL_TERM_ENTROPY ||
+           (geozl_terminal)t == GEOZL_TERM_CATEGORICAL) &&
+          eltWidth > 2)
         continue;
       // lanes takes 1, 2, 4 or 8 bytes, the widths its lane header names
       if ((geozl_terminal)t == GEOZL_TERM_LANES && eltWidth != 1 &&

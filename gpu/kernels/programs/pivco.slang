@@ -8,8 +8,10 @@
 typedef uint8_t Elt;
 #elif ELT_BYTES == 2
 typedef uint16_t Elt;
+#elif ELT_BYTES == 4
+typedef uint32_t Elt;
 #else
-#error "ELT_BYTES must be 1 or 2"
+#error "ELT_BYTES must be 1, 2 or 4"
 #endif
 
 #define PFOR_BYTES 1

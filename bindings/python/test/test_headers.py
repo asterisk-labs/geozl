@@ -268,8 +268,8 @@ def test_the_c_reader_rejects_a_delta_w_plane_count_too():
         geozl.decompress(_delta_w_with_a_plane_count(), verify=False)
 
 
-def _forged_lanes(dtype, n, n0, width1):
-    """Deinterleave's frame with lanes its encoder never writes."""
+def _forged_lanes(dtype, n, n0, width1, header=b""):
+    """Deinterleave's frame with lanes or a header its encoder never writes."""
     from geozl.lossless.deinterleave import _desc
 
     class Forged(zl.CustomEncoder):
@@ -277,6 +277,8 @@ def _forged_lanes(dtype, n, n0, width1):
             return _desc
 
         def encode(self, state):
+            if header:
+                state.send_codec_header(header)
             inp = state.inputs[0]
             src = inp.content.as_nparray().view(np.uint8)
             cut = n0 * inp.elt_width
@@ -315,3 +317,17 @@ def test_deinterleave_decoder_rejects_lanes_the_encoder_never_writes(
 def test_the_c_reader_rejects_those_lanes_too(dtype, n, n0, width1):
     with pytest.raises(RuntimeError, match="(?s)Corruption.*deinterleave"):
         geozl.decompress(_forged_lanes(dtype, n, n0, width1), verify=False)
+
+
+def test_deinterleave_decoder_rejects_a_header():
+    # the lanes are the encoder's own, only the header is extra
+    frame = _forged_lanes(np.uint16, 1024, 512, 2, header=b"\x01")
+    with pytest.raises(Exception, match="header where the encoder writes none"):
+        _decode(frame)
+
+
+@pytest.mark.skipif(not _FULL, reason="libgeozl not built, rebuild with FULL=ON")
+def test_the_c_reader_rejects_that_header_too():
+    frame = _forged_lanes(np.uint16, 1024, 512, 2, header=b"\x01")
+    with pytest.raises(RuntimeError, match="header where the encoder writes none"):
+        geozl.decompress(frame, verify=False)

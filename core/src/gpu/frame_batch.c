@@ -16,7 +16,7 @@ int geozl_gpu_frame_batch_inspect(const void *const frames[],
                                   size_t errorCapacity) {
   if (frames == NULL || frameSizes == NULL || outputSizes == NULL ||
       info == NULL || frameCount == 0 || frameCount > UINT32_MAX ||
-      (elementBytes != 1 && elementBytes != 2))
+      (elementBytes != 1 && elementBytes != 2 && elementBytes != 4))
     return geozl_gpu_error(error, errorCapacity, "invalid GPU frame batch");
 
   *info = (GeozlGpuFrameBatchInfo){0};

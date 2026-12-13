@@ -118,11 +118,11 @@ Integer LINEAR and every LOG grid span the whole dtype, so a tile of any magnitu
 keeps its bound there and only the sign can leave the grid. The check refuses exactly
 the tiles the grid cannot hold to its bound.
 
-A declared sentinel (`nodata=value`) is ignored by the check in later tiles, **but not
-when the plan is resolved**: a sentinel inside the build raster widens LINEAR and LOG
-domains, drops the non-negative clamp, and makes SQRT refuse values below `-A/B`. Build
-from valid samples (`nodata-and-planes.md` section 3). Non-finite values are ignored by
-the check too (only LOG counts `-inf` as a negative), and that is the NaN trap in section 6.
+A declared sentinel (`nodata=value`) is left out both when the plan is resolved (and a
+SQRT curve fitted) from the build raster and by the check in later tiles, so a build
+raster with holes gives the same grid as its valid samples (`nodata-and-planes.md`
+section 3). Non-finite values are ignored by the check too (only LOG counts `-inf` as
+a negative), and that is the NaN trap in section 6.
 
 Build patterns that satisfy the domain:
 

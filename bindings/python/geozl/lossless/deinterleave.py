@@ -45,6 +45,8 @@ class DeinterleaveDecoder(_ext.CustomDecoder):
         return _desc
 
     def decode(self, state):
+        if len(bytes(state.codec_header)) != 0:
+            raise ValueError(f"{_NAME}: a header where the encoder writes none")
         a = state.singleton_inputs[0]
         b = state.singleton_inputs[1]
         if a.elt_width != b.elt_width or a.num_elts - b.num_elts not in (0, 1):

@@ -7,6 +7,7 @@
 
 #include "openzl/zl_compress.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,11 +38,34 @@ static void *read_file(const char *path, size_t *size) {
   return data;
 }
 
+// 4-byte cases store float32 bit patterns, as a float raster would.
+static int dtype_of(size_t elementBytes) {
+  return elementBytes == 1   ? GEOZL_DT_U8
+         : elementBytes == 2 ? GEOZL_DT_U16
+                             : GEOZL_DT_F32;
+}
+
+static void put_value(uint8_t *dst, uint32_t value, size_t elementBytes) {
+  if (elementBytes == 1)
+    *dst = (uint8_t)value;
+  else if (elementBytes == 2) {
+    const uint16_t narrow = (uint16_t)value;
+    memcpy(dst, &narrow, 2);
+  } else
+    memcpy(dst, &value, 4);
+}
+
+static uint32_t float_bits(float value) {
+  uint32_t bits;
+  memcpy(&bits, &value, 4);
+  return bits;
+}
+
 static int compress_frame(Frame *frame, const void *input, size_t elements,
                           size_t elementBytes, uint32_t width, uint32_t planes,
                           char *error, size_t errorCapacity) {
   geozl_2d_graph *graph = NULL;
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
+  const int dtype = dtype_of(elementBytes);
   if (geozl_2d_graph_open_c(&graph, "planar>zigzag>lanes", width,
                             planes, NULL, dtype, GEOZL_NODATA_NONE, 0, input,
                             elements, elementBytes, error, errorCapacity) != 0)
@@ -89,19 +113,21 @@ static int check_id_pivco(GeozlPivcoGpuDecoder *decoder, size_t elementBytes,
   if (input == NULL)
     return 1;
   for (size_t i = 0; i < count; ++i) {
-    const uint16_t value =
+    uint32_t value =
         dominant && i % 20 != 0
-            ? UINT16_C(0x813F)
-            : (uint16_t)skewed_symbol(i) |
-                  ((uint16_t)skewed_symbol(i / 10 + i / 97) << 8);
-    if (elementBytes == 1)
-      input[i] = (uint8_t)value;
-    else
-      memcpy(input + i * 2, &value, 2);
+            ? UINT32_C(0x813F)
+            : (uint32_t)skewed_symbol(i) |
+                  ((uint32_t)skewed_symbol(i / 10 + i / 97) << 8);
+    if (elementBytes == 4)
+      value = dominant && i % 20 != 0
+                  ? float_bits(273.15f)
+                  : float_bits(250.0f + (float)skewed_symbol(i) / 8.0f +
+                               (float)(i % 97) / 32.0f);
+    put_value(input + i * elementBytes, value, elementBytes);
   }
 
   const char *recipe = "id>lanes";
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
+  const int dtype = dtype_of(elementBytes);
   char error[512] = {0};
   geozl_2d_graph *graph = NULL;
   if (geozl_2d_graph_open_c(&graph, recipe, count, 1, NULL, dtype,
@@ -182,23 +208,26 @@ static int run_case(const char *modulePath, size_t elementBytes) {
     return 1;
 
   for (size_t i = 0; i < regularElements; ++i) {
-    const uint16_t value = (uint16_t)(i * 7u + i / regularWidth);
-    if (elementBytes == 1)
-      expected[i] = (uint8_t)value;
-    else
-      memcpy(expected + i * 2, &value, 2);
+    // A smooth float field: neighbours share sign, exponent and high mantissa.
+    const uint32_t value =
+        elementBytes == 4
+            ? float_bits(1500.0f +
+                         100.0f * sinf((float)(i % regularWidth) / 40.0f) +
+                         3.0f * (float)(i / regularWidth))
+            : (uint32_t)(i * 7u + i / regularWidth);
+    put_value(expected + i * elementBytes, value, elementBytes);
   }
-  const uint16_t constantValue = elementBytes == 1 ? 123 : 1234;
+  const uint32_t constantValue = elementBytes == 1   ? 123
+                                 : elementBytes == 2 ? 1234
+                                                     : float_bits(-9999.0f);
   for (size_t i = 0; i < constantElements; ++i)
-    memcpy(expected + regularBytes + i * elementBytes, &constantValue,
-           elementBytes);
+    put_value(expected + regularBytes + i * elementBytes, constantValue,
+              elementBytes);
   for (size_t i = 0; i < rawElements; ++i) {
-    const uint16_t value = (uint16_t)(i * 97u + 31u);
-    uint8_t *dst = expected + regularBytes + constantBytes + i * elementBytes;
-    if (elementBytes == 1)
-      *dst = (uint8_t)value;
-    else
-      memcpy(dst, &value, 2);
+    const uint32_t value = elementBytes == 4 ? float_bits((float)i * 0.37f - 2.5f)
+                                             : (uint32_t)(i * 97u + 31u);
+    put_value(expected + regularBytes + constantBytes + i * elementBytes,
+              value, elementBytes);
   }
 
   char error[512] = {0};
@@ -314,11 +343,12 @@ fail:
 }
 
 int main(int argc, char **argv) {
-  if (argc != 3) {
-    fprintf(stderr, "usage: test_pivco_e2e pzv1.metal|ptx pzv2.metal|ptx\n");
+  if (argc != 4) {
+    fprintf(stderr, "usage: test_pivco_e2e pzv1.metal|ptx pzv2.metal|ptx "
+                    "pzv4.metal|ptx\n");
     return 2;
   }
-  if (run_case(argv[1], 1) || run_case(argv[2], 2))
+  if (run_case(argv[1], 1) || run_case(argv[2], 2) || run_case(argv[3], 4))
     return 1;
   puts("test_pivco_e2e: ok");
   return 0;

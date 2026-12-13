@@ -22,10 +22,11 @@ Public headers live in `core/include/geozl/`. `geozl.h` includes all of them exc
 
 ## 2. What `geozl.h` declares
 
-Decoders and CTids:
+Decoders, CTids and the version:
 
 ```c
 ZL_Report geozl_register_decoders(ZL_DCtx *dctx);   // every geozl codec
+const char *geozl_version(void);   // VERSION the library was built from
 int geozl_owns_ctid(uint32_t ctid);
 int geozl_ctid_is_lossy(uint32_t ctid);
 ```
@@ -56,8 +57,11 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c, const quant_sqrt_params *param
 // runs. src fixes the grid and later tiles are not checked against it. A SQRT
 // recipe without A and B reads src as rows of width samples for its fit.
 // ZL_NODE_ILLEGAL on failure, including a lossless recipe, with errCtx set.
+// nodataMode and nodataBits as in geozl_2d_*: VALUE keeps the sentinel out of the
+// fit and the grid, NAN needs a float dtype. Put geozl_node_nodata in front.
 ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error, uint32_t width, int dtype,
-                           const void *src, size_t numElts, char *errCtx, size_t errCtxSize);
+                           int nodataMode, uint64_t nodataBits, const void *src,
+                           size_t numElts, char *errCtx, size_t errCtxSize);
 
 typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2 } geozl_nodata_mode;
 // VALUE mode needs the sample dtype. The geozl_2d_* calls refuse NAN with an

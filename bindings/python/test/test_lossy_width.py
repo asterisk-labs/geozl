@@ -14,7 +14,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-METHOD = b"planar>zigzag>entropy"
+METHOD = b"planar>zigzag>field_lz"
 PARAMETER_INVALID = 21  # ZL_ErrorCode_parameter_invalid
 F64 = dtype_code(np.dtype(np.float64))
 U16 = dtype_code(np.dtype(np.uint16))

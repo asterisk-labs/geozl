@@ -1,0 +1,11 @@
+[package]
+name = "geozl"
+description = "Rust bindings to libgeozl, the geospatial codec extensions for OpenZL."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+geozl-sys.workspace = true

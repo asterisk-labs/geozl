@@ -11,6 +11,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A `geozl` codec for Zarr format 3, registered through the `zarr.codecs`
   entry point. Install it with `pip install geozl[zarr]`.
+- The GPU plan fuzzer and the mock decode test cover 4-byte `lanes` frames.
+- `make -C gpu/proto check SAN=ON` runs the GPU host tests under ASan and UBSan,
+  and CI runs it on Linux.
+- `geozl_version` returns the release a library was built from, and the Python
+  package refuses a `libgeozl` or `libgeozl_kernels` from another release.
+- First Rust bindings in `bindings/rust`, by Wei Ji (@weiji14). Not on
+  crates.io yet.
+
+### Changed
+
+- Pin OpenZL to `v0.3.0`, the release of the `openzl` wheel and `openzl-sys`.
+  R loses the OpenZL abort and log hooks until the next OpenZL release.
+- `geozl_node_quant` takes `nodataMode` and `nodataBits` after `dtype`, as the
+  `geozl_2d_*` calls do, and leaves a value sentinel out of the fit and the
+  grid. Callers add `GEOZL_NODATA_NONE, 0` to keep the old behaviour.
+- A plain `entropy` terminal is refused when the graph is built for 4- and
+  8-byte elements, where every compress failed inside OpenZL, and the grid for
+  those widths no longer offers it (56 names instead of 64).
+- Every workflow pins its actions by commit SHA and emsdk by tag, and only
+  the coverage badge job and the release publish job can write to the
+  repository.
+- The Python package is classified as beta, since nothing is stable before 1.0.
+- The Python package supports Python 3.11 through 3.15.
+
+### Fixed
+
+- A one-row tile of more than 2^32 samples is refused with a message instead of
+  failing inside a 2D predictor, or of being coded as rows of the truncated
+  width when the predictor node runs without a width.
+- A graph built with `nodata=value` leaves the sentinel out when it resolves the
+  lossy grid and fits a SQRT curve. A build tile with holes was refused (SQRT,
+  or LINEAR with a `-FLT_MAX` sentinel) or gave a wider grid than its valid
+  samples.
+- A failed allocation while fitting a SQRT curve is reported as out of memory
+  instead of a raster too small to measure.
+- A `lanes` stream over 256 MiB fails with a message that names the limit.
+- The deinterleave decoders refuse a frame that carries a codec header, which
+  the encoder never writes.
+
+## [0.35.0] - 2026-11-29
+
+### Added
+
+- CUDA and Metal decode 4-byte `lanes` frames (`id>lanes`,
+  `planar>zigzag>lanes`) on the device, so `float32`, `int32` and `uint32`
+  rasters no longer stage through the host. The frame format is unchanged, so
+  existing frames gain this with the new library.
+
+### Changed
+
+- Release builds of the shared library leave out the debug information that
+  OpenZL compiles in, so wheels and archives are much smaller.
+  `RelWithDebInfo` builds keep it.
+
+## [0.34.1] - 2026-11-29
+
+### Fixed
+
+- `LICENSE` now carries the standard BSD 3-Clause text. The previous file
+  shortened the warranty disclaimer.
 
 ## [0.34.0] - 2026-11-20
 
@@ -894,7 +954,9 @@ First release.
   `register_decoders` for reading frames back.
 - A libFuzzer harness over the decode path.
 
-[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/asterisk-labs/geozl/compare/v0.34.1...v0.35.0
+[0.34.1]: https://github.com/asterisk-labs/geozl/compare/v0.34.0...v0.34.1
 [0.34.0]: https://github.com/asterisk-labs/geozl/compare/v0.33.0...v0.34.0
 [0.33.0]: https://github.com/asterisk-labs/geozl/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/asterisk-labs/geozl/compare/v0.31.0...v0.32.0

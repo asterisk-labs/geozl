@@ -74,7 +74,7 @@ def test_a_method_the_sample_width_refuses_is_an_invalid_graph():
 
 def test_a_lossy_tile_outside_the_grid_is_an_invalid_request():
     tile = _tile(np.float32)
-    g = geozl.graph(tile, "planar>zigzag>entropy", error=1)
+    g = geozl.graph(tile, "planar>zigzag>transpose>entropy", error=1)
     with pytest.raises(ValueError, match=r"^geozl.compress failed \(method=") as caught:
         geozl.compress(-tile, g)
     assert isinstance(caught.value, geozl.GeoZLError)

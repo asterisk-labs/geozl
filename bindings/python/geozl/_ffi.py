@@ -1,4 +1,5 @@
 import ctypes.util
+import importlib.metadata as md
 import os
 from pathlib import Path
 
@@ -101,6 +102,7 @@ unsigned geozl_simd_built(void);
 unsigned geozl_simd_cpu(void);
 int geozl_simd_active(void);
 const char* geozl_simd_name(int path);
+const char* geozl_version(void);
 """
 
 ffi = FFI()
@@ -122,12 +124,33 @@ def _bundled_lib():
     return _bundled("geozl_kernels")
 
 
+def _pep440(version):
+    base, _, pre = version.partition("-")
+    phase, _, number = pre.partition(".")
+    return base + {"alpha": "a", "beta": "b", "rc": "rc"}.get(phase, phase) + number
+
+
+def _same_release(path, handle):
+    try:
+        package = md.version("geozl")
+    except md.PackageNotFoundError:
+        return handle  # not installed, nothing to compare
+    try:
+        built = ffi.string(handle.geozl_version()).decode()
+    except AttributeError:
+        built = "a release without geozl_version"
+    if _pep440(built) != package:
+        raise OSError(f"{path} is geozl {built} but the package is {package}, "
+                      "rebuild or reinstall so both come from one release")
+    return handle
+
+
 def _load_lib():
     candidate = (os.environ.get("GEOZL_LIB") or _bundled_lib()
                  or ctypes.util.find_library("geozl_kernels"))
     if candidate is None:
         raise OSError("libgeozl_kernels not found, set GEOZL_LIB to its path")
-    return ffi.dlopen(candidate)
+    return _same_release(candidate, ffi.dlopen(candidate))
 
 
 lib = _load_lib()
@@ -145,7 +168,7 @@ def _load_lib_full():
                      or ctypes.util.find_library("geozl"))
         if candidate is None:
             raise OSError("libgeozl not found, set GEOZL_FULL_LIB to its path")
-        _lib_full = ffi.dlopen(candidate)
+        _lib_full = _same_release(candidate, ffi.dlopen(candidate))
     return _lib_full
 
 

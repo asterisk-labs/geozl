@@ -6,6 +6,8 @@ SLANGC ?= slangc
 PYTHON ?= python3
 # Extra cmake options for the static GeoZL, e.g. -DGEOZL_WERROR=ON.
 CMAKE_FLAGS ?=
+# SAN=ON builds the host tests and their static GeoZL with ASan and UBSan.
+SAN ?= OFF
 SLANG_VERSION := 2026.19
 UNAME := $(shell uname -s)
 CORE := ../../core
@@ -38,6 +40,10 @@ endif
 # inside, where the internal symbols the spy decoder and the planner use are
 # reachable.
 STATIC := $(CORE)/build-gpu
+ifeq ($(SAN),ON)
+STATIC := $(CORE)/build-gpu-san
+override CMAKE_FLAGS += -DGEOZL_SANITIZE=ON
+endif
 PIVCO_LIBS := $(STATIC)/libgeozl.a $(STATIC)/openzl/libopenzl.a \
 	$(STATIC)/openzl/zstd_build/lib/libzstd.a $(STATIC)/openzl/lz4_build/liblz4.a
 PIVCO_SRCS := pivco_bench.c $(CORE)/src/gpu/pivco_capture.c \
@@ -76,12 +82,19 @@ GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
 CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 	build/test_pivco_plan build/test_planar_scan build/test_runtime_validation \
 	build/test_c_api build/test_gpu_decode_mock
+ifeq ($(SAN),ON)
+# Every rule compiles and links in one command, so the flags reach the link.
+SAN_FLAGS := -fsanitize=address,undefined,float-cast-overflow \
+	-fno-sanitize-recover=all -fno-omit-frame-pointer -g
+CFLAGS += $(SAN_FLAGS)
+PIVCO_CFLAGS += $(SAN_FLAGS)
+endif
 
 .PHONY: metal cuda hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
 	check-gpu-decode check-runtime-metal \
 	check-pivco-metal check-pfor-cuda check-pivco-cuda geozl-static
-metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/decode_metal
-cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/decode_cuda
+metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal build/decode_metal
+cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx build/decode_cuda
 hosts-cuda: build/pfor_cuda build/pivco_cuda build/decode_cuda
 check-slang:
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
@@ -98,15 +111,15 @@ check: $(CHECKS)
 check-pfor-metal: build/test_pfor_decode_metal build/test_pfor_list_metal build/pzp1.metal build/pzp2.metal
 	./build/test_pfor_decode_metal build/pzp1.metal build/pzp2.metal
 	./build/test_pfor_list_metal build/pzp1.metal build/pzp2.metal
-check-pivco-metal: build/test_pivco_decode_metal build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal
+check-pivco-metal: build/test_pivco_decode_metal build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal
 	./build/test_pivco_decode_metal build/pzv1.metal
-	./build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal
+	./build/test_pivco_e2e_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal
 check-pfor-cuda: build/test_pfor_decode_cuda build/test_pfor_list_cuda build/pzp1.ptx build/pzp2.ptx
 	./build/test_pfor_decode_cuda build/pzp1.ptx build/pzp2.ptx
 	./build/test_pfor_list_cuda build/pzp1.ptx build/pzp2.ptx
-check-pivco-cuda: build/test_pivco_decode_cuda build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx
+check-pivco-cuda: build/test_pivco_decode_cuda build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx
 	./build/test_pivco_decode_cuda build/pzv1.ptx
-	./build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx
+	./build/test_pivco_e2e_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx
 check-metal: check-slang check-runtime-metal check-pfor-metal check-pivco-metal \
 	check-gpu-decode
 check-runtime-metal: build/test_runtime_metal
@@ -117,6 +130,14 @@ check-gpu-decode: build/test_gpu_decode
 
 build:
 	mkdir -p build
+
+# Both flavours link into build/, so a stamp names the last one and switching
+# SAN relinks the host tests.
+FLAVOUR := build/.san-$(SAN)
+$(FLAVOUR): | build
+	rm -f build/.san-*
+	touch $@
+$(CHECKS): $(FLAVOUR)
 
 build/pzp%.metal: $(PFOR_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \

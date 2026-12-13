@@ -485,6 +485,25 @@ def test_categorical_drops_out_past_two_bytes():
     assert rows and not any("categorical" in r["graph"] for r in rows)
 
 
+@pytest.mark.parametrize("dtype", [np.uint32, np.float64])
+def test_plain_entropy_drops_out_past_two_bytes(dtype):
+    # OpenZL's entropy graph refuses wider elements on every tile at compress
+    names = _2d._grid_names(None, np.dtype(dtype).itemsize)
+    assert len(names) == 56
+    assert not any(n.endswith(">entropy") and ">transpose>" not in n for n in names)
+    with pytest.raises(ValueError, match="entropy needs 1 or 2"):
+        geozl.graph(_tile(dtype=dtype), "planar>zigzag>entropy")
+
+
+@pytest.mark.parametrize("method", ["id>lanes", "planar>zigzag>lanes"])
+def test_lanes_names_its_size_limit(method):
+    # zeros stay unmapped: the encoder refuses before it reads a sample
+    tile = np.zeros(((256 << 20) // 4096 + 1, 4096), np.uint8)
+    g = geozl.graph(tile[:1], method)
+    with pytest.raises(RuntimeError, match="at most 256 MiB"):
+        geozl.compress(tile, graph=g)
+
+
 def test_verify_moves_the_clock_and_never_the_frame():
     arr = _tile()
     on = geozl.profile(arr, prior=None, reps=1, verify=True)

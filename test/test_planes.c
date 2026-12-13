@@ -85,6 +85,11 @@ static void declared_geometry(void) {
   CHECK(geozl_row_width_declared(0, PER) == PER);
   CHECK(geozl_row_width_declared(PER + 1, PER) == PER);
   CHECK(geozl_row_width_declared(W, PER) == W);
+#if SIZE_MAX > UINT32_MAX
+  // A row the uint32 header cannot hold declares 0, not its truncated length.
+  CHECK(geozl_row_width_declared(0, (size_t)UINT32_MAX + 3) == 0);
+  CHECK(geozl_row_width_declared(W, (size_t)UINT32_MAX + 3) == W);
+#endif
 
   CHECK(geozl_planes_declared(B, 1, 0) == 1);
   CHECK(geozl_planes_declared(B, W, B - 1) == 1);

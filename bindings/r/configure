@@ -72,7 +72,9 @@ R_CPPFLAGS=$("$R_BIN" CMD config CPPFLAGS)
 R_LDFLAGS=$("$R_BIN" CMD config LDFLAGS)
 
 # R code must not end the session or write to stderr, so OpenZL calls
-# geozl_r_abort() in place of abort() and logs to the R console.
+# geozl_r_abort() in place of abort() and logs to the R console. OpenZL v0.3.0
+# predates these hooks (facebook/openzl#1253) and ignores both flags, so until
+# the pin moves past it an OpenZL abort still ends the session.
 OPENZL_CFLAGS="-DZL_ABORT_FUNC=geozl_r_abort -DZL_LOG_VPRINTF_FUNC=REvprintf"
 
 OSX_TARGET=${MACOSX_DEPLOYMENT_TARGET:-}

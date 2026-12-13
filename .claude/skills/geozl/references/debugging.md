@@ -68,7 +68,7 @@ skipped. When none survive, `profile` raises `GeoZLError` with the first reason,
 | --- | --- | --- |
 | `TypeError: graph must be a geozl.Graph, got str` | recipe passed to `compress` | `compress(tile, geozl.graph(sample, recipe))` |
 | `ValueError: this graph was built for dtype uint16, got int16` | dtype differs, even only in sign | build a graph per dtype or cast |
-| `geozl._error.GeoZLError: geozl.compress failed (...): Input does not respect conditions for this node` with `eltWidth != 2` in the message (ZL error code 55) | plain `entropy` terminal on 4 or 8 byte elements | pick a transpose, zstd, field_lz or pfor recipe |
+| `ValueError: ... does not apply to 4-byte elements; ... entropy needs 1 or 2 ...` at `graph()` | plain `entropy` terminal on 4 or 8 byte elements | pick a transpose, zstd, field_lz or pfor recipe |
 | `geozl._error._InvalidError: geozl.compress failed (...): N samples do not divide into rows of W` (ZL error code 21) with a predictor recipe | tile sample count not a multiple of the graph's row width | build a graph with this tile's column count |
 | `geozl._error._InvalidError: ... the lossy graph was built without negative samples, but this tile contains them; build the graph from the full product` | domain frozen at `graph()` | build from data spanning the product |
 | `geozl._error._InvalidError: ... built for magnitudes up to A, but this tile reaches B` | float LINEAR domain | same |

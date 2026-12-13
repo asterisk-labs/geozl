@@ -162,7 +162,20 @@ list(APPEND GEOZL_KERNELS
     src/quant_log/quant_log_spec.c
     src/quant_sqrt/quant_sqrt_spec.c
     src/quant_sqrt/quant_sqrt_fit.c
-    src/common/simd.c)
+    src/common/simd.c
+    src/common/version.c)
+
+# The R package vendors VERSION beside core/ too.
+set(GEOZL_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+if(NOT EXISTS "${GEOZL_VERSION_FILE}")
+    message(FATAL_ERROR "geozl reads its version from ${GEOZL_VERSION_FILE}")
+endif()
+file(STRINGS "${GEOZL_VERSION_FILE}" GEOZL_VERSION LIMIT_COUNT 1)
+string(STRIP "${GEOZL_VERSION}" GEOZL_VERSION)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${GEOZL_VERSION_FILE}")
+set_source_files_properties(src/common/version.c PROPERTIES
+    COMPILE_DEFINITIONS "GEOZL_VERSION_STRING=\"${GEOZL_VERSION}\"")
 
 if(GEOZL_BUILD_FULL)
     if(GEOZL_USE_SYSTEM_OPENZL)
@@ -218,6 +231,12 @@ if(GEOZL_BUILD_FULL)
         target_compile_definitions(geozl PUBLIC GEOZL_STATIC)
     endif()
     target_compile_options(geozl PRIVATE ${GEOZL_WARN} ${GEOZL_FP})
+    # OpenZL compiles itself with -g even in Release. Keep that debug info out of
+    # the shipped library; RelWithDebInfo builds keep it.
+    if(GEOZL_LIB_TYPE STREQUAL "SHARED"
+       AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        target_link_options(geozl PRIVATE $<$<CONFIG:Release,MinSizeRel>:LINKER:-S>)
+    endif()
     if(GEOZL_BUILD_GPU)
         find_package(Threads REQUIRED)
         target_sources(geozl PRIVATE

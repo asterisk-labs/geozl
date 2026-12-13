@@ -298,7 +298,7 @@ end</code></pre>
       <p>A frame the library cannot read raises <code>geozl.GeoZLError</code> in Python, signals a <code>geozl_error</code> condition in R and throws <code>GeoZLError</code> in Julia. Each carries the ZL error code. A frame that declares more than <code>max_output_size</code> is refused before decoding, as a <code>ValueError</code> in Python, a plain error in R and an <code>ArgumentError</code> in Julia.</p>
 
       <h2 class="part" id="gpu">GPU-friendly recipes</h2>
-      <p>Four recipes have a GPU decoder: <code>id&gt;pfor</code>, <code>planar&gt;zigzag&gt;pfor</code>, <code>id&gt;lanes</code> and <code>planar&gt;zigzag&gt;lanes</code>. Their blocks or byte lanes can be decoded in parallel. GPU routing also requires one chunk and samples of 1 or 2 bytes; <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
+      <p>Four recipes have a GPU decoder: <code>id&gt;pfor</code>, <code>planar&gt;zigzag&gt;pfor</code>, <code>id&gt;lanes</code> and <code>planar&gt;zigzag&gt;lanes</code>. Their blocks or byte lanes can be decoded in parallel. GPU routing also requires one chunk and samples of 1 or 2 bytes, or 4 bytes for the lanes recipes; <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">pfor = geozl.compress(tile, graph=geozl.graph(tile, "planar&gt;zigzag&gt;pfor"))
 lanes = geozl.compress(tile, graph=geozl.graph(tile, "planar&gt;zigzag&gt;lanes"))
@@ -338,7 +338,7 @@ length(pfor), length(lanes)                 # (41811, 11621)</code></pre>
   </main>
 
   <footer class="colophon">
-    <span>Part of Earth Compress, led by Asterisk Labs and the National Oceanography Centre and funded by ARIA.</span>
+    <span>Part of <a href="https://www.earthcompress.org" rel="noopener noreferrer">Earth Compress</a>, funded by <a href="https://www.aria.org.uk/" rel="noopener noreferrer">ARIA</a> and co-led by <a href="https://asterisk.coop" rel="noopener noreferrer">Asterisk Labs</a> and <a href="https://noc.ac.uk/" rel="noopener noreferrer">NOC</a>.</span>
     <div class="partners">
       <a href="https://asterisk.coop" rel="noopener noreferrer"><img src="assets/svg/partners/asterisk.svg" alt="Asterisk Labs" height="20"></a>
       <a href="https://asterisk.coop/project-pages/earth-compress.html" rel="noopener noreferrer"><img src="assets/svg/partners/earth-compress.svg" alt="Earth Compress" height="22"></a>

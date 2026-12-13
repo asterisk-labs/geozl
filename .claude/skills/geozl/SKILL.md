@@ -17,7 +17,7 @@ spatial predictors (`planar`, `med`, `wp_static`, ...), a NoData mask codec,
 bounded-error quantizers (`quant_linear`, `quant_log`, `quant_sqrt`) and a block
 bit packer (`pfor`).
 
-This skill describes **geozl 0.34.0** (OpenZL `b7f498b`). Check `geozl.__version__`.
+This skill describes **geozl 0.35.0** (OpenZL 0.3.0). Check `geozl.__version__`.
 If it differs, trust the installed source and `CHANGELOG.md` over this file.
 
 ## Mental model
@@ -74,8 +74,8 @@ recipes that fail. Treat these as starting points, not fixed recommendations.
 - `decompress` returns flat `uint8`; dtype and shape are external metadata. Restore them
   with `.view(dtype).reshape(shape)` and do not guess either value.
 - Recipe spelling is exact. Copy a recipe from `profile`, but remember that it skips
-  failures. `transpose>*` needs 2- to 8-byte elements, `categorical` accepts at most 2-byte elements, and plain `entropy`
-  fails during compression above 2 bytes.
+  failures. `transpose>*` needs 2- to 8-byte elements, `categorical` and plain `entropy`
+  accept at most 2-byte elements.
 - A `Graph` fixes the exact dtype and predictor geometry, while `compress` does not check
   the ndarray shape, only that a row predictor gets whole rows of the graph's width once a
   tile is longer than one row. Keep one graph per intended column count and plane layout.
@@ -103,7 +103,7 @@ recipes that fail. Treat these as starting points, not fixed recommendations.
 ## Reference map
 
 Read only the reference relevant to the current task. Each one identifies its source
-files in the repository and is scoped to GeoZL 0.34.0.
+files in the repository and is scoped to GeoZL 0.35.0.
 
 | Task | Read |
 | --- | --- |

@@ -898,7 +898,8 @@ int main(void) {
       check_refusals(gpu) || check_capture_errors(gpu) ||
       check_segmented_frames(gpu, 1) || check_segmented_frames(gpu, 2) ||
       check_forced_host(gpu) || check_direct(gpu, 1) || check_direct(gpu, 2) ||
-      check_waves(gpu, 1) || check_waves(gpu, 2) || check_plane_limits() ||
+      check_direct(gpu, 4) || check_waves(gpu, 1) || check_waves(gpu, 2) ||
+      check_waves(gpu, 4) || check_mixed(gpu, 4) || check_plane_limits() ||
       check_kernel_refusals() || check_batch_limit(gpu);
   geozl_gpu_destroy(gpu);
   if (failed) {

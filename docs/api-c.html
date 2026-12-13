@@ -85,6 +85,8 @@ make lib        # core/build/libgeozl, with OpenZL linked in</code></pre>
       <p>Include <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/geozl.h" rel="noopener noreferrer"><code>geozl/geozl.h</code></a> for compression, <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/coeffs.h" rel="noopener noreferrer"><code>geozl/coeffs.h</code></a> for coefficients and <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/gpu.h" rel="noopener noreferrer"><code>geozl/gpu.h</code></a> for GPU decode. The CMake project in <a href="https://github.com/asterisk-labs/geozl/tree/main/core" rel="noopener noreferrer"><code>core/</code></a> also installs the headers and the library.</p>
 
       <h2 class="part" id="types">Types and errors</h2>
+<pre><code class="proto language-c">const char *geozl_version(void);</code></pre>
+      <p>Returns the release the library was built from, as the repository's <code>VERSION</code> spells it, such as <code>0.36.0</code> or <code>0.36.0-beta.1</code>. The Python package refuses a library from another release.</p>
       <p>Most operations in <code>geozl.h</code> return 0 on success and a <code>ZL_ErrorCode</code> on failure. Calls with <code>errCtx</code> also write a one-line message there: GeoZL's reason, or OpenZL's error text with its reason and node when it gives them. A failed call leaves <code>*outSize</code> at 0 and a failed open leaves <code>*out</code> <code>NULL</code>, and <code>src</code> must be aligned to its samples and may be <code>NULL</code> only when <code>numElts</code> is 0. Functions with different return conventions document them in their entries below, and GPU failures use the caller's error buffer. The headers are the supported source API. Before 1.0 they may change in any release, as <a href="https://github.com/asterisk-labs/geozl/blob/main/docs/c-api.md" rel="noopener noreferrer">C API stability</a> sets out.</p>
 <pre><code class="language-c">typedef enum {
   GEOZL_DT_U8 = 0, GEOZL_DT_U16 = 1, GEOZL_DT_U32 = 2, GEOZL_DT_U64 = 3,
@@ -188,9 +190,11 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
                                 const quant_sqrt_params *params, int dtype);</code></pre>
       <p>Build a quantizer node from resolved parameters, the structs in <a href="https://github.com/asterisk-labs/geozl/tree/main/core/include/geozl" rel="noopener noreferrer"><code>geozl/quant_*_params.h</code></a> that a frame header carries. <code>geozl_node_quant</code> resolves them from a recipe.</p>
 <pre><code class="proto language-c">ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error,
-                           uint32_t width, int dtype, const void *src,
+                           uint32_t width, int dtype, int nodataMode,
+                           uint64_t nodataBits, const void *src,
                            size_t numElts, char *errCtx, size_t errCtxSize);</code></pre>
       <p>Builds a quantizer node from an error recipe with the same parse, fit and resolve as <code>geozl_2d_graph_open_c</code>. <code>error</code> takes the <code>LINEAR</code>, <code>LOG</code> and <code>SQRT</code> recipes, and <code>src</code> holds <code>numElts</code> samples of <code>dtype</code> that fix the grid. A <code>SQRT</code> recipe without <code>A</code> and <code>B</code> fits them from <code>src</code> read as rows of <code>width</code> samples, and <code>width</code> is unused otherwise.</p>
+      <p><code>nodataMode</code> and <code>nodataBits</code> are the <code>geozl_2d_*</code> arguments. In value mode the samples whose low <code>dtype</code> bytes equal <code>nodataBits</code> stay out of the fit and the grid, and NaN mode needs a float <code>dtype</code>. The node does not fill holes, so put <code>geozl_node_nodata</code> in front of it.</p>
       <p>The node does not check later tiles against <code>src</code>, so compress only tiles inside its domain. Returns <code>ZL_NODE_ILLEGAL</code> on failure, including a lossless recipe, with a message in <code>errCtx</code>. Set <code>ZL_CParam_contentChecksum</code> to <code>ZL_TernaryParam_disable</code> on the compression context, since the decoded samples differ from the input.</p>
 <pre><code class="proto language-c">ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
                             geozl_nodata_mode mode, uint64_t valueBits,
@@ -283,7 +287,7 @@ void geozl_gpu_free(GeozlGpuMemory *memory);</code></pre>
   </main>
 
   <footer class="colophon">
-    <span>Part of Earth Compress, led by Asterisk Labs and the National Oceanography Centre and funded by ARIA.</span>
+    <span>Part of <a href="https://www.earthcompress.org" rel="noopener noreferrer">Earth Compress</a>, funded by <a href="https://www.aria.org.uk/" rel="noopener noreferrer">ARIA</a> and co-led by <a href="https://asterisk.coop" rel="noopener noreferrer">Asterisk Labs</a> and <a href="https://noc.ac.uk/" rel="noopener noreferrer">NOC</a>.</span>
     <div class="partners">
       <a href="https://asterisk.coop" rel="noopener noreferrer"><img src="assets/svg/partners/asterisk.svg" alt="Asterisk Labs" height="20"></a>
       <a href="https://asterisk.coop/project-pages/earth-compress.html" rel="noopener noreferrer"><img src="assets/svg/partners/earth-compress.svg" alt="Earth Compress" height="22"></a>

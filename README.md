@@ -81,11 +81,11 @@ make help       # R, Julia, wasm, sanitizers and fuzzing
 
 ## Acknowledgements
 
-GeoZL is developed by [Asterisk Labs](https://asterisk.coop) as part of
-[Earth Compress](https://asterisk.coop/project-pages/earth-compress.html), a
-project led by Asterisk Labs and the
-[National Oceanography Centre](https://noc.ac.uk/) and funded by
-[ARIA](https://www.aria.org.uk/).
+<p align="center">
+  Part of <a href="https://www.earthcompress.org">Earth Compress</a>, funded by
+  <a href="https://www.aria.org.uk/">ARIA</a> and co-led by
+  <a href="https://asterisk.coop">Asterisk Labs</a> and <a href="https://noc.ac.uk/">NOC</a>.
+</p>
 
 <p align="center">
   <a href="https://asterisk.coop"><img src="docs/assets/svg/partners/asterisk.svg" alt="Asterisk Labs" height="26"></a>

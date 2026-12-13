@@ -55,6 +55,7 @@ def main() -> None:
     shutil.rmtree(VENDOR, ignore_errors=True)
 
     copy(ROOT / "core" / "CMakeLists.txt", VENDOR / "core" / "CMakeLists.txt")
+    copy(ROOT / "VERSION", VENDOR / "VERSION")
     copy(ROOT / "core" / "include", VENDOR / "core" / "include")
     # The R package builds without the GPU runtime but still needs its stub.
     copy(ROOT / "core" / "src", VENDOR / "core" / "src", "gpu")
@@ -90,6 +91,10 @@ def main() -> None:
          f"Version: {r_package_version(version)}"),
         (ROOT / "bindings" / "julia" / "Project.toml",
          r'(?m)^version = ".*"$', f'version = "{version}"'),
+        (ROOT / "bindings" / "rust" / "Cargo.toml",
+         r'(?m)^version = ".*"$', f'version = "{version}"'),
+        (ROOT / "bindings" / "rust" / "Cargo.toml",
+         r'(?m)^(geozl-sys = .*version = "=)[^"]*"', rf'\g<1>{version}"'),
         (ROOT / "tools" / "wasm" / "js" / "package.json",
          r'(?m)^  "version": ".*",$', f'  "version": "{version}",'),
     )

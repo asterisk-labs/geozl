@@ -11,6 +11,7 @@
 #include "openzl/zl_input.h"
 #include "openzl/codecs/zl_entropy.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -70,11 +71,13 @@ static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, void *dst,
   return ZL_isError(r) ? 0 : ZL_validResult(r);
 }
 
-static size_t compress_node(const char *recipe, void *dst, size_t cap) {
+static size_t compress_node(const char *recipe, int nodataMode,
+                            uint64_t nodataBits, const uint16_t *grid,
+                            size_t numElts, void *dst, size_t cap) {
   char err[256] = {0};
   ZL_Compressor *c = ZL_Compressor_create();
-  ZL_NodeID q = geozl_node_quant(c, recipe, W, GEOZL_DT_U16, src, N, err,
-                                 sizeof err);
+  ZL_NodeID q = geozl_node_quant(c, recipe, W, GEOZL_DT_U16, nodataMode,
+                                 nodataBits, grid, numElts, err, sizeof err);
   CHECK(ZL_NodeID_isValid(q));
   if (!ZL_NodeID_isValid(q)) {
     printf("  %s: %s\n", recipe, err);
@@ -100,7 +103,7 @@ static double worst(const char *recipe) {
 static void node_quant_matches_the_2d_path(const char *recipe, double limit) {
   const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
   unsigned char *a = malloc(cap), *b = malloc(cap);
-  const size_t na = compress_node(recipe, a, cap);
+  const size_t na = compress_node(recipe, GEOZL_NODATA_NONE, 0, src, N, a, cap);
   char err[256] = {0};
   size_t nb = 0;
   CHECK(geozl_2d_compress_c("id>entropy", W, 1, recipe, GEOZL_DT_U16,
@@ -125,11 +128,52 @@ static void node_quant_matches_the_2d_path(const char *recipe, double limit) {
   free(b);
 }
 
-static void node_quant_refuses(const char *recipe, int dtype,
+// Eight rows, so the SQRT fit sees a block of sentinels.
+static void node_quant_fits_without_the_sentinel(void) {
+  static uint16_t holes[N + 8 * W];
+  memcpy(holes, src, sizeof src);
+  for (size_t i = N; i < N + 8 * W; ++i)
+    holes[i] = UINT16_MAX;
+  const char *recipe = "SQRT:MAX_ERROR=1N";
+  const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
+  unsigned char *a = malloc(cap), *b = malloc(cap), *d = malloc(cap);
+  const size_t na = compress_node(recipe, GEOZL_NODATA_VALUE, UINT16_MAX, holes,
+                                  N + 8 * W, a, cap);
+  const size_t nb = compress_node(recipe, GEOZL_NODATA_NONE, 0, src, N, b, cap);
+  const size_t nd =
+      compress_node(recipe, GEOZL_NODATA_NONE, 0, holes, N + 8 * W, d, cap);
+  CHECK(na != 0 && na == nb && memcmp(a, b, na) == 0);
+  CHECK(nd != 0 && (nd != nb || memcmp(d, b, nb) != 0));
+  free(a);
+  free(b);
+  free(d);
+}
+
+// A float grid spans its samples, and -FLT_MAX leaves no step under the bound.
+static void node_quant_cuts_a_float_grid_without_the_sentinel(void) {
+  static float f[N];
+  for (size_t i = 0; i < N; ++i)
+    f[i] = i % 7 == 0 ? -FLT_MAX : (float)src[i];
+  const float sentinel = -FLT_MAX;
+  uint32_t bits;
+  memcpy(&bits, &sentinel, sizeof bits);
+  char err[256] = {0};
+  ZL_Compressor *c = ZL_Compressor_create();
+  CHECK(!ZL_NodeID_isValid(geozl_node_quant(c, "LINEAR:MAX_ERROR=2", W,
+                                            GEOZL_DT_F32, GEOZL_NODATA_NONE, 0,
+                                            f, N, err, sizeof err)));
+  CHECK(ZL_NodeID_isValid(geozl_node_quant(c, "LINEAR:MAX_ERROR=2", W,
+                                           GEOZL_DT_F32, GEOZL_NODATA_VALUE,
+                                           bits, f, N, err, sizeof err)));
+  ZL_Compressor_free(c);
+}
+
+static void node_quant_refuses(const char *recipe, int dtype, int nodataMode,
                                const char *needle) {
   char err[256] = {0};
   ZL_Compressor *c = ZL_Compressor_create();
-  ZL_NodeID q = geozl_node_quant(c, recipe, W, dtype, src, N, err, sizeof err);
+  ZL_NodeID q = geozl_node_quant(c, recipe, W, dtype, nodataMode, 0, src, N,
+                                 err, sizeof err);
   CHECK(!ZL_NodeID_isValid(q));
   CHECK(strstr(err, needle) != NULL);
   if (strstr(err, needle) == NULL)
@@ -644,11 +688,19 @@ int main(void) {
   node_quant_matches_the_2d_path("LOG:MAX_ERROR=1%", 1.0);
   node_quant_matches_the_2d_path("SQRT:MAX_ERROR=1N", INFINITY);
   node_quant_matches_the_2d_path("SQRT:MAX_ERROR=1N,A=4,B=1", INFINITY);
-  node_quant_refuses(NULL, GEOZL_DT_U16, "lossless");
-  node_quant_refuses("", GEOZL_DT_U16, "lossless");
-  node_quant_refuses("CUBE:MAX_ERROR=1", GEOZL_DT_U16, "families");
-  node_quant_refuses("LINEAR:MAX_ERROR=-1", GEOZL_DT_U16, "positive");
-  node_quant_refuses("LINEAR:MAX_ERROR=1", 99, "dtype 99");
+  node_quant_fits_without_the_sentinel();
+  node_quant_cuts_a_float_grid_without_the_sentinel();
+  node_quant_refuses(NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, "lossless");
+  node_quant_refuses("", GEOZL_DT_U16, GEOZL_NODATA_NONE, "lossless");
+  node_quant_refuses("CUBE:MAX_ERROR=1", GEOZL_DT_U16, GEOZL_NODATA_NONE,
+                     "families");
+  node_quant_refuses("LINEAR:MAX_ERROR=-1", GEOZL_DT_U16, GEOZL_NODATA_NONE,
+                     "positive");
+  node_quant_refuses("LINEAR:MAX_ERROR=1", 99, GEOZL_NODATA_NONE, "dtype 99");
+  node_quant_refuses("LINEAR:MAX_ERROR=1", GEOZL_DT_U16, GEOZL_NODATA_NAN,
+                     "NaN nodata needs a float dtype");
+  node_quant_refuses("LINEAR:MAX_ERROR=1", GEOZL_DT_U16, 7,
+                     "unknown nodata mode");
   quant_builders_refuse_bad_input();
   builders_refuse_a_null_compressor();
   quant_builders_take_valid_parameters();
