@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A `geozl` codec for Zarr format 3, registered through the `zarr.codecs`
-  entry point. Install it with `pip install geozl[zarr]`.
+- A `geozl` codec for Zarr format 3 in `geozl.zarr_codec`, registered through
+  the `zarr.codecs` entry point. geozl does not depend on Zarr. Where
+  `zarr>=3.1` is installed, Zarr finds the codec, and nothing else imports it.
 - The GPU plan fuzzer and the mock decode test cover 4-byte `lanes` frames.
 - `make -C gpu/proto check SAN=ON` runs the GPU host tests under ASan and UBSan,
   and CI runs it on Linux.

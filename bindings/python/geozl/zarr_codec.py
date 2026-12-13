@@ -1,9 +1,13 @@
 """The ``geozl`` codec for Zarr format 3.
 
-An array -> bytes codec that stores each chunk as one GeoZL frame. Zarr finds it
-through the ``zarr.codecs`` entry point, so an installed geozl is all a reader
-needs. The specification lives in the zarr-extensions registry under
-``codecs/geozl``.
+An array -> bytes codec that stores each chunk as one GeoZL frame. The
+specification lives in the zarr-extensions registry under ``codecs/geozl``.
+
+This module is an adapter, and the rest of geozl never imports it. geozl does
+not depend on Zarr, so the codec costs nothing where Zarr is not installed.
+Where it is, Zarr finds the codec through geozl's ``zarr.codecs`` entry point
+and imports this module only when it opens an array that names ``geozl``.
+Having geozl and zarr installed is all a reader needs.
 
 .. code-block:: python
 
@@ -30,8 +34,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
-from zarr.abc.codec import ArrayBytesCodec
-from zarr.core.common import JSON, parse_named_configuration
+
+try:
+    from zarr.abc.codec import ArrayBytesCodec
+    from zarr.core.common import JSON, parse_named_configuration
+except ModuleNotFoundError as exc:
+    if exc.name is None or exc.name.partition(".")[0] != "zarr":
+        raise
+    raise ModuleNotFoundError(
+        "geozl.zarr_codec is the codec for Zarr format 3 and needs zarr>=3.1, "
+        "which geozl does not install; run `pip install zarr`", name="zarr",
+    ) from exc
 
 from ._2d import _normalize_error, compress, decompress, graph
 from ._dtype import refuse_non_number
