@@ -30,6 +30,7 @@
   X(pfor)                                                                      \
   X(planar_zigzag_pfor)                                                        \
   X(lanes)                                                                     \
-  X(planar_zigzag_lanes)
+  X(planar_zigzag_lanes)                                                       \
+  X(wavelet)
 
 #endif // GEOZL_CODEC_LIST_H
