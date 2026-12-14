@@ -44,6 +44,9 @@ fn main() {
         // Only allow certain functions to have Rust bindings generated for
         // https://docs.rs/bindgen/0.73.2/bindgen/struct.Builder.html#method.allowlist_function
         .allowlist_function("geozl_version")
+        .allowlist_type("geozl_dtype")
+        // https://mdaverde.com/posts/rust-bindgen-enum/
+        .rustified_enum("geozl_dtype")
         // Finish the builder and generate the bindings.
         .generate()
         // Unwrap the Result and panic on failure.
