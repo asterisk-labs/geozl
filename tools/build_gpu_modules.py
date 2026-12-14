@@ -31,6 +31,16 @@ TARGETS = ("metal", "ptx", "hip", "spv")
 SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv"}
 TARGET_FLAGS = {"spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE")}
 HIP_PRELUDE = SHARED / "hip_prelude.h"
+# What only one program needs. With WIDE the kernels of wavelet multiply in 64
+# bits, and without it they split such a product in two. Vulkan drivers leave
+# SPIR-V much as it comes, so slangc has to optimize a long kernel.
+PROGRAM_FLAGS = {
+    ("wavelet", "ptx"): ("-D", "WIDE"),
+    ("wavelet", "hip"): ("-D", "WIDE"),
+    ("wavelet", "spv"): ("-O3",),
+}
+# A program can bring HIP functions that the prelude does not have.
+HIP_HEADERS = {"wavelet": SOURCES / "codecs/wavelet/gpu/wavelet_hip.h"}
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
 FEATURES = ROOT / "tools" / "check_vulkan_features.py"
@@ -49,8 +59,19 @@ MODULES = {
         [*LANES, "scan_planes", "scan_rows", "scan_columns"],
         [1, 2, 4],
     ),
+    "wavelet": (
+        "codecs/wavelet/gpu/wavelet.slang",
+        ["unpack", "dequantize", "synth_coarse", "synth_2", "synth_1",
+         "synth_0", "filter_own", "reduce", "mix", "align_cols", "align_rows",
+         "store"],
+        [2],
+    ),
     "place": ("runtime/slang/place.slang", ["place"], [1, 2, 4, 8, 16]),
 }
+
+
+def flags_of(name: str, target: str) -> tuple[str, ...]:
+    return TARGET_FLAGS.get(target, ()) + PROGRAM_FLAGS.get((name, target), ())
 
 
 def module_names(target: str) -> list[str]:
@@ -67,15 +88,17 @@ def sources_digest(target: str) -> str:
     digest.update(target.encode())
     digest.update(json.dumps(MODULES, sort_keys=True).encode())
     digest.update(json.dumps(FIXED_FLAGS).encode())
-    if target in TARGET_FLAGS:
-        digest.update(json.dumps(TARGET_FLAGS[target]).encode())
+    digest.update(json.dumps([flags_of(name, target) for name in MODULES]).encode())
     for path in sorted(SOURCES.rglob("*.slang")):
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()
         digest.update(f"{name}\0{len(data)}\0".encode() + data)
     if target == "hip":
         digest.update(HIP_PRELUDE.read_bytes())
-        digest.update(inspect.getsource(hip_source).encode())
+        for name, header in sorted(HIP_HEADERS.items()):
+            digest.update(name.encode() + header.read_bytes())
+        for function in (hip_source, add_hip_header):
+            digest.update(inspect.getsource(function).encode())
     return digest.hexdigest()
 
 
@@ -92,6 +115,11 @@ def hip_source(cuda: str) -> str:
     if defined != 1 or re.search(r"^#\s*(if|include)", kernels, re.M):
         raise SystemExit("unexpected Slang CUDA output")
     return HIP_PRELUDE.read_text() + kernels
+
+
+def add_hip_header(source: str, header: pathlib.Path) -> str:
+    prelude = HIP_PRELUDE.read_text()
+    return prelude + header.read_text() + source.removeprefix(prelude)
 
 
 def read_manifest(out: pathlib.Path) -> dict[str, str]:
@@ -156,13 +184,16 @@ def main() -> int:
                 for entry in entries:
                     command += ["-entry", entry, "-stage", "compute"]
                 command += ["-target", SLANG_TARGETS[target],
-                            *TARGET_FLAGS.get(target, ()),
+                            *flags_of(name, target),
                             "-D", f"ELT_BYTES={width}", *FIXED_FLAGS,
                             "-reflection-json", str(reflection),
                             "-o", str(emitted if hip else module)]
                 subprocess.run(command, check=True)
                 if hip:
-                    module.write_text(hip_source(emitted.read_text()))
+                    source = hip_source(emitted.read_text())
+                    if name in HIP_HEADERS:
+                        source = add_hip_header(source, HIP_HEADERS[name])
+                    module.write_text(source)
                 subprocess.run([sys.executable, str(CHECK), str(reflection),
                                 name], check=True)
                 if target == "spv":

@@ -16,6 +16,7 @@ on:
       - 'core/src/codecs/pfor/**'
       - 'core/src/codecs/planar_zigzag_lanes/**'
       - 'core/src/codecs/planar_zigzag_pfor/**'
+      - 'core/src/codecs/wavelet/**'
       - 'core/CMakeLists.txt'
       - 'contrib/blosc/**'
       - 'extern/openzl'

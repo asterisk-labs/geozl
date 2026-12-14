@@ -406,25 +406,29 @@ if(GEOZL_BUILD_FULL)
 
         # Fuzz the host planners that validate frames before GPU kernels read them.
         find_package(Threads REQUIRED)
-        add_executable(geozl_gpu_plan_fuzzer
-            ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/gpu_plan_fuzzer.c
-            src/codecs/pfor/gpu/pfor_plan.c
-            src/codecs/pfor/gpu/pfor_plan_parallel.c
-            src/codecs/lanes/gpu/pivco_plan.c
-            src/codecs/lanes/gpu/pivco_plan_parallel.c
-            src/codecs/planar_zigzag_pfor/gpu/band_plan.c
-            ${GEOZL_KERNELS})
-        target_include_directories(geozl_gpu_plan_fuzzer PRIVATE
-            ${CMAKE_CURRENT_SOURCE_DIR}/include
-            ${CMAKE_CURRENT_SOURCE_DIR}/src
-            ${GEOZL_OPENZL_DIR}/src)
-        target_compile_options(geozl_gpu_plan_fuzzer PRIVATE ${GEOZL_WARN} ${GEOZL_FP})
-        target_link_options(geozl_gpu_plan_fuzzer PRIVATE -fsanitize=fuzzer)
-        target_link_libraries(geozl_gpu_plan_fuzzer PRIVATE
-            ${GEOZL_OPENZL_TARGET} Threads::Threads)
-        if(GEOZL_LIBM)
-            target_link_libraries(geozl_gpu_plan_fuzzer PRIVATE ${GEOZL_LIBM})
-        endif()
+        foreach(fz gpu_plan wavelet_plan)
+            add_executable(geozl_${fz}_fuzzer
+                ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/${fz}_fuzzer.c
+                src/codecs/pfor/gpu/pfor_plan.c
+                src/codecs/pfor/gpu/pfor_plan_parallel.c
+                src/codecs/lanes/gpu/pivco_plan.c
+                src/codecs/lanes/gpu/pivco_plan_parallel.c
+                src/codecs/planar_zigzag_pfor/gpu/band_plan.c
+                src/codecs/wavelet/gpu/wavelet_frame.c
+                src/codecs/wavelet/gpu/wavelet_plan.c
+                ${GEOZL_KERNELS})
+            target_include_directories(geozl_${fz}_fuzzer PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}/include
+                ${CMAKE_CURRENT_SOURCE_DIR}/src
+                ${GEOZL_OPENZL_DIR}/src)
+            target_compile_options(geozl_${fz}_fuzzer PRIVATE ${GEOZL_WARN} ${GEOZL_FP})
+            target_link_options(geozl_${fz}_fuzzer PRIVATE -fsanitize=fuzzer)
+            target_link_libraries(geozl_${fz}_fuzzer PRIVATE
+                ${GEOZL_OPENZL_TARGET} Threads::Threads)
+            if(GEOZL_LIBM)
+                target_link_libraries(geozl_${fz}_fuzzer PRIVATE ${GEOZL_LIBM})
+            endif()
+        endforeach()
     endif()
 endif()
 
