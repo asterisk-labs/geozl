@@ -1,6 +1,8 @@
 use std::env;
 use std::path::PathBuf;
 
+use bindgen::EnumVariation;
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=GEOZL_LIB_DIR");
@@ -44,6 +46,11 @@ fn main() {
         // Only allow certain functions to have Rust bindings generated for
         // https://docs.rs/bindgen/0.73.2/bindgen/struct.Builder.html#method.allowlist_function
         .allowlist_function("geozl_version")
+        .allowlist_type("geozl_dtype")
+        // https://mdaverde.com/posts/rust-bindgen-enum/
+        .default_enum_style(EnumVariation::Rust {
+            non_exhaustive: false,
+        })
         // Finish the builder and generate the bindings.
         .generate()
         // Unwrap the Result and panic on failure.
