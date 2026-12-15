@@ -3,10 +3,12 @@
 // Every device type uses it. gpu_decode.c keeps CUDA and HIP batches queued
 // until a later call.
 
+#include "geozl/dtype.h"
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
 
 #include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
+#include "codecs/wavelet/gpu/wavelet_plan.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
 #include "runtime/runtime_internal.h"
@@ -40,6 +42,7 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 
 #define REFUSED "frame 0: invalid PFOR block header"
 #define EARLIER "in an earlier call, " REFUSED
+#define WAVELET_REFUSED "frame 0: invalid wavelet payload"
 #define INVALID "invalid GPU decode input"
 #define PLACE_FAILED "mock place batch failed"
 #define WAIT_ERROR "mock wait failed"
@@ -48,7 +51,7 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 #define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
 #define INVALID_EXPORT "invalid GPU export"
 
-enum { PLACE, PFOR, LANES };
+enum { PLACE, PFOR, LANES, WAVELET };
 
 typedef struct {
   GeozlGpuProgram base;
@@ -66,9 +69,9 @@ typedef struct {
   int owned;
 } MockMemory;
 
-// refuse makes PFOR batches report frame 0. failPlace fails place batches.
-// failWait marks new batches to fail on wait. hold parks the next PFOR batch
-// until released is set. lanesBatches counts the batches of lanes.
+// refuse makes PFOR and wavelet batches report frame 0. failPlace fails place
+// batches. failWait marks new batches to fail on wait. hold parks the next PFOR
+// batch until released is set. lanesBatches counts the batches of lanes.
 static int refuse, failPlace, failWait, hold, held, released;
 static size_t lanesBatches;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -90,6 +93,7 @@ static GeozlGpuProgram *program_create(const void *module, size_t moduleSize,
   }
   program->kind = strcmp(kernels[0], "place") == 0         ? PLACE
                   : strcmp(kernels[0], "size_chunks") == 0 ? PFOR
+                  : strcmp(kernels[0], "unpack") == 0      ? WAVELET
                                                            : LANES;
   return &program->base;
 }
@@ -166,6 +170,19 @@ static int batch_run(GeozlGpuBatch *batch, const GeozlGpuDispatch dispatches[],
   return 0;
 }
 
+// The kernel of a wavelet batch reports on every strip, in the words after
+// their count.
+static void set_strip_status(const GeozlGpuBatch *batch) {
+  for (size_t i = 0; i < batch->bufferCount; ++i) {
+    const GeozlGpuBuffer *buffer = &batch->buffers[i];
+    if ((buffer->flags & GEOZL_GPU_COPY_OUT) == 0)
+      continue;
+    uint32_t *status = buffer->host;
+    for (size_t k = 1; k < buffer->bytes / sizeof(*status); ++k)
+      status[k] = refuse ? 0 : WAVELET_GPU_GOOD;
+  }
+}
+
 // A refused PFOR batch writes the staged status as its kernel would.
 static int batch_enqueue(GeozlGpuBatch *batch,
                          const GeozlGpuDispatch dispatches[],
@@ -176,7 +193,10 @@ static int batch_enqueue(GeozlGpuBatch *batch,
   (void)stream;
   (void)error;
   (void)errorCapacity;
-  if (((MockProgram *)batch->program)->kind != PFOR)
+  const int kind = ((MockProgram *)batch->program)->kind;
+  if (kind == WAVELET)
+    set_strip_status(batch);
+  if (kind != PFOR)
     return 0;
   pthread_mutex_lock(&lock);
   if (hold) {
@@ -289,7 +309,7 @@ static const unsigned char module[1] = {0};
   {"place1", kind, module, 1}, {"place2", kind, module, 1},                    \
       {"place4", kind, module, 1}, {"place8", kind, module, 1},                \
       {"place16", kind, module, 1}, {"planar_zigzag_pfor2", kind, module, 1},  \
-  {                                                                            \
+      {"wavelet2", kind, module, 1}, {                                         \
     "lanes4", kind, module, 1                                                  \
   }
 const GeozlGpuModule geozl_gpu_modules[] = {
@@ -303,6 +323,8 @@ static GeozlGpuFrame frames[2];
 static GeozlGpuCopy copies[2];
 static uint8_t lanesData[2 * FRAME_BYTES];
 static GeozlGpuFrame lanesFrame;
+static uint8_t waveletData[2 * FRAME_BYTES];
+static GeozlGpuFrame waveletFrame;
 
 // A frame of planar_zigzag_pfor, or lanes for 4-byte samples, which routes to
 // the device.
@@ -527,6 +549,37 @@ static void check_lanes(const Run *run) {
   }
 }
 
+static void wavelet_expect(const Run *run, const char *step, const char *want) {
+  const GeozlGpuCopy copy = {.frame = 0,
+                             .sourceRow = FRAME_BYTES,
+                             .sourceStep = 2,
+                             .destinationRow = FRAME_BYTES,
+                             .destinationStep = 2,
+                             .width = FRAME_BYTES / 2,
+                             .rows = 1};
+  char error[256] = "";
+  check(run, step,
+        geozl_gpu_decode(run->gpu, &waveletFrame, 1, &copy, 1, 2, 2,
+                         &run->target, NULL, NULL, error, sizeof(error)),
+        error, want);
+}
+
+// The strips of a wavelet frame report when their round ends. No kernel runs
+// here, test_gpu_decode.c compares the samples.
+static void check_wavelet(const Run *run) {
+  wavelet_expect(run, "a wavelet frame", NULL);
+  synchronize_expect(run, "synchronize after wavelet", NULL);
+  refuse = 1;
+  wavelet_expect(run, "a refused wavelet frame",
+                 run->deferred ? NULL : WAVELET_REFUSED);
+  refuse = 0;
+  wavelet_expect(run, "a wavelet frame after it", NULL);
+  synchronize_expect(run, "synchronize after a refused wavelet frame",
+                     run->deferred ? "in an earlier call, " WAVELET_REFUSED
+                                   : NULL);
+  synchronize_expect(run, "synchronize again", NULL);
+}
+
 // The mock backends cannot export.
 static void check_export(const Run *run) {
   GeozlGpuExport out;
@@ -587,6 +640,16 @@ int main(void) {
     return 1;
   }
   lanesFrame = (GeozlGpuFrame){lanesData, lanesSize, FRAME_BYTES};
+  char problem[256];
+  size_t waveletSize = 0;
+  if (geozl_2d_compress_c("ec-landsat-l2", 8, 8, "WAVELET:RMSE=9", GEOZL_DT_U16,
+                          GEOZL_NODATA_NONE, 0, source, ROWS * WIDTH, 2,
+                          waveletData, sizeof(waveletData), &waveletSize,
+                          problem, sizeof(problem)) != 0) {
+    fprintf(stderr, "test_gpu_decode_mock: %s\n", problem);
+    return 1;
+  }
+  waveletFrame = (GeozlGpuFrame){waveletData, waveletSize, FRAME_BYTES};
 
   static const struct {
     int type;
@@ -622,6 +685,7 @@ int main(void) {
     check_wide_target(&run);
     check_overlap(&run);
     check_lanes(&run);
+    check_wavelet(&run);
     check_export(&run);
     geozl_gpu_free(memory);
     geozl_gpu_destroy(run.gpu);

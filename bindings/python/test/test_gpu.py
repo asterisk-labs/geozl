@@ -4,7 +4,10 @@ GEOZL_TEST_GPU=vulkan, cuda, hip or metal picks the backend and fails when it is
 missing. Without it the test uses the first backend that opens and skips when
 none does.
 """
+import hashlib
+import json
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,6 +23,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
                 allow_module_level=True)
 
 _WANTED = os.environ.get("GEOZL_TEST_GPU")
+GOLDEN = Path(__file__).resolve().parent / "golden"
 
 
 def _open(device):
@@ -74,6 +78,40 @@ def test_matches_the_cpu_decoder(decoder, method, dtype):
         assert out.dtype == np.dtype(dtype)
         np.testing.assert_array_equal(out, geozl.decompress(frame).view(dtype))
         np.testing.assert_array_equal(out.reshape(raster.shape), raster)
+
+
+def _scene(bands, shape=(150, 200)):
+    y, x = np.mgrid[:shape[0], :shape[1]]
+    noise = np.random.default_rng(bands).normal(0, 25, (bands, *shape))
+    hill = 1500 + 900 * np.sin(x / 17) * np.cos(y / 23)
+    scene = hill * np.linspace(0.6, 1.4, bands)[:, None, None] + noise
+    scene[:, 120:, :40] = 0  # no data
+    return np.clip(scene, 0, 65535).astype(np.uint16)
+
+
+def test_lossy_recipes_match_the_cpu_decoder(decoder):
+    recipes = {"ec-l1c": 13, "ec-l2a": 12, "ec-landsat-l1": 11, "ec-landsat-l2": 8}
+    frames = [_frame(_raster(np.uint16), "planar_zigzag_pfor")]
+    for method, bands in recipes.items():
+        scene = _scene(bands)
+        graph = geozl.graph(scene, method, error="WAVELET:RMSE=20")
+        frames.append(geozl.compress(scene, graph))
+    got = decoder.decompress(frames, np.uint16)
+    for frame, out in zip(frames, got, strict=True):
+        np.testing.assert_array_equal(out, geozl.decompress(frame).view(np.uint16))
+
+
+def test_reads_the_golden_frames(decoder):
+    """The wavelet ones have displaced clouds, classes, filters of their own and
+    holes of a single band, which no other frame of these tests has."""
+    entries = json.loads((GOLDEN / "manifest.json").read_text())["frames"]
+    for dtype in sorted({entry["dtype"] for entry in entries}):
+        same = [entry for entry in entries if entry["dtype"] == dtype]
+        got = decoder.decompress([(GOLDEN / "frames" / entry["file"]).read_bytes()
+                                  for entry in same], dtype)
+        for entry, out in zip(same, got, strict=True):
+            digest = hashlib.sha256(out.tobytes()).hexdigest()
+            assert digest == entry["sha256_decoded"], entry["name"]
 
 
 def test_splits_requests_above_the_batch_limit():

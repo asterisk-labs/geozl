@@ -84,26 +84,29 @@ static int dtype_of(size_t bytes) {
   return bytes == 1 ? GEOZL_DT_U8 : bytes == 2 ? GEOZL_DT_U16 : GEOZL_DT_U32;
 }
 
-static int add_frame(Batch *batch, const char *recipe, const Shape *shape,
-                     size_t bytes) {
+// Takes source, and keeps there what the CPU decodes. lossy is NULL or the
+// recipe of the error.
+static int add_tensor(Batch *batch, const char *recipe, const char *lossy,
+                      const Shape *shape, size_t bytes, uint8_t *source) {
   const size_t count = (size_t)shape->planes * shape->rows * shape->width;
-  uint8_t *source = malloc(count * bytes);
   const size_t bound = ZL_compressBound(count * bytes);
   uint8_t *frame = malloc(bound);
   char error[256];
   geozl_2d_graph *graph = NULL;
-  size_t size = 0;
+  size_t size = 0, decoded = 0;
   if (source == NULL || frame == NULL) {
     free(source);
     free(frame);
     return 1;
   }
-  fill(source, count, shape->width, bytes);
-  if (geozl_2d_graph_open_c(&graph, recipe, shape->width, shape->planes, NULL,
+  if (geozl_2d_graph_open_c(&graph, recipe, shape->width, shape->planes, lossy,
                             dtype_of(bytes), GEOZL_NODATA_NONE, 0, source,
                             count, bytes, error, sizeof(error)) != 0 ||
       geozl_2d_compress_graph_c(graph, source, count, frame, bound, &size,
-                                error, sizeof(error)) != 0) {
+                                error, sizeof(error)) != 0 ||
+      (lossy != NULL &&
+       geozl_2d_decompress_c(frame, size, source, count * bytes, &decoded, 1,
+                             error, sizeof(error)) != 0)) {
     fprintf(stderr, "%s: %s\n", recipe, error);
     geozl_2d_graph_close_c(graph);
     free(source);
@@ -116,6 +119,78 @@ static int add_frame(Batch *batch, const char *recipe, const Shape *shape,
   batch->decoded[i] = source;
   batch->frames[i] = (GeozlGpuFrame){frame, size, count * bytes};
   return 0;
+}
+
+static int add_frame(Batch *batch, const char *recipe, const Shape *shape,
+                     size_t bytes) {
+  const size_t count = (size_t)shape->planes * shape->rows * shape->width;
+  uint8_t *source = malloc(count * bytes);
+  if (source != NULL)
+    fill(source, count, shape->width, bytes);
+  return add_tensor(batch, recipe, NULL, shape, bytes, source);
+}
+
+static uint32_t hill(size_t at, size_t half) {
+  at %= 2 * half;
+  return (uint32_t)(at < half ? at : 2 * half - at);
+}
+
+// A satellite image for the wavelet codec
+typedef struct {
+  const char *recipe, *error;
+  Shape shape;
+  uint8_t repeat[13]; // of each plane, samples of a pixel along an axis. 0 is 1
+} Scene;
+
+// The first sample of the pixel that has sample at. The tensor begins one sample
+// inside of a pixel, as a crop can do.
+static size_t pixel_start(size_t at, size_t repeat) {
+  const size_t first = (at + 1) / repeat * repeat;
+  return first == 0 ? 0 : first - 1;
+}
+
+// Gives every sample the value of the first one of its pixel. Returns whether
+// they had it before.
+static int repeat_pixels(uint16_t *samples, const Scene *scene) {
+  const size_t rows = scene->shape.rows, cols = scene->shape.width;
+  int same = 1;
+  for (size_t k = 0; k < scene->shape.planes; ++k) {
+    uint16_t *plane = samples + k * rows * cols;
+    const size_t repeat = scene->repeat[k] == 0 ? 1 : scene->repeat[k];
+    for (size_t i = 0; i < rows * cols; ++i) {
+      const size_t first = pixel_start(i / cols, repeat) * cols +
+                           pixel_start(i % cols, repeat);
+      same &= plane[i] == plane[first];
+      plane[i] = plane[first];
+    }
+  }
+  return same;
+}
+
+// Planes that look alike, with a corner without data. The codec has to find the
+// pixels that repeat, otherwise their samples come back different.
+static int add_scene(Batch *batch, const Scene *scene) {
+  const Shape *shape = &scene->shape;
+  const size_t plane = (size_t)shape->rows * shape->width;
+  uint16_t *source = malloc(shape->planes * plane * sizeof(*source));
+  for (size_t i = 0; source != NULL && i < shape->planes * plane; ++i) {
+    const size_t k = i / plane, y = i % plane / shape->width,
+                 x = i % shape->width;
+    source[i] = (uint16_t)(3 * y + 2 * x < 40
+                               ? 0
+                               : 900 + 60 * k + (9 + k) * hill(x + 2 * y, 70) +
+                                     5 * hill(3 * x + y, 40) +
+                                     next_random() % 32);
+  }
+  if (source != NULL)
+    repeat_pixels(source, scene);
+  if (add_tensor(batch, scene->recipe, scene->error, shape, 2,
+                 (uint8_t *)source) != 0)
+    return 1;
+  if (repeat_pixels((uint16_t *)batch->decoded[batch->count - 1], scene))
+    return 0;
+  fprintf(stderr, "%s: the pixels do not repeat\n", scene->recipe);
+  return 1;
 }
 
 // Each frame lands whole, then cropped from its last plane into padded rows,
@@ -281,6 +356,88 @@ static int check_mixed(GeozlGpu *gpu, size_t bytes) {
   if (!failed)
     failed = run(gpu, &batch, bytes, bytes, name);
   clear(&batch);
+  return failed;
+}
+
+static const Scene scenes[] = {
+    {"ec-l1c", "WAVELET:RMSE=20", {13, 70, 200}, {0}},
+    {"ec-l2a", "WAVELET:RMSE=3", {12, 96, 64}, {0}},
+    {"ec-landsat-l1", "WAVELET:RMSE=100", {11, 65, 131}, {0}},
+    {"ec-landsat-l2", "WAVELET:RMSE=72.7", {8, 40, 90}, {0}},
+    {"ec-l2a", "WAVELET:RMSE=0.1", {12, 5, 7}, {0}},
+    // the bands of 60, 20 and 10 m as they come
+    {"ec-l1c",
+     "WAVELET:RMSE=9",
+     {13, 61, 140},
+     {6, 1, 1, 1, 2, 2, 2, 1, 2, 6, 6, 2, 2}},
+};
+#define SCENES (sizeof(scenes) / sizeof(scenes[0]))
+
+// Alone straight to their place, then with other codecs and cropped.
+static int check_wavelet(GeozlGpu *gpu) {
+  static const char *const others[] = {
+      "planar_zigzag_pfor", "planar_zigzag_lanes", "planar>zigzag>zstd"};
+  int failed = 0;
+  for (int mixed = 0; mixed < 2 && !failed; ++mixed) {
+    Batch batch = {0};
+    for (size_t i = 0; i < SCENES && !failed; ++i) {
+      const Shape *shape = &scenes[i].shape;
+      failed = add_scene(&batch, &scenes[i]);
+      if (!failed && (!mixed || shape->rows < 40))
+        add_whole_copy(&batch, batch.count - 1, 2);
+      else if (!failed)
+        add_copies(&batch, batch.count - 1, shape, 2);
+      if (!failed && mixed && i < 3) {
+        failed = add_frame(&batch, others[i], &shapes[i], 2);
+        if (!failed)
+          add_copies(&batch, batch.count - 1, &shapes[i], 2);
+      }
+    }
+    if (!failed)
+      failed = run(gpu, &batch, 2, 2, mixed ? "wavelet, mixed" : "wavelet");
+    clear(&batch);
+  }
+  return failed;
+}
+
+// Without checksums a damaged frame is refused by the host, by the kernels or
+// decodes to something else, and the next call works.
+static int check_damaged_wavelet(void) {
+  char error[512];
+  GeozlGpu *gpu =
+      geozl_gpu_create(testDevice, 0, 2, 1 << 20, 0, error, sizeof(error));
+  Batch batch = {0};
+  int failed = gpu == NULL || add_scene(&batch, &scenes[0]);
+  GeozlGpuMemory *memory = NULL;
+  size_t marked = 0, late = 0;
+  if (!failed) {
+    add_whole_copy(&batch, 0, 2);
+    memory = geozl_gpu_alloc(gpu, batch.targetBytes, error, sizeof(error));
+    failed = memory == NULL;
+  }
+  const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0,
+                                 batch.targetBytes, NULL};
+  for (size_t k = 0; k < batch.frames[0].size && !failed;
+       k += batch.frames[0].size / 40) {
+    uint8_t status = 0;
+    batch.data[0][k] ^= 0x41;
+    if (geozl_gpu_decode(gpu, batch.frames, 1, batch.copies, 1, 2, 2, &target,
+                         NULL, &status, error, sizeof(error)) != 0 ||
+        geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0) {
+      failed = strstr(error, "frame 0: invalid wavelet payload") == NULL;
+      ++late;
+    }
+    marked += status;
+    batch.data[0][k] ^= 0x41;
+  }
+  if (failed || marked == 0 || late == 0)
+    fprintf(stderr, "damaged wavelet: %s, %zu by the host, %zu later\n", error,
+            marked, late);
+  failed = failed || marked == 0 || late == 0 ||
+           run(gpu, &batch, 2, 2, "after damaged wavelet frames");
+  geozl_gpu_free(memory);
+  clear(&batch);
+  geozl_gpu_destroy(gpu);
   return failed;
 }
 
@@ -1159,7 +1316,7 @@ int main(void) {
       check_waves(gpu, 4) || check_mixed(gpu, 4) || check_plane_limits() ||
       check_kernel_refusals() || check_batch_limit(gpu) ||
       check_frame_status(gpu, 1) || check_frame_status(gpu, 2) ||
-      check_planner_status();
+      check_planner_status() || check_wavelet(gpu) || check_damaged_wavelet();
   geozl_gpu_destroy(gpu);
   if (failed) {
     fprintf(stderr, "test_gpu_decode: failed\n");
