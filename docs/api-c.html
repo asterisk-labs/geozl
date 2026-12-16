@@ -256,9 +256,9 @@ void geozl_gpu_destroy(GeozlGpu *gpu);</code></pre>
                      size_t frameCount, const GeozlGpuCopy copies[],
                      size_t copyCount, size_t sampleBytes,
                      size_t elementBytes, const GeozlGpuTarget *target,
-                     const uint8_t forceHost[], char *error,
-                     size_t errorCapacity);</code></pre>
-      <p>Decodes the frames and runs the copies into the target. Single-chunk <code>pfor</code> and <code>lanes</code> frames of 1 or 2-byte samples expand on the device, and the rest decode on the host and upload. <code>forceHost</code> is <code>NULL</code> or one byte per frame, nonzero to send that frame through the host. The frames, their bytes, the copies and <code>forceHost</code> may be reused once the call returns. Invalid arguments fail the call before it waits on or reports earlier work. After a failure the target's contents are unspecified, and work queued by earlier calls may still write to it.</p>
+                     const uint8_t forceHost[], uint8_t status[],
+                     char *error, size_t errorCapacity);</code></pre>
+      <p>Decodes the frames and runs the copies into the target. Single-chunk <code>pfor</code> frames of 1- or 2-byte samples and <code>lanes</code> frames of 1-, 2- or 4-byte samples expand on the device, and the rest decode on the host and upload. <code>forceHost</code> is <code>NULL</code> or one byte per frame, nonzero to send that frame through the host. <code>status</code> is <code>NULL</code> or one byte per frame. With <code>NULL</code>, a frame that fails on the host fails the call. Otherwise its byte is set nonzero, its copies are skipped and the other frames decode. Failures found on the device still fail the call. The frames, their bytes, the copies and <code>forceHost</code> may be reused once the call returns. Frame and copy bounds are checked before the call waits on earlier work. On CUDA the target's allocation bounds are checked after. After a failure the target's contents are unspecified, and work queued by earlier calls may still write to it.</p>
 <pre><code class="proto language-c">int geozl_gpu_synchronize(GeozlGpu *gpu, char *error, size_t errorCapacity);</code></pre>
       <p>Waits for queued work and reports its errors. On CUDA <code>geozl_gpu_decode</code> returns once work is queued, so keep the target alive until this returns. Metal finishes inside the decode call.</p>
 <pre><code class="proto language-c">GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes, char *error,

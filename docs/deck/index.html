@@ -306,7 +306,7 @@
       <header><span class="brand"><img class="brand-icon" src="../assets/svg/mark-light.svg" alt=""><span class="brand-name">GeoZL</span></span><span class="count">11 / 13</span></header>
       <h1><span class="title-mark">On a GPU</span>, frames decode in GPU memory</h1>
       <div class="fig path-fig">
-        <pre class="code"><code>geozl_gpu_<span class="tok-fn">decode</span>(gpu, frames, n, copies, m, sampleBytes, elementBytes, &amp;target, NULL, err, len);</code></pre>
+        <pre class="code"><code>geozl_gpu_<span class="tok-fn">decode</span>(gpu, frames, n, copies, m, sampleBytes, elementBytes, &amp;target, NULL, NULL, err, len);</code></pre>
         <svg viewBox="0 0 864 254" role="img" aria-label="The caller, Rumi or your own C code, hands GeoZL a batch of frames and where each window goes in a device buffer. On the host OpenZL reads each frame and keeps its payload before the last codec expands it. Only the compressed payload crosses the bus. On the GPU the PFOR or PivCo kernels expand it, undo zigzag and the predictor, and copy each window into place. Frames whose recipe does not end in pfor or lanes decode on the CPU and are copied up." data-speed="2" data-path="[[215,51,0],[290,51,-1],[290,109,-1],[365,109,1],[440,109,-1],[440,51,-1],[515,51,2],[590,51,-1],[590,167,-1],[665,167,3],[732,167,-1],[732,225,-1],[800,225,4]]">
           <rect class="pt-band" x="150" y="0" width="440" height="254"/>
           <text class="pt-region" x="582" y="14">HOST</text>
