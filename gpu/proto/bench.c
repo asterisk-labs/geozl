@@ -72,6 +72,13 @@ uint16_t *load_cells(const char *path, size_t cells, size_t bands,
     synthesize(raw, cells, bands, side);
     return raw;
   }
+  // Noise that no codec shrinks, so OpenZL stores the frames raw.
+  if (strcmp(path, "noise") == 0) {
+    uint64_t seed = 7;
+    for (size_t i = 0; i < n; ++i)
+      raw[i] = (uint16_t)(lcg(&seed) >> 16);
+    return raw;
+  }
   FILE *fp = fopen(path, "rb");
   if (!fp || fread(raw, 2, n, fp) != n) {
     fprintf(stderr, "cannot read %zu samples from %s\n", n, path);

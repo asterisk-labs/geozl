@@ -352,6 +352,15 @@ build/decode_cuda: $(DECODE_SRCS) $(GPU_COMMON) $(CUDA_RUNTIME_SRCS) bench.h \
 	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) $(DECODE_SRCS) \
 		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
 
+# The public decoder from frames to device memory.
+build/api_metal: api_bench.c bench.c bench.h geozl-static | build
+	clang $(PIVCO_CFLAGS) api_bench.c bench.c $(PIVCO_LIBS) \
+		-lpthread -lm -framework Metal -framework Foundation -o $@
+
+build/api_cuda: api_bench.c bench.c bench.h geozl-static | build
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE api_bench.c bench.c \
+		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
+
 # The C API calls that take an OpenZL compressor. This is the one place that
 # links GeoZL and OpenZL statically, so their tests live here too.
 build/test_c_api: ../../test/api/test_c_api.c geozl-static | build
