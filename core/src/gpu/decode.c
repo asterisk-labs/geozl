@@ -9,6 +9,8 @@
 #include "pivco_decode.h"
 #include "runtime_internal.h"
 
+#include "common/endian.h"
+
 #include "openzl/decompress/decode_frameheader.h"
 #include "openzl/zl_decompress.h"
 
@@ -423,39 +425,72 @@ static int first_chunk_is_last(const GeozlGpuFrame *frame,
   return end < frame->size && ((const uint8_t *)frame->data)[end] == 0;
 }
 
-// planar marks the banded PFOR layout planned on the GPU.
-static int route_of(const GeozlGpuFrame *frame, uint8_t *planar) {
-  DFH_Struct header = {0};
-  DFH_init(&header);
-  int route = ROUTE_HOST;
+// Nonzero when the PivCo codec header shows a block size or planes the GPU
+// cannot handle, so the frame goes to the host without a capture. A header
+// that does not match the frame returns 0, and capture rejects it.
+static int pivco_needs_host(const uint8_t *header, size_t size, int planar,
+                            size_t sampleBytes, size_t decodedBytes,
+                            int gridLimited) {
+  if (size < (planar ? PLANAR_ZIGZAG_LANES_HEADER_FIXED : LANES_HEADER_FIXED) ||
+      header[8] != sampleBytes)
+    return 0;
+  const uint64_t count = geozl_ld_le64(header);
+  const uint32_t blockSize = geozl_ld_le32(header + (planar ? 17 : 9));
+  if (count == 0 || count != decodedBytes / sampleBytes || blockSize == 0)
+    return 0;
+  if (blockSize < GEOZL_GPU_PIVCO_MIN_BLOCK && blockSize < count)
+    return 1;
+  if (!planar)
+    return 0;
+  const GeozlGpuFrameShape shape = {0, (size_t)count, geozl_ld_le32(header + 9),
+                                    geozl_ld_le32(header + 13)};
+  if (shape.width == 0 || shape.planes == 0 || count % shape.planes != 0 ||
+      count / shape.planes % shape.width != 0)
+    return 0;
+  return !geozl_gpu_plane_shape_fits(&shape, gridLimited);
+}
+
+// Sets planar for planar>zigzag>pfor frames, whose blocks the GPU plans. The
+// caller passes the same header for every frame.
+static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
+                    size_t sampleBytes, int gridLimited, uint8_t *planar) {
   const ZL_Report frameHeader =
-      DFH_decodeFrameHeader(&header, frame->data, frame->size);
+      DFH_decodeFrameHeader(header, frame->data, frame->size);
   if (ZL_isError(frameHeader) ||
       (size_t)ZL_validResult(frameHeader) > frame->size)
-    goto done;
+    return ROUTE_HOST;
   const size_t used = (size_t)ZL_validResult(frameHeader);
   const ZL_Report chunk = DFH_decodeChunkHeader(
-      &header, (const uint8_t *)frame->data + used, frame->size - used);
+      header, (const uint8_t *)frame->data + used, frame->size - used);
   if (ZL_isError(chunk) ||
-      !first_chunk_is_last(frame, &header, used,
-                           (size_t)ZL_validResult(chunk)))
-    goto done;
-  const size_t count = VECTOR_SIZE(header.nodes);
+      !first_chunk_is_last(frame, header, used, (size_t)ZL_validResult(chunk)))
+    return ROUTE_HOST;
+  // Codec headers follow the chunk header, which first_chunk_is_last bounded.
+  const uint8_t *codecHeaders =
+      (const uint8_t *)frame->data + used + (size_t)ZL_validResult(chunk);
+  const size_t count = VECTOR_SIZE(header->nodes);
   if (count == 0)
-    goto done;
+    return ROUTE_HOST;
   // OpenZL lists the last codec applied on decode at the end.
-  const PublicTransformInfo last = VECTOR_AT(header.nodes, count - 1).trpid;
-  if (last.trt == trt_custom && (last.trid == GEOZL_CTID_PFOR ||
-                                 last.trid == GEOZL_CTID_PLANAR_ZIGZAG_PFOR)) {
-    route = ROUTE_PFOR;
+  const DFH_NodeInfo *node = &VECTOR_AT(header->nodes, count - 1);
+  const PublicTransformInfo last = node->trpid;
+  if (last.trt != trt_custom)
+    return ROUTE_HOST;
+  if (last.trid == GEOZL_CTID_PFOR ||
+      last.trid == GEOZL_CTID_PLANAR_ZIGZAG_PFOR) {
     *planar = last.trid == GEOZL_CTID_PLANAR_ZIGZAG_PFOR;
-  } else if (last.trt == trt_custom &&
-             (last.trid == GEOZL_CTID_PLANAR_ZIGZAG_LANES ||
-              last.trid == GEOZL_CTID_LANES))
-    route = ROUTE_PIVCO;
-done:
-  DFH_destroy(&header);
-  return route;
+    return ROUTE_PFOR;
+  }
+  if (last.trid != GEOZL_CTID_PLANAR_ZIGZAG_LANES &&
+      last.trid != GEOZL_CTID_LANES)
+    return ROUTE_HOST;
+  if (node->trhStart <= header->totalTHSize &&
+      node->trhSize <= header->totalTHSize - node->trhStart &&
+      pivco_needs_host(codecHeaders + node->trhStart, node->trhSize,
+                       last.trid == GEOZL_CTID_PLANAR_ZIGZAG_LANES,
+                       sampleBytes, frame->decodedBytes, gridLimited))
+    return ROUTE_HOST;
+  return ROUTE_PIVCO;
 }
 
 static size_t round_up(size_t value, size_t to) {
@@ -953,10 +988,16 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   // byte lanes to 256.
   size_t pforBytes = 0, pivcoBytes = 0, hostBytes = 0;
   size_t pforCount = 0, pivcoCount = 0, deviceOutput = 0;
-  for (size_t i = 0; i < frameCount; ++i) {
+  const int gridLimited = gpu->backend == GEOZL_GPU_BACKEND_CUDA;
+  DFH_Struct header = {0};
+  DFH_init(&header);
+  for (size_t i = 0; i < frameCount; ++i)
     routes[i] = device && (forceHost == NULL || forceHost[i] == 0)
-                    ? (uint8_t)route_of(&frames[i], &planar[i])
+                    ? (uint8_t)route_of(&header, &frames[i], sampleBytes,
+                                        gridLimited, &planar[i])
                     : ROUTE_HOST;
+  DFH_destroy(&header);
+  for (size_t i = 0; i < frameCount; ++i) {
     if (routes[i] == ROUTE_PFOR && elementBytes > 2)
       routes[i] = ROUTE_HOST;
     if (routes[i] != ROUTE_HOST) {
@@ -1088,7 +1129,6 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   size_t pforUsed = 0, pivcoUsed = 0, fallbackCount = 0;
   size_t *pforIds = ids;
   size_t *pivcoIds = ids + pforCount;
-  const int gridLimited = gpu->backend == GEOZL_GPU_BACKEND_CUDA;
   for (size_t i = 0; i < frameCount; ++i) {
     if (routes[i] == ROUTE_PFOR) {
       if (pfor_gpu_frame_init(&pforFrames[pforUsed], &pforCaptured[i], slots[i],

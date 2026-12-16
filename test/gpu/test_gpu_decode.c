@@ -611,22 +611,27 @@ static int check_forced_host(GeozlGpu *gpu) {
 }
 
 // Frames past a backend limit of the scan kernels still decode. The second one
-// needs more grid groups than CUDA allows.
+// needs more grid groups than CUDA allows. PivCo takes such frames to the host
+// from the codec header, before capture.
 static int check_plane_limits(void) {
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, 2, 16u << 20, 1, error, sizeof(error));
+      geozl_gpu_create(DEVICE, 0, 2, 32u << 20, 1, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "plane limits: %s\n", error);
     return 1;
   }
+  static const char *const recipes[] = {"planar>zigzag>pfor",
+                                        "planar>zigzag>lanes"};
   const Shape limits[] = {{65536, 1, 1}, {1, 1, 8388481}};
   Batch batch = {0};
   int failed = 0;
-  for (size_t i = 0; i < sizeof(limits) / sizeof(limits[0]) && !failed; ++i) {
-    failed = add_frame(&batch, "planar>zigzag>pfor", &limits[i], 1);
-    if (!failed)
-      add_whole_copy(&batch, i, 1);
+  for (size_t r = 0; r < 2 && !failed; ++r) {
+    for (size_t i = 0; i < 2 && !failed; ++i) {
+      failed = add_frame(&batch, recipes[r], &limits[i], 1);
+      if (!failed)
+        add_whole_copy(&batch, batch.count - 1, 1);
+    }
   }
   if (!failed)
     failed = run(gpu, &batch, 1, 1, "plane limits");
