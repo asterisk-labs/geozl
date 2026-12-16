@@ -274,6 +274,32 @@ void geozl_gpu_memory_destroy(GeozlGpuMemory *memory) {
     memory->ops->memory_destroy(memory);
 }
 
+int geozl_gpu_memory_ordered(const GeozlGpuProgram *program) {
+  return program != NULL && program->ops->memory_ordered != NULL &&
+         program->ops->memory_ordered(program);
+}
+
+GeozlGpuMemory *geozl_gpu_memory_create_on(GeozlGpuProgram *program,
+                                           size_t bytes, void *stream,
+                                           char *error, size_t errorCapacity) {
+  if (!geozl_gpu_memory_ordered(program) || bytes == 0) {
+    geozl_gpu_error(error, errorCapacity, "invalid GPU memory");
+    return NULL;
+  }
+  return memory_init(program->ops->memory_create_on(program, bytes, stream,
+                                                    error, errorCapacity),
+                     program, bytes);
+}
+
+void geozl_gpu_memory_destroy_on(GeozlGpuMemory *memory, void *stream) {
+  if (memory == NULL)
+    return;
+  if (memory->ops->memory_destroy_on != NULL)
+    memory->ops->memory_destroy_on(memory, stream);
+  else
+    memory->ops->memory_destroy(memory);
+}
+
 const char *geozl_gpu_memory_backend(const GeozlGpuMemory *memory) {
   return memory == NULL ? NULL : memory->ops->name;
 }

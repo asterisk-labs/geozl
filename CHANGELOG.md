@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The GPU PivCo kernel spreads large blocks over more threads and skips
   writing the parts that hold a single value.
+- CUDA device buffers come from a stream-ordered pool, so back-to-back calls
+  no longer wait on `cuMemFree`.
 - The standalone GPU decoders report a corrupt frame as corrupt, not as an
   unsupported codec.
 - A CUDA wait that failed in an earlier call is reported as such, as earlier

@@ -304,9 +304,10 @@ if (failed || synced)
   fails with `GPU decoder is serving another call`. `geozl_gpu_alloc`,
   `geozl_gpu_pointer` and `geozl_gpu_free` may run on other threads meanwhile;
   `geozl_gpu_destroy` must not overlap any call.
-- Changing streams or growing device scratch waits for pending calls. The decoder
-  keeps two pinned staging arenas until destruction. They grow with the
-  compressed and host-decoded bytes of a call, so bound them by the batch size.
+- Changing streams waits for pending calls, and so does growing device scratch
+  on CUDA without memory pools. The decoder keeps two pinned staging arenas
+  until destruction. They grow with the compressed and host-decoded bytes of a
+  call, so bound them by the batch size.
 - On CUDA, whole, contiguous frames can decode into the target directly. Other
   copies use `place`.
 - The GPU finds and checks the blocks of `planar>zigzag>pfor` frames, so a malformed

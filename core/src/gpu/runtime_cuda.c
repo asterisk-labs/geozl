@@ -14,7 +14,18 @@ typedef struct CUmod_st *CUmodule;
 typedef struct CUfunc_st *CUfunction;
 typedef struct CUstream_st *CUstream;
 typedef struct CUevent_st *CUevent;
+typedef struct CUmemPoolHandle_st *CUmemoryPool;
 typedef int CUjit_option;
+
+// Copy of CUmemPoolProps, since this file does not include cuda.h.
+typedef struct {
+  int allocType;
+  int handleTypes;
+  int locationType;
+  int locationId;
+  void *win32SecurityAttributes;
+  unsigned char reserved[64];
+} CudaPoolProps;
 
 #define CUDA_SUCCESS 0
 #define CU_STREAM_NON_BLOCKING 1
@@ -26,6 +37,10 @@ typedef int CUjit_option;
 #define CU_FUNC_ATTRIBUTE_MAX_THREADS_PER_BLOCK 0
 #define CU_JIT_ERROR_LOG_BUFFER 5
 #define CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES 6
+#define CU_DEVICE_ATTRIBUTE_MEMORY_POOLS_SUPPORTED 115
+#define CU_MEM_ALLOCATION_TYPE_PINNED 1
+#define CU_MEM_LOCATION_TYPE_DEVICE 1
+#define CU_MEMPOOL_ATTR_RELEASE_THRESHOLD 4
 
 #define CU_API(X)                                                              \
   X(cuInit, "cuInit", CUresult, (unsigned))                                    \
@@ -73,8 +88,23 @@ typedef int CUjit_option;
     (CUfunction, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,   \
      unsigned, CUstream, void **, void **))
 
+// Memory pool calls. When the driver lacks them, each program keeps a few
+// freed buffers to reuse, its spares.
+#define CU_POOL_API(X)                                                         \
+  X(cuCtxSynchronize, "cuCtxSynchronize", CUresult, (void))                    \
+  X(cuMemPoolCreate, "cuMemPoolCreate", CUresult,                              \
+    (CUmemoryPool *, const CudaPoolProps *))                                   \
+  X(cuMemPoolDestroy, "cuMemPoolDestroy", CUresult, (CUmemoryPool))            \
+  X(cuMemPoolSetAttribute, "cuMemPoolSetAttribute", CUresult,                  \
+    (CUmemoryPool, int, void *))                                               \
+  X(cuMemAllocFromPoolAsync, "cuMemAllocFromPoolAsync", CUresult,              \
+    (CUdeviceptr *, size_t, CUmemoryPool, CUstream))                           \
+  X(cuMemFreeAsync, "cuMemFreeAsync", CUresult, (CUdeviceptr, CUstream))
+
 #define CU_DECLARE(name, symbol, result, args) static result(*name) args;
 CU_API(CU_DECLARE)
+CU_POOL_API(CU_DECLARE)
+static int cudaPools;
 
 static void *cudaLibrary;
 static pthread_mutex_t cudaLoadMutex = PTHREAD_MUTEX_INITIALIZER;
@@ -98,6 +128,15 @@ static int load_driver_locked(char *error, size_t errorCapacity) {
   } while (0);
   CU_API(CU_RESOLVE)
 #undef CU_RESOLVE
+  cudaPools = 1;
+#define CU_RESOLVE_POOL(name, symbol, result, args)                            \
+  do {                                                                         \
+    void *address = dlsym(library, symbol);                                    \
+    cudaPools &= address != NULL;                                              \
+    memcpy(&name, &address, sizeof(address));                                  \
+  } while (0);
+  CU_POOL_API(CU_RESOLVE_POOL)
+#undef CU_RESOLVE_POOL
   cudaLibrary = library;
   return 0;
 }
@@ -146,6 +185,11 @@ typedef struct {
   unsigned maxGridY;
   unsigned maxThreadsPerBlock;
   unsigned maxThreads[GEOZL_GPU_MAX_KERNELS];
+  // The device memory pool, or NULL when spares are used. A batch allocates
+  // on the stream it runs on, and frees on freeStream after its work has
+  // finished.
+  CUmemoryPool pool;
+  CUstream freeStream;
   CUdeviceptr spares[CUDA_SPARES];
   size_t spareBytes[CUDA_SPARES];
   char deviceName[128];
@@ -161,6 +205,7 @@ typedef struct {
   size_t inputBytes;
   size_t inputCapacity;
   SlangBuffer params[GEOZL_GPU_MAX_BUFFERS];
+  int bound;
   // batch_run times its work on a stream of its own; enqueue only marks done.
   CUstream stream;
   CUevent events[GEOZL_GPU_MAX_KERNELS + 2];
@@ -255,12 +300,53 @@ static void release_device(CudaProgram *program, CUdeviceptr pointer,
   program->spareBytes[smallest] = capacity;
 }
 
+// The caller holds the program context. GEOZL_CUDA_SPARES=1 skips the pool, so
+// the tests can also cover spares.
+static int create_pool(CudaProgram *program, char *error,
+                       size_t errorCapacity) {
+  int supported = 0;
+  const char *spares = getenv("GEOZL_CUDA_SPARES");
+  if (!cudaPools || (spares != NULL && strcmp(spares, "1") == 0) ||
+      cuDeviceGetAttribute(&supported,
+                           CU_DEVICE_ATTRIBUTE_MEMORY_POOLS_SUPPORTED,
+                           program->device) != CUDA_SUCCESS ||
+      !supported)
+    return 0;
+  CudaPoolProps props = {.allocType = CU_MEM_ALLOCATION_TYPE_PINNED,
+                         .locationType = CU_MEM_LOCATION_TYPE_DEVICE,
+                         .locationId = program->device};
+  uint64_t threshold = UINT64_MAX;
+  if (!cuda_ok(cuStreamCreate(&program->freeStream, CU_STREAM_NON_BLOCKING),
+               "cuStreamCreate", error, errorCapacity) ||
+      !cuda_ok(cuMemPoolCreate(&program->pool, &props), "cuMemPoolCreate",
+               error, errorCapacity))
+    return 1;
+  if (!cuda_ok(cuMemPoolSetAttribute(program->pool,
+                                     CU_MEMPOOL_ATTR_RELEASE_THRESHOLD,
+                                     &threshold),
+               "cuMemPoolSetAttribute", error, errorCapacity)) {
+    cuMemPoolDestroy(program->pool);
+    program->pool = NULL;
+    return 1;
+  }
+  return 0;
+}
+
 static void cuda_program_destroy(GeozlGpuProgram *base) {
   CudaProgram *program = (CudaProgram *)base;
   if (program->context != NULL) {
     const int pushed = cuCtxPushCurrent(program->context) == CUDA_SUCCESS;
     if (pushed)
       free_spares(program);
+    // Destroying a pool while a free is still queued can crash the driver, so
+    // wait for all queued work first. Results the caller took may outlive the
+    // pool, and cuMemFree releases them later.
+    if (pushed && program->pool != NULL) {
+      cuCtxSynchronize();
+      cuMemPoolDestroy(program->pool);
+    }
+    if (pushed && program->freeStream != NULL)
+      cuStreamDestroy(program->freeStream);
     if (program->module != NULL)
       cuModuleUnload(program->module);
     if (pushed) {
@@ -377,6 +463,11 @@ static GeozlGpuProgram *cuda_program_create(const void *module,
     }
     program->maxThreads[i] = (unsigned)kernelMaxThreads;
   }
+  if (create_pool(program, error, errorCapacity) != 0) {
+    pop_context(NULL, 0);
+    cuda_program_destroy(&program->base);
+    return NULL;
+  }
   if (!cuda_ok(cuModuleGetGlobal(&program->params, &program->paramsSize,
                                  program->module, "SLANG_globalParams"),
                "cuModuleGetGlobal", error, errorCapacity)) {
@@ -437,6 +528,73 @@ static GeozlGpuStaging *cuda_staging_create(GeozlGpuProgram *base, size_t bytes,
   return &staging->base;
 }
 
+static int owns_pointer(const CudaBatch *batch, size_t i) {
+  const GeozlGpuBuffer *buffer = &batch->base.buffers[i];
+  return buffer->alias < 0 && (buffer->flags & GEOZL_GPU_EXTERNAL) == 0 &&
+         batch->inputOffsets[i] == SIZE_MAX;
+}
+
+// The caller holds the program context.
+static int acquire(CudaProgram *program, size_t bytes, CUstream stream,
+                   CUdeviceptr *pointer, size_t *capacity, char *error,
+                   size_t errorCapacity) {
+  if (program->pool == NULL)
+    return acquire_device(program, bytes, pointer, capacity, error,
+                          errorCapacity);
+  if (!cuda_ok(cuMemAllocFromPoolAsync(pointer, bytes, program->pool, stream),
+               "cuMemAllocFromPoolAsync", error, errorCapacity))
+    return 0;
+  *capacity = bytes;
+  return 1;
+}
+
+static void release(CudaProgram *program, CUdeviceptr pointer,
+                    size_t capacity, CUstream stream) {
+  if (program->pool == NULL)
+    release_device(program, pointer, capacity);
+  else
+    cuMemFreeAsync(pointer, stream);
+}
+
+// Allocates the device buffers on stream and fills the kernel parameters. A
+// failure frees what it allocated on the same stream.
+static int bind_buffers(CudaBatch *batch, CUstream stream, char *error,
+                        size_t errorCapacity) {
+  CudaProgram *program = (CudaProgram *)batch->base.program;
+  const GeozlGpuBuffer *buffers = batch->base.buffers;
+  if (batch->bound)
+    return 0;
+  if (batch->inputBytes != 0 &&
+      !acquire(program, batch->inputBytes, stream, &batch->deviceInput,
+               &batch->inputCapacity, error, errorCapacity))
+    return 1;
+  for (size_t i = 0; i < batch->base.bufferCount; ++i) {
+    if (buffers[i].alias >= 0) {
+      batch->pointers[i] = batch->pointers[buffers[i].alias];
+    } else if ((buffers[i].flags & GEOZL_GPU_EXTERNAL) != 0) {
+      batch->pointers[i] = ((const CudaMemory *)buffers[i].memory)->pointer +
+                           buffers[i].memoryOffset;
+    } else if (batch->inputOffsets[i] != SIZE_MAX) {
+      batch->pointers[i] = batch->deviceInput + batch->inputOffsets[i];
+    } else if (!acquire(program, buffers[i].bytes, stream, &batch->pointers[i],
+                        &batch->capacities[i], error, errorCapacity)) {
+      for (size_t j = 0; j < i; ++j) {
+        if (owns_pointer(batch, j))
+          release(program, batch->pointers[j], batch->capacities[j], stream);
+        batch->pointers[j] = 0;
+      }
+      if (batch->deviceInput != 0)
+        release(program, batch->deviceInput, batch->inputCapacity, stream);
+      batch->deviceInput = 0;
+      return 1;
+    }
+    batch->params[i] = (SlangBuffer){
+        batch->pointers[i], buffers[i].bytes / buffers[i].elementBytes};
+  }
+  batch->bound = 1;
+  return 0;
+}
+
 static void cuda_batch_destroy(GeozlGpuBatch *base) {
   CudaBatch *batch = (CudaBatch *)base;
   CudaProgram *program = (CudaProgram *)base->program;
@@ -447,14 +605,15 @@ static void cuda_batch_destroy(GeozlGpuBatch *base) {
       cuEventDestroy(batch->done);
     if (batch->stream != NULL)
       cuStreamDestroy(batch->stream);
+    // The batch has finished, so its pool memory can be freed on any stream.
     for (size_t i = 0; i < base->bufferCount; ++i) {
-      if (base->buffers[i].alias < 0 &&
-          (base->buffers[i].flags & GEOZL_GPU_EXTERNAL) == 0 &&
-          batch->inputOffsets[i] == SIZE_MAX && batch->pointers[i] != 0)
-        release_device(program, batch->pointers[i], batch->capacities[i]);
+      if (owns_pointer(batch, i) && batch->pointers[i] != 0)
+        release(program, batch->pointers[i], batch->capacities[i],
+                program->freeStream);
     }
     if (batch->deviceInput != 0)
-      release_device(program, batch->deviceInput, batch->inputCapacity);
+      release(program, batch->deviceInput, batch->inputCapacity,
+              program->freeStream);
     if (batch->pinned != NULL)
       cuMemFreeHost(batch->pinned);
     CUcontext context;
@@ -505,30 +664,14 @@ static GeozlGpuBatch *cuda_batch_create(GeozlGpuProgram *base,
     }
   }
   // Staged inputs upload from their own pages; the rest pass through pinned
-  // memory laid out like the device copy.
+  // memory laid out like the device copy. With a pool, device buffers are
+  // allocated later, on the stream the batch runs on.
   if ((unstaged &&
        !cuda_ok(cuMemHostAlloc(&batch->pinned, batch->inputBytes, 0),
                 "cuMemHostAlloc", error, errorCapacity)) ||
-      (batch->inputBytes != 0 &&
-       !acquire_device(program, batch->inputBytes, &batch->deviceInput,
-                       &batch->inputCapacity, error, errorCapacity)))
+      (program->pool == NULL &&
+       bind_buffers(batch, NULL, error, errorCapacity) != 0))
     goto fail;
-
-  for (size_t i = 0; i < bufferCount; ++i) {
-    if (buffers[i].alias >= 0) {
-      batch->pointers[i] = batch->pointers[buffers[i].alias];
-    } else if ((buffers[i].flags & GEOZL_GPU_EXTERNAL) != 0) {
-      batch->pointers[i] = ((const CudaMemory *)buffers[i].memory)->pointer +
-                           buffers[i].memoryOffset;
-    } else if (batch->inputOffsets[i] != SIZE_MAX) {
-      batch->pointers[i] = batch->deviceInput + batch->inputOffsets[i];
-    } else if (!acquire_device(program, buffers[i].bytes, &batch->pointers[i],
-                               &batch->capacities[i], error, errorCapacity)) {
-      goto fail;
-    }
-    batch->params[i] = (SlangBuffer){
-        batch->pointers[i], buffers[i].bytes / buffers[i].elementBytes};
-  }
   if (!pop_context(error, errorCapacity)) {
     cuda_batch_destroy(&batch->base);
     return NULL;
@@ -634,6 +777,10 @@ static int cuda_batch_run(GeozlGpuBatch *base,
     }
     ++batch->eventCount;
   }
+  if (bind_buffers(batch, batch->stream, error, errorCapacity) != 0) {
+    pop_context(NULL, 0);
+    return 1;
+  }
   stage_inputs(batch);
   if (!cuda_ok(cuEventRecord(batch->events[0], batch->stream), "cuEventRecord",
                error, errorCapacity) ||
@@ -698,6 +845,10 @@ static int cuda_batch_enqueue(GeozlGpuBatch *base,
   if (batch->done == NULL &&
       !cuda_ok(cuEventCreate(&batch->done, CU_EVENT_DISABLE_TIMING),
                "cuEventCreate", error, errorCapacity)) {
+    pop_context(NULL, 0);
+    return 1;
+  }
+  if (bind_buffers(batch, stream, error, errorCapacity) != 0) {
     pop_context(NULL, 0);
     return 1;
   }
@@ -817,6 +968,44 @@ static GeozlGpuMemory *cuda_memory_create(GeozlGpuProgram *base, size_t bytes,
   return memory;
 }
 
+static int cuda_memory_ordered(const GeozlGpuProgram *base) {
+  return ((const CudaProgram *)base)->pool != NULL;
+}
+
+static GeozlGpuMemory *cuda_memory_create_on(GeozlGpuProgram *base,
+                                             size_t bytes, void *stream,
+                                             char *error,
+                                             size_t errorCapacity) {
+  const CudaProgram *program = (const CudaProgram *)base;
+  if (!push_context(program->context, error, errorCapacity))
+    return NULL;
+  CUdeviceptr pointer = 0;
+  const int failed =
+      !cuda_ok(cuMemAllocFromPoolAsync(&pointer, bytes, program->pool,
+                                       (CUstream)stream),
+               "cuMemAllocFromPoolAsync", error, errorCapacity);
+  GeozlGpuMemory *memory =
+      failed ? NULL : new_memory(program, pointer, 1, error, errorCapacity);
+  if (!failed && memory == NULL)
+    cuMemFreeAsync(pointer, (CUstream)stream);
+  pop_context(NULL, 0);
+  return memory;
+}
+
+static void cuda_memory_destroy_on(GeozlGpuMemory *base, void *stream) {
+  CudaMemory *memory = (CudaMemory *)base;
+  if (memory->context != NULL) {
+    if (cuCtxPushCurrent(memory->context) == CUDA_SUCCESS) {
+      if (memory->owned && memory->pointer != 0)
+        cuMemFreeAsync(memory->pointer, (CUstream)stream);
+      CUcontext context;
+      cuCtxPopCurrent(&context);
+    }
+    cuDevicePrimaryCtxRelease(memory->device);
+  }
+  free(memory);
+}
+
 static GeozlGpuMemory *cuda_memory_wrap(GeozlGpuProgram *base, void *data,
                                         size_t bytes, char *error,
                                         size_t errorCapacity) {
@@ -888,6 +1077,9 @@ const GeozlGpuBackendOps geozl_gpu_cuda_ops = {
     .memory_create = cuda_memory_create,
     .memory_wrap = cuda_memory_wrap,
     .memory_destroy = cuda_memory_destroy,
+    .memory_ordered = cuda_memory_ordered,
+    .memory_create_on = cuda_memory_create_on,
+    .memory_destroy_on = cuda_memory_destroy_on,
     .memory_data = cuda_memory_data,
     .memory_download = cuda_memory_download,
 };

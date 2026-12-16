@@ -79,7 +79,8 @@ frames decode straight into the target. CUDA queues work on the caller's stream
 and alternates two staging arenas, so a call waits for the one two calls back.
 Keep the target and stream alive until queued work finishes. Changing streams,
 synchronizing or destroying the decoder waits for it. Metal finishes each call
-before returning.
+before returning. On CUDA 11.2 and later, device buffers come from a
+stream-ordered pool that keeps its memory until the decoder is destroyed.
 
 The library embeds the Metal and PTX modules in `core/src/gpu/modules`.
 Regenerate them with `tools/build_gpu_modules.py` after a kernel change. Metal

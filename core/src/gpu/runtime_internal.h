@@ -83,6 +83,12 @@ struct GeozlGpuBackendOps {
                                  size_t bytes, char *error,
                                  size_t errorCapacity);
   void (*memory_destroy)(GeozlGpuMemory *memory);
+  // Optional. Device memory from the program's pool, ordered on a stream.
+  int (*memory_ordered)(const GeozlGpuProgram *program);
+  GeozlGpuMemory *(*memory_create_on)(GeozlGpuProgram *program, size_t bytes,
+                                      void *stream, char *error,
+                                      size_t errorCapacity);
+  void (*memory_destroy_on)(GeozlGpuMemory *memory, void *stream);
   void *(*memory_data)(const GeozlGpuMemory *memory);
   int (*memory_download)(const GeozlGpuMemory *memory, void *dst, size_t bytes,
                          char *error, size_t errorCapacity);

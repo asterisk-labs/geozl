@@ -124,6 +124,15 @@ GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
                                       size_t bytes, char *error,
                                       size_t errorCapacity);
 void geozl_gpu_memory_destroy(GeozlGpuMemory *memory);
+// Nonzero when the program has a memory pool. Memory from
+// geozl_gpu_memory_create_on can be used by work queued on stream after the
+// call. geozl_gpu_memory_destroy_on frees it once the work already queued on
+// stream is done, and geozl_gpu_memory_destroy once the device is idle.
+int geozl_gpu_memory_ordered(const GeozlGpuProgram *program);
+GeozlGpuMemory *geozl_gpu_memory_create_on(GeozlGpuProgram *program,
+                                           size_t bytes, void *stream,
+                                           char *error, size_t errorCapacity);
+void geozl_gpu_memory_destroy_on(GeozlGpuMemory *memory, void *stream);
 const char *geozl_gpu_memory_backend(const GeozlGpuMemory *memory);
 int geozl_gpu_memory_device(const GeozlGpuMemory *memory);
 void *geozl_gpu_memory_data(const GeozlGpuMemory *memory);

@@ -733,15 +733,24 @@ static int queue(Wave *wave, GeozlGpuBatch *batch,
                                  error, errorCapacity);
 }
 
-static int ensure_scratch(GeozlGpu *gpu, size_t bytes, char *error,
-                          size_t errorCapacity) {
+// Work that still uses the old scratch is already queued on stream, so a pool
+// frees it and allocates the new one on that stream, without waiting.
+static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
+                          char *error, size_t errorCapacity) {
   if (gpu->scratch != NULL && gpu->scratch->bytes >= bytes)
     return 0;
+  const size_t grown =
+      bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
+  if (gpu->backend == GEOZL_GPU_BACKEND_CUDA &&
+      geozl_gpu_memory_ordered(gpu->place[0])) {
+    geozl_gpu_memory_destroy_on(gpu->scratch, stream);
+    gpu->scratch = geozl_gpu_memory_create_on(gpu->place[0], grown, stream,
+                                              error, errorCapacity);
+    return gpu->scratch == NULL;
+  }
   if (finish_pending(gpu, 1, error, errorCapacity) != 0)
     return 1;
   geozl_gpu_memory_destroy(gpu->scratch);
-  const size_t grown =
-      bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
   gpu->scratch =
       geozl_gpu_memory_create(gpu->place[0], grown, error, errorCapacity);
   return gpu->scratch == NULL;
@@ -1156,7 +1165,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       pivcoUsed != 0 ? pivcoOffset + pivcoWork.resultBytes
                      : direct ? 0 : pforOutput;
   if (deviceBytes != 0 &&
-      ensure_scratch(gpu, deviceBytes, error, errorCapacity) != 0)
+      ensure_scratch(gpu, deviceBytes, target->stream, error, errorCapacity) !=
+          0)
     goto done;
   for (size_t i = 0; i < frameCount; ++i) {
     if (routes[i] == ROUTE_PIVCO)
