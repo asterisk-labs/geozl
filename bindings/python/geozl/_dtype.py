@@ -82,7 +82,7 @@ def nodata_bits(value: Any, dtype: DTypeLike) -> int:
     # Quiet signaling Decimal NaNs before comparison.
     if isinstance(value, Decimal) and value.is_nan():
         value = float("-nan" if value.is_signed() else "nan")
-    dt = np.dtype(dtype)
+    dt: np.dtype[Any] = np.dtype(dtype)
     if dtype_code(dt) is None:
         raise ValueError(f"geozl has no code for dtype {dt}")
     if dt == np.dtype("float16"):
