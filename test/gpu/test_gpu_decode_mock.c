@@ -338,7 +338,7 @@ static void decode_expect(const Run *run, const char *step, size_t sampleBytes,
   char error[256] = "";
   const int status =
       geozl_gpu_decode(run->gpu, frames, 2, copies, 2, sampleBytes, 2,
-                       &run->target, NULL, error, sizeof(error));
+                       &run->target, NULL, NULL, error, sizeof(error));
   check(run, step, status, error, want);
 }
 
@@ -420,8 +420,8 @@ static void check_wide_target(const Run *run) {
   big.bytes = ((size_t)1 << 33) + 4096;
   char error[256] = "";
   check(run, "a copy past 2^32 samples",
-        geozl_gpu_decode(run->gpu, frames, 2, wide, 2, 2, 2, &big, NULL, error,
-                         sizeof(error)),
+        geozl_gpu_decode(run->gpu, frames, 2, wide, 2, 2, 2, &big, NULL, NULL,
+                         error, sizeof(error)),
         error, OUTSIDE);
   synchronize_expect(run, "synchronize", run->deferred ? EARLIER : NULL);
 }
@@ -435,7 +435,7 @@ typedef struct {
 static void *decode_held(void *opaque) {
   HeldCall *call = opaque;
   call->status = geozl_gpu_decode(call->run->gpu, frames, 2, copies, 2, 2, 2,
-                                  &call->run->target, NULL, call->error,
+                                  &call->run->target, NULL, NULL, call->error,
                                   sizeof(call->error));
   // A decode that ends before the mock parks it still wakes the test.
   pthread_mutex_lock(&lock);
@@ -492,7 +492,7 @@ static void check_lanes(const Run *run) {
   char error[256] = "";
   check(run, "a 4-byte lanes frame",
         geozl_gpu_decode(run->gpu, &lanesFrame, 1, &copy, 1, 4, 4, &run->target,
-                         NULL, error, sizeof(error)),
+                         NULL, NULL, error, sizeof(error)),
         error, NULL);
   synchronize_expect(run, "synchronize after lanes", NULL);
   if (pivcoBatches == before) {

@@ -30,7 +30,7 @@ int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                      size_t frameCount, const GeozlGpuCopy copies[],
                      size_t copyCount, size_t sampleBytes, size_t elementBytes,
                      const GeozlGpuTarget *target, const uint8_t forceHost[],
-                     char *error, size_t errorCapacity) {
+                     uint8_t status[], char *error, size_t errorCapacity) {
   (void)gpu;
   (void)frames;
   (void)frameCount;
@@ -40,6 +40,7 @@ int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   (void)elementBytes;
   (void)target;
   (void)forceHost;
+  (void)status;
   unavailable(error, errorCapacity);
   return 1;
 }

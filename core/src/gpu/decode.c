@@ -21,7 +21,8 @@
 
 // Only a single-chunk direct GPU recipe goes through capture. Other frames
 // decode completely on the host before their copies are placed on the device.
-enum { ROUTE_HOST, ROUTE_PFOR, ROUTE_PIVCO, ROUTE_FALLBACK };
+// ROUTE_FAILED marks a frame that failed on the host when status was given.
+enum { ROUTE_HOST, ROUTE_PFOR, ROUTE_PIVCO, ROUTE_FALLBACK, ROUTE_FAILED };
 
 enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 
@@ -521,6 +522,7 @@ typedef struct {
   const size_t *bases;
   const size_t *list;
   size_t jobs;
+  uint8_t *status;
   CapturedPforFrame *pforCaptured;
   CapturedFrame *pivcoCaptured;
   size_t elementBytes;
@@ -575,7 +577,18 @@ static void fail_frame(Pass *pass, size_t frame, const char *message) {
   pthread_mutex_unlock(&pass->lock);
 }
 
-// Plan plain PFOR during capture. Any mismatch falls back to batch planning.
+// With status, a failed frame is marked and the other frames continue.
+static void reject_frame(Pass *pass, size_t frame, const char *message) {
+  if (pass->status == NULL) {
+    fail_frame(pass, frame, message);
+    return;
+  }
+  pass->status[frame] = 1;
+  pass->routes[frame] = ROUTE_FAILED;
+}
+
+// Plan plain PFOR during capture. Any mismatch falls back to batch planning. A
+// frame the planner refuses decodes on the host, which reports it.
 static void plan_pfor(Pass *pass, size_t i) {
   if ((pass->pforCaptured[i].kind == PFOR_CAPTURE_KIND_ID) !=
       (pass->blockBases[i] != SIZE_MAX)) {
@@ -591,7 +604,7 @@ static void plan_pfor(Pass *pass, size_t i) {
                           pass->outputBases[i]) != 0 ||
       pfor_gpu_plan_frame(pass->pforBlocks + pass->blockBases[i], &frame,
                           pass->pforPayload, pass->sampleBytes, &tally) != 0)
-    atomic_store(&pass->planFailed, 1);
+    pass->routes[i] = ROUTE_FALLBACK;
 }
 
 static void plan_pivco(Pass *pass, size_t i) {
@@ -603,7 +616,7 @@ static void plan_pivco(Pass *pass, size_t i) {
       pivco_gpu_plan_build(&pass->pivcoParts[i], &captured, &shape, 1,
                            pass->pivcoPayload, pass->pivcoBytes,
                            pass->sampleBytes) != 0)
-    atomic_store(&pass->planFailed, 1);
+    pass->routes[i] = ROUTE_FALLBACK;
 }
 
 // A non-fused predictor before a PFOR or PivCo terminal is not a GPU recipe, so
@@ -633,7 +646,7 @@ static void capture_frame(Pass *pass, Worker *worker, size_t i) {
     if (result == PFOR_CAPTURE_FALLBACK)
       pass->routes[i] = ROUTE_FALLBACK;
     else if (result != PFOR_CAPTURE_CODEC)
-      fail_frame(pass, i, "invalid compressed frame");
+      reject_frame(pass, i, "invalid compressed frame");
     else
       plan_pfor(pass, i);
   } else {
@@ -646,7 +659,7 @@ static void capture_frame(Pass *pass, Worker *worker, size_t i) {
     if (result == PIVCO_CAPTURE_FALLBACK)
       pass->routes[i] = ROUTE_FALLBACK;
     else if (result != PIVCO_CAPTURE_CODEC)
-      fail_frame(pass, i, "invalid compressed frame");
+      reject_frame(pass, i, "invalid compressed frame");
     else if (pass->pivcoParts != NULL)
       plan_pivco(pass, i);
   }
@@ -667,7 +680,7 @@ static void *run_pass(void *opaque) {
                          : pass->fallback + pass->bases[i];
       if (host_decode(thread->worker, &pass->frames[i], dst, pass->elementBytes,
                       pass->sampleBytes, message, sizeof(message)) != 0)
-        fail_frame(pass, i, message);
+        reject_frame(pass, i, message);
     } else {
       capture_frame(pass, thread->worker, i);
     }
@@ -858,7 +871,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                   size_t frameCount, const GeozlGpuCopy copies[],
                   size_t copyCount, size_t sampleBytes, size_t elementBytes,
                   const GeozlGpuTarget *target, const uint8_t forceHost[],
-                  char *error, size_t errorCapacity) {
+                  uint8_t status[], char *error, size_t errorCapacity) {
   if (frames == NULL || frameCount == 0 || frameCount > UINT32_MAX ||
       (copies == NULL && copyCount != 0) || place_slot(sampleBytes) < 0 ||
       elementBytes == 0 || sampleBytes % elementBytes != 0 || target == NULL ||
@@ -892,8 +905,11 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                            "or past 2^32 samples");
   if (begin_wave(gpu, target->stream, error, errorCapacity) != 0)
     return 1;
-  if (copyCount == 0)
+  if (copyCount == 0) {
+    if (status != NULL)
+      memset(status, 0, frameCount);
     return 0;
+  }
 
   GeozlGpuProgram *place =
       place_program(gpu, sampleBytes, error, errorCapacity);
@@ -1026,6 +1042,9 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                                sizeof(*pforBlocks));
   pivcoParts = pivcoCount == 0 ? NULL : calloc(frameCount, sizeof(*pivcoParts));
 
+  // Cleared after routing, since status may be the same array as forceHost.
+  if (status != NULL)
+    memset(status, 0, frameCount);
   pass = (Pass){
       .gpu = gpu,
       .frames = frames,
@@ -1036,6 +1055,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       .pivcoPayload = pivcoPayload,
       .host = host,
       .jobs = frameCount,
+      .status = status,
       .pforCaptured = pforCaptured,
       .pivcoCaptured = pivcoCaptured,
       .elementBytes = elementBytes,
@@ -1196,7 +1216,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   size_t pieces[SOURCES] = {0};
   for (size_t i = 0; i < copyCount; ++i) {
     const int route = routes[copies[i].frame];
-    if (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO))
+    if (route == ROUTE_FAILED ||
+        (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO)))
       continue;
     const int source = route == ROUTE_HOST       ? SOURCE_HOST
                        : route == ROUTE_FALLBACK ? SOURCE_FALLBACK
@@ -1226,7 +1247,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   }
   for (size_t i = 0; i < copyCount; ++i) {
     const int route = routes[copies[i].frame];
-    if (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO))
+    if (route == ROUTE_FAILED ||
+        (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO)))
       continue;
     const int source = route == ROUTE_HOST       ? SOURCE_HOST
                        : route == ROUTE_FALLBACK ? SOURCE_FALLBACK
@@ -1363,7 +1385,7 @@ int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                      size_t frameCount, const GeozlGpuCopy copies[],
                      size_t copyCount, size_t sampleBytes, size_t elementBytes,
                      const GeozlGpuTarget *target, const uint8_t forceHost[],
-                     char *error, size_t errorCapacity) {
+                     uint8_t status[], char *error, size_t errorCapacity) {
   if (error != NULL && errorCapacity != 0)
     error[0] = '\0';
   if (gpu == NULL)
@@ -1372,7 +1394,7 @@ int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     return 1;
   const int failed =
       decode(gpu, frames, frameCount, copies, copyCount, sampleBytes,
-             elementBytes, target, forceHost, error, errorCapacity);
+             elementBytes, target, forceHost, status, error, errorCapacity);
   leave(gpu);
   return failed;
 }

@@ -62,7 +62,9 @@ with OpenZL into host staging. This includes raw and multi-chunk frames. A
 multi-plane `planar>zigzag>lanes` frame also uses the host when each plane is
 shorter than 256 samples or exceeds the CUDA grid limits. Frames use the host
 when `elementBytes` differs from `sampleBytes` or `forceHost` selects them.
-Host frames decode on all the decoder's threads.
+Host frames decode on all the decoder's threads. With a `status` array, a frame
+that fails on the host is marked and its copies are skipped. Without one, it
+fails the call.
 
 With checksums enabled, device frames check the compressed checksum and host
 frames check both checksums. Metal reports a bad `planar>zigzag>pfor` block in

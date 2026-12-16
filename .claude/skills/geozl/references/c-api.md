@@ -277,16 +277,18 @@ in between.
 
 `geozl/gpu.h` decodes frames into device memory. CUDA queues work on
 `target->stream` without waiting for completion. A later call on that stream
-may report an earlier failure. Metal finishes before returning. The argument
-before `error` is `forceHost`: `NULL` routes every frame automatically, or one
-byte per frame where a nonzero byte decodes that frame on the host.
+may report an earlier failure. Metal finishes before returning. `forceHost` is
+`NULL` for automatic routing, or one byte per frame where a nonzero byte decodes
+that frame on the host. `status`, the argument before `error`, is `NULL` or one
+byte per frame. With it, a frame that fails on the host gets a nonzero byte, its
+copies are skipped and the call goes on; device failures still fail the call.
 
 ```c
 int failed = geozl_gpu_decode(gpu, framesA, countA, copiesA, nA, 2, 2,
-                              &targetA, NULL, error, sizeof(error));
+                              &targetA, NULL, NULL, error, sizeof(error));
 if (!failed)
   failed = geozl_gpu_decode(gpu, framesB, countB, copiesB, nB, 2, 2,
-                            &targetB, NULL, error, sizeof(error));
+                            &targetB, NULL, NULL, error, sizeof(error));
 int synced = geozl_gpu_synchronize(gpu, error, sizeof(error));
 if (failed || synced)
   return 1;

@@ -89,6 +89,11 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // forceHost is NULL for automatic routing, or frameCount bytes. A nonzero byte
 // decodes that entire frame on the host before copying its samples to the GPU.
 //
+// status is NULL or frameCount bytes. With NULL, a frame that fails on the host
+// fails the call. Otherwise the call sets the byte of such a frame nonzero,
+// skips its copies and goes on with the other frames. Failures found on the
+// device still fail the call.
+//
 // CUDA queues work on target->stream and returns; Metal finishes before
 // returning. The caller may then reuse frames[], their bytes, copies[] and
 // forceHost[]. Keep the target and stream alive until queued work finishes.
@@ -101,8 +106,8 @@ GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                size_t copyCount, size_t sampleBytes,
                                size_t elementBytes,
                                const GeozlGpuTarget *target,
-                               const uint8_t forceHost[], char *error,
-                               size_t errorCapacity);
+                               const uint8_t forceHost[], uint8_t status[],
+                               char *error, size_t errorCapacity);
 
 // Waits for work queued by earlier decodes and reports the first pending
 // failure. Their targets and streams can then be freed or reused.

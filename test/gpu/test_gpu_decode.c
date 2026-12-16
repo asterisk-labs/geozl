@@ -206,7 +206,7 @@ static int run_shifted(GeozlGpu *gpu, const Batch *batch, size_t sampleBytes,
                                    batch->targetBytes, NULL};
     if (geozl_gpu_decode(gpu, batch->frames, batch->count, batch->copies,
                          batch->copyCount, sampleBytes, elementBytes, &target,
-                         forceHost, error, sizeof(error)) != 0 ||
+                         forceHost, NULL, error, sizeof(error)) != 0 ||
         geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
         geozl_gpu_memory_download(memory, got, batch->targetBytes + shift,
                                   error, sizeof(error)) != 0) {
@@ -317,7 +317,7 @@ static int refuses_with(GeozlGpu *gpu, const Batch *batch,
   frame.decodedBytes = decodedBytes;
   const GeozlGpuTarget target = {geozl_gpu_pointer(memory), offset, 4096, NULL};
   const int decoded = geozl_gpu_decode(gpu, &frame, 1, copy, 1, 2, 2, &target,
-                                       NULL, error, sizeof(error)) == 0;
+                                       NULL, NULL, error, sizeof(error)) == 0;
   geozl_gpu_synchronize(gpu, NULL, 0);
   geozl_gpu_free(memory);
   if (decoded || error[0] == '\0') {
@@ -427,7 +427,7 @@ static int check_kernel_refusals(void) {
           step < 3
               ? geozl_gpu_decode(gpu, batch.frames, batch.count, batch.copies,
                                  batch.copyCount, invalid ? 3 : 2, 2, &target,
-                                 NULL, error, sizeof(error))
+                                 NULL, NULL, error, sizeof(error))
               : geozl_gpu_synchronize(gpu, error, sizeof(error));
       const char *want = invalid ? "invalid GPU decode input"
                                  : "frame 1: invalid PFOR block header";
@@ -488,7 +488,7 @@ static int check_capture_errors(GeozlGpu *gpu) {
     const GeozlGpuFrame input = {frame, frameSize, 64};
     error[0] = '\0';
     if (frameSize == 0 ||
-        geozl_gpu_decode(gpu, &input, 1, &copy, 1, 1, 1, &target, NULL,
+        geozl_gpu_decode(gpu, &input, 1, &copy, 1, 1, 1, &target, NULL, NULL,
                          error, sizeof(error)) == 0 ||
         strstr(error, "invalid compressed frame") == NULL) {
       fprintf(stderr, "an inconsistent GPU codec header was accepted: %s\n",
@@ -652,12 +652,163 @@ static int check_batch_limit(GeozlGpu *gpu) {
   }
   const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0, 2, NULL};
   const int failed = geozl_gpu_decode(gpu, frames, 2, &copy, 1, 2, 2, &target,
-                                      NULL, error, sizeof(error)) == 0 ||
+                                      NULL, NULL, error, sizeof(error)) == 0 ||
                      strstr(error, "batch limit") == NULL;
   if (failed)
     fprintf(stderr, "an oversized GPU batch was accepted: %s\n", error);
   geozl_gpu_free(memory);
   clear(&batch);
+  return failed;
+}
+
+// Every other frame is damaged, on each route: device, host and the host
+// fallback of small planes. With a status array the damaged frames are marked,
+// their samples keep what an earlier call wrote and the others decode.
+static int check_frame_status(GeozlGpu *gpu, size_t bytes) {
+  static const char *const recipes[] = {
+      "planar>zigzag>pfor", "id>pfor", "planar>zigzag>lanes", "id>lanes",
+      "planar>zigzag>zstd", "planar>zigzag>lanes"};
+  static const Shape kinds[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513},
+                                {1, 64, 64},  {1, 64, 64}, {4, 8, 8}};
+  enum { KINDS = sizeof(kinds) / sizeof(kinds[0]), FRAMES = 4 * KINDS };
+  Batch batch = {0}, before = {0};
+  int failed = 0;
+  for (size_t i = 0; i < FRAMES && !failed; ++i) {
+    failed = add_frame(&batch, recipes[i / 4], &kinds[i / 4], bytes) ||
+             add_frame(&before, recipes[i / 4], &kinds[i / 4], bytes);
+    if (!failed) {
+      add_whole_copy(&batch, i, bytes);
+      add_whole_copy(&before, i, bytes);
+    }
+  }
+  uint8_t damaged[FRAMES] = {0};
+  for (size_t i = 1; i < FRAMES && !failed; i += 2) {
+    GeozlGpuFrame *frame = &batch.frames[i];
+    if (i % 4 == 1) {
+      frame->size /= 2;
+    } else {
+      for (size_t k = frame->size / 2; k < frame->size / 2 + 8; ++k)
+        batch.data[i][k] ^= 0x5a;
+    }
+    damaged[i] = 1;
+  }
+  char error[512];
+  GeozlGpuMemory *memory =
+      failed ? NULL
+             : geozl_gpu_alloc(gpu, batch.targetBytes, error, sizeof(error));
+  uint8_t *got = malloc(batch.targetBytes);
+  uint8_t status[FRAMES];
+  if (memory == NULL || got == NULL) {
+    failed = 1;
+    goto done;
+  }
+  const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0,
+                                 batch.targetBytes, NULL};
+  // Without a status array the first damaged frame fails the call.
+  error[0] = '\0';
+  if (geozl_gpu_decode(gpu, batch.frames, FRAMES, batch.copies, FRAMES, bytes,
+                       bytes, &target, NULL, NULL, error, sizeof(error)) == 0 ||
+      strstr(error, "frame 1:") == NULL) {
+    fprintf(stderr, "a damaged frame was accepted without status: %s\n",
+            error);
+    failed = 1;
+    goto done;
+  }
+  geozl_gpu_synchronize(gpu, NULL, 0);
+  if (geozl_gpu_decode(gpu, before.frames, FRAMES, before.copies, FRAMES,
+                       bytes, bytes, &target, NULL, NULL, error,
+                       sizeof(error)) != 0 ||
+      geozl_gpu_decode(gpu, batch.frames, FRAMES, batch.copies, FRAMES, bytes,
+                       bytes, &target, NULL, status, error,
+                       sizeof(error)) != 0 ||
+      geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
+      geozl_gpu_memory_download(memory, got, batch.targetBytes, error,
+                                sizeof(error)) != 0) {
+    fprintf(stderr, "frame status u%zu: %s\n", bytes * 8, error);
+    failed = 1;
+    goto done;
+  }
+  for (size_t i = 0; i < FRAMES && !failed; ++i) {
+    const GeozlGpuCopy *copy = &batch.copies[i];
+    const uint8_t *want = damaged[i] ? before.decoded[i] : batch.decoded[i];
+    if ((status[i] != 0) != damaged[i] ||
+        memcmp(got + copy->destination, want, batch.frames[i].decodedBytes)) {
+      fprintf(stderr, "frame status u%zu: frame %zu (%s) has status %u\n",
+              bytes * 8, i, recipes[i / 4], status[i]);
+      failed = 1;
+    }
+  }
+
+done:
+  geozl_gpu_free(memory);
+  free(got);
+  clear(&before);
+  clear(&batch);
+  return failed;
+}
+
+// Without checksums a damaged PivCo payload reaches the planner. Every damaged
+// byte either decodes or marks its frame, and never fails a call with status.
+// status may also be the forceHost array.
+static int check_planner_status(void) {
+  static const char *const recipes[] = {"id>lanes", "planar>zigzag>lanes"};
+  const Shape shape = {2, 16, 64};
+  char error[512];
+  GeozlGpu *gpu =
+      geozl_gpu_create(DEVICE, 0, 2, 1 << 20, 0, error, sizeof(error));
+  if (gpu == NULL) {
+    fprintf(stderr, "planner status: %s\n", error);
+    return 1;
+  }
+  int failed = 0;
+  for (size_t r = 0; r < 2 && !failed; ++r) {
+    Batch batch = {0};
+    failed = add_frame(&batch, recipes[r], &shape, 2);
+    GeozlGpuMemory *memory =
+        failed ? NULL
+               : geozl_gpu_alloc(gpu, batch.frames[0].decodedBytes, error,
+                                 sizeof(error));
+    if (memory == NULL)
+      failed = 1;
+    if (!failed)
+      add_whole_copy(&batch, 0, 2);
+    const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0,
+                                   batch.targetBytes, NULL};
+    size_t marked = 0;
+    for (size_t k = 0; !failed && k < batch.frames[0].size; ++k) {
+      uint8_t status = 1;
+      batch.data[0][k] ^= 0xff;
+      if (geozl_gpu_decode(gpu, batch.frames, 1, batch.copies, 1, 2, 2,
+                           &target, &status, &status, error,
+                           sizeof(error)) != 0 ||
+          geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0) {
+        fprintf(stderr, "planner status: %s byte %zu: %s\n", recipes[r], k,
+                error);
+        failed = 1;
+      }
+      marked += status;
+      status = 0;
+      if (!failed &&
+          (geozl_gpu_decode(gpu, batch.frames, 1, batch.copies, 1, 2, 2,
+                            &target, NULL, &status, error,
+                            sizeof(error)) != 0 ||
+           geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0)) {
+        fprintf(stderr, "planner status: %s byte %zu: %s\n", recipes[r], k,
+                error);
+        failed = 1;
+      }
+      marked += status;
+      batch.data[0][k] ^= 0xff;
+    }
+    if (!failed && marked == 0) {
+      fprintf(stderr, "planner status: no damaged %s frame was marked\n",
+              recipes[r]);
+      failed = 1;
+    }
+    geozl_gpu_free(memory);
+    clear(&batch);
+  }
+  geozl_gpu_destroy(gpu);
   return failed;
 }
 
@@ -841,7 +992,8 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
                                      batches[i].targetBytes, stream};
       failed = geozl_gpu_decode(gpu, batches[i].frames, batches[i].count,
                                 batches[i].copies, batches[i].copyCount, bytes,
-                                bytes, &target, NULL, error, sizeof(error)) != 0;
+                                bytes, &target, NULL, NULL, error,
+                                sizeof(error)) != 0;
       if (!failed && round == 0) {
         expect(&batches[i], bytes, want + offsets[i], written + offsets[i]);
       }
@@ -866,13 +1018,13 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
     const GeozlGpuTarget second = {geozl_gpu_pointer(memory), offsets[1],
                                    bad->targetBytes, NULL};
     memset(bad->data[0] + bad->frames[0].size / 2, 0xff, 32);
-    failed = geozl_gpu_decode(gpu, batches[0].frames, batches[0].count,
-                              batches[0].copies, batches[0].copyCount, bytes,
-                              bytes, &first, NULL, error, sizeof(error)) != 0;
-    if (!failed &&
-        geozl_gpu_decode(gpu, bad->frames, bad->count, bad->copies,
-                         bad->copyCount, bytes, bytes, &second, NULL, error,
-                         sizeof(error)) == 0) {
+    failed =
+        geozl_gpu_decode(gpu, batches[0].frames, batches[0].count,
+                         batches[0].copies, batches[0].copyCount, bytes, bytes,
+                         &first, NULL, NULL, error, sizeof(error)) != 0;
+    if (!failed && geozl_gpu_decode(gpu, bad->frames, bad->count, bad->copies,
+                                    bad->copyCount, bytes, bytes, &second, NULL,
+                                    NULL, error, sizeof(error)) == 0) {
       fprintf(stderr, "a corrupted frame was accepted between waves\n");
       failed = 1;
     }
@@ -918,7 +1070,9 @@ int main(void) {
       check_forced_host(gpu) || check_direct(gpu, 1) || check_direct(gpu, 2) ||
       check_direct(gpu, 4) || check_waves(gpu, 1) || check_waves(gpu, 2) ||
       check_waves(gpu, 4) || check_mixed(gpu, 4) || check_plane_limits() ||
-      check_kernel_refusals() || check_batch_limit(gpu);
+      check_kernel_refusals() || check_batch_limit(gpu) ||
+      check_frame_status(gpu, 1) || check_frame_status(gpu, 2) ||
+      check_planner_status();
   geozl_gpu_destroy(gpu);
   if (failed) {
     fprintf(stderr, "test_gpu_decode: failed\n");
