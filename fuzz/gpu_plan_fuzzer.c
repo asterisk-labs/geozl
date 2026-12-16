@@ -534,8 +534,11 @@ static void check_pivco_plan(const PivcoGpuPlan *plan, const uint8_t *payload,
           (size_t)block->symbolBase + ZL_PIVCO_MAX_SYMBOLS <=
               plan->symbolCount &&
           (size_t)block->outBase + block->length <= plan->laneBytes);
-    check(plan->nodes[block->nodeBase].count == block->length &&
-          plan->nodes[block->nodeBase].output == block->outBase);
+    // Nodes come deepest level first, so the root is last and every child
+    // comes before its parent.
+    const GpuNodeBits *root =
+        &plan->nodes[block->nodeBase + block->nodeCount - 1];
+    check(root->count == block->length && root->output == block->outBase);
     for (uint32_t i = 0; i < block->nodeCount; ++i) {
       const GpuTreeNode *tree = &plan->trees[block->treeBase + i];
       const GpuNodeBits *node = &plan->nodes[block->nodeBase + i];
@@ -549,7 +552,7 @@ static void check_pivco_plan(const PivcoGpuPlan *plan, const uint8_t *payload,
       } else {
         const size_t left = tree->links & 0xFFFFu;
         const size_t right = tree->links >> 16;
-        check(left < block->nodeCount && right < block->nodeCount);
+        check(left < i && right < i);
         check((size_t)node->offset + (node->count + 7) / 8 <= payloadSize);
         check((size_t)plan->nodes[block->nodeBase + left].count +
                   plan->nodes[block->nodeBase + right].count ==
