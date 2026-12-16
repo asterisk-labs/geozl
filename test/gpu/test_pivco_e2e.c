@@ -190,6 +190,36 @@ static int check_id_pivco(GeozlPivcoGpuDecoder *decoder, size_t elementBytes,
   return failed;
 }
 
+// One-element planes need more scan task bytes than decoded frame bytes.
+static int check_short_planes(GeozlPivcoGpuDecoder *decoder,
+                              size_t elementBytes) {
+  enum { count = 4096 };
+  static uint8_t input[count * 4];
+  for (size_t i = 0; i < count; ++i)
+    put_value(input + i * elementBytes, skewed_symbol(i), elementBytes);
+  char error[512] = {0};
+  Frame frame = {0};
+  if (compress_frame(&frame, input, count, elementBytes, 1, count, error,
+                     sizeof(error))) {
+    fprintf(stderr, "test_pivco_e2e: %s\n", error);
+    free(frame.data);
+    return 1;
+  }
+  const void *frames[] = {frame.data};
+  const size_t frameSizes[] = {frame.size};
+  size_t outputBytes = 0;
+  GeozlGpuMemory *memory = geozl_pivco_gpu_decode(
+      decoder, frames, frameSizes, 1, 0, &outputBytes, error, sizeof(error));
+  const int failed =
+      memory != NULL ||
+      strcmp(error, "frame 0 has planes the GPU scan does not support") != 0;
+  if (failed)
+    fprintf(stderr, "test_pivco_e2e: one-element planes gave \"%s\"\n", error);
+  geozl_gpu_memory_destroy(memory);
+  free(frame.data);
+  return failed;
+}
+
 static int run_case(const char *modulePath, size_t elementBytes) {
   enum {
     regularWidth = 300,
@@ -327,7 +357,8 @@ static int run_case(const char *modulePath, size_t elementBytes) {
   }
   geozl_gpu_memory_destroy(memory);
   const int idFailed = check_id_pivco(decoder, elementBytes, 0) ||
-                       check_id_pivco(decoder, elementBytes, 1);
+                       check_id_pivco(decoder, elementBytes, 1) ||
+                       check_short_planes(decoder, elementBytes);
   geozl_pivco_gpu_decoder_destroy(decoder);
   free(output);
   for (size_t i = 0; i < 3; ++i)

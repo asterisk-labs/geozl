@@ -69,6 +69,24 @@ static int check_wrapped_frame(GeozlPforGpuDecoder *decoder, const void *input,
   return 0;
 }
 
+static int check_corrupt_frame(GeozlPforGpuDecoder *decoder,
+                               const void *const frames[],
+                               const size_t frameSizes[]) {
+  uint8_t *corrupt = malloc(frameSizes[1]);
+  if (corrupt == NULL)
+    return 1;
+  memcpy(corrupt, frames[1], frameSizes[1]);
+  corrupt[frameSizes[1] - 2] ^= 1;
+  const void *batch[] = {frames[0], corrupt};
+  char error[512] = {0};
+  GeozlGpuMemory *memory = geozl_pfor_gpu_decode(decoder, batch, frameSizes, 2,
+                                                 0, NULL, error, sizeof(error));
+  free(corrupt);
+  const int decoded = memory != NULL;
+  geozl_gpu_memory_destroy(memory);
+  return decoded || strcmp(error, "frame 1: invalid compressed frame") != 0;
+}
+
 static int
 check_raw_fallback(GeozlPforGpuDecoder *decoder, const void *compressedFrame,
                    size_t compressedFrameSize, const void *compressedOutput,
@@ -304,18 +322,22 @@ static int run_case(const char *modulePath, size_t elementBytes, size_t width,
   const int acceptedWrapped =
       wrapped && check_wrapped_frame(decoder, input, elements, elementBytes,
                                      width, planes);
+  const int corruptAccepted =
+      wrapped && check_corrupt_frame(decoder, frames, frameSizes);
   const int rawFailed = check_raw_fallback(decoder, frames[0], frameSizes[0],
                                            input, frameBytes, elementBytes);
   const int idFailed =
       check_id_pfor(decoder, elementBytes, frames[1], frameSizes[1],
                     input + frameBytes, frameBytes);
   geozl_pfor_gpu_decoder_destroy(decoder);
-  if (memory == NULL || acceptedWrapped || rawFailed || idFailed) {
+  if (memory == NULL || acceptedWrapped || corruptAccepted || rawFailed ||
+      idFailed) {
     fprintf(stderr, "test_pfor_decode: %zux%zux%u: %s\n", width, rows, planes,
-            acceptedWrapped ? "accepted a wrapped PFOR frame"
-            : rawFailed     ? "raw frame fallback failed"
-            : idFailed      ? "id>pfor failed"
-                            : error);
+            acceptedWrapped   ? "accepted a wrapped PFOR frame"
+            : corruptAccepted ? "a corrupt frame was not reported as one"
+            : rawFailed       ? "raw frame fallback failed"
+            : idFailed        ? "id>pfor failed"
+                              : error);
     geozl_gpu_memory_destroy(memory);
     free(storage);
     free(input);

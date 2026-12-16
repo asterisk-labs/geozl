@@ -54,7 +54,7 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
     const uint32_t width = geozl_ld_le32(bytes + 9);
     const uint32_t planes = geozl_ld_le32(bytes + 13);
     if (planes == 0 || width == 0 || count % planes != 0 ||
-        width > count / planes || count / planes % width != 0) {
+        count / planes % width != 0) {
       frame->seen = -1;
       return ZL_returnError(ZL_ErrorCode_corruption);
     }
@@ -65,9 +65,7 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
                                 ? (payloadSize + 15) & ~(size_t)15
                                 : SIZE_MAX;
   const uint8_t *payload = ZL_Input_ptr(inputs[0]);
-  if (header.size > sizeof(frame->header) ||
-      (payloadSize != 0 && payload == NULL) ||
-      capture->payloadSize > capture->payloadCapacity) {
+  if (payloadSize != 0 && payload == NULL) {
     frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_allocation);
   }
@@ -184,7 +182,11 @@ PforCaptureResult pfor_capture_frame(PforCapture *capture,
     frame->rawElementBytes = outputInfo.fixedWidth;
     return PFOR_CAPTURE_RAW;
   }
-  if (frame->seen == 0 || frame->seen == 2)
+  if (frame->seen == 0 || frame->seen == 2) {
+    // OpenZL returns graph_invalid when this context lacks a codec.
+    frame->corrupt = frame->seen == 0 && ZL_isError(report) &&
+                     ZL_errorCode(report) != ZL_ErrorCode_graph_invalid;
     return PFOR_CAPTURE_FALLBACK;
+  }
   return PFOR_CAPTURE_ERROR;
 }

@@ -265,22 +265,20 @@ GeozlGpu *geozl_gpu_create(int deviceType, int device, size_t threads,
 // Finish a wave and retain a kernel error if this call already has one.
 static int finish_wave(GeozlGpu *gpu, Wave *wave, int earlier, int reported,
                        char *error, size_t errorCapacity) {
+  const char *prefix = earlier ? "in an earlier call, " : "";
+  char message[192] = "";
   int failed = 0;
-  for (size_t i = 0; i < wave->batchCount; ++i) {
-    if (!failed &&
-        geozl_gpu_batch_wait(wave->batches[i], error, errorCapacity) != 0)
-      failed = 1;
-  }
-  char refused[192];
-  if (!failed && wave->pforStatus != NULL &&
-      pfor_gpu_status_check(wave->pforStatus, refused, sizeof(refused)) != 0) {
-    const int keep = !reported && gpu->refused[0] == '\0';
-    if (reported || keep)
-      geozl_gpu_error(keep ? gpu->refused : error,
-                      keep ? sizeof(gpu->refused) : errorCapacity, "%s%s",
-                      earlier ? "in an earlier call, " : "", refused);
-    failed = 1;
-  }
+  for (size_t i = 0; i < wave->batchCount && !failed; ++i)
+    failed =
+        geozl_gpu_batch_wait(wave->batches[i], message, sizeof(message)) != 0;
+  if (!failed && wave->pforStatus != NULL)
+    failed =
+        pfor_gpu_status_check(wave->pforStatus, message, sizeof(message)) != 0;
+  const int keep = failed && !reported && gpu->refused[0] == '\0';
+  if (failed && (reported || keep))
+    geozl_gpu_error(keep ? gpu->refused : error,
+                    keep ? sizeof(gpu->refused) : errorCapacity, "%s%s", prefix,
+                    message);
   for (size_t i = 0; i < wave->batchCount; ++i)
     geozl_gpu_batch_destroy(wave->batches[i]);
   wave->batchCount = 0;
@@ -849,7 +847,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   if (frames == NULL || frameCount == 0 || frameCount > UINT32_MAX ||
       (copies == NULL && copyCount != 0) || place_slot(sampleBytes) < 0 ||
       elementBytes == 0 || sampleBytes % elementBytes != 0 || target == NULL ||
-      target->memory == NULL || target->bytes == 0)
+      target->memory == NULL || target->bytes == 0 ||
+      target->offset > SIZE_MAX - target->bytes)
     return geozl_gpu_error(error, errorCapacity, "invalid GPU decode input");
   int aligned = target->offset % sampleBytes == 0;
   if (gpu->backend == GEOZL_GPU_BACKEND_CUDA) {

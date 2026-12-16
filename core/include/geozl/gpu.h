@@ -10,6 +10,9 @@
 extern "C" {
 #endif
 
+// Functions that fail return NULL or nonzero and, when error is not NULL,
+// write a message of at most errorCapacity bytes.
+
 // Device types, numbered as in DLPack.
 #define GEOZL_GPU_DEVICE_CUDA 2
 #define GEOZL_GPU_DEVICE_METAL 8
@@ -42,9 +45,10 @@ typedef struct {
 } GeozlGpuCopy;
 
 // Target memory is a CUdeviceptr on CUDA or an id<MTLBuffer> on Metal. offset
-// and bytes delimit the writable region. A CUDA stream must belong to the
-// device's primary context; NULL selects the legacy default stream. Metal
-// ignores stream.
+// and bytes delimit the writable region, and only its whole samples are used.
+// They must fit the allocation. A CUDA stream must belong to the device's
+// primary context. NULL selects the legacy default stream. Metal ignores
+// stream.
 typedef struct {
   void *memory;
   size_t offset;
@@ -52,15 +56,15 @@ typedef struct {
   void *stream;
 } GeozlGpuTarget;
 
-// Nonzero when this build drives the device type.
+// Nonzero when this build includes the backend for deviceType.
+// geozl_gpu_create checks that a device exists.
 GEOZL_API int geozl_gpu_available(int deviceType);
 
 // threads limits host threads per decode; 0 uses one thread.
 // maxDecodedBytes limits the sum of GeozlGpuFrame.decodedBytes in one call and
-// must be nonzero. With verifyChecksums, frames decoded on the device check
-// their compressed checksum and the rest check both checksums. Host staging
-// retains its largest allocation until destroy; choose batch sizes with that
-// in mind.
+// must be nonzero. With verifyChecksums, device frames check the compressed
+// checksum. Host frames check both checksums. Host staging and device scratch
+// keep their largest allocations until destroy.
 //
 // Only one decode or synchronize may use a GeozlGpu at a time. Concurrent
 // calls fail. Do not destroy it while a call is running.
@@ -68,18 +72,19 @@ GEOZL_API GeozlGpu *geozl_gpu_create(int deviceType, int device, size_t threads,
                                      size_t maxDecodedBytes,
                                      int verifyChecksums, char *error,
                                      size_t errorCapacity);
+// Waits for queued work. Discards failures not yet reported.
 GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 
-// Decodes frames and runs copies of sampleBytes samples into target, which
-// must be aligned to the sample size. Every frame must decode to numeric
-// elements of elementBytes or of whole samples, so elementBytes divides
-// sampleBytes. When elementBytes equals sampleBytes, the direct id/planar pfor
-// recipes for 1 or 2 bytes and the lanes recipes for 1, 2 or 4 bytes can decode
-// on the device when the frame has one chunk. Other graphs, including frames with multiple chunks, decode
-// completely into host staging before their samples are copied to the device.
-// Copies address at most 2^32 samples of the target and each route source.
-// The source limit depends on the route; an earlier CUDA failure may be
-// reported first.
+// Decodes frames and copies samples of sampleBytes bytes into target. With no
+// copies it decodes nothing. On Metal target->offset, and on CUDA the device
+// address plus target->offset, must align to sampleBytes. Each frame must
+// decode to numeric elements of elementBytes or whole samples. elementBytes
+// must divide sampleBytes. When these sizes match, id>pfor and
+// planar>zigzag>pfor frames with one chunk and 1- or 2-byte elements can decode
+// on the device. Lanes frames with one chunk and 1-, 2- or 4-byte elements can
+// also decode there. Other frames decode into host staging before copying.
+// Copies address at most 2^32 samples of the target and of the decoded frames.
+// An earlier CUDA failure takes precedence.
 //
 // forceHost is NULL for automatic routing, or frameCount bytes. A nonzero byte
 // decodes that entire frame on the host before copying its samples to the GPU.
@@ -87,8 +92,9 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // CUDA queues work on target->stream and returns; Metal finishes before
 // returning. The caller may then reuse frames[], their bytes, copies[] and
 // forceHost[]. Keep the target and stream alive until queued work finishes.
-// A later CUDA call may report an earlier failure. Invalid arguments are
-// rejected before waiting on queued work. After any failure, the target's
+// A later CUDA call may report an earlier failure. Malformed arguments are
+// rejected before waiting on queued work. A target that exceeds its CUDA
+// allocation is rejected after the wait. After any failure, the target's
 // contents are unspecified and earlier work may still write to it.
 GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                size_t frameCount, const GeozlGpuCopy copies[],
@@ -97,13 +103,16 @@ GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                const GeozlGpuTarget *target,
                                const uint8_t forceHost[], char *error,
                                size_t errorCapacity);
+
+// Waits for work queued by earlier decodes and reports the first pending
+// failure. Their targets and streams can then be freed or reused.
 GEOZL_API int geozl_gpu_synchronize(GeozlGpu *gpu, char *error,
                                     size_t errorCapacity);
 
 // Device memory for a target, owned by the caller. geozl_gpu_pointer returns
-// the CUdeviceptr or id<MTLBuffer> to pass as GeozlGpuTarget.memory. Allocation,
-// pointer access and free may run during a decode. Do not free a target until
-// queued work using it has finished.
+// the CUdeviceptr or id<MTLBuffer> to pass as GeozlGpuTarget.memory.
+// Allocation, pointer access and free may run during a decode. Do not free a
+// target until queued work using it has finished.
 GEOZL_API GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes,
                                           char *error, size_t errorCapacity);
 GEOZL_API void *geozl_gpu_pointer(const GeozlGpuMemory *memory);

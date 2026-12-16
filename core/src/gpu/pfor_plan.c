@@ -1,4 +1,5 @@
 #include "pfor_plan.h"
+#include "popcount.h"
 
 #include "pfor/pfor_check.h"
 #include "planar_zigzag_pfor/planar_zigzag_pfor_layout.h"
@@ -12,13 +13,6 @@ _Static_assert(sizeof(GpuPforBandFrame) == 32, "must match band_frame");
 _Static_assert(sizeof(GpuPforBlockRef) == 8, "must match block_ref");
 _Static_assert(sizeof(GpuPforBlockChunk) == 16, "must match block_chunk");
 _Static_assert(sizeof(GpuPforStrip) == 32, "must match strip_task");
-
-static unsigned popcount64(uint64_t value) {
-  value -= (value >> 1) & 0x5555555555555555u;
-  value = (value & 0x3333333333333333u) + ((value >> 2) & 0x3333333333333333u);
-  value = (value + (value >> 4)) & 0x0F0F0F0F0F0F0F0Fu;
-  return (unsigned)((value * 0x0101010101010101u) >> 56);
-}
 
 int pfor_gpu_block_info(const uint8_t *block, size_t available,
                         size_t elementBytes, PforGpuBlockInfo *info) {
@@ -58,7 +52,7 @@ int pfor_gpu_block_info(const uint8_t *block, size_t available,
       for (size_t i = 0; i < 32; i += 8) {
         uint64_t word;
         memcpy(&word, positions + i, sizeof(word));
-        count += popcount64(word);
+        count += geozl_gpu_popcount64(word);
       }
       if (count != exceptions)
         return 1;

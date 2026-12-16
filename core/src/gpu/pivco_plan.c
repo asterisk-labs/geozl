@@ -1,6 +1,7 @@
 #include "pivco_plan.h"
 
 #include "pfor_plan.h"
+#include "popcount.h"
 
 #include "common/endian.h"
 #include "pfor/pfor_check.h"
@@ -121,32 +122,18 @@ static unsigned popcount8(uint8_t value) {
   return (unsigned)((value + (value >> 4)) & 0x0Fu);
 }
 
-// Base x86-64 has no POPCNT, so the builtin becomes a libgcc call. Count inline
-// there, with POPCNT when the CPU has it.
-#if (defined(__x86_64__) || defined(__i386__)) && !defined(__POPCNT__)
-#define PIVCO_SOFT_POPCOUNT 1
-#if defined(__GNUC__) || defined(__clang__)
+// Dispatch to POPCNT at runtime when the compiler cannot inline it.
+#if defined(GEOZL_GPU_SOFT_POPCOUNT) &&                                        \
+    (defined(__GNUC__) || defined(__clang__))
 #define PIVCO_POPCNT_DISPATCH 1
 #endif
-#endif
-
-static unsigned popcount64(uint64_t value) {
-#if defined(PIVCO_SOFT_POPCOUNT) || !(defined(__GNUC__) || defined(__clang__))
-  value -= (value >> 1) & 0x5555555555555555u;
-  value = (value & 0x3333333333333333u) + ((value >> 2) & 0x3333333333333333u);
-  value = (value + (value >> 4)) & 0x0F0F0F0F0F0F0F0Fu;
-  return (unsigned)((value * 0x0101010101010101u) >> 56);
-#else
-  return (unsigned)__builtin_popcountll(value);
-#endif
-}
 
 static size_t words_ones(const uint8_t *bitmap, size_t words) {
   size_t ones = 0;
   for (size_t i = 0; i < words; ++i) {
     uint64_t word;
     memcpy(&word, bitmap + i * sizeof(word), sizeof(word));
-    ones += popcount64(word);
+    ones += geozl_gpu_popcount64(word);
   }
   return ones;
 }

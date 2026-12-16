@@ -49,7 +49,7 @@ int geozl_gpu_plane_plan_build(GeozlGpuPlanePlan *plan,
   const size_t padded = (count + 3) / 4 * 4;
   plan->tasks = geozl_gpu_host_calloc(alloc, padded, sizeof(*plan->tasks));
   if (plan->tasks == NULL)
-    return 1;
+    return 2;
   plan->borrowed = alloc != NULL;
 
   for (size_t i = 0; i < frameCount; ++i) {

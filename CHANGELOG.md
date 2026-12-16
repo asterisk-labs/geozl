@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The standalone GPU decoders report a corrupt frame as corrupt, not as an
+  unsupported codec.
+- A CUDA wait that failed in an earlier call is reported as such, as earlier
+  kernel failures already were.
 - Pin OpenZL to `v0.3.0`, the release of the `openzl` wheel and `openzl-sys`.
   R loses the OpenZL abort and log hooks until the next OpenZL release.
 - `geozl_node_quant` takes `nodataMode` and `nodataBits` after `dtype`, as the
@@ -37,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- GPU capture rejects `lanes` frames over 256 MiB, as the CPU does.
+- The standalone PivCo GPU decoder rejects planar frames whose plane geometry
+  its scan cannot handle.
+- CUDA rejects a target that extends past its allocation.
+- When the pinned reserve left by an earlier call cannot be allocated, staging
+  retries with the size the call needs instead of failing.
 - A one-row tile of more than 2^32 samples is refused with a message instead of
   failing inside a 2D predictor, or of being coded as rows of the truncated
   width when the predictor node runs without a width.

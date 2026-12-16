@@ -15,8 +15,12 @@
 struct GeozlPivcoGpuDecoder {
   GeozlGpuProgram *program;
   size_t elementBytes;
+  int gridLimited;
   GeozlGpuArena staging;
 };
+
+// The standalone decoder has no thread setting and plans with four threads.
+#define PIVCO_PLAN_THREADS 4
 
 enum {
   K_DECODE_SYMBOLS,
@@ -55,6 +59,7 @@ geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
     return NULL;
   }
   decoder->elementBytes = elementBytes;
+  decoder->gridLimited = backend == GEOZL_GPU_BACKEND_CUDA;
   geozl_gpu_arena_init(&decoder->staging, decoder->program);
   return decoder;
 }
@@ -85,9 +90,10 @@ int pivco_gpu_frame_init(CapturedFrame *frame, GeozlGpuFrameShape *shape,
   const uint64_t count = geozl_ld_le64(header);
   const uint32_t blockSize = geozl_ld_le32(header + (planar ? 17 : 9));
   if (count == 0 || count > SIZE_MAX / elementBytes ||
-      (size_t)count * elementBytes != outputBytes ||
-      (blockSize < GEOZL_GPU_PIVCO_MIN_BLOCK && blockSize < count))
+      (size_t)count * elementBytes != outputBytes || blockSize == 0)
     return 1;
+  if (blockSize < GEOZL_GPU_PIVCO_MIN_BLOCK && blockSize < count)
+    return 2;
   frame->bitsOffset += payloadBase;
   *shape =
       (GeozlGpuFrameShape){outputBase, (size_t)count,
@@ -201,12 +207,16 @@ int pivco_gpu_work_build(PivcoGpuWork *work, GeozlGpuArena *staging,
     if (frames[i].kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG)
       scans[scanCount++] = shapes[i];
   }
-  const int planned =
-      scanCount == 0 ||
-      geozl_gpu_plane_plan_build(&work->planes, scans, scanCount, &alloc) == 0;
+  const int scan =
+      scanCount == 0
+          ? 0
+          : geozl_gpu_plane_plan_build(&work->planes, scans, scanCount, &alloc);
   free(scans);
-  if (!planned) {
+  if (scan != 0) {
     pivco_gpu_work_free(work);
+    if (scan == 2)
+      return geozl_gpu_error(error, errorCapacity, "%s",
+                             geozl_gpu_arena_error(staging));
     return geozl_gpu_error(error, errorCapacity,
                            "invalid planar scan geometry");
   }
@@ -291,9 +301,7 @@ static int capture_frames(GeozlPivcoGpuDecoder *decoder,
     const PivcoCaptureResult result = pivco_capture_frame(
         &capture, &frame, scratch, sizes[i], frames[i], frameSizes[i]);
     if (result == PIVCO_CAPTURE_RAW) {
-      if (frame.rawElementBytes != decoder->elementBytes ||
-          *rawBytes > UINT32_MAX || outputElements > UINT32_MAX ||
-          sizes[i] / decoder->elementBytes > UINT32_MAX) {
+      if (frame.rawElementBytes != decoder->elementBytes) {
         pivco_capture_destroy(&capture);
         return geozl_gpu_error(error, errorCapacity,
                                "frame %zu has a different element width", i);
@@ -318,18 +326,34 @@ static int capture_frames(GeozlPivcoGpuDecoder *decoder,
     }
     if (result != PIVCO_CAPTURE_CODEC) {
       pivco_capture_destroy(&capture);
-      return geozl_gpu_error(error, errorCapacity,
-                             "frame %zu does not end in a supported PivCo "
-                             "codec",
-                             i);
+      return geozl_gpu_error(
+          error, errorCapacity,
+          result == PIVCO_CAPTURE_ERROR || frame.corrupt
+              ? "frame %zu: invalid compressed frame"
+              : "frame %zu does not end in a supported PivCo codec",
+          i);
     }
     captured[*gpuCount] = frame;
-    if (pivco_gpu_frame_init(&captured[*gpuCount], &shapes[*gpuCount], 0,
-                             decoder->elementBytes, sizes[i],
-                             outputElements) != 0) {
+    const int init =
+        pivco_gpu_frame_init(&captured[*gpuCount], &shapes[*gpuCount], 0,
+                             decoder->elementBytes, sizes[i], outputElements);
+    if (init != 0) {
       pivco_capture_destroy(&capture);
+      if (init == 2)
+        return geozl_gpu_error(error, errorCapacity,
+                               "frame %zu has a PivCo block size the GPU "
+                               "does not support",
+                               i);
       return geozl_gpu_error(error, errorCapacity,
                              "frame %zu has inconsistent output metadata", i);
+    }
+    if (frame.kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG &&
+        !geozl_gpu_plane_shape_fits(&shapes[*gpuCount], decoder->gridLimited)) {
+      pivco_capture_destroy(&capture);
+      return geozl_gpu_error(error, errorCapacity,
+                             "frame %zu has planes the GPU scan does not "
+                             "support",
+                             i);
     }
     ++*gpuCount;
     outputElements += sizes[i] / decoder->elementBytes;
@@ -399,10 +423,10 @@ GeozlGpuMemory *geozl_pivco_gpu_decode(GeozlPivcoGpuDecoder *decoder,
                      batchInfo.payloadCapacity, &rawValues, rawCopies, scratch,
                      error, errorCapacity, &payloadSize, &gpuCount, &rawCount,
                      &rawBytes) ||
-      pivco_gpu_work_build(&work, staging, decoder->elementBytes, captured,
-                           shapes, gpuCount, NULL, payload, payloadSize,
-                           rawValues, rawBytes, rawCopies, rawCount,
-                           batchInfo.totalBytes, NULL, 4, error, errorCapacity))
+      pivco_gpu_work_build(
+          &work, staging, decoder->elementBytes, captured, shapes, gpuCount,
+          NULL, payload, payloadSize, rawValues, rawBytes, rawCopies, rawCount,
+          batchInfo.totalBytes, NULL, PIVCO_PLAN_THREADS, error, errorCapacity))
     goto done;
 
   GeozlGpuBatch *batch = geozl_gpu_batch_create(

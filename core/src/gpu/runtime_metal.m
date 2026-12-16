@@ -544,7 +544,7 @@ static GeozlGpuMemory *metal_memory_wrap(GeozlGpuProgram *program, void *data,
     if (buffer.length < bytes ||
         buffer.device != metal_program(program).device) {
       geozl_gpu_error(errorBuffer, errorCapacity,
-                      "Metal buffer does not fit the wrapped memory");
+                      "wrapped memory exceeds its Metal buffer");
       return NULL;
     }
     return new_memory(metal_program(program), buffer, errorBuffer,

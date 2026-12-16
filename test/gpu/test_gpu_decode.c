@@ -303,8 +303,10 @@ static int check_host_widths(GeozlGpu *gpu) {
   return failed;
 }
 
-static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
-                   size_t decodedBytes, const char *name) {
+// If set, want must appear in the error.
+static int refuses_with(GeozlGpu *gpu, const Batch *batch,
+                        const GeozlGpuCopy *copy, size_t decodedBytes,
+                        size_t offset, const char *name, const char *want) {
   char error[512];
   GeozlGpuMemory *memory = geozl_gpu_alloc(gpu, 4096, error, sizeof(error));
   if (memory == NULL) {
@@ -313,7 +315,7 @@ static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
   }
   GeozlGpuFrame frame = batch->frames[0];
   frame.decodedBytes = decodedBytes;
-  const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0, 4096, NULL};
+  const GeozlGpuTarget target = {geozl_gpu_pointer(memory), offset, 4096, NULL};
   const int decoded = geozl_gpu_decode(gpu, &frame, 1, copy, 1, 2, 2, &target,
                                        NULL, error, sizeof(error)) == 0;
   geozl_gpu_synchronize(gpu, NULL, 0);
@@ -322,7 +324,16 @@ static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
     fprintf(stderr, "%s was accepted\n", name);
     return 1;
   }
+  if (want != NULL && strstr(error, want) == NULL) {
+    fprintf(stderr, "%s: %s\n", name, error);
+    return 1;
+  }
   return 0;
+}
+
+static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
+                   size_t decodedBytes, const char *name) {
+  return refuses_with(gpu, batch, copy, decodedBytes, 0, name, NULL);
 }
 
 static int check_refusals(GeozlGpu *gpu) {
@@ -341,10 +352,17 @@ static int check_refusals(GeozlGpu *gpu) {
   copy.destination = 1;
   failed |= refuses(gpu, &batch, &copy, bytes, "an unaligned copy");
   copy.destination = 0;
+  failed |= refuses_with(gpu, &batch, &copy, bytes, 1, "an unaligned target",
+                         "unaligned GPU target");
+  failed |= refuses_with(gpu, &batch, &copy, bytes, SIZE_MAX - 1,
+                         "a target past the address space",
+                         "invalid GPU decode input");
   GeozlGpuCopy tall = {0, 0, 0, 2, 0, 0, 2, 1, UINT32_MAX};
   failed |= refuses(gpu, &batch, &tall, bytes, "a copy repeating one row");
-  GeozlGpuCopy wide = {0, 0, 0, 0, 0, 0, 0, UINT32_MAX, 1};
-  failed |= refuses(gpu, &batch, &wide, bytes, "a copy repeating one sample");
+  GeozlGpuCopy wide = {0, 0, 0, 0, 0, 0, 0, 2, 1};
+  failed |=
+      refuses_with(gpu, &batch, &wide, bytes, 0, "a copy repeating one sample",
+                   "a copy reaches outside its frame or the target");
   batch.data[0][batch.frames[0].size / 2] ^= 0x5a;
   failed |= refuses(gpu, &batch, &copy, bytes, "a corrupted frame");
   clear(&batch);

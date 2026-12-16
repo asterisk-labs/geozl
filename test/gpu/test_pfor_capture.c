@@ -81,6 +81,36 @@ static int check_swapped_header(PforCapture *capture,
   return 0;
 }
 
+static int check_planar_geometry(PforCapture *capture,
+                                 CapturedPforFrame *captured, void *output,
+                                 uint8_t *frame, size_t frameCapacity) {
+  static const uint32_t cases[][2] = {{8, 0}, {0, 1}, {8, 3}, {6, 2}};
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    uint8_t header[PLANAR_ZIGZAG_PFOR_HEADER_SIZE] = {0};
+    geozl_st_le64(header, 64);
+    header[8] = 1;
+    geozl_st_le32(header + 9, cases[i][0]);
+    geozl_st_le32(header + 13, cases[i][1]);
+    const CaptureFramePlan plan = {
+        .ctid = GEOZL_CTID_PLANAR_ZIGZAG_PFOR,
+        .header = header,
+        .headerSize = sizeof(header),
+        .outputCount = 1,
+        .outputBytes = {1, 0},
+    };
+    const size_t frameSize =
+        capture_test_build_frame(frame, frameCapacity, 64, &plan);
+    if (frameSize == 0)
+      return fail("could not build a planar geometry frame");
+    capture->payloadSize = 0;
+    if (pfor_capture_frame(capture, captured, output, 64, frame, frameSize) !=
+            PFOR_CAPTURE_ERROR ||
+        captured->seen != -1 || capture->payloadSize != 0)
+      return fail("an invalid planar geometry reached capture");
+  }
+  return 0;
+}
+
 static int check_zstd_expansion(void) {
   enum { count = 16384 };
   uint8_t source[count], output[count];
@@ -116,7 +146,7 @@ static int check_zstd_expansion(void) {
     if (!failed) {
       failed = pfor_capture_frame(&capture, &captured, output, count, frame,
                                   frameSize) != PFOR_CAPTURE_FALLBACK ||
-               captured.seen != 2;
+               captured.seen != 2 || captured.corrupt;
       pfor_capture_destroy(&capture);
     }
   }
@@ -169,7 +199,9 @@ int main(void) {
   if (check_inconsistent_count(&capture, &captured, output, 64,
                                inconsistentFrame, frameCapacity) != 0 ||
       check_swapped_header(&capture, &captured, output, inconsistentFrame,
-                           frameCapacity) != 0)
+                           frameCapacity) != 0 ||
+      check_planar_geometry(&capture, &captured, output, inconsistentFrame,
+                            frameCapacity) != 0)
     return 1;
   if (pfor_capture_frame(&capture, &captured, output, sizeof(output), frame,
                          frameSize) != 0)
@@ -210,10 +242,33 @@ int main(void) {
   if (check_zstd_expansion() != 0)
     return 1;
 
+  geozl_2d_graph *lanesGraph = NULL;
+  size_t lanesSize = 0;
+  if (geozl_2d_graph_open_c(&lanesGraph, "planar>zigzag>lanes", width, planes,
+                            NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, input,
+                            count, sizeof(input[0]), error, sizeof(error)) != 0)
+    return fail("could not build planar>zigzag>lanes");
+  if (geozl_2d_compress_graph_c(lanesGraph, input, count, inconsistentFrame,
+                                frameCapacity, &lanesSize, error,
+                                sizeof(error)) != 0) {
+    geozl_2d_graph_close_c(lanesGraph);
+    return fail("could not compress planar>zigzag>lanes");
+  }
+  geozl_2d_graph_close_c(lanesGraph);
+  if (pfor_capture_frame(&capture, &captured, output, sizeof(output),
+                         inconsistentFrame,
+                         lanesSize) != PFOR_CAPTURE_FALLBACK ||
+      captured.seen != 0 || captured.corrupt)
+    return fail("an unregistered codec was marked corrupt");
+
+  if (pfor_capture_frame(&capture, &captured, output, sizeof(output), frame,
+                         frameSize - 3) != PFOR_CAPTURE_FALLBACK ||
+      captured.seen != 0 || !captured.corrupt)
+    return fail("a truncated frame was not marked corrupt");
   frame[frameSize - 2] ^= 1;
   if (pfor_capture_frame(&capture, &captured, output, sizeof(output), frame,
-                         frameSize) == 0 ||
-      captured.seen != 0)
+                         frameSize) != PFOR_CAPTURE_FALLBACK ||
+      captured.seen != 0 || !captured.corrupt)
     return fail("bad compressed checksum reached the codec");
 
   pfor_capture_destroy(&capture);

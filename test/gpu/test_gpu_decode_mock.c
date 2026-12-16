@@ -1,7 +1,7 @@
-// Runs the public decoder over a backend that records batches instead of
-// running kernels, so its deferred refusals, failed and invalid calls and
-// overlapping calls are checked without a device. Both device types use the
-// mock, and decode.c keeps CUDA batches queued until a later call.
+// The mock records batches instead of running kernels. It checks deferred
+// errors, failed waits, invalid calls and overlapping calls without a device.
+// Both device types use it. decode.c keeps CUDA batches queued until a later
+// call.
 
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
@@ -29,6 +29,7 @@
 #define EARLIER "in an earlier call, " REFUSED
 #define INVALID "invalid GPU decode input"
 #define PLACE_FAILED "mock place batch failed"
+#define WAIT_FAILED "mock wait failed"
 #define BUSY "GPU decoder is serving another call"
 #define OUTSIDE "a copy reaches outside its frame or the target"
 
@@ -40,15 +41,20 @@ typedef struct {
 } MockProgram;
 
 typedef struct {
+  GeozlGpuBatch base;
+  int failWait;
+} MockBatch;
+
+typedef struct {
   GeozlGpuMemory base;
   void *data;
   int owned;
 } MockMemory;
 
-// refuse makes PFOR batches report frame 0 and failPlace fails place batches.
-// hold parks the next PFOR batch until the test sets released. pivcoBatches
-// counts the PivCo batches, which shows a frame reached the device.
-static int refuse, failPlace, hold, held, released;
+// refuse makes PFOR batches report frame 0. failPlace fails place batches.
+// failWait marks new batches to fail on wait. hold parks the next PFOR batch
+// until released is set. pivcoBatches counts batches that reached PivCo.
+static int refuse, failPlace, failWait, hold, held, released;
 static size_t pivcoBatches;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
@@ -108,14 +114,15 @@ static GeozlGpuBatch *batch_create(GeozlGpuProgram *program,
     geozl_gpu_error(error, errorCapacity, PLACE_FAILED);
     return NULL;
   }
-  GeozlGpuBatch *batch = calloc(1, sizeof(*batch));
+  MockBatch *batch = calloc(1, sizeof(*batch));
   if (batch == NULL) {
     geozl_gpu_error(error, errorCapacity, "out of memory");
     return NULL;
   }
-  geozl_gpu_batch_init(batch, program, buffers, bufferCount);
+  geozl_gpu_batch_init(&batch->base, program, buffers, bufferCount);
+  batch->failWait = failWait;
   pivcoBatches += ((MockProgram *)program)->kind == PIVCO;
-  return batch;
+  return &batch->base;
 }
 
 static void batch_destroy(GeozlGpuBatch *batch) { free(batch); }
@@ -173,9 +180,8 @@ static int batch_enqueue(GeozlGpuBatch *batch,
 }
 
 static int batch_wait(GeozlGpuBatch *batch, char *error, size_t errorCapacity) {
-  (void)batch;
-  (void)error;
-  (void)errorCapacity;
+  if (((MockBatch *)batch)->failWait)
+    return geozl_gpu_error(error, errorCapacity, WAIT_FAILED);
   return 0;
 }
 
@@ -351,6 +357,19 @@ static void check_refusal(const Run *run) {
   refuse = 0;
   decode_expect(run, "the next call", 2, NULL);
   decode_expect(run, "the call after", 2, run->deferred ? EARLIER : NULL);
+  decode_expect(run, "a later call", 2, NULL);
+  synchronize_expect(run, "synchronize", NULL);
+}
+
+// A failed wait is reported once. CUDA marks it as earlier in a later call.
+static void check_failed_wait(const Run *run) {
+  failWait = 1;
+  decode_expect(run, "a call whose wait fails", 2,
+                run->deferred ? NULL : WAIT_FAILED);
+  failWait = 0;
+  decode_expect(run, "the next call", 2, NULL);
+  decode_expect(run, "the call after", 2,
+                run->deferred ? "in an earlier call, " WAIT_FAILED : NULL);
   decode_expect(run, "a later call", 2, NULL);
   synchronize_expect(run, "synchronize", NULL);
 }
@@ -542,6 +561,7 @@ int main(void) {
     run.target =
         (GeozlGpuTarget){geozl_gpu_pointer(memory), 0, FRAME_BYTES, NULL};
     check_refusal(&run);
+    check_failed_wait(&run);
     check_failed_call(&run);
     check_kept_refusal(&run);
     check_invalid_call(&run);

@@ -52,7 +52,8 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
   frame->kind = kind;
 
   const uint64_t count = geozl_ld_le64(bytes);
-  if (count == 0 || count > SIZE_MAX / elementBytes) {
+  if (count == 0 || count > SIZE_MAX / elementBytes ||
+      !geozl_pivco_lanes_size_ok((size_t)count, elementBytes)) {
     frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_corruption);
   }
@@ -204,7 +205,11 @@ PivcoCaptureResult pivco_capture_frame(PivcoCapture *capture,
     frame->rawElementBytes = outputInfo.fixedWidth;
     return PIVCO_CAPTURE_RAW;
   }
-  if (frame->seen == 0 || frame->seen == 2)
+  if (frame->seen == 0 || frame->seen == 2) {
+    // OpenZL returns graph_invalid when this context lacks a codec.
+    frame->corrupt = frame->seen == 0 && ZL_isError(report) &&
+                     ZL_errorCode(report) != ZL_ErrorCode_graph_invalid;
     return PIVCO_CAPTURE_FALLBACK;
+  }
   return PIVCO_CAPTURE_ERROR;
 }

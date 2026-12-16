@@ -53,6 +53,8 @@ typedef int CUjit_option;
   X(cuMemFreeHost, "cuMemFreeHost", CUresult, (void *))                        \
   X(cuMemAlloc, "cuMemAlloc_v2", CUresult, (CUdeviceptr *, size_t))            \
   X(cuMemFree, "cuMemFree_v2", CUresult, (CUdeviceptr))                        \
+  X(cuMemGetAddressRange, "cuMemGetAddressRange_v2", CUresult,                 \
+    (CUdeviceptr *, size_t *, CUdeviceptr))                                    \
   X(cuMemcpyHtoDAsync, "cuMemcpyHtoDAsync_v2", CUresult,                       \
     (CUdeviceptr, const void *, size_t, CUstream))                             \
   X(cuMemcpyDtoH, "cuMemcpyDtoH_v2", CUresult, (void *, CUdeviceptr, size_t))  \
@@ -588,7 +590,8 @@ static int upload_inputs(CudaBatch *batch, CUstream stream, char *error,
   return 0;
 }
 
-// Return staged outputs on the batch stream, without using the default stream.
+// Return staged outputs on the kernel stream. Enqueue uses the caller's
+// stream. NULL selects the legacy default stream.
 static int return_staged(CudaBatch *batch, CUstream stream, char *error,
                          size_t errorCapacity) {
   for (size_t i = 0; i < batch->base.bufferCount; ++i) {
@@ -817,9 +820,23 @@ static GeozlGpuMemory *cuda_memory_create(GeozlGpuProgram *base, size_t bytes,
 static GeozlGpuMemory *cuda_memory_wrap(GeozlGpuProgram *base, void *data,
                                         size_t bytes, char *error,
                                         size_t errorCapacity) {
-  (void)bytes;
-  return new_memory((const CudaProgram *)base, (CUdeviceptr)(uintptr_t)data, 0,
-                    error, errorCapacity);
+  const CudaProgram *program = (const CudaProgram *)base;
+  const CUdeviceptr pointer = (CUdeviceptr)(uintptr_t)data;
+  if (!push_context(program->context, error, errorCapacity))
+    return NULL;
+  CUdeviceptr start = 0;
+  size_t size = 0;
+  const int found = cuda_ok(cuMemGetAddressRange(&start, &size, pointer),
+                            "cuMemGetAddressRange", error, errorCapacity);
+  pop_context(NULL, 0);
+  if (!found)
+    return NULL;
+  if (bytes > size - (size_t)(pointer - start)) {
+    geozl_gpu_error(error, errorCapacity,
+                    "wrapped memory exceeds its CUDA allocation");
+    return NULL;
+  }
+  return new_memory(program, pointer, 0, error, errorCapacity);
 }
 
 static void cuda_memory_destroy(GeozlGpuMemory *base) {

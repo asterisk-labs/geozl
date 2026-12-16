@@ -42,7 +42,8 @@ typedef struct {
 int geozl_gpu_plane_shape_fits(const GeozlGpuFrameShape *frame,
                                int gridLimited);
 
-// Puts the tasks in memory from alloc; NULL means calloc.
+// Allocates tasks through alloc, or calloc if alloc is NULL. Returns 1 for
+// invalid geometry and 2 for allocation failure.
 int geozl_gpu_plane_plan_build(GeozlGpuPlanePlan *plan,
                                const GeozlGpuFrameShape *frames,
                                size_t frameCount,

@@ -36,7 +36,8 @@ GeozlGpuMemory *geozl_pivco_gpu_decode(GeozlPivcoGpuDecoder *decoder,
 
 // Moves a captured frame's bits payloadBase bytes into the batch payload and
 // fills its output shape, starting outputBase elements into the result.
-// Returns nonzero when its header disagrees with elementBytes or outputBytes.
+// Returns 1 for an invalid header or output size, and 2 for a block size too
+// small for the GPU.
 int pivco_gpu_frame_init(CapturedFrame *frame, GeozlGpuFrameShape *shape,
                          size_t payloadBase, size_t elementBytes,
                          size_t outputBytes, size_t outputBase);

@@ -66,9 +66,10 @@ void *geozl_gpu_arena_alloc(GeozlGpuArena *arena, size_t bytes) {
     capacity = MIN_CHUNK;
   GeozlGpuStaging *chunk = geozl_gpu_staging_create(
       arena->program, capacity, arena->error, sizeof(arena->error));
-  // A reserve the host cannot pin must not fail every later call.
-  if (chunk == NULL && capacity > size && size >= MIN_CHUNK)
-    chunk = geozl_gpu_staging_create(arena->program, size, arena->error,
+  // If the larger chunk fails, retry with the request size or 1 MiB.
+  const size_t retry = size < MIN_CHUNK ? MIN_CHUNK : size;
+  if (chunk == NULL && retry < capacity)
+    chunk = geozl_gpu_staging_create(arena->program, retry, arena->error,
                                      sizeof(arena->error));
   arena->reserve = 0;
   if (chunk == NULL)

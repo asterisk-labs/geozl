@@ -97,6 +97,54 @@ static int same_plan(const PivcoGpuPlan *a, const PivcoGpuPlan *b) {
          memcmp(a->joins, b->joins, a->joinCount * sizeof(*a->joins)) == 0;
 }
 
+static int rejects(const CapturedFrame *frame, const GeozlGpuFrameShape *shape,
+                   const uint8_t *payload, size_t payloadSize,
+                   const char *expected) {
+  PivcoGpuPlan plan;
+  const int rejected = pivco_gpu_plan_build(&plan, frame, shape, 1, payload,
+                                            payloadSize, 1) != 0 &&
+                       plan.error != NULL && strcmp(plan.error, expected) == 0;
+  if (!rejected)
+    fprintf(stderr, "test_pivco_plan: expected \"%s\", got \"%s\"\n", expected,
+            plan.error != NULL ? plan.error : "no error");
+  pivco_gpu_plan_free(&plan);
+  return !rejected;
+}
+
+// Corrupt a valid frame to exercise separate planner checks.
+static int check_rejections(const CapturedFrame *valid,
+                            const GeozlGpuFrameShape *shape,
+                            const uint8_t *payload, size_t payloadSize) {
+  uint8_t *longer = calloc(payloadSize + 1, 1);
+  if (longer == NULL)
+    return fail("allocation failed");
+  memcpy(longer, payload, payloadSize);
+  const size_t lane = PLANAR_ZIGZAG_LANES_HEADER_FIXED;
+
+  CapturedFrame frame = *valid;
+  frame.bitsSize = payloadSize + 1;
+  geozl_st_le32(frame.header + lane + 3, (uint32_t)payloadSize + 1);
+  int failed = rejects(&frame, shape, longer, payloadSize + 1,
+                       "PivCo lane has trailing bytes");
+
+  frame = *valid;
+  frame.bitsSize = payloadSize + 1;
+  failed |= rejects(&frame, shape, longer, payloadSize + 1,
+                    "lane sizes do not cover captured input");
+
+  frame = *valid;
+  frame.header[lane] = 2;
+  failed |= rejects(&frame, shape, payload, payloadSize, "unknown lane mode");
+
+  frame = *valid;
+  frame.bitsSize = payloadSize - 1;
+  geozl_st_le32(frame.header + lane + 3, (uint32_t)payloadSize - 1);
+  failed |=
+      rejects(&frame, shape, payload, payloadSize - 1, "invalid PivCo block");
+  free(longer);
+  return failed;
+}
+
 // A padding task reads its block like a real one, so it repeats a block the
 // planner checked and not the bytes that start the payload.
 static int check_pfor_padding(void) {
@@ -244,6 +292,13 @@ int main(void) {
     free(input);
     return fail(!staged ? "a plan was not built in the caller's memory"
                         : "a failed allocation was not reported");
+  }
+
+  if (check_rejections(&frame, &shape, payload, payloadSize) != 0) {
+    free(scratch);
+    free(payload);
+    free(input);
+    return 1;
   }
 
   payload[0] ^= 1;

@@ -309,9 +309,7 @@ capture_frames(GeozlPforGpuDecoder *decoder, const void *const frames[],
     const PforCaptureResult result = pfor_capture_frame(
         &capture, &captured, scratch, outputSizes[i], frames[i], frameSizes[i]);
     if (result == PFOR_CAPTURE_RAW) {
-      if (captured.rawElementBytes != decoder->elementBytes ||
-          *rawBytes > UINT32_MAX || outputElements > UINT32_MAX ||
-          outputSizes[i] / decoder->elementBytes > UINT32_MAX) {
+      if (captured.rawElementBytes != decoder->elementBytes) {
         pfor_capture_destroy(&capture);
         return geozl_gpu_error(error, errorCapacity,
                                "frame %zu has a different element width", i);
@@ -336,9 +334,12 @@ capture_frames(GeozlPforGpuDecoder *decoder, const void *const frames[],
     }
     if (result != PFOR_CAPTURE_CODEC) {
       pfor_capture_destroy(&capture);
-      return geozl_gpu_error(error, errorCapacity,
-                             "frame %zu does not end in a supported PFOR codec",
-                             i);
+      return geozl_gpu_error(
+          error, errorCapacity,
+          result == PFOR_CAPTURE_ERROR || captured.corrupt
+              ? "frame %zu: invalid compressed frame"
+              : "frame %zu does not end in a supported PFOR codec",
+          i);
     }
     if (pfor_gpu_frame_init(&gpuFrames[*gpuCount], &captured, 0,
                             decoder->elementBytes, outputSizes[i],

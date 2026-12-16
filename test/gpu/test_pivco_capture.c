@@ -164,8 +164,47 @@ static int check_count_limit(void) {
   return 0;
 }
 
+// The CPU caps lanes output at GEOZL_PIVCO_LANES_MAX_BYTES. Capture must apply
+// the same cap even when the caller supplies a larger output buffer.
+static int check_size_limit(void) {
+  const size_t count = GEOZL_PIVCO_LANES_MAX_BYTES + 1;
+  uint8_t header[LANES_HEADER_FIXED + GEOZL_PIVCO_LANE_HEADER_SIZE] = {0};
+  geozl_st_le64(header, count);
+  header[8] = 1;
+  geozl_st_le32(header + 9, 32768);
+  header[13] = GEOZL_PIVCO_LANE_PIVCO;
+  geozl_st_le16(header + 14, 1);
+  const CaptureFramePlan plan = {
+      .ctid = GEOZL_CTID_LANES,
+      .header = header,
+      .headerSize = sizeof(header),
+      .outputCount = 2,
+      .numericOutputs = 1,
+      .outputBytes = {1, 0},
+  };
+  enum { frameCapacity = 1024 };
+  uint8_t frame[frameCapacity], payload[frameCapacity];
+  const size_t frameSize =
+      capture_test_build_frame(frame, frameCapacity, 64, &plan);
+  // Capture rejects the header before writing to output.
+  uint8_t *output = malloc(count);
+  PivcoCapture capture;
+  CapturedFrame captured;
+  int failed = frameSize == 0 || output == NULL ||
+               pivco_capture_init(&capture, payload, frameCapacity) != 0;
+  if (!failed) {
+    failed = pivco_capture_frame(&capture, &captured, output, count, frame,
+                                 frameSize) != PIVCO_CAPTURE_ERROR ||
+             captured.seen != -1 || capture.payloadSize != 0;
+    pivco_capture_destroy(&capture);
+  }
+  free(output);
+  return failed ? fail("lanes above the decode limit reached capture") : 0;
+}
+
 int main(void) {
-  if (check_count_limit() != 0 || check_zstd_expansion() != 0)
+  if (check_count_limit() != 0 || check_size_limit() != 0 ||
+      check_zstd_expansion() != 0)
     return 1;
   enum { width = 8, planes = 2, count = width * 8 * planes };
   uint16_t input[count];
@@ -226,8 +265,8 @@ int main(void) {
 
   frame[frameSize - 2] ^= 1;
   if (pivco_capture_frame(&capture, &captured, output, sizeof(output), frame,
-                          frameSize) == 0 ||
-      captured.seen != 0)
+                          frameSize) != PIVCO_CAPTURE_FALLBACK ||
+      captured.seen != 0 || !captured.corrupt)
     return fail("bad compressed checksum reached the codec");
 
   pivco_capture_destroy(&capture);
@@ -248,7 +287,8 @@ int main(void) {
   if (pivco_capture_init(&capture, payload, frameCapacity + 64) != 0)
     return fail("could not recreate capture context");
   if (pivco_capture_frame(&capture, &captured, output, sizeof(output), frame,
-                          frameSize) != PIVCO_CAPTURE_FALLBACK)
+                          frameSize) != PIVCO_CAPTURE_FALLBACK ||
+      captured.corrupt)
     return fail("wrapped frame did not fall back");
   pivco_capture_destroy(&capture);
 

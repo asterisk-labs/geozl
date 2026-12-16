@@ -26,6 +26,8 @@ typedef struct {
   // 0 before the codec, 1 at the root, 2 when another host transform follows,
   // and -1 for invalid codec metadata.
   int seen;
+  // Set when OpenZL failed before this codec, and not for a missing codec.
+  int corrupt;
 } CapturedFrame;
 
 typedef enum {

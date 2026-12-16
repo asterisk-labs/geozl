@@ -37,11 +37,29 @@ static int check_invalid_geometry(void) {
   };
   for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
     GeozlGpuPlanePlan plan;
-    if (geozl_gpu_plane_plan_build(&plan, &invalid[i], 1, NULL) == 0) {
-      fprintf(stderr, "invalid geometry %zu was accepted\n", i);
+    if (geozl_gpu_plane_plan_build(&plan, &invalid[i], 1, NULL) != 1) {
+      fprintf(stderr, "invalid geometry %zu was not reported\n", i);
       geozl_gpu_plane_plan_free(&plan);
       return 1;
     }
+  }
+  return 0;
+}
+
+static void *no_memory(void *context, size_t bytes) {
+  (void)context;
+  (void)bytes;
+  return NULL;
+}
+
+static int check_allocation_failure(void) {
+  const GeozlGpuFrameShape frame = {0, 16, 4, 1};
+  const GeozlGpuHostAlloc alloc = {no_memory, NULL};
+  GeozlGpuPlanePlan plan;
+  if (geozl_gpu_plane_plan_build(&plan, &frame, 1, &alloc) != 2 ||
+      plan.tasks != NULL) {
+    fprintf(stderr, "a failed allocation was not reported\n");
+    return 1;
   }
   return 0;
 }
@@ -83,7 +101,8 @@ static int check_shape_limits(void) {
 }
 
 int main(void) {
-  if (check_valid_plan() || check_invalid_geometry() || check_shape_limits()) {
+  if (check_valid_plan() || check_invalid_geometry() ||
+      check_allocation_failure() || check_shape_limits()) {
     fprintf(stderr, "test_planar_scan: failed\n");
     return 1;
   }

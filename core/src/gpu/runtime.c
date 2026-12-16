@@ -150,9 +150,13 @@ int geozl_gpu_batch_run(GeozlGpuBatch *batch,
                         const GeozlGpuDispatch dispatches[],
                         size_t dispatchCount, GeozlGpuRunTimes *times,
                         char *error, size_t errorCapacity) {
-  if (batch == NULL || batch->detached || batch->queued || times == NULL ||
-      !geozl_gpu_dispatches_valid(dispatches, dispatchCount,
-                                  batch->program->kernelCount))
+  if (batch == NULL)
+    return geozl_gpu_error(error, errorCapacity, "invalid GPU batch");
+  if (batch->detached || batch->queued)
+    return geozl_gpu_error(error, errorCapacity,
+                           "GPU batch is queued or detached");
+  if (times == NULL || !geozl_gpu_dispatches_valid(dispatches, dispatchCount,
+                                                   batch->program->kernelCount))
     return geozl_gpu_error(error, errorCapacity, "invalid GPU dispatches");
   if (batch->program->ops->dispatches_fit(
           batch->program, dispatches, dispatchCount, error, errorCapacity) != 0)
@@ -170,8 +174,12 @@ int geozl_gpu_batch_enqueue(GeozlGpuBatch *batch,
                             const GeozlGpuDispatch dispatches[],
                             size_t dispatchCount, void *stream, char *error,
                             size_t errorCapacity) {
-  if (batch == NULL || batch->detached || batch->queued ||
-      !geozl_gpu_dispatches_valid(dispatches, dispatchCount,
+  if (batch == NULL)
+    return geozl_gpu_error(error, errorCapacity, "invalid GPU batch");
+  if (batch->detached || batch->queued)
+    return geozl_gpu_error(error, errorCapacity,
+                           "GPU batch is queued or detached");
+  if (!geozl_gpu_dispatches_valid(dispatches, dispatchCount,
                                   batch->program->kernelCount))
     return geozl_gpu_error(error, errorCapacity, "invalid GPU dispatches");
   if (batch->program->ops->dispatches_fit(

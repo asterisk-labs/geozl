@@ -235,6 +235,48 @@ static int check_chunks(GeozlGpuProgram *program, size_t elementBytes,
   return 0;
 }
 
+// Each forged id>pfor block follows a valid frame. The planner rejects it
+// before a kernel reads it and names frame 1.
+static int check_host_rejection(size_t elementBytes) {
+  enum { valid = 2 + 32 };
+  static const struct {
+    size_t size;
+    const char *error;
+    size_t block;
+  } cases[] = {
+      {valid, "invalid PFOR block", 0},
+      {2 + 34 + 32, "invalid PFOR block", 0},
+      {valid + 1, "PFOR frame has trailing bytes", SIZE_MAX},
+  };
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+    uint8_t payload[2 * 256] = {0};
+    payload[0] = 1;
+    payload[valid] = 1;
+    if (i == 0) {
+      payload[valid] = (uint8_t)(elementBytes * 8 + 1);
+    } else if (i == 1) {
+      payload[valid + 1] = 2;
+      payload[valid + 2] = 1;
+      payload[valid + 3] = 0x07;
+    }
+    const PforGpuFrame frames[] = {
+        row_frame(0, valid, 0, 0),
+        row_frame(valid, cases[i].size, GEOZL_PFOR_BLOCK, 0),
+    };
+    PforGpuPlan plan;
+    if (pfor_gpu_plan_build(&plan, frames, 2, payload, valid + cases[i].size,
+                            elementBytes) == 0 ||
+        strcmp(plan.error, cases[i].error) != 0 || plan.errorFrame != 1 ||
+        plan.errorBlock != cases[i].block) {
+      pfor_gpu_plan_free(&plan);
+      fprintf(stderr, "test_pfor_list: %zu-byte elements: host forgery %zu\n",
+              elementBytes, i);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int check_width(const char *modulePath, size_t elementBytes) {
   size_t moduleSize;
   void *module = read_file(modulePath, &moduleSize);
@@ -322,7 +364,8 @@ int main(int argc, char **argv) {
     fprintf(stderr, "usage: test_pfor_list pzp1.metal|ptx pzp2.metal|ptx\n");
     return 2;
   }
-  if (check_width(argv[1], 1) || check_width(argv[2], 2))
+  if (check_host_rejection(1) || check_host_rejection(2) ||
+      check_width(argv[1], 1) || check_width(argv[2], 2))
     return 1;
   puts("test_pfor_list: ok");
   return 0;
