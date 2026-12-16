@@ -53,3 +53,19 @@ int geozl_gpu_frame_batch_inspect(const void *const frames[],
   info->payloadBytes = info->payloadCapacity + GEOZL_GPU_PAYLOAD_PADDING;
   return 0;
 }
+
+size_t geozl_gpu_raw_copy_bound(size_t frameCount, size_t totalBytes,
+                                size_t elementBytes) {
+  return frameCount + totalBytes / elementBytes / GEOZL_GPU_RAW_SLICE;
+}
+
+void geozl_gpu_raw_copy_add(GeozlGpuRawCopy copies[], size_t *copyCount,
+                            uint32_t source, uint32_t destination,
+                            size_t count) {
+  for (size_t done = 0; done < count; done += GEOZL_GPU_RAW_SLICE) {
+    const size_t left = count - done;
+    copies[(*copyCount)++] = (GeozlGpuRawCopy){
+        source + (uint32_t)done, destination + (uint32_t)done,
+        (uint32_t)(left < GEOZL_GPU_RAW_SLICE ? left : GEOZL_GPU_RAW_SLICE)};
+  }
+}

@@ -13,6 +13,18 @@ typedef struct {
   uint32_t count;
 } GeozlGpuRawCopy;
 
+// copy_raw runs one GPU workgroup per copy, so a large raw frame is cut into
+// slices that run in parallel.
+#define GEOZL_GPU_RAW_SLICE 16384
+
+// Upper bound on the raw copies of frameCount frames of totalBytes.
+size_t geozl_gpu_raw_copy_bound(size_t frameCount, size_t totalBytes,
+                                size_t elementBytes);
+// Appends the slices of one raw frame of count elements.
+void geozl_gpu_raw_copy_add(GeozlGpuRawCopy copies[], size_t *copyCount,
+                            uint32_t source, uint32_t destination,
+                            size_t count);
+
 typedef struct {
   size_t totalBytes;
   size_t maxFrameBytes;

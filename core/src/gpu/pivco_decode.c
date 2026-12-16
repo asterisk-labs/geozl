@@ -315,11 +315,9 @@ static int capture_frames(GeozlPivcoGpuDecoder *decoder,
                                geozl_gpu_arena_error(&decoder->staging));
       }
       memcpy(*rawValues + *rawBytes, scratch, sizes[i]);
-      rawCopies[(*rawCount)++] = (GeozlGpuRawCopy){
-          (uint32_t)(*rawBytes / decoder->elementBytes),
-          (uint32_t)outputElements,
-          (uint32_t)(sizes[i] / decoder->elementBytes),
-      };
+      geozl_gpu_raw_copy_add(
+          rawCopies, rawCount, (uint32_t)(*rawBytes / decoder->elementBytes),
+          (uint32_t)outputElements, sizes[i] / decoder->elementBytes);
       *rawBytes += sizes[i];
       outputElements += sizes[i] / decoder->elementBytes;
       continue;
@@ -400,8 +398,11 @@ GeozlGpuMemory *geozl_pivco_gpu_decode(GeozlPivcoGpuDecoder *decoder,
                                     decoder->elementBytes, maxOutputBytes,
                                     sizes, &batchInfo, error, errorCapacity))
     goto done;
-  GeozlGpuRawCopy *rawCopies =
-      geozl_gpu_host_calloc(&alloc, frameCount, sizeof(*rawCopies));
+  GeozlGpuRawCopy *rawCopies = geozl_gpu_host_calloc(
+      &alloc,
+      geozl_gpu_raw_copy_bound(frameCount, batchInfo.totalBytes,
+                               decoder->elementBytes),
+      sizeof(*rawCopies));
   uint8_t *payload = geozl_gpu_arena_alloc(staging, batchInfo.payloadBytes);
   if (rawCopies == NULL || payload == NULL) {
     geozl_gpu_error(error, errorCapacity, "%s", geozl_gpu_arena_error(staging));
