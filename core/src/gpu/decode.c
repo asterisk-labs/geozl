@@ -4,8 +4,8 @@
 #include "geozl/geozl.h"
 
 #include "modules.h"
-#include "pfor_decode.h"
 #include "pfor/pfor_check.h"
+#include "pfor_decode.h"
 #include "pivco_decode.h"
 #include "runtime_internal.h"
 
@@ -517,6 +517,10 @@ typedef struct {
   uint8_t *pforPayload;
   uint8_t *pivcoPayload;
   uint8_t *host;
+  uint8_t *fallback;
+  const size_t *bases;
+  const size_t *list;
+  size_t jobs;
   CapturedPforFrame *pforCaptured;
   CapturedFrame *pivcoCaptured;
   size_t elementBytes;
@@ -653,12 +657,15 @@ static void *run_pass(void *opaque) {
   Pass *pass = thread->pass;
   char message[224];
   for (;;) {
-    const size_t i = atomic_fetch_add(&pass->next, 1);
-    if (i >= pass->frameCount || atomic_load(&pass->failed))
+    const size_t job = atomic_fetch_add(&pass->next, 1);
+    if (job >= pass->jobs || atomic_load(&pass->failed))
       break;
-    if (pass->routes[i] == ROUTE_HOST) {
-      if (host_decode(thread->worker, &pass->frames[i],
-                      pass->host + pass->slots[i], pass->elementBytes,
+    const size_t i = pass->list != NULL ? pass->list[job] : job;
+    if (pass->routes[i] == ROUTE_HOST || pass->routes[i] == ROUTE_FALLBACK) {
+      uint8_t *dst = pass->routes[i] == ROUTE_HOST
+                         ? pass->host + pass->slots[i]
+                         : pass->fallback + pass->bases[i];
+      if (host_decode(thread->worker, &pass->frames[i], dst, pass->elementBytes,
                       pass->sampleBytes, message, sizeof(message)) != 0)
         fail_frame(pass, i, message);
     } else {
@@ -672,8 +679,7 @@ static void *run_pass(void *opaque) {
 // not leave threads idle. A worker without a thread runs on this one.
 static int run_frames(GeozlGpu *gpu, Pass *pass, char *error,
                       size_t errorCapacity) {
-  size_t threads =
-      gpu->threads < pass->frameCount ? gpu->threads : pass->frameCount;
+  size_t threads = gpu->threads < pass->jobs ? gpu->threads : pass->jobs;
   PassThread *workers = calloc(threads, sizeof(*workers));
   pthread_t *handles = calloc(threads, sizeof(*handles));
   if (workers == NULL || handles == NULL) {
@@ -916,6 +922,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   size_t *outputBases = NULL;
   size_t *blockBases = NULL;
   PivcoGpuPlan *pivcoParts = NULL;
+  size_t *fallbackIds = NULL;
   Pass pass = {0};
   int locked = 0;
   if (routes == NULL || planar == NULL || slots == NULL || bases == NULL ||
@@ -1028,6 +1035,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       .pforPayload = pforPayload,
       .pivcoPayload = pivcoPayload,
       .host = host,
+      .jobs = frameCount,
       .pforCaptured = pforCaptured,
       .pivcoCaptured = pivcoCaptured,
       .elementBytes = elementBytes,
@@ -1057,7 +1065,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     goto done;
   }
   size_t pforOutput = 0, pivcoOutput = 0, fallbackBytes = 0;
-  size_t pforUsed = 0, pivcoUsed = 0;
+  size_t pforUsed = 0, pivcoUsed = 0, fallbackCount = 0;
   size_t *pforIds = ids;
   size_t *pivcoIds = ids + pforCount;
   const int gridLimited = gpu->backend == GEOZL_GPU_BACKEND_CUDA;
@@ -1096,6 +1104,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     } else if (routes[i] == ROUTE_FALLBACK) {
       bases[i] = fallbackBytes;
       fallbackBytes += frames[i].decodedBytes;
+      ++fallbackCount;
     }
   }
 
@@ -1105,14 +1114,25 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     geozl_gpu_error(error, errorCapacity, "%s", geozl_gpu_arena_error(staging));
     goto done;
   }
-  for (size_t i = 0; i < frameCount; ++i) {
-    char message[224];
-    if (routes[i] == ROUTE_FALLBACK &&
-        host_decode(&gpu->workers[0], &frames[i], fallback + bases[i],
-                    elementBytes, sampleBytes, message, sizeof(message)) != 0) {
-      geozl_gpu_error(error, errorCapacity, "frame %zu: %s", i, message);
+  // Fallback frames decode on the same workers as the first pass.
+  if (fallbackCount != 0) {
+    fallbackIds = malloc(fallbackCount * sizeof(*fallbackIds));
+    if (fallbackIds == NULL) {
+      geozl_gpu_error(error, errorCapacity, "out of memory");
       goto done;
     }
+    size_t used = 0;
+    for (size_t i = 0; i < frameCount; ++i) {
+      if (routes[i] == ROUTE_FALLBACK)
+        fallbackIds[used++] = i;
+    }
+    pass.fallback = fallback;
+    pass.bases = bases;
+    pass.list = fallbackIds;
+    pass.jobs = fallbackCount;
+    atomic_store(&pass.next, 0);
+    if (run_frames(gpu, &pass, error, errorCapacity) != 0)
+      goto done;
   }
 
   GeozlPforGpuDecoder *pfor = NULL;
@@ -1324,6 +1344,7 @@ done:
       pivco_gpu_plan_free(&pivcoParts[i]);
     free(pivcoParts);
   }
+  free(fallbackIds);
   free(blockBases);
   free(outputBases);
   free(shapes);

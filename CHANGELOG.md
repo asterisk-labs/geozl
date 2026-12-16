@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writing the parts that hold a single value.
 - CUDA device buffers come from a stream-ordered pool, so back-to-back calls
   no longer wait on `cuMemFree`.
+- Frames that `geozl_gpu_decode` sends to the host after capture decode on
+  all its threads instead of one.
 - The standalone GPU decoders cut large raw frames into slices, so one frame
   no longer runs on a single GPU workgroup.
 - The standalone GPU decoders report a corrupt frame as corrupt, not as an
