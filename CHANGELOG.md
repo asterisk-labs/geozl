@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tools/build_gpu_modules.py` also writes HIP modules for AMD GPUs from
+  Slang's CUDA output. No HIP runtime loads them yet.
 - The GPU plan fuzzer and the mock decode test cover 4-byte `lanes` frames.
 - `make -C gpu/proto check SAN=ON` runs the GPU host tests under ASan and UBSan,
   and CI runs it on Linux.

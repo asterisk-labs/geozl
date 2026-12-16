@@ -3,15 +3,18 @@
 
 Metal source builds anywhere slangc runs. PTX needs slangc's NVRTC, and the
 driver only loads PTX from an NVRTC no newer than itself, so build it with the
-oldest CUDA the library should support.
+oldest CUDA the library should support. HIP source is Slang's CUDA output
+with its prelude replaced by gpu/kernels/hip/prelude.h.
 
 Each build records the compiler inputs and every generated module in
 OUTDIR/sources.sha256. --check fails when an input or output is stale.
 """
 
 import hashlib
+import inspect
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -22,7 +25,8 @@ KERNELS = ROOT / "gpu" / "kernels"
 PROGRAMS = KERNELS / "programs"
 MODULE_DIR = ROOT / "core" / "src" / "gpu" / "modules"
 MANIFEST = "sources.sha256"
-TARGETS = ("metal", "ptx")
+TARGETS = ("metal", "ptx", "hip")
+HIP_PRELUDE = KERNELS / "hip" / "prelude.h"
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
 SCAN = ["scan_planes", "scan_rows", "scan_columns"]
@@ -59,7 +63,25 @@ def sources_digest(target: str) -> str:
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()
         digest.update(f"{name}\0{len(data)}\0".encode() + data)
+    if target == "hip":
+        digest.update(HIP_PRELUDE.read_bytes())
+        digest.update(inspect.getsource(hip_source).encode())
     return digest.hexdigest()
+
+
+def hip_source(cuda: str) -> str:
+    # slangc either includes its prelude by path or pastes it in.
+    kernels, included = re.subn(r'^#include ".*slang-cuda-prelude\.h"\n', "",
+                                cuda, count=1, flags=re.M)
+    if not included:
+        ends = list(re.finditer(r"^#endif.*\n", cuda, re.M))
+        kernels = cuda[ends[-1].end():] if ends else ""
+    kernels, defined = re.subn(
+        r'^extern "C" (__constant__ \w+ SLANG_globalParams;)$',
+        r'extern "C" { \1 }', kernels, flags=re.M)
+    if defined != 1 or re.search(r"^#\s*(if|include)", kernels, re.M):
+        raise SystemExit("unexpected Slang CUDA output")
+    return HIP_PRELUDE.read_text() + kernels
 
 
 def read_manifest(out: pathlib.Path) -> dict[str, str]:
@@ -100,7 +122,8 @@ def main() -> int:
     if sys.argv[1:] == ["--check"]:
         return check()
     if len(sys.argv) != 4 or sys.argv[2] not in TARGETS:
-        print("usage: build_gpu_modules.py SLANGC metal|ptx OUTDIR | --check")
+        print("usage: build_gpu_modules.py SLANGC metal|ptx|hip OUTDIR | "
+              "--check")
         return 2
     slangc, target, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
     version = subprocess.run([slangc, "-version"], capture_output=True,
@@ -109,19 +132,23 @@ def main() -> int:
         print(f"Slang {SLANG_VERSION} is required")
         return 1
     out.mkdir(parents=True, exist_ok=True)
+    hip = target == "hip"
     with tempfile.TemporaryDirectory() as scratch:
         for name, (entries, widths) in MODULES.items():
             for width in widths:
                 module = out / f"{name}{width}.{target}"
                 reflection = pathlib.Path(scratch) / f"{module.name}.json"
+                emitted = pathlib.Path(scratch) / f"{module.name}.cu"
                 command = [slangc, str(PROGRAMS / f"{name}.slang")]
                 for entry in entries:
                     command += ["-entry", entry, "-stage", "compute"]
-                command += ["-target", target, "-D", f"ELT_BYTES={width}",
-                            *FIXED_FLAGS,
+                command += ["-target", "cuda" if hip else target,
+                            "-D", f"ELT_BYTES={width}", *FIXED_FLAGS,
                             "-reflection-json", str(reflection),
-                            "-o", str(module)]
+                            "-o", str(emitted if hip else module)]
                 subprocess.run(command, check=True)
+                if hip:
+                    module.write_text(hip_source(emitted.read_text()))
                 subprocess.run([sys.executable, str(CHECK), str(reflection),
                                 name], check=True)
     recorded = read_manifest(out)
