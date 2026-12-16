@@ -44,7 +44,7 @@ StructuredBuffer<join_task> joins;
 StructuredBuffer<plane_task> planes;
 RWStructuredBuffer<Elt> output;
 RWByteAddressBuffer outputBytes;
-RWStructuredBuffer<uint8_t> scratch;
+RWByteAddressBuffer scratch;
 
 struct raw_copy {
   uint source;

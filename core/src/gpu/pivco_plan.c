@@ -19,6 +19,9 @@ _Static_assert(sizeof(GpuJoinTask) == 24, "GpuJoinTask must match Slang");
 typedef struct {
   GpuTreeNode nodes[ZL_PIVCO_MAX_TREE_NODES];
   uint8_t bothChildrenConstant[ZL_PIVCO_MAX_TREE_NODES];
+  // Nodes ordered deepest level first, the order the kernel walks them.
+  GpuTreeNode leveled[ZL_PIVCO_MAX_TREE_NODES];
+  uint16_t slot[ZL_PIVCO_MAX_TREE_NODES];
   size_t count;
 } Topology;
 
@@ -94,6 +97,21 @@ static int topology_build(Topology *topology, const ZL_PivCoHuffmanTree *tree,
       (GpuTreeNode){(uint32_t)left | ((uint32_t)right << 16),
                     (uint32_t)first | ((uint32_t)level << 24)};
   return (int)current;
+}
+
+static void topology_level(Topology *topology) {
+  size_t next = 0;
+  for (size_t level = ZL_PIVCO_MAX_TABLE_LOG + 1; level-- > 0;)
+    for (size_t i = 0; i < topology->count; ++i)
+      if ((topology->nodes[i].leaf >> 24) == level)
+        topology->slot[i] = (uint16_t)next++;
+  for (size_t i = 0; i < topology->count; ++i) {
+    GpuTreeNode node = topology->nodes[i];
+    if ((node.leaf & (1u << 16)) == 0)
+      node.links = topology->slot[node.links & 0xFFFFu] |
+                   ((uint32_t)topology->slot[node.links >> 16] << 16);
+    topology->leveled[topology->slot[i]] = node;
+  }
 }
 
 static int cursor_read(BitCursor *cursor, unsigned bits, uint32_t *value) {
@@ -181,7 +199,8 @@ static int walk_block(const Topology *topology, size_t node, size_t count,
       as_u32(outputBase, &outputBase32))
     return 1;
   const GpuTreeNode treeNode = topology->nodes[node];
-  output[node] = (GpuNodeBits){0, (uint32_t)count, outputBase32};
+  GpuNodeBits *bits = &output[topology->slot[node]];
+  *bits = (GpuNodeBits){0, (uint32_t)count, outputBase32};
 
   if ((treeNode.leaf & (1u << 16)) != 0) {
     const unsigned depth = (treeNode.leaf >> 8) & 0xFFu;
@@ -191,7 +210,7 @@ static int walk_block(const Topology *topology, size_t node, size_t count,
         count * depth > cursor->sizeBits - cursor->bit ||
         payloadOffset > UINT32_MAX - cursor->bit / 8)
       return 1;
-    output[node].offset = (uint32_t)(payloadOffset + cursor->bit / 8);
+    bits->offset = (uint32_t)(payloadOffset + cursor->bit / 8);
     cursor->bit += count * depth;
     return 0;
   }
@@ -200,7 +219,7 @@ static int walk_block(const Topology *topology, size_t node, size_t count,
       count > cursor->sizeBits - cursor->bit ||
       payloadOffset > UINT32_MAX - cursor->bit / 8)
     return 1;
-  output[node].offset = (uint32_t)(payloadOffset + cursor->bit / 8);
+  bits->offset = (uint32_t)(payloadOffset + cursor->bit / 8);
   const uint8_t *bitmap = cursor->data + cursor->bit / 8;
   cursor->bit += count;
 
@@ -377,6 +396,7 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
         topology.count = 0;
         if (topology_build(&topology, &tree, 0, 0, tree.numRanks) != 0)
           return fail(plan, "invalid PivCo topology", frameIndex, laneIndex);
+        topology_level(&topology);
 
         if (RESERVE(plan, symbols, symbolCapacity, plan->symbolCount,
                     ZL_PIVCO_MAX_SYMBOLS) ||
@@ -384,7 +404,7 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
           return fail(plan, "out of memory", frameIndex, laneIndex);
         memcpy(plan->symbols + plan->symbolCount, tree.rankToSymbol,
                ZL_PIVCO_MAX_SYMBOLS);
-        memcpy(plan->trees + plan->treeCount, topology.nodes,
+        memcpy(plan->trees + plan->treeCount, topology.leveled,
                topology.count * sizeof(*plan->trees));
 
         BitCursor cursor = {payload + bitsOffset, 0, bitsSize * 8};
