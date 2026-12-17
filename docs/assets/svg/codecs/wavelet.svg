@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 220" width="360" height="220" role="img" aria-label="How the wavelet codec predicts bands. In Sentinel-2 the 10 m bands B02 B03 B04 B08 predict the 20 m bands B05 B06 B07 B8A B11 B12, and both predict the 60 m bands B01 B09. B10 goes alone. In Landsat Level-1 the 15 m band B8 predicts the 30 m bands B1 to B7, B9 goes alone and the thermal bands B10 B11 go together">
+  <style><![CDATA[
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+    svg{
+      --paper:#111721; --ink:#E6EDF3; --ink-2:#8F9AAA; --orange:#FF7A4F; --page:var(--orange);
+      background:transparent;
+      font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+    }
+    .head{ fill:var(--ink-2); font:600 11px/1 "IBM Plex Mono",monospace; }
+    .lab{ fill:var(--ink-2); font:500 10px/1 "IBM Plex Mono",monospace; }
+    .fx{ fill:var(--ink); font:600 11px/1 "IBM Plex Mono",monospace; }
+    .box{ fill:var(--paper); stroke:var(--ink); stroke-width:1.2; }
+    .go{ fill:none; stroke:var(--page); stroke-width:1.8; marker-end:url(#tip); }
+  ]]></style>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L8 4 L0 8 Z" style="fill:var(--page)"/></marker></defs>
+  <text class="head" x="10" y="16">Sentinel-2</text>
+  <text class="head" x="236" y="16">Landsat Level-1</text>
+  <rect class="box" x="24" y="26" width="180" height="42"/><text class="lab" x="34" y="41">10 m</text>
+  <text class="fx" x="34" y="58">B02 B03 B04 B08</text>
+  <rect class="box" x="24" y="98" width="180" height="42"/><text class="lab" x="34" y="113">20 m</text>
+  <text class="fx" x="34" y="130">B05 B06 B07 B8A B11 B12</text>
+  <rect class="box" x="24" y="170" width="100" height="42"/><text class="lab" x="34" y="185">60 m</text>
+  <text class="fx" x="34" y="202">B01 B09</text>
+  <rect class="box" x="140" y="170" width="64" height="42"/><text class="lab" x="150" y="185">L1C only</text>
+  <text class="fx" x="150" y="202">B10</text>
+  <rect class="box" x="236" y="26" width="114" height="42"/><text class="lab" x="246" y="41">15 m</text>
+  <text class="fx" x="246" y="58">B8</text>
+  <rect class="box" x="236" y="98" width="114" height="56"/><text class="lab" x="246" y="113">30 m</text>
+  <text class="fx" x="246" y="130">B1 B2 B3 B4</text>
+  <text class="fx" x="246" y="144">B5 B6 B7</text>
+  <rect class="box" x="236" y="170" width="38" height="42"/><text class="lab" x="246" y="185">30 m</text>
+  <text class="fx" x="246" y="202">B9</text>
+  <rect class="box" x="284" y="170" width="66" height="42"/><text class="lab" x="294" y="185">thermal</text>
+  <text class="fx" x="294" y="202">B10 B11</text>
+  <path class="go" d="M74 68 V96"/>
+  <path class="go" d="M74 140 V168"/>
+  <path class="go" d="M24 47 H8 V191 H22"/>
+  <path class="go" d="M286 68 V96"/>
+</svg>

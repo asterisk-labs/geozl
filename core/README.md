@@ -15,14 +15,17 @@ A codec keeps its files in its own folder. When a GPU can decode it, that folder
 has a `gpu/` folder inside, with the Slang kernels and the C code that plans
 their work. `src/api/codec_list.h` names those folders, and in each one a struct
 declared in `src/runtime/codec.h` tells the decoder how to use the kernels.
-`pfor`, `planar_zigzag_pfor`, `lanes` and `planar_zigzag_lanes` have a `gpu/`
-folder.
+`pfor`, `planar_zigzag_pfor`, `lanes`, `planar_zigzag_lanes` and `wavelet` have a
+`gpu/` folder.
 
 A codec that builds on a simpler one includes the code from that folder instead
 of copying it. `lanes` packs some of its lanes with the PFOR kernels in
 `codecs/pfor/`, and `planar_zigzag_pfor` decodes the same PFOR blocks.
 `planar_zigzag_lanes` uses the lane code in `codecs/lanes/` and the kernel in
 `codecs/planar/`.
+
+`wavelet` has far more code than the others, so its CPU decoder is in `decode/` and
+its encoder in `encode/`.
 
 The library embeds the compiled kernels of `modules/`, so you need no Slang to
 build it or to use it. The rest of this page follows a batch through the GPU
@@ -39,6 +42,8 @@ decode with OpenZL into host staging.
 The host then checks the captured metadata and makes a plan for the kernels.
 It prepares block tasks for plain PFOR and lane and tree tasks for PivCo. For
 `planar_zigzag_pfor`, it lays out strips and leaves block checks to the GPU.
+For `wavelet`, it reads the header of every tile and puts the tiles that predict
+others first.
 After the runtime uploads payloads and task data as needed, the decoder
 kernels produce samples in device memory. The `place` kernel then copies the
 requested rectangles from device output or staged host output into the

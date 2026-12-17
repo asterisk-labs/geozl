@@ -17,5 +17,6 @@ const CODECS = [
   { no: "12", name: "planar_zigzag_lanes", file: "planar-zigzag-lanes.html", fam: "gold" },
   { no: "13", name: "quant_linear", file: "quant-linear.html", fam: "orange" },
   { no: "14", name: "quant_log", file: "quant-log.html", fam: "orange" },
-  { no: "15", name: "quant_sqrt", file: "quant-sqrt.html", fam: "orange" }
+  { no: "15", name: "quant_sqrt", file: "quant-sqrt.html", fam: "orange" },
+  { no: "16", name: "wavelet", file: "wavelet.html", fam: "orange" }
 ];
