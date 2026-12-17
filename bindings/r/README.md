@@ -56,7 +56,8 @@ when it is out of date.
   with the first one's bits.
 - **Bounded error.** `error = 0.5` bounds the absolute error, `error = "1%"`
   the relative error, and full `LINEAR`, `LOG` and `SQRT` recipes are accepted,
-  as in Python.
+  as in Python. The `ec` recipes, such as `"ec-l2a"`, take a satellite image
+  with all its bands and `error = "WAVELET:RMSE=20"`.
 - **torch.** torch for R has no uint16, uint32 or uint64 tensors. Read other
   types without a copy with
   `torch_tensor_from_buffer(geozl_decompress(frame, as = "raw"), shape, dtype)`;

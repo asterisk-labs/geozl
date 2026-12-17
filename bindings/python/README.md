@@ -23,6 +23,17 @@ absolute = geozl.graph(tile, "planar>zigzag>entropy", error=2)
 relative = geozl.graph(tile, "planar>zigzag>entropy", error="1%")
 ```
 
+The `ec` recipes code all the bands of a Sentinel-2 or Landsat image together
+and hold a root mean square error. The raster is `uint16` with one plane for
+each band, and the bands of coarser pixels are repeated to the finest grid.
+
+```python
+bands = np.fromfile("l2a.raw", dtype=np.uint16).reshape(12, 1024, 1024)
+
+g = geozl.graph(bands, "ec-l2a", error="WAVELET:RMSE=20")
+frame = geozl.compress(bands, graph=g)
+```
+
 `profile` returns a list-like result. Print it to see the input geometry,
 benchmark settings and ranked graphs together.
 

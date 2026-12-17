@@ -50,6 +50,8 @@ The package calls `libgeozl` directly. It looks for the library in this order:
   asking; a lossless frame keeps every NaN payload.
 - **Bounded error.** `error = 0.5` bounds the absolute error, `error = "1%"`
   the relative error, and full `LINEAR`, `LOG` and `SQRT` recipes are accepted.
+  The `ec` recipes, such as `"ec-l2a"`, take a satellite image with all its
+  bands and `error = "WAVELET:RMSE=20"`.
   A float is written as Python writes it, so `2.0` gives `LINEAR:MAX_ERROR=2.0`.
 - **Coefficients.** `GeoZL.compress(x, g; coeffs = [[1, 2, 3]])` attaches
   integer vectors, given as a vector or a tuple, to a frame and

@@ -121,7 +121,7 @@ const back = new Uint16Array(
         <tr><th>width</th><td>Row length in samples.</td></tr>
         <tr><th>planes</th><td>Stacked images predicted independently. Defaults to 1.</td></tr>
         <tr><th>dtype</th><td>A <a href="#constants"><code>DType</code></a> value.</td></tr>
-        <tr><th>error</th><td><code>null</code> for lossless, or a full recipe such as <code>"LINEAR:MAX_ERROR=2"</code>, <code>"LOG:MAX_ERROR=1%"</code> or a <code>SQRT</code> recipe. The short forms <code>2</code> and <code>"1%"</code> of the other bindings are refused.</td></tr>
+        <tr><th>error</th><td><code>null</code> for lossless, or a full recipe such as <code>"LINEAR:MAX_ERROR=2"</code>, <code>"LOG:MAX_ERROR=1%"</code>, a <code>SQRT</code> recipe, or <code>"WAVELET:RMSE=20"</code> for the <code>ec</code> methods. The short forms <code>2</code> and <code>"1%"</code> of the other bindings are refused.</td></tr>
         <tr><th>nodataMode</th><td>A <a href="#constants"><code>NoData</code></a> value. <code>NONE</code> by default, which does not look for NaN. Only <code>NAN</code> keeps NaN under a lossy <code>error</code>.</td></tr>
         <tr><th>nodataBits</th><td>The sentinel's bit pattern at the sample width, a number or bigint, read in <code>VALUE</code> mode. For an int16 sentinel of -9999 pass <code>0xD8F1</code>.</td></tr>
       </table>

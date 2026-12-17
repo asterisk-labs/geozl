@@ -108,8 +108,8 @@
     nodata=None) -&gt; Graph</code></pre>
       <p>Builds a reusable compression graph for one recipe. The graph owns one compression context, so threads that share a graph take turns on it. Build one per thread to compress in parallel. Fork only while no thread is compressing with it, since the child inherits the lock as it was.</p>
       <table class="spec">
-        <tr><th>raster</th><td>A representative tile. It fixes the dtype and, for a lossy budget, the domain later tiles must stay inside. Build it from data spanning the product.</td></tr>
-        <tr><th>method</th><td>A recipe as <code>profile</code> spells it. The four single-codec names are <code>pfor</code>, <code>lanes</code>, <code>planar_zigzag_pfor</code> and <code>planar_zigzag_lanes</code>. Graph recipes read <code>&lt;predictor&gt;&gt;zigzag&gt;&lt;terminal&gt;</code>, <code>delta_1d&gt;&lt;terminal&gt;</code> or <code>id&gt;&lt;terminal&gt;</code>. The predictors are <code>delta_w</code>, <code>delta_n</code>, <code>planar</code>, <code>med</code>, <code>average</code> and <code>wp_static</code>. The terminals are <code>entropy</code>, <code>field_lz</code>, <code>zstd</code>, <code>categorical</code>, <code>transpose&gt;entropy</code>, <code>transpose&gt;zstd</code>, <code>pfor</code>, <code>lanes</code> and <code>sparse</code>. With <code>id</code> or <code>planar</code>, the <code>pfor</code> and <code>lanes</code> terminals are the four single codecs. An arrow marks a graph, which decodes on the CPU. A <code>tokenize&gt;</code> prefix runs the recipe on indices into a table sorted by unsigned bit pattern. It suits lossless data with few distinct values. <code>graph</code> refuses the <code>transpose</code> terminals and, on 4- or 8-byte data, <code>entropy</code> and <code>categorical</code>. <code>profile</code> does not try it.</td></tr>
+        <tr><th>raster</th><td>A representative tile. It fixes the dtype and, for a lossy budget, the domain later tiles must stay inside. Build it from data spanning the product. An <code>ec</code> method takes no domain from it, so any tile of the same shape will do.</td></tr>
+        <tr><th>method</th><td>A recipe as <code>profile</code> spells it. The four lossless single-codec names are <code>pfor</code>, <code>lanes</code>, <code>planar_zigzag_pfor</code> and <code>planar_zigzag_lanes</code>. Graph recipes read <code>&lt;predictor&gt;&gt;zigzag&gt;&lt;terminal&gt;</code>, <code>delta_1d&gt;&lt;terminal&gt;</code> or <code>id&gt;&lt;terminal&gt;</code>. The predictors are <code>delta_w</code>, <code>delta_n</code>, <code>planar</code>, <code>med</code>, <code>average</code> and <code>wp_static</code>. The terminals are <code>entropy</code>, <code>field_lz</code>, <code>zstd</code>, <code>categorical</code>, <code>transpose&gt;entropy</code>, <code>transpose&gt;zstd</code>, <code>pfor</code>, <code>lanes</code> and <code>sparse</code>. With <code>id</code> or <code>planar</code>, the <code>pfor</code> and <code>lanes</code> terminals are the four single codecs. An arrow marks a graph, which decodes on the CPU. A <code>tokenize&gt;</code> prefix runs the recipe on indices into a table sorted by unsigned bit pattern. It suits lossless data with few distinct values. <code>graph</code> refuses the <code>transpose</code> terminals and, on 4- or 8-byte data, <code>entropy</code> and <code>categorical</code>. <code>profile</code> does not try it. <code>ec-l1c</code>, <code>ec-l2a</code>, <code>ec-landsat-l1</code> and <code>ec-landsat-l2</code> code all the bands of a satellite image with <a href="near-lossless.html#wavelet">wavelet</a>. They need its error recipe, and <code>profile</code> leaves them out too.</td></tr>
         <tr><th>width, planes</th><td>As in <code>profile</code>. Row predictors reset at each plane. Pass <code>width=Y*X, planes=1</code> to predict across bands.</td></tr>
         <tr><th>error</th><td>See <a href="#error">error budgets</a>.</td></tr>
         <tr><th>nodata</th><td>A sentinel to mask, one number read at the raster dtype. NaN marks every NaN of a float raster. Without it a float raster that holds NaNs gets a NaN mask.</td></tr>
@@ -172,12 +172,13 @@ tiles = [tile.reshape(shape) for tile in tiles]</code></pre>
 geozl.coeffs(frame)                         # ((1, 2, 3), (4,))</code></pre>
 
       <h3 id="error">Error budgets</h3>
-      <p>The <code>error</code> argument of <code>profile</code> and <code>graph</code> takes a number, a percentage or a full recipe. <a href="near-lossless.html">Near-lossless</a> explains the three quantizers.</p>
+      <p>The <code>error</code> argument of <code>profile</code> and <code>graph</code> takes a number, a percentage or a full recipe. <a href="near-lossless.html">Near-lossless</a> explains the codecs behind them.</p>
       <table class="spec">
         <tr><th>None, 0</th><td>Lossless. So is any recipe whose bound is zero.</td></tr>
         <tr><th>2.5</th><td><code>LINEAR:MAX_ERROR=2.5</code>, an absolute bound <code>|x − x̂| ≤ 2.5</code>.</td></tr>
         <tr><th>"1%"</th><td><code>LOG:MAX_ERROR=1%</code>, a relative bound <code>|x − x̂| ≤ 0.01 |x|</code>. Between 0% and 100%.</td></tr>
         <tr><th>recipe</th><td><code>LINEAR:MAX_ERROR=V</code>, <code>LOG:MAX_ERROR=P%</code> or <code>SQRT:MAX_ERROR=kN</code>, with <code>|x − x̂| ≤ k √(a + b x)</code>. SQRT fits <code>a</code> and <code>b</code> from the raster unless the recipe carries both <code>A=</code> and <code>B=</code>, as <a href="#lossy"><code>Noise.recipe</code></a> writes them.</td></tr>
+        <tr><th>WAVELET</th><td><code>WAVELET:RMSE=V</code>, a root mean square error in units of the samples. Only the <code>ec</code> methods of <code>graph</code> take it, and they take no other. <code>profile</code> does not try them. <code>V</code> is positive and at most 65535.</td></tr>
       </table>
       <p>A boolean, a negative or non-finite number and any other string raise <code>ValueError</code>.</p>
 
@@ -208,7 +209,7 @@ except ValueError as exc:
 
       <h3 id="register_decoders">register_decoders</h3>
 <pre><code class="sig language-python">geozl.register_decoders(dctx) -&gt; None</code></pre>
-      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag_pfor</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code> and the three quantizers. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
+      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag_pfor</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code>, the three quantizers and <code>wavelet</code>. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
 
       <h3 id="version">__version__</h3>
       <p>The installed version string, or <code>"0+unknown"</code> when the package metadata is missing.</p>
@@ -269,6 +270,29 @@ geozl.lossy.QuantLog(recipe, dtype)
 geozl.lossy.QuantSqrt(recipe, dtype)</code></pre>
       <p>The three quantizers as nodes, called like the lossless ones. <code>recipe</code> is a full recipe string such as <code>"LINEAR:MAX_ERROR=0.5"</code>. The grid is resolved from each stream they encode, so there is no shared domain or cross-tile check as in <code>geozl.graph</code>. A <code>QuantSqrt</code> recipe must carry <code>A=</code> and <code>B=</code>, since a node cannot fit them.</p>
       <p>The compression context must disable the content checksum with <code>cctx.set_parameter(zl.CParam.ContentChecksum, 2)</code>, and without it <code>cctx.compress</code> raises <code>RuntimeError</code>. The constructors raise <code>ValueError</code> for a recipe they cannot parse, a <code>QuantSqrt</code> recipe without <code>A=</code> and <code>B=</code>, or a dtype without a kernel. The decoders are <code>QuantLinearDecoder</code>, <code>QuantLogDecoder</code> and <code>QuantSqrtDecoder</code>.</p>
+<pre><code class="sig language-python">geozl.lossy.Wavelet(width, planes, groups)
+geozl.lossy.Group(planes, rmse, predicted_by=())
+geozl.lossy.WaveletDecoder(groups=None)</code></pre>
+      <p><code>Wavelet</code> is the node behind the <code>ec</code> recipes, for any set of bands. The stream holds <code>planes</code> rasters of <code>uint16</code> samples in rows of <code>width</code>, and every plane goes in one <code>Group</code>. The <code>planes</code> of a group are 1 to 8 places in the raster, <code>rmse</code> is the largest root mean square error of any of its tiles, in units of the samples, and <code>predicted_by</code> lists the groups before it that predict it, with at most 16 planes in all. One whose pixels do not fit a whole number of times in those of the group is left out. The error is taken over the pixels that have data, and a repeated pixel counts once. A sample of 0 has no data and comes back as 0.</p>
+      <p>The output is already compressed, so give the node a <code>Store</code> successor. It needs the content checksum disabled like the quantizers, and <code>ValueError</code> says which group is wrong. <code>WaveletDecoder</code> takes the places of the groups to read. <code>None</code> reads every group, and an empty list reads none. The planes of the others come back as 0, and only the groups that predict a wanted one are decoded with it. Register it before <code>geozl.register_decoders</code>, because OpenZL keeps the first decoder of each codec.</p>
+<pre><code class="language-python">y, x = np.mgrid[0:256, 0:256]
+bands = np.stack([1000 + 40 * b + 3 * x + 2 * y for b in range(6)]).astype(np.uint16)
+fine = geozl.lossy.Group([0, 1, 2, 3], rmse=20)
+rest = geozl.lossy.Group([4, 5], rmse=10, predicted_by=[fine])
+
+c = zl.Compressor()
+node = geozl.lossy.Wavelet(256, planes=6, groups=[fine, rest])
+c.select_starting_graph(node(c, zl.graphs.Store()))
+cctx = zl.CCtx()
+cctx.ref_compressor(c)
+cctx.set_parameter(zl.CParam.FormatVersion, 27)
+cctx.set_parameter(zl.CParam.ContentChecksum, 2)        # disable
+frame = cctx.compress([zl.Input(zl.Type.Numeric, bands.reshape(-1))])
+
+dctx = zl.DCtx()
+dctx.register_custom_decoder(geozl.lossy.WaveletDecoder(groups=[0]))
+back = dctx.decompress(frame)[0].content.as_nparray().view(np.uint16)
+assert not back.reshape(bands.shape)[4:].any()          # the second group was left out</code></pre>
 <pre><code class="sig language-python">geozl.lossy.fit_noise(data) -&gt; Noise
 geozl.lossy.Noise(a, b, blocks, bins, range, colin, resid)
 geozl.lossy.Noise.recipe(max_error) -&gt; str</code></pre>
