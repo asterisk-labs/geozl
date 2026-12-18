@@ -19,6 +19,7 @@ The recipe grammar lives in `core/src/2d/2d.c` (`candidate_name`, `build_candida
 <predictor>>zigzag><terminal>     predictor in delta_w, delta_n, planar, med, average, wp_static
 delta_1d><terminal>               OpenZL integer delta, no zigzag
 id><terminal>                     no predictor
+tokenize><any of the above>       sorted value table first, then the recipe on the indices
 ```
 
 `<terminal>` is one of `entropy`, `field_lz`, `zstd`, `categorical`,
@@ -32,10 +33,18 @@ That gives 72 candidates before width filtering. A 1-byte grid offers 56, a
 The graph `geozl.graph` builds around a recipe:
 
 ```text
-[nodata] -> [quantizer] -> [predictor -> zigzag] -> terminal
-   |
+[nodata] -> [quantizer] -> [tokenize] -> [predictor -> zigzag] -> terminal
+   |                            |
+   |                            +-> sorted table -> OpenZL numeric graph
    +-> validity mask -> OpenZL generic compression
 ```
+
+- `tokenize>` runs the recipe on indices into a table sorted by unsigned bit
+  pattern. It uses OpenZL's own tokenize and adds no GeoZL codec, so a reader
+  that decodes the rest of the recipe can decode these frames. Indices use 1,
+  2 or 4 bytes. `graph` refuses `transpose` and, on 4- or 8-byte data,
+  `entropy` and `categorical`. It suits lossless data with few distinct
+  values. `profile` does not try it.
 
 - `nodata` appears only when `nodata=` is set or NaN is detected.
 - The quantizer appears only when `error=` is lossy. It runs **before** the predictor,
