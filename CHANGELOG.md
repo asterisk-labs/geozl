@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A recipe may start with `tokenize>`, which swaps each value for its index in
+  a table of the values present. `profile` does not try it.
 - `geozl_gpu_decode` runs on Vulkan (`GEOZL_GPU_DEVICE_VULKAN`), loaded at run
   time, so the build needs no Vulkan SDK. Linux GPU builds include it.
 - `tools/build_gpu_modules.py` also writes HIP modules for AMD GPUs from
