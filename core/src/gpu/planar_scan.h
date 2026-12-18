@@ -37,8 +37,8 @@ typedef struct {
 
 // Zero when a planar frame with checked geometry belongs on the host. Planes
 // shorter than a segment could plan more task bytes than the frame decodes to.
-// With gridLimited, as on CUDA, wide planes past the limits above do not fit a
-// grid.
+// With gridLimited, as on CUDA and Vulkan, wide planes past the limits above
+// do not fit a grid.
 int geozl_gpu_plane_shape_fits(const GeozlGpuFrameShape *frame,
                                int gridLimited);
 

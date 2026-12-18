@@ -1,9 +1,10 @@
 #!/bin/sh
-# Every benchmark on one machine: BACKEND=metal|cuda, REAL=path to 24 real cells.
+# Every benchmark on one machine: BACKEND=metal|cuda|vulkan, REAL=path to 24
+# real cells.
 set -e
 cd "$(dirname "$0")"
 B=${BACKEND:-cuda}
-EXT=$([ "$B" = metal ] && echo metal || echo ptx)
+case $B in metal) EXT=metal ;; vulkan) EXT=spv ;; *) EXT=ptx ;; esac
 REAL=${REAL:-build/cells24.u16}
 run() {
   label=$1; shift

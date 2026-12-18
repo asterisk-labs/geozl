@@ -346,7 +346,7 @@ groupshared uint levelEnd[MAX_DEPTH + 1];
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void decode_symbols(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  pivco_block blk = pivcoBlocks[group.x];
+  pivco_block blk = pivcoBlocks[GROUP_X(group)];
   if (thread.x <= MAX_DEPTH) {
     levelFirst[thread.x] = 0;
     levelEnd[thread.x] = 0;

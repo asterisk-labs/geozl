@@ -61,9 +61,11 @@ def main() -> int:
 
     with open(sys.argv[1], encoding="utf-8") as file:
         reflection = json.load(file)
+    # The SPIR-V group base is a push constant, not a buffer binding.
     actual = [
         (parameter["name"], binding_index(parameter["binding"]))
         for parameter in reflection["parameters"]
+        if parameter["binding"].get("kind") != "pushConstantBuffer"
     ]
     expected = [
         (name, index) for index, name in enumerate(LAYOUTS[sys.argv[2]])

@@ -21,6 +21,7 @@ enum {
 typedef enum {
   GEOZL_GPU_BACKEND_METAL,
   GEOZL_GPU_BACKEND_CUDA,
+  GEOZL_GPU_BACKEND_VULKAN,
 } GeozlGpuBackendId;
 
 typedef struct GeozlGpuProgram GeozlGpuProgram;
@@ -59,8 +60,9 @@ typedef struct {
 
 int geozl_gpu_backend_available(GeozlGpuBackendId backend);
 
-// module is Metal source for METAL and PTX for CUDA, compiled by Slang from
-// gpu/kernels. Returns NULL when the backend is not built in.
+// module is Metal source for METAL, PTX for CUDA and SPIR-V for VULKAN,
+// compiled by Slang from gpu/kernels. Returns NULL when the backend is not
+// built in.
 GeozlGpuProgram *geozl_gpu_program_create(GeozlGpuBackendId backend,
                                           const void *module, size_t moduleSize,
                                           int device,
@@ -71,10 +73,13 @@ void geozl_gpu_program_destroy(GeozlGpuProgram *program);
 
 const char *geozl_gpu_program_backend(const GeozlGpuProgram *program);
 const char *geozl_gpu_program_device(const GeozlGpuProgram *program);
+// Byte offsets of external memory bound to a batch must be multiples of this.
+size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program);
 
-// Host memory that uploads without a host copy, page-locked on CUDA and shared
-// on Metal. Inputs written here skip the copy into a batch. Any program on the
-// staging program's device may read it, and it must outlive those batches.
+// Host memory that uploads without a host copy, page-locked on CUDA, shared on
+// Metal and mapped on Vulkan. Inputs written here skip the copy into a batch.
+// Any program on the staging program's device may read it, and it must outlive
+// those batches.
 GeozlGpuStaging *geozl_gpu_staging_create(GeozlGpuProgram *program,
                                           size_t bytes, char *error,
                                           size_t errorCapacity);
@@ -96,7 +101,10 @@ int geozl_gpu_batch_run(GeozlGpuBatch *batch,
 // Queues the upload and dispatches without timing them. On CUDA they run on
 // stream, a CUstream where NULL is the legacy default stream, and the call
 // returns once they are queued; Metal ignores stream and returns when they
-// finish. Inputs and the batch must stay alive until batch_wait returns.
+// finish. Vulkan ignores stream and returns once they are queued. Its
+// dispatches run after those of earlier batches, and its copies after theirs,
+// but a batch must wait for an earlier one whose output copies read memory it
+// writes. Inputs and the batch must stay alive until batch_wait returns.
 int geozl_gpu_batch_enqueue(GeozlGpuBatch *batch,
                             const GeozlGpuDispatch dispatches[],
                             size_t dispatchCount, void *stream, char *error,
@@ -118,8 +126,9 @@ GeozlGpuMemory *geozl_gpu_batch_take(GeozlGpuBatch *batch, size_t buffer,
 // Device memory on the program's device, owned by the caller.
 GeozlGpuMemory *geozl_gpu_memory_create(GeozlGpuProgram *program, size_t bytes,
                                         char *error, size_t errorCapacity);
-// Wraps device memory owned elsewhere, a CUdeviceptr on CUDA or an
-// id<MTLBuffer> on Metal. Destroying the wrapper leaves the memory alone.
+// Wraps device memory owned elsewhere, a CUdeviceptr on CUDA, an
+// id<MTLBuffer> on Metal or, on Vulkan, a VkBuffer that memory_create made on
+// the same device. Destroying the wrapper leaves the memory alone.
 GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
                                       size_t bytes, char *error,
                                       size_t errorCapacity);

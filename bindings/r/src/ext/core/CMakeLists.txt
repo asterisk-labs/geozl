@@ -12,7 +12,13 @@ option(GEOZL_SANITIZE             "Build with ASan and UBSan, for tests and fuzz
 option(GEOZL_WERROR               "Turn geozl warnings into errors, for CI" OFF)
 option(GEOZL_BUILD_FUZZERS        "Build the libFuzzer harnesses, needs clang and FULL" OFF)
 option(GEOZL_BUILD_WASM           "Build the wasm64 JavaScript module" OFF)
-option(GEOZL_BUILD_GPU            "Build the internal Metal or CUDA runtime" OFF)
+option(GEOZL_BUILD_GPU            "Build the internal Metal, CUDA or Vulkan runtime" OFF)
+# Vulkan joins CUDA on Linux. On macOS it runs through MoltenVK, for testing.
+if(APPLE)
+    option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" OFF)
+else()
+    option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" ON)
+endif()
 set(GEOZL_OPENZL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../extern/openzl"
     CACHE PATH "Path to the OpenZL submodule source")
 
@@ -254,21 +260,29 @@ if(GEOZL_BUILD_FULL)
             src/gpu/staging_arena.c
             src/gpu/decode.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
-        # The kernels ship inside the library, PTX on CUDA and Metal source on
-        # Metal, so neither building nor running needs Slang.
+        # The kernels ship inside the library, PTX on CUDA, Metal source on
+        # Metal and SPIR-V on Vulkan, so neither building nor running needs
+        # Slang.
         if(APPLE)
-            set(GEOZL_GPU_MODULE_KIND metal)
+            set(GEOZL_GPU_MODULE_KINDS metal)
         else()
-            set(GEOZL_GPU_MODULE_KIND ptx)
+            set(GEOZL_GPU_MODULE_KINDS ptx)
+        endif()
+        if(GEOZL_GPU_VULKAN)
+            list(APPEND GEOZL_GPU_MODULE_KINDS spv)
         endif()
         set(GEOZL_GPU_MODULE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/modules)
         set(GEOZL_GPU_MODULES_C ${CMAKE_CURRENT_BINARY_DIR}/gpu_modules.c)
-        file(GLOB GEOZL_GPU_MODULE_FILES CONFIGURE_DEPENDS
-             ${GEOZL_GPU_MODULE_DIR}/*.${GEOZL_GPU_MODULE_KIND})
+        set(GEOZL_GPU_MODULE_FILES "")
+        foreach(kind IN LISTS GEOZL_GPU_MODULE_KINDS)
+            file(GLOB files CONFIGURE_DEPENDS ${GEOZL_GPU_MODULE_DIR}/*.${kind})
+            list(APPEND GEOZL_GPU_MODULE_FILES ${files})
+        endforeach()
+        string(REPLACE ";" "," GEOZL_GPU_MODULE_LIST "${GEOZL_GPU_MODULE_KINDS}")
         add_custom_command(
             OUTPUT ${GEOZL_GPU_MODULES_C}
             COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${GEOZL_GPU_MODULE_DIR}
-                    -DEXTENSION=${GEOZL_GPU_MODULE_KIND}
+                    -DEXTENSIONS=${GEOZL_GPU_MODULE_LIST}
                     -DOUTPUT=${GEOZL_GPU_MODULES_C}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/embed_modules.cmake
             DEPENDS ${GEOZL_GPU_MODULE_FILES}
@@ -291,6 +305,11 @@ if(GEOZL_BUILD_FULL)
         else()
             message(FATAL_ERROR
                 "GEOZL_BUILD_GPU is not supported on this platform")
+        endif()
+        if(GEOZL_GPU_VULKAN)
+            target_sources(geozl PRIVATE src/gpu/runtime_vulkan.c)
+            target_compile_definitions(geozl PRIVATE GEOZL_GPU_VULKAN)
+            target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()
     else()
         target_sources(geozl PRIVATE src/gpu/unavailable.c)

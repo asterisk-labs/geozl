@@ -19,6 +19,8 @@ typedef uint4 Elt;
 #error "ELT_BYTES must be 1, 2, 4, 8 or 16"
 #endif
 
+#include "../common/group.slang"
+
 static const uint THREADS = 128;
 static const uint ROWS = 4;
 
@@ -40,7 +42,7 @@ RWStructuredBuffer<Elt> target;
 [shader("compute")]
 [numthreads(THREADS, 1, 1)]
 void place(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  place_copy c = copies[group.x];
+  place_copy c = copies[GROUP_X(group)];
   uint end = min(c.rows, group.y * ROWS + ROWS);
   for (uint r = group.y * ROWS; r < end; ++r) {
     uint s = c.source + r * c.sourceRow;

@@ -190,7 +190,10 @@ int main(int argc, char **argv) {
   qsort(times, (size_t)reps, sizeof(*times), compare_doubles);
   printf("gpu       %s decode call  first %8.2f ms  best %8.2f ms  median "
          "%8.2f ms  %7.1f GB/s\n",
-         GPU_BACKEND == GEOZL_GPU_BACKEND_METAL ? "metal" : "cuda", first * 1e3,
+         GPU_BACKEND == GEOZL_GPU_BACKEND_METAL    ? "metal"
+         : GPU_BACKEND == GEOZL_GPU_BACKEND_VULKAN ? "vulkan"
+                                                   : "cuda",
+         first * 1e3,
          times[0] * 1e3, times[reps / 2] * 1e3, rawMB / 1e3 / times[0]);
   printf("check     %s\n", mismatch ? "MISMATCH against the source samples"
                                     : "bit-identical to the source samples");

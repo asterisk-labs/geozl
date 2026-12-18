@@ -49,6 +49,8 @@ struct GeozlGpuBackendOps {
                                      size_t errorCapacity);
   void (*program_destroy)(GeozlGpuProgram *program);
   const char *(*program_device)(const GeozlGpuProgram *program);
+  // Optional. Offset alignment of external memory, 1 when absent.
+  size_t (*binding_alignment)(const GeozlGpuProgram *program);
   // Returns staging with data set; runtime.c fills the other fields.
   GeozlGpuStaging *(*staging_create)(GeozlGpuProgram *program, size_t bytes,
                                      char *error, size_t errorCapacity);
@@ -99,6 +101,9 @@ extern const GeozlGpuBackendOps geozl_gpu_metal_ops;
 #endif
 #ifdef GEOZL_GPU_CUDA
 extern const GeozlGpuBackendOps geozl_gpu_cuda_ops;
+#endif
+#ifdef GEOZL_GPU_VULKAN
+extern const GeozlGpuBackendOps geozl_gpu_vulkan_ops;
 #endif
 
 // Backends call this first so their destroy path sees the buffer list.
