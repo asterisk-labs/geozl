@@ -16,7 +16,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-TOK = "tokenize>med>zigzag>entropy"
+TOK = "tokenize>med>zigzag>lanes"
 
 
 def _dequantized(dtype=np.float32, shape=(4, 96, 96)):
@@ -43,7 +43,8 @@ def test_round_trips_bit_for_bit(dtype):
         arr = np.round(arr * 100).astype(dtype)
     else:
         arr = arr.astype(dtype)
-    assert np.array_equal(_roundtrip(arr)[1], arr)
+        arr[:, 0, :8] = -0.0
+    assert _roundtrip(arr)[1].tobytes() == arr.tobytes()
 
 
 def test_beats_every_plain_recipe_on_dequantized_floats():
@@ -65,19 +66,26 @@ def test_a_lossy_recipe_keeps_its_bound():
     assert np.abs(out.astype(np.float64) - arr).max() <= 0.01
 
 
-@pytest.mark.parametrize("terminal", ["entropy", "field_lz", "zstd", "categorical",
-                                      "pfor", "lanes", "sparse"])
-def test_every_terminal_but_transpose_applies(terminal):
+@pytest.mark.parametrize("terminal", ["field_lz", "zstd", "pfor", "lanes", "sparse"])
+def test_terminals_that_take_any_width_apply(terminal):
     arr = _dequantized()
     assert np.array_equal(_roundtrip(arr, f"tokenize>med>zigzag>{terminal}")[1], arr)
+
+
+@pytest.mark.parametrize("terminal", ["entropy", "categorical"])
+def test_entropy_and_categorical_stop_at_two_bytes(terminal):
+    method = f"tokenize>med>zigzag>{terminal}"
+    arr = _dequantized(np.float16)
+    assert np.array_equal(_roundtrip(arr, method)[1], arr)
+    with pytest.raises(ValueError, match="does not apply"):
+        geozl.graph(_dequantized(), method)
 
 
 @pytest.mark.parametrize("method", ["tokenize>med>zigzag>transpose>entropy",
                                     "tokenize>id>transpose>zstd"])
 def test_transpose_is_refused(method):
-    """Up to 256 distinct values the indices are single bytes, which transpose
-    cannot split, so the tile would decide whether the recipe works."""
-    with pytest.raises(ValueError, match="tokenize rules out the transpose"):
+    """Indices may be single bytes, which transpose cannot split."""
+    with pytest.raises(ValueError, match="does not apply"):
         geozl.graph(_dequantized(), method)
 
 
@@ -88,10 +96,7 @@ def test_other_spellings_are_unknown(method):
         geozl.graph(_dequantized(), method)
 
 
-def test_many_distinct_values_need_a_wide_terminal():
-    """Above 65536 distinct values the indices take 4 bytes, which entropy and
-    categorical refuse when the tile is compressed. field_lz takes them."""
+@pytest.mark.parametrize("terminal", ["field_lz", "lanes"])
+def test_many_distinct_values_round_trip(terminal):
     arr = np.random.default_rng(0).integers(0, 70000, (4, 256, 256)).astype(np.float32)
-    assert np.array_equal(_roundtrip(arr, "tokenize>med>zigzag>field_lz")[1], arr)
-    with pytest.raises(geozl.GeoZLError):
-        _roundtrip(arr, TOK)
+    assert np.array_equal(_roundtrip(arr, f"tokenize>med>zigzag>{terminal}")[1], arr)

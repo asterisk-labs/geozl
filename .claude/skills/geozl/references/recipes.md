@@ -39,12 +39,12 @@ The graph `geozl.graph` builds around a recipe:
    +-> validity mask -> OpenZL generic compression
 ```
 
-- `tokenize` appears only when the recipe starts with `tokenize>`. It is OpenZL's
-  numeric tokenize with a sorted table, so readers need no GeoZL decoder for it. The
-  indices take 1 byte up to 256 distinct values, 2 up to 65536 and 4 beyond; the
-  `transpose` terminals are refused at build, and `entropy` and `categorical` refuse a
-  tile with more than 65536 values at compress. It is for lossless use: after a
-  quantizer the values are already small integers. `profile` does not try it.
+- `tokenize>` runs the recipe on indices into a table sorted by unsigned bit
+  pattern. It uses OpenZL's own tokenize and adds no GeoZL codec, so a reader
+  that decodes the rest of the recipe can decode these frames. Indices use 1,
+  2 or 4 bytes. `graph` refuses `transpose` and, on 4- or 8-byte data,
+  `entropy` and `categorical`. It suits lossless data with few distinct
+  values. `profile` does not try it.
 
 - `nodata` appears only when `nodata=` is set or NaN is detected.
 - The quantizer appears only when `error=` is lossy. It runs **before** the predictor,

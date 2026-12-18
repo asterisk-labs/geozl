@@ -396,24 +396,21 @@ static ZL_GraphID build_graph(ZL_Compressor *c, geozl_predictor p,
                                  const geozl_lossy_plan *plan, int dtype,
                                  int nodataMode, uint64_t nodataBits,
                                  double guardRadius) {
-  // The indices take 1 byte for up to 256 distinct values, 2 for up to 65536
-  // and 4 beyond, and only the tile decides which. The candidate is checked as
-  // if they were at most 2 bytes, and a terminal that 1-byte indices would
-  // refuse is not offered.
+  // Indices use 1, 2 or 4 bytes depending on the tile. Check the widest
+  // possible width, and refuse transpose because indices may be 1 byte.
   size_t candWidth = eltWidth;
   if (tokenize) {
     if (t == GEOZL_TERM_T_ENTROPY || t == GEOZL_TERM_T_ZSTD)
       return ZL_GRAPH_ILLEGAL;
-    candWidth = eltWidth < 2 ? eltWidth : 2;
+    candWidth = eltWidth < 4 ? eltWidth : 4;
   }
   ZL_GraphID sel = build_candidate(c, p, t, width, planes, candWidth);
   if (!ZL_GraphID_isValid(sel))
     return ZL_GRAPH_ILLEGAL;
 
   if (tokenize) {
-    // Output 0 is the sorted table, output 1 the indices, which carry on down
-    // the recipe. Sorting keeps neighbouring values close, which the
-    // predictors rely on.
+    // Output 0 is the table sorted by unsigned bit pattern, output 1 the
+    // indices. Close values of one sign get close indices, not across zero.
     sel = ZL_Compressor_registerTokenizeGraph(c, ZL_Type_numeric, true,
                                               ZL_GRAPH_NUMERIC, sel);
     if (!ZL_GraphID_isValid(sel))
@@ -794,13 +791,17 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
                              eltWidth, &plan, dtype, nodataMode, nodataBits,
                              radius);
   if (!ZL_GraphID_isValid(g)) {
-    if (has_err)
-      snprintf(errCtx, errCtxSize,
-               "method \"%s\" does not apply to %zu-byte elements; the "
-               "transpose terminals need 2 to 8, entropy needs 1 or 2, "
-               "categorical needs 1 or 2, lanes needs 1, 2, 4 or 8, and "
-               "tokenize rules out the transpose terminals",
-               method, eltWidth);
+    if (has_err) {
+      if (tokenize)
+        snprintf(errCtx, errCtxSize,
+                 "method \"%s\" does not apply to tokenize indices", method);
+      else
+        snprintf(errCtx, errCtxSize,
+                 "method \"%s\" does not apply to %zu-byte elements; the "
+                 "transpose terminals need 2 to 8, entropy needs 1 or 2, "
+                 "categorical needs 1 or 2, and lanes needs 1, 2, 4 or 8",
+                 method, eltWidth);
+    }
     r = ZL_returnError(ZL_ErrorCode_graph_invalid);
     goto fail;
   }
