@@ -43,6 +43,8 @@ fn main() {
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
         // Only allow certain functions to have Rust bindings generated for
         // https://docs.rs/bindgen/0.73.2/bindgen/struct.Builder.html#method.allowlist_function
+        .allowlist_function("geozl_2d_graph_close_c")
+        .allowlist_function("geozl_2d_graph_open_c")
         .allowlist_function("geozl_version")
         .allowlist_type("geozl_dtype")
         // https://mdaverde.com/posts/rust-bindgen-enum/
