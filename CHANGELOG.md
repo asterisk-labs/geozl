@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A recipe may start with `tokenize>`, as in `tokenize>med>zigzag>entropy`,
+  which replaces each value by its index in a sorted table of the values
+  present before the predictor runs. On float32 AlphaEarth embeddings, which
+  are de-quantised from int8, it takes a 2048 px crop from 167 MB with the
+  best plain recipe to 98 MB, losslessly. It uses OpenZL's own tokenize, so
+  existing readers decode the frames. `profile` does not try it.
 - `tools/build_gpu_modules.py` also writes HIP modules for AMD GPUs from
   Slang's CUDA output. No HIP runtime loads them yet.
 - `geozl_gpu_decode` takes a `status` array after `forceHost`. It marks frames
