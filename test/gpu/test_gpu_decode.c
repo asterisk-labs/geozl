@@ -28,10 +28,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+// GEOZL_TEST_GPU=vulkan runs the checks on Vulkan instead of the platform's
+// native backend.
+static int testDevice =
 #ifdef __APPLE__
-#define DEVICE GEOZL_GPU_DEVICE_METAL
+    GEOZL_GPU_DEVICE_METAL;
 #else
-#define DEVICE GEOZL_GPU_DEVICE_CUDA
+    GEOZL_GPU_DEVICE_CUDA;
 #endif
 
 #define MAX_FRAMES 64
@@ -53,7 +56,8 @@ typedef struct {
 
 static const Shape shapes[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513}};
 
-static size_t round_up_test(size_t bytes) { return (bytes + 63) / 64 * 64; }
+// Vulkan binds a target only at its device's offset alignment, at most 256.
+static size_t round_up_test(size_t bytes) { return (bytes + 255) / 256 * 256; }
 
 static uint64_t state = 0x9e3779b97f4a7c15u;
 
@@ -235,7 +239,7 @@ static int run_with_host_flags(GeozlGpu *gpu, const Batch *batch,
                                size_t sampleBytes, size_t elementBytes,
                                const char *name, const uint8_t forceHost[]) {
   return run_shifted(gpu, batch, sampleBytes, elementBytes, name, forceHost,
-                     64 * sampleBytes);
+                     256);
 }
 
 static int run(GeozlGpu *gpu, const Batch *batch, size_t sampleBytes,
@@ -373,7 +377,7 @@ static int check_refusals(GeozlGpu *gpu) {
 static int check_kernel_refusals(void) {
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, 2, 1 << 20, 0, error, sizeof(error));
+      geozl_gpu_create(testDevice, 0, 2, 1 << 20, 0, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "kernel refusals: %s\n", error);
     return 1;
@@ -616,7 +620,7 @@ static int check_forced_host(GeozlGpu *gpu) {
 static int check_plane_limits(void) {
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, 2, 32u << 20, 1, error, sizeof(error));
+      geozl_gpu_create(testDevice, 0, 2, 32u << 20, 1, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "plane limits: %s\n", error);
     return 1;
@@ -760,7 +764,7 @@ static int check_planner_status(void) {
   const Shape shape = {2, 16, 64};
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, 2, 1 << 20, 0, error, sizeof(error));
+      geozl_gpu_create(testDevice, 0, 2, 1 << 20, 0, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "planner status: %s\n", error);
     return 1;
@@ -839,7 +843,8 @@ static int check_direct(GeozlGpu *gpu, size_t bytes) {
       failed = run(gpu, &batch, bytes, bytes, "direct");
     if (!failed)
       failed = run_shifted(gpu, &batch, bytes, bytes, "off alignment", NULL,
-                           2 * bytes);
+                           testDevice == GEOZL_GPU_DEVICE_VULKAN ? 256
+                                                             : 2 * bytes);
     if (!failed && mix == 2) {
       // Keep the copy contiguous while splitting it into rows.
       for (size_t c = 0; c < batch.copyCount; ++c) {
@@ -907,6 +912,8 @@ typedef struct {
 // checks below run on the default stream alone.
 static void streams_open(Streams *streams) {
   *streams = (Streams){0};
+  if (testDevice != GEOZL_GPU_DEVICE_CUDA)
+    return;
   streams->library = dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL);
   if (streams->library == NULL)
     return;
@@ -962,7 +969,8 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
   uint8_t *got = NULL, *want = NULL, *written = NULL;
   int failed = 0;
 #ifndef __APPLE__
-  if (streams.stream[0] == NULL || streams.stream[1] == NULL) {
+  if (testDevice == GEOZL_GPU_DEVICE_CUDA &&
+      (streams.stream[0] == NULL || streams.stream[1] == NULL)) {
     fprintf(stderr, "cannot create the CUDA streams\n");
     failed = 1;
   }
@@ -1057,13 +1065,21 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
 }
 
 int main(void) {
-  if (!geozl_gpu_available(DEVICE)) {
+  // A backend asked for by name must be built in.
+  const char *chosen = getenv("GEOZL_TEST_GPU");
+  if (chosen != NULL && strcmp(chosen, "vulkan") == 0)
+    testDevice = GEOZL_GPU_DEVICE_VULKAN;
+  if (!geozl_gpu_available(testDevice)) {
+    if (chosen != NULL) {
+      fprintf(stderr, "test_gpu_decode: %s is not built in\n", chosen);
+      return 1;
+    }
     puts("test_gpu_decode: skipped, no GPU backend");
     return 0;
   }
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, 4, 1 << 20, 1, error, sizeof(error));
+      geozl_gpu_create(testDevice, 0, 4, 1 << 20, 1, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "test_gpu_decode: %s\n", error);
     return 1;

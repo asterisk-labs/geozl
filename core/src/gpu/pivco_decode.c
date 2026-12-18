@@ -59,7 +59,7 @@ geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
     return NULL;
   }
   decoder->elementBytes = elementBytes;
-  decoder->gridLimited = backend == GEOZL_GPU_BACKEND_CUDA;
+  decoder->gridLimited = backend != GEOZL_GPU_BACKEND_METAL;
   geozl_gpu_arena_init(&decoder->staging, decoder->program);
   return decoder;
 }

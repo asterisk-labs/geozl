@@ -207,6 +207,14 @@ jobs:
       - name: Check the embedded kernels against their Slang sources
         run: python tools/build_gpu_modules.py --check
 
+      # The Vulkan runtime declares the API it uses by hand.
+      - name: Check the Vulkan declarations against vulkan.h
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev
+          python tools/check_vulkan_api.py
+
   isa:
     name: ISA ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
