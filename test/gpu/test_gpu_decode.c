@@ -209,9 +209,8 @@ static int run_shifted(GeozlGpu *gpu, const Batch *batch, size_t sampleBytes,
     if (geozl_gpu_decode(gpu, batch->frames, batch->count, batch->copies,
                          batch->copyCount, sampleBytes, elementBytes, &target,
                          forceHost, NULL, error, sizeof(error)) != 0 ||
-        geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
-        geozl_gpu_memory_download(memory, got, batch->targetBytes + shift,
-                                  error, sizeof(error)) != 0) {
+        geozl_gpu_download(gpu, memory, got, batch->targetBytes + shift, error,
+                           sizeof(error)) != 0) {
       fprintf(stderr, "%s: %s\n", name, error);
       goto done;
     }
@@ -368,6 +367,32 @@ static int check_refusals(GeozlGpu *gpu) {
   batch.data[0][batch.frames[0].size / 2] ^= 0x5a;
   failed |= refuses(gpu, &batch, &copy, bytes, "a corrupted frame");
   clear(&batch);
+  return failed;
+}
+
+static int check_download_refusals(GeozlGpu *gpu) {
+  char error[256] = "";
+  uint8_t byte = 0;
+  GeozlGpuMemory *memory = geozl_gpu_alloc(gpu, 16, error, sizeof(error));
+  if (memory == NULL) {
+    fprintf(stderr, "download refusals: %s\n", error);
+    return 1;
+  }
+  int failed = 0;
+  if (geozl_gpu_download(gpu, memory, &byte, 17, error, sizeof(error)) == 0 ||
+      strcmp(error, "invalid GPU download") != 0) {
+    fprintf(stderr, "a download past the allocation: %s\n", error);
+    failed = 1;
+  }
+  if (geozl_gpu_download(gpu, memory, NULL, 1, error, sizeof(error)) == 0) {
+    fprintf(stderr, "a download into NULL was accepted\n");
+    failed = 1;
+  }
+  if (geozl_gpu_download(gpu, memory, NULL, 0, error, sizeof(error)) != 0) {
+    fprintf(stderr, "an empty download: %s\n", error);
+    failed = 1;
+  }
+  geozl_gpu_free(memory);
   return failed;
 }
 
@@ -1009,10 +1034,10 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
         expect(&batches[i], bytes, want + offsets[i], written + offsets[i]);
       }
     }
+    // Download waits for the queued calls on every stream.
     if (!failed)
-      failed = geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
-               geozl_gpu_memory_download(memory, got, total, error,
-                                         sizeof(error)) != 0;
+      failed = geozl_gpu_download(gpu, memory, got, total, error,
+                                  sizeof(error)) != 0;
     for (size_t i = 0; i < total && !failed; ++i) {
       if (written[i] && got[i] != want[i]) {
         fprintf(stderr, "overlapping calls: byte %zu is %u, want %u\n", i,
@@ -1083,7 +1108,8 @@ int main(void) {
   }
   const int failed =
       check_mixed(gpu, 2) || check_mixed(gpu, 1) || check_host_widths(gpu) ||
-      check_refusals(gpu) || check_capture_errors(gpu) ||
+      check_refusals(gpu) || check_download_refusals(gpu) ||
+      check_capture_errors(gpu) ||
       check_segmented_frames(gpu, 1) || check_segmented_frames(gpu, 2) ||
       check_forced_host(gpu) || check_direct(gpu, 1) || check_direct(gpu, 2) ||
       check_direct(gpu, 4) || check_waves(gpu, 1) || check_waves(gpu, 2) ||

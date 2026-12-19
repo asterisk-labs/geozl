@@ -131,6 +131,15 @@ GEOZL_API GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes,
 GEOZL_API void *geozl_gpu_pointer(const GeozlGpuMemory *memory);
 GEOZL_API void geozl_gpu_free(GeozlGpuMemory *memory);
 
+// Waits for this decoder's queued work, then copies bytes from the start of
+// memory into host dst. The allocation must come from geozl_gpu_alloc on the
+// same device, and bytes must fit. The caller must finish any writes queued
+// by another decoder first. Invalid arguments fail before the wait. A
+// concurrent decode, synchronize or download on this decoder also fails.
+GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
+                                 void *dst, size_t bytes, char *error,
+                                 size_t errorCapacity);
+
 #if defined(__cplusplus)
 }
 #endif
