@@ -13,6 +13,10 @@ static const GeozlGpuBackendOps *backend_ops(GeozlGpuBackendId backend) {
   case GEOZL_GPU_BACKEND_CUDA:
     return &geozl_gpu_cuda_ops;
 #endif
+#ifdef GEOZL_GPU_VULKAN
+  case GEOZL_GPU_BACKEND_VULKAN:
+    return &geozl_gpu_vulkan_ops;
+#endif
   default:
     return NULL;
   }
@@ -65,6 +69,12 @@ const char *geozl_gpu_program_backend(const GeozlGpuProgram *program) {
 
 const char *geozl_gpu_program_device(const GeozlGpuProgram *program) {
   return program == NULL ? NULL : program->ops->program_device(program);
+}
+
+size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program) {
+  return program == NULL || program->ops->binding_alignment == NULL
+             ? 1
+             : program->ops->binding_alignment(program);
 }
 
 GeozlGpuStaging *geozl_gpu_staging_create(GeozlGpuProgram *program,

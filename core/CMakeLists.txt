@@ -12,7 +12,13 @@ option(GEOZL_SANITIZE             "Build with ASan and UBSan, for tests and fuzz
 option(GEOZL_WERROR               "Turn geozl warnings into errors, for CI" OFF)
 option(GEOZL_BUILD_FUZZERS        "Build the libFuzzer harnesses, needs clang and FULL" OFF)
 option(GEOZL_BUILD_WASM           "Build the wasm64 JavaScript module" OFF)
-option(GEOZL_BUILD_GPU            "Build the internal Metal or CUDA runtime" OFF)
+option(GEOZL_BUILD_GPU            "Build the internal Metal, CUDA or Vulkan runtime" OFF)
+# Vulkan is opt-in on macOS for MoltenVK.
+if(APPLE)
+    option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" OFF)
+else()
+    option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" ON)
+endif()
 set(GEOZL_OPENZL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../extern/openzl"
     CACHE PATH "Path to the OpenZL submodule source")
 
@@ -254,12 +260,15 @@ if(GEOZL_BUILD_FULL)
             src/gpu/staging_arena.c
             src/gpu/decode.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
-        # Ship PTX or Metal source in the library. Slang is not needed to
-        # build or run it.
+        # Ship PTX, Metal source and SPIR-V in the library. Slang is not
+        # needed to build or run it.
         if(APPLE)
             set(GEOZL_GPU_MODULE_KINDS metal)
         else()
             set(GEOZL_GPU_MODULE_KINDS ptx)
+        endif()
+        if(GEOZL_GPU_VULKAN)
+            list(APPEND GEOZL_GPU_MODULE_KINDS spv)
         endif()
         set(GEOZL_GPU_MODULE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/modules)
         set(GEOZL_GPU_MODULES_C ${CMAKE_CURRENT_BINARY_DIR}/gpu_modules.c)
@@ -295,6 +304,11 @@ if(GEOZL_BUILD_FULL)
         else()
             message(FATAL_ERROR
                 "GEOZL_BUILD_GPU is not supported on this platform")
+        endif()
+        if(GEOZL_GPU_VULKAN)
+            target_sources(geozl PRIVATE src/gpu/runtime_vulkan.c)
+            target_compile_definitions(geozl PRIVATE GEOZL_GPU_VULKAN)
+            target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()
     else()
         target_sources(geozl PRIVATE src/gpu/unavailable.c)
