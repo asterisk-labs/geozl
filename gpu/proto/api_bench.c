@@ -21,10 +21,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#ifdef __APPLE__
-#define DEVICE GEOZL_GPU_DEVICE_METAL
-#else
-#define DEVICE GEOZL_GPU_DEVICE_CUDA
+#ifndef __APPLE__
 #include <dlfcn.h>
 
 // A non-blocking stream in the primary context of device 0, the one
@@ -158,6 +155,12 @@ int main(int argc, char **argv) {
   const int allHost = flag(argc, argv, "--force-host");
   const int useStream = flag(argc, argv, "--stream");
   const char *mode = arg(argc, argv, "--bench", "steady");
+  const int device = flag(argc, argv, "--vulkan") ? GEOZL_GPU_DEVICE_VULKAN
+#ifdef __APPLE__
+                                                  : GEOZL_GPU_DEVICE_METAL;
+#else
+                                                  : GEOZL_GPU_DEVICE_CUDA;
+#endif
   const char *sizeList = arg(argc, argv, "--sizes", NULL);
   size_t sizes[32] = {cells};
   const size_t nSizes = sizeList != NULL ? parse_sizes(sizeList, sizes, 32) : 1;
@@ -166,14 +169,14 @@ int main(int argc, char **argv) {
     badSize |= sizes[s] == 0 || sizes[s] > cells;
   if (cells == 0 || tile == 0 || tile > side || planes == 0 || bands == 0 ||
       bands % planes != 0 || reps < 2 || badSize ||
-      (useStream && DEVICE == GEOZL_GPU_DEVICE_METAL) ||
+      (useStream && device != GEOZL_GPU_DEVICE_CUDA) ||
       (strstr(mode, "steady") == NULL && strstr(mode, "pipe") == NULL &&
        strstr(mode, "grow") == NULL)) {
     fprintf(stderr,
             "usage: --input synthetic|raw.u16 --recipe R --cells N --tile T "
             "--planes P --threads N --reps R --bench steady,pipe,grow "
             "--sizes N,N,... [--noise] [--status] [--force-host] [--no-cpu] "
-            "[--stream]\n");
+            "[--stream] [--vulkan]\n");
     return 2;
   }
   uint16_t *raw = load_cells(input, cells, bands, side);
@@ -285,7 +288,7 @@ int main(int argc, char **argv) {
   }
 
   GeozlGpu *gpu =
-      geozl_gpu_create(DEVICE, 0, threads, outBytes, 1, err, sizeof err);
+      geozl_gpu_create(device, 0, threads, outBytes, 1, err, sizeof err);
   if (gpu == NULL) {
     fprintf(stderr, "%s\n", err);
     return 1;
@@ -314,7 +317,10 @@ int main(int argc, char **argv) {
                nFrames / cells,
                outBytes / cells};
   printf("gpu       %s public decode, %zu threads%s%s\n",
-         DEVICE == GEOZL_GPU_DEVICE_METAL ? "metal" : "cuda", threads,
+         device == GEOZL_GPU_DEVICE_METAL    ? "metal"
+         : device == GEOZL_GPU_DEVICE_VULKAN ? "vulkan"
+                                             : "cuda",
+         threads,
          useStatus ? ", status"
          : allHost ? ", forced host"
                    : "",
@@ -367,7 +373,7 @@ int main(int argc, char **argv) {
     for (int r = 0; r < reps; ++r) {
       Call fresh = call;
       fresh.gpu =
-          geozl_gpu_create(DEVICE, 0, threads, outBytes, 1, err, sizeof err);
+          geozl_gpu_create(device, 0, threads, outBytes, 1, err, sizeof err);
       if (fresh.gpu == NULL) {
         fprintf(stderr, "%s\n", err);
         return 1;

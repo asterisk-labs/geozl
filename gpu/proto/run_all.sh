@@ -1,9 +1,10 @@
 #!/bin/sh
-# Every benchmark on one machine: BACKEND=metal|cuda, REAL=path to 24 real cells.
+# Run the benchmark suite on the backend selected with BACKEND.
+# Choose metal, cuda or vulkan. REAL points to a file with 24 raw cells.
 set -e
 cd "$(dirname "$0")"
 B=${BACKEND:-cuda}
-EXT=$([ "$B" = metal ] && echo metal || echo ptx)
+case $B in metal) EXT=metal ;; vulkan) EXT=spv ;; *) EXT=ptx ;; esac
 REAL=${REAL:-build/cells24.u16}
 run() {
   label=$1; shift

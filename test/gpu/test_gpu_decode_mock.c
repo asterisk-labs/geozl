@@ -264,6 +264,7 @@ static int memory_download(const GeozlGpuMemory *memory, void *dst,
 
 const GeozlGpuBackendOps geozl_gpu_cuda_ops = MOCK_OPS("cuda");
 const GeozlGpuBackendOps geozl_gpu_metal_ops = MOCK_OPS("metal");
+const GeozlGpuBackendOps geozl_gpu_vulkan_ops = MOCK_OPS("vulkan");
 
 static const unsigned char module[1] = {0};
 #define MOCK_MODULES(kind)                                                     \
@@ -272,8 +273,8 @@ static const unsigned char module[1] = {0};
       {"place16", kind, module, 1}, {"pfor1", kind, module, 1},                \
       {"pfor2", kind, module, 1}, {"pivco1", kind, module, 1},                 \
       {"pivco2", kind, module, 1}, {"pivco4", kind, module, 1}
-const GeozlGpuModule geozl_gpu_modules[] = {MOCK_MODULES("ptx"),
-                                            MOCK_MODULES("metal")};
+const GeozlGpuModule geozl_gpu_modules[] = {
+    MOCK_MODULES("ptx"), MOCK_MODULES("metal"), MOCK_MODULES("spv")};
 const size_t geozl_gpu_module_count =
     sizeof(geozl_gpu_modules) / sizeof(geozl_gpu_modules[0]);
 
@@ -543,7 +544,8 @@ int main(void) {
     const char *name;
     int deferred;
   } devices[] = {{GEOZL_GPU_DEVICE_CUDA, "cuda", 1},
-                 {GEOZL_GPU_DEVICE_METAL, "metal", 0}};
+                 {GEOZL_GPU_DEVICE_METAL, "metal", 0},
+                 {GEOZL_GPU_DEVICE_VULKAN, "vulkan", 0}};
   for (size_t d = 0; d < sizeof(devices) / sizeof(devices[0]); ++d) {
     char error[256] = "";
     Run run = {devices[d].name,

@@ -1,6 +1,5 @@
-# Prototype build. `make metal` on macOS, `make cuda` on Linux; SLANGC points at
-# slangc. Running needs only the GPU driver, so `make hosts-cuda` builds the
-# benchmarks alone for machines without slangc, with PTX built elsewhere.
+# Prototype build. Set SLANGC for kernel builds. `make hosts-cuda` builds
+# benchmarks without slangc when PTX was built elsewhere.
 
 SLANGC ?= slangc
 PYTHON ?= python3
@@ -76,9 +75,12 @@ METAL_RUNTIME := $(METAL_RUNTIME_SRCS) -DGEOZL_GPU_METAL \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_METAL
 CUDA_RUNTIME := $(CUDA_RUNTIME_SRCS) -DGEOZL_GPU_CUDA \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_CUDA
+VULKAN_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_vulkan.c
+VULKAN_RUNTIME := $(VULKAN_RUNTIME_SRCS) -DGEOZL_GPU_VULKAN \
+	-DGPU_BACKEND=GEOZL_GPU_BACKEND_VULKAN
 GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
 	$(CORE)/src/gpu/runtime_internal.h
-# check needs no GPU; check-metal and check-cuda need a device.
+# Backend checks need a device; check runs without one.
 CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 	build/test_pivco_plan build/test_planar_scan build/test_runtime_validation \
 	build/test_c_api build/test_gpu_decode_mock
@@ -90,11 +92,13 @@ CFLAGS += $(SAN_FLAGS)
 PIVCO_CFLAGS += $(SAN_FLAGS)
 endif
 
-.PHONY: metal cuda hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
-	check-gpu-decode check-runtime-metal \
-	check-pivco-metal check-pfor-cuda check-pivco-cuda geozl-static
+.PHONY: metal cuda vulkan hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
+	check-gpu-decode check-vulkan check-runtime-metal \
+	check-pivco-metal check-pfor-cuda check-pivco-cuda check-pfor-vulkan \
+	check-pivco-vulkan geozl-static
 metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal build/decode_metal
 cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx build/decode_cuda
+vulkan: check-slang build/pfor_vulkan build/pzp1.spv build/pzp2.spv build/pivco_vulkan build/pzv1.spv build/pzv2.spv build/pzv4.spv build/decode_vulkan
 hosts-cuda: build/pfor_cuda build/pivco_cuda build/decode_cuda
 check-slang:
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
@@ -124,7 +128,15 @@ check-metal: check-slang check-runtime-metal check-pfor-metal check-pivco-metal 
 	check-gpu-decode
 check-runtime-metal: build/test_runtime_metal
 	./build/test_runtime_metal
+check-pfor-vulkan: build/test_pfor_decode_vulkan build/test_pfor_list_vulkan build/pzp1.spv build/pzp2.spv
+	./build/test_pfor_decode_vulkan build/pzp1.spv build/pzp2.spv
+	./build/test_pfor_list_vulkan build/pzp1.spv build/pzp2.spv
+check-pivco-vulkan: build/test_pivco_decode_vulkan build/test_pivco_e2e_vulkan build/pzv1.spv build/pzv2.spv build/pzv4.spv
+	./build/test_pivco_decode_vulkan build/pzv1.spv
+	./build/test_pivco_e2e_vulkan build/pzv1.spv build/pzv2.spv build/pzv4.spv
 check-cuda: check-slang check-pfor-cuda check-pivco-cuda check-gpu-decode
+check-vulkan: check-slang check-pfor-vulkan check-pivco-vulkan build/test_gpu_decode
+	GEOZL_TEST_GPU=vulkan ./build/test_gpu_decode
 check-gpu-decode: build/test_gpu_decode
 	./build/test_gpu_decode
 
@@ -155,6 +167,23 @@ build/pzp%.ptx: $(PFOR_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
 	$(PYTHON) $(SLANG_LAYOUT) $@.json pfor
 	@touch $@
 
+# Preserve entry point names for runtime lookup.
+build/pzp%.spv: $(PFOR_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
+	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
+		{ echo "Slang $(SLANG_VERSION) is required"; exit 1; }
+	$(SLANGC) $< $(PFOR_ENTRIES) -target spirv -fvk-use-entrypoint-name -D VK_GROUP_BASE \
+		-D ELT_BYTES=$* -reflection-json $@.json -o $@
+	$(PYTHON) $(SLANG_LAYOUT) $@.json pfor
+	@touch $@
+
+build/pzv%.spv: $(PIVCO_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
+	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
+		{ echo "Slang $(SLANG_VERSION) is required"; exit 1; }
+	$(SLANGC) $< $(PIVCO_ENTRIES) -target spirv -fvk-use-entrypoint-name -D VK_GROUP_BASE \
+		-D ELT_BYTES=$* -reflection-json $@.json -o $@
+	$(PYTHON) $(SLANG_LAYOUT) $@.json pivco
+	@touch $@
+
 build/pzv%.metal: $(PIVCO_PROGRAM) $(SLANG_DEPS) $(SLANG_LAYOUT) | build
 	@test "$$($(SLANGC) -version 2>&1 | head -n 1)" = "$(SLANG_VERSION)" || \
 		{ echo "Slang $(SLANG_VERSION) is required"; exit 1; }
@@ -179,6 +208,11 @@ build/pfor_metal: $(PFOR_SRCS) $(GPU_COMMON) \
 build/pfor_cuda: $(PFOR_SRCS) $(GPU_COMMON) \
 		$(CUDA_RUNTIME_SRCS) bench.h | build
 	cc $(CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) gpu.c \
+		$(PFOR_SRCS) -ldl -lpthread -lm -o $@
+
+build/pfor_vulkan: $(PFOR_SRCS) $(GPU_COMMON) \
+		$(VULKAN_RUNTIME_SRCS) bench.h | build
+	cc $(CFLAGS) -D_GNU_SOURCE $(VULKAN_RUNTIME) gpu.c \
 		$(PFOR_SRCS) -ldl -lpthread -lm -o $@
 
 build/test_bench: test_bench.c bench.c bench.h \
@@ -275,55 +309,63 @@ build/test_pivco_e2e_metal: ../../test/gpu/test_pivco_e2e.c \
 		$(CORE)/src/gpu/planar_scan.c ../../test/gpu/test_pivco_e2e.c \
 		$(PIVCO_LIBS) -lpthread -lm -framework Metal -framework Foundation -o $@
 
-build/test_pfor_decode_cuda: ../../test/gpu/test_pfor_decode.c \
+# Build runtime tests for CUDA and Vulkan. $(1) names the backend and $(2)
+# supplies its sources and flags.
+define RUNTIME_TESTS
+build/test_pfor_decode_$(1): ../../test/gpu/test_pfor_decode.c \
 		$(CORE)/src/gpu/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
 		$(CORE)/src/gpu/staging_arena.c \
 		$(CORE)/src/gpu/pfor_capture.c $(CORE)/src/gpu/pfor_plan.c \
 		$(CORE)/src/gpu/pfor_plan_parallel.c \
-		$(CORE)/src/gpu/planar_scan.c $(CUDA_RUNTIME_SRCS) \
+		$(CORE)/src/gpu/planar_scan.c $(filter %.c,$(2)) \
 		geozl-static | build
-	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) \
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
 		$(CORE)/src/gpu/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
 		$(CORE)/src/gpu/staging_arena.c \
 		$(CORE)/src/gpu/pfor_capture.c $(CORE)/src/gpu/pfor_plan.c \
 		$(CORE)/src/gpu/pfor_plan_parallel.c \
 		$(CORE)/src/gpu/planar_scan.c ../../test/gpu/test_pfor_decode.c \
-		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
+		$(PIVCO_LIBS) -ldl -lpthread -lm -o $$@
 
-build/test_pfor_list_cuda: ../../test/gpu/test_pfor_list.c \
-		$(CORE)/src/gpu/pfor_plan.c $(CUDA_RUNTIME_SRCS) | build
-	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) \
+build/test_pfor_list_$(1): ../../test/gpu/test_pfor_list.c \
+		$(CORE)/src/gpu/pfor_plan.c $(filter %.c,$(2)) | build
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
 		$(CORE)/src/gpu/pfor_plan.c ../../test/gpu/test_pfor_list.c \
-		-ldl -lpthread -lm -o $@
+		-ldl -lpthread -lm -o $$@
 
-build/test_pivco_decode_cuda: ../../test/gpu/test_pivco_decode.c \
+build/test_pivco_decode_$(1): ../../test/gpu/test_pivco_decode.c \
 		$(CORE)/src/gpu/pivco_plan.c $(CORE)/src/gpu/pfor_plan.c \
-		$(CUDA_RUNTIME_SRCS) geozl-static | build
-	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) \
+		$(filter %.c,$(2)) geozl-static | build
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
 		$(CORE)/src/gpu/pivco_plan.c $(CORE)/src/gpu/pfor_plan.c \
 		../../test/gpu/test_pivco_decode.c $(PIVCO_LIBS) \
-		-ldl -lpthread -lm -o $@
+		-ldl -lpthread -lm -o $$@
 
-build/test_pivco_e2e_cuda: ../../test/gpu/test_pivco_e2e.c \
+build/test_pivco_e2e_$(1): ../../test/gpu/test_pivco_e2e.c \
 		$(CORE)/src/gpu/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
 		$(CORE)/src/gpu/staging_arena.c \
 		$(CORE)/src/gpu/pivco_capture.c $(CORE)/src/gpu/pivco_plan.c \
 		$(CORE)/src/gpu/pivco_plan_parallel.c $(CORE)/src/gpu/pfor_plan.c \
-		$(CORE)/src/gpu/planar_scan.c $(CUDA_RUNTIME_SRCS) \
+		$(CORE)/src/gpu/planar_scan.c $(filter %.c,$(2)) \
 		geozl-static | build
-	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) \
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
 		$(CORE)/src/gpu/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
 		$(CORE)/src/gpu/staging_arena.c \
 		$(CORE)/src/gpu/pivco_capture.c $(CORE)/src/gpu/pivco_plan.c \
 		$(CORE)/src/gpu/pivco_plan_parallel.c $(CORE)/src/gpu/pfor_plan.c \
 		$(CORE)/src/gpu/planar_scan.c ../../test/gpu/test_pivco_e2e.c \
-		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
+		$(PIVCO_LIBS) -ldl -lpthread -lm -o $$@
+endef
+$(eval $(call RUNTIME_TESTS,cuda,$(CUDA_RUNTIME)))
+$(eval $(call RUNTIME_TESTS,vulkan,$(VULKAN_RUNTIME)))
 
-# cmake decides whether the library is out of date.
+# CMake handles rebuilds. Reconfigure when CMAKE_FLAGS is set so an existing
+# build uses them.
 geozl-static:
-	@test -f $(STATIC)/CMakeCache.txt || cmake -S $(CORE) -B $(STATIC) -DCMAKE_BUILD_TYPE=Release \
+	@if test ! -f $(STATIC)/CMakeCache.txt || test -n "$(CMAKE_FLAGS)"; then \
+		cmake -S $(CORE) -B $(STATIC) -DCMAKE_BUILD_TYPE=Release \
 		-DBUILD_SHARED_LIBS=OFF -DGEOZL_BUILD_KERNELS_SHARED=OFF -DGEOZL_BUILD_GPU=ON \
-		$(CMAKE_FLAGS)
+		$(CMAKE_FLAGS) >/dev/null; fi
 	cmake --build $(STATIC) --target geozl
 
 build/pivco_metal: $(PIVCO_SRCS) $(GPU_COMMON) \
@@ -342,6 +384,14 @@ build/pivco_cuda: $(PIVCO_SRCS) $(GPU_COMMON) \
 	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) gpu.c \
 		$(PIVCO_SRCS) $(PIVCO_LIBS) -ldl -lpthread -lm -o $@
 
+build/pivco_vulkan: $(PIVCO_SRCS) $(GPU_COMMON) \
+		$(VULKAN_RUNTIME_SRCS) bench.h \
+		$(CORE)/src/gpu/pivco_capture.h $(CORE)/src/gpu/pivco_plan.h \
+		$(CORE)/src/gpu/pivco_decode.h $(CORE)/src/gpu/planar_scan.h \
+		geozl-static | build
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(VULKAN_RUNTIME) gpu.c \
+		$(PIVCO_SRCS) $(PIVCO_LIBS) -ldl -lpthread -lm -o $@
+
 build/decode_metal: $(DECODE_SRCS) $(GPU_COMMON) $(METAL_RUNTIME_SRCS) bench.h \
 		$(wildcard $(CORE)/src/gpu/*.h) geozl-static | build
 	clang $(PIVCO_CFLAGS) -fobjc-arc $(METAL_RUNTIME) $(DECODE_SRCS) \
@@ -352,7 +402,11 @@ build/decode_cuda: $(DECODE_SRCS) $(GPU_COMMON) $(CUDA_RUNTIME_SRCS) bench.h \
 	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(CUDA_RUNTIME) $(DECODE_SRCS) \
 		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
 
-# The public decoder from frames to device memory.
+build/decode_vulkan: $(DECODE_SRCS) $(GPU_COMMON) $(VULKAN_RUNTIME_SRCS) \
+		bench.h $(wildcard $(CORE)/src/gpu/*.h) geozl-static | build
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(VULKAN_RUNTIME) $(DECODE_SRCS) \
+		$(PIVCO_LIBS) -ldl -lpthread -lm -o $@
+
 build/api_metal: api_bench.c bench.c bench.h geozl-static | build
 	clang $(PIVCO_CFLAGS) api_bench.c bench.c $(PIVCO_LIBS) \
 		-lpthread -lm -framework Metal -framework Foundation -o $@
@@ -386,10 +440,9 @@ else
 		-ldl -lpthread -lm -o $@
 endif
 
-# The public decoder over a mock backend that both device types reach, so its
-# waves and deferred errors run without a device.
+# Exercise every backend without a device, including waves and deferred errors.
 build/test_gpu_decode_mock: ../../test/gpu/test_gpu_decode_mock.c \
 		$(DECODER_SRCS) $(wildcard $(CORE)/src/gpu/*.h) geozl-static | build
-	cc $(PIVCO_CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL \
+	cc $(PIVCO_CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \
 		../../test/gpu/test_gpu_decode_mock.c $(DECODER_SRCS) $(PIVCO_LIBS) \
 		-lpthread -lm -o $@
