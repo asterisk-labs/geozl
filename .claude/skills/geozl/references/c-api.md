@@ -250,7 +250,8 @@ CMake project `core/` (C11, CMake 3.21+). Options:
 | `GEOZL_SANITIZE` | `OFF` | ASan and UBSan |
 | `GEOZL_WERROR` | `OFF` | warnings as errors on geozl targets |
 | `GEOZL_BUILD_FUZZERS` | `OFF` | libFuzzer harnesses (clang) |
-| `GEOZL_BUILD_GPU` | `OFF` | Metal or CUDA decode runtime behind `gpu.h`; needs `GEOZL_BUILD_FULL` |
+| `GEOZL_BUILD_GPU` | `OFF` | Metal on macOS, CUDA and Vulkan on Linux; requires `GEOZL_BUILD_FULL` |
+| `GEOZL_GPU_VULKAN` | `ON` on Linux, `OFF` on macOS | Enable Vulkan in a GPU build; macOS uses MoltenVK |
 | `GEOZL_BUILD_WASM` | `OFF` | wasm64 JavaScript module; needs an Emscripten toolchain and `GEOZL_BUILD_FULL` |
 
 - Standalone builds produce a shared `geozl` and default to `Release`; a parent project
@@ -277,7 +278,8 @@ in between.
 
 `geozl/gpu.h` decodes frames into device memory. CUDA queues work on
 `target->stream` without waiting for completion. A later call on that stream
-may report an earlier failure. Metal finishes before returning. `forceHost` is
+may report an earlier failure. Metal and Vulkan finish before returning and
+ignore the stream. `forceHost` is
 `NULL` for automatic routing, or one byte per frame where a nonzero byte decodes
 that frame on the host. `status`, the argument before `error`, is `NULL` or one
 byte per frame. With it, a frame that fails on the host gets a nonzero byte, its
@@ -310,8 +312,12 @@ if (failed || synced)
   on CUDA without memory pools. The decoder keeps two pinned staging arenas
   until destruction. They grow with the compressed and host-decoded bytes of a
   call, so bound them by the batch size.
-- On CUDA, whole, contiguous frames can decode into the target directly. Other
-  copies use `place`.
+- On CUDA and Vulkan, whole-frame copies can decode straight into the target.
+  Other copies use `place`.
 - The GPU finds and checks the blocks of `planar>zigzag>pfor` frames, so a malformed
-  one fails the same call on Metal and, on CUDA, a later call or
+  one fails the same call on Metal and Vulkan and, on CUDA, a later call or
   `geozl_gpu_synchronize`.
+- Vulkan (`GEOZL_GPU_DEVICE_VULKAN`) opens its own `VkDevice`, so its targets
+  must come from `geozl_gpu_alloc` on that device. Align `target->offset` for
+  storage buffers. Device indices put non-CPU devices before CPU
+  implementations, and devices without full 32-lane subgroups are rejected.

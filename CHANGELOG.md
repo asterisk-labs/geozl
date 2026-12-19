@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A recipe may start with `tokenize>`, which swaps each value for its index in
   a table of the values present. `profile` does not try it.
+- Vulkan GPU decoding is available through `geozl_gpu_decode`. The runtime
+  opens the loader when needed. By default, Linux GPU builds ship embedded
+  SPIR-V modules without a Vulkan header dependency.
 - `tools/build_gpu_modules.py` also writes HIP modules for AMD GPUs from
   Slang's CUDA output. No HIP runtime loads them yet.
 - `geozl_gpu_decode` takes a `status` array after `forceHost`. It marks frames
