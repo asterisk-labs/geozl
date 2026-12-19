@@ -3,10 +3,12 @@
 
 #include <stddef.h>
 
-// Kernels compiled by tools/build_gpu_modules.py, PTX on CUDA and Metal source
-// on Metal, named after their program and element width, such as pfor2.
+// Kernels compiled by tools/build_gpu_modules.py, named after their program
+// and element width, such as pfor2. kind is the file extension: ptx for CUDA,
+// metal for Metal and spv for Vulkan.
 typedef struct {
   const char *name;
+  const char *kind;
   const unsigned char *data;
   size_t size;
 } GeozlGpuModule;

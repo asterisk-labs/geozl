@@ -266,12 +266,14 @@ const GeozlGpuBackendOps geozl_gpu_cuda_ops = MOCK_OPS("cuda");
 const GeozlGpuBackendOps geozl_gpu_metal_ops = MOCK_OPS("metal");
 
 static const unsigned char module[1] = {0};
-const GeozlGpuModule geozl_gpu_modules[] = {
-    {"place1", module, 1}, {"place2", module, 1},  {"place4", module, 1},
-    {"place8", module, 1}, {"place16", module, 1}, {"pfor1", module, 1},
-    {"pfor2", module, 1},  {"pivco1", module, 1},  {"pivco2", module, 1},
-    {"pivco4", module, 1},
-};
+#define MOCK_MODULES(kind)                                                     \
+  {"place1", kind, module, 1}, {"place2", kind, module, 1},                    \
+      {"place4", kind, module, 1}, {"place8", kind, module, 1},                \
+      {"place16", kind, module, 1}, {"pfor1", kind, module, 1},                \
+      {"pfor2", kind, module, 1}, {"pivco1", kind, module, 1},                 \
+      {"pivco2", kind, module, 1}, {"pivco4", kind, module, 1}
+const GeozlGpuModule geozl_gpu_modules[] = {MOCK_MODULES("ptx"),
+                                            MOCK_MODULES("metal")};
 const size_t geozl_gpu_module_count =
     sizeof(geozl_gpu_modules) / sizeof(geozl_gpu_modules[0]);
 

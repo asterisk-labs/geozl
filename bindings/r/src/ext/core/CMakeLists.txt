@@ -254,21 +254,25 @@ if(GEOZL_BUILD_FULL)
             src/gpu/staging_arena.c
             src/gpu/decode.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
-        # The kernels ship inside the library, PTX on CUDA and Metal source on
-        # Metal, so neither building nor running needs Slang.
+        # Ship PTX or Metal source in the library. Slang is not needed to
+        # build or run it.
         if(APPLE)
-            set(GEOZL_GPU_MODULE_KIND metal)
+            set(GEOZL_GPU_MODULE_KINDS metal)
         else()
-            set(GEOZL_GPU_MODULE_KIND ptx)
+            set(GEOZL_GPU_MODULE_KINDS ptx)
         endif()
         set(GEOZL_GPU_MODULE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/modules)
         set(GEOZL_GPU_MODULES_C ${CMAKE_CURRENT_BINARY_DIR}/gpu_modules.c)
-        file(GLOB GEOZL_GPU_MODULE_FILES CONFIGURE_DEPENDS
-             ${GEOZL_GPU_MODULE_DIR}/*.${GEOZL_GPU_MODULE_KIND})
+        set(GEOZL_GPU_MODULE_FILES "")
+        foreach(kind IN LISTS GEOZL_GPU_MODULE_KINDS)
+            file(GLOB files CONFIGURE_DEPENDS ${GEOZL_GPU_MODULE_DIR}/*.${kind})
+            list(APPEND GEOZL_GPU_MODULE_FILES ${files})
+        endforeach()
+        string(REPLACE ";" "," GEOZL_GPU_MODULE_LIST "${GEOZL_GPU_MODULE_KINDS}")
         add_custom_command(
             OUTPUT ${GEOZL_GPU_MODULES_C}
             COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${GEOZL_GPU_MODULE_DIR}
-                    -DEXTENSION=${GEOZL_GPU_MODULE_KIND}
+                    -DEXTENSIONS=${GEOZL_GPU_MODULE_LIST}
                     -DOUTPUT=${GEOZL_GPU_MODULES_C}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/embed_modules.cmake
             DEPENDS ${GEOZL_GPU_MODULE_FILES}

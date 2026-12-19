@@ -106,11 +106,12 @@ static int backend_of(int deviceType, GeozlGpuBackendId *backend) {
 
 static const GeozlGpuModule *find_module(GeozlGpuBackendId backend,
                                          const char *program, size_t width) {
-  (void)backend;
+  const char *kind = backend == GEOZL_GPU_BACKEND_CUDA ? "ptx" : "metal";
   char name[32];
   snprintf(name, sizeof(name), "%s%zu", program, width);
   for (size_t i = 0; i < geozl_gpu_module_count; ++i) {
-    if (strcmp(geozl_gpu_modules[i].name, name) == 0)
+    if (strcmp(geozl_gpu_modules[i].name, name) == 0 &&
+        strcmp(geozl_gpu_modules[i].kind, kind) == 0)
       return &geozl_gpu_modules[i];
   }
   return NULL;
