@@ -35,10 +35,9 @@ typedef struct {
   int borrowed;     // tasks belong to the allocator the plan was built with
 } GeozlGpuPlanePlan;
 
-// Zero when a planar frame with checked geometry belongs on the host. Planes
-// shorter than a segment could plan more task bytes than the frame decodes to.
-// With gridLimited, as on CUDA, wide planes past the limits above do not fit a
-// grid.
+// A checked planar shape returns zero when it should decode on the host.
+// Very short planes could need more task bytes than decoded data. On CUDA
+// and Vulkan, gridLimited also rejects shapes beyond the grid limits above.
 int geozl_gpu_plane_shape_fits(const GeozlGpuFrameShape *frame,
                                int gridLimited);
 

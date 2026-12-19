@@ -98,6 +98,9 @@ static int backend_of(int deviceType, GeozlGpuBackendId *backend) {
   case GEOZL_GPU_DEVICE_METAL:
     *backend = GEOZL_GPU_BACKEND_METAL;
     break;
+  case GEOZL_GPU_DEVICE_VULKAN:
+    *backend = GEOZL_GPU_BACKEND_VULKAN;
+    break;
   default:
     return 0;
   }
@@ -106,7 +109,9 @@ static int backend_of(int deviceType, GeozlGpuBackendId *backend) {
 
 static const GeozlGpuModule *find_module(GeozlGpuBackendId backend,
                                          const char *program, size_t width) {
-  const char *kind = backend == GEOZL_GPU_BACKEND_CUDA ? "ptx" : "metal";
+  const char *kind = backend == GEOZL_GPU_BACKEND_CUDA     ? "ptx"
+                     : backend == GEOZL_GPU_BACKEND_VULKAN ? "spv"
+                                                           : "metal";
   char name[32];
   snprintf(name, sizeof(name), "%s%zu", program, width);
   for (size_t i = 0; i < geozl_gpu_module_count; ++i) {
@@ -914,7 +919,10 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       target->memory == NULL || target->bytes == 0 ||
       target->offset > SIZE_MAX - target->bytes)
     return geozl_gpu_error(error, errorCapacity, "invalid GPU decode input");
-  int aligned = target->offset % sampleBytes == 0;
+  // The target offset must also meet the backend's buffer alignment.
+  int aligned =
+      target->offset % sampleBytes == 0 &&
+      target->offset % geozl_gpu_program_alignment(gpu->place[0]) == 0;
   if (gpu->backend == GEOZL_GPU_BACKEND_CUDA) {
     const uintptr_t memory = (uintptr_t)target->memory;
     aligned = target->offset <= UINTPTR_MAX - memory &&
@@ -989,7 +997,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   // byte lanes to 256.
   size_t pforBytes = 0, pivcoBytes = 0, hostBytes = 0;
   size_t pforCount = 0, pivcoCount = 0, deviceOutput = 0;
-  const int gridLimited = gpu->backend == GEOZL_GPU_BACKEND_CUDA;
+  const int gridLimited = gpu->backend != GEOZL_GPU_BACKEND_METAL;
   DFH_Struct header = {0};
   DFH_init(&header);
   for (size_t i = 0; i < frameCount; ++i)
@@ -1056,11 +1064,13 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     goto done;
   }
   const uintptr_t targetStart = (uintptr_t)target->memory + target->offset;
-  // Direct CUDA stores need 16-byte target alignment.
-  const int direct = gpu->backend == GEOZL_GPU_BACKEND_CUDA &&
-                     targetStart % 16 == 0 &&
-                     direct_targets(frames, frameCount, routes, copies,
-                                    copyCount, sampleBytes, outputBases);
+  // Direct stores need 16-byte alignment of the CUDA address or Vulkan offset.
+  const int direct =
+      ((gpu->backend == GEOZL_GPU_BACKEND_CUDA && targetStart % 16 == 0) ||
+       (gpu->backend == GEOZL_GPU_BACKEND_VULKAN &&
+        target->offset % 16 == 0)) &&
+      direct_targets(frames, frameCount, routes, copies, copyCount,
+                     sampleBytes, outputBases);
   size_t pforPlanned = 0, pforPlannedOutput = 0, pivcoPlannedOutput = 0;
   for (size_t i = 0; i < frameCount; ++i) {
     const size_t samples = frames[i].decodedBytes / sampleBytes;
