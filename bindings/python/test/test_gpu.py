@@ -1,0 +1,167 @@
+"""GpuDecoder against geozl.decompress, on whatever GPU the build reaches.
+
+GEOZL_TEST_GPU=vulkan, cuda or metal picks the backend and fails when it is
+missing. Without it the test uses the first backend that opens and skips when
+none does.
+"""
+import os
+
+import numpy as np
+import pytest
+
+geozl = pytest.importorskip("geozl")
+
+from geozl import _ffi  # noqa: E402  after importorskip, on purpose
+
+try:
+    _ffi._load_lib_full()
+except OSError:  # pragma: no cover - depends on how the build was configured
+    pytest.skip("libgeozl not built, rebuild with FULL=ON",
+                allow_module_level=True)
+
+_WANTED = os.environ.get("GEOZL_TEST_GPU")
+
+
+def _open(device):
+    try:
+        return geozl.GpuDecoder(device)
+    except geozl.GeoZLError:
+        return None
+
+
+@pytest.fixture(scope="module")
+def decoder():
+    if _WANTED:
+        gpu = geozl.GpuDecoder(_WANTED)
+    else:
+        gpu = next(filter(None, map(_open, ("metal", "cuda", "vulkan"))), None)
+        if gpu is None:
+            pytest.skip("no GPU backend opens in this build")
+    yield gpu
+    gpu.close()
+
+
+def _frame(raster, method):
+    return geozl.compress(raster, geozl.graph(raster, method))
+
+
+def _raster(dtype, shape=(3, 40, 72), seed=0):
+    rng = np.random.default_rng(seed)
+    info = np.iinfo(dtype) if np.dtype(dtype).kind in "iu" else None
+    if info is None:
+        return rng.normal(size=shape).astype(dtype)
+    walk = np.cumsum(rng.integers(-3, 4, size=shape), axis=-1)
+    return np.clip(walk + (info.min + info.max) // 2, info.min, info.max).astype(dtype)
+
+
+# GPU recipes first, then ones that decode on the host before the copy.
+CASES = [
+    ("id>pfor", np.uint8), ("id>pfor", np.uint16),
+    ("planar>zigzag>pfor", np.uint16), ("planar>zigzag>pfor", np.int16),
+    ("id>lanes", np.uint32), ("planar>zigzag>lanes", np.float32),
+    ("planar>zigzag>lanes", np.int32), ("planar>zigzag>zstd", np.uint16),
+    ("planar>zigzag>lanes", np.float64),
+]
+
+
+@pytest.mark.parametrize("method,dtype", CASES)
+def test_matches_the_cpu_decoder(decoder, method, dtype):
+    rasters = [_raster(dtype, seed=s) for s in range(3)]
+    frames = [_frame(r, method) for r in rasters]
+    got = decoder.decompress(frames, dtype)
+    assert len(got) == len(frames)
+    for frame, raster, out in zip(frames, rasters, got, strict=True):
+        assert out.dtype == np.dtype(dtype)
+        np.testing.assert_array_equal(out, geozl.decompress(frame).view(dtype))
+        np.testing.assert_array_equal(out.reshape(raster.shape), raster)
+
+
+def test_splits_requests_above_the_batch_limit():
+    if _WANTED is None and not any(map(geozl._ffi._load_lib_full().geozl_gpu_available,
+                                       (2, 7, 8))):
+        pytest.skip("no GPU backend in this build")
+    device = _WANTED or next((d for d in ("metal", "cuda", "vulkan")
+                              if _open(d)), None)
+    if device is None:
+        pytest.skip("no GPU backend opens in this build")
+    rasters = [_raster(np.uint16, seed=s) for s in range(5)]
+    frames = [_frame(r, "planar>zigzag>pfor") for r in rasters]
+    with geozl.GpuDecoder(device, max_batch_bytes=2 * rasters[0].nbytes) as gpu:
+        got = gpu.decompress(frames, np.uint16)
+        with pytest.raises(ValueError, match="max_batch_bytes"):
+            gpu.decompress([_frame(_raster(np.uint16, (8, 40, 72)),
+                                   "planar>zigzag>pfor")], np.uint16)
+    for raster, out in zip(rasters, got, strict=True):
+        np.testing.assert_array_equal(out.reshape(raster.shape), raster)
+
+
+def test_empty_requests(decoder):
+    assert decoder.decompress([], np.uint16) == []
+    empty = _frame(np.zeros((1, 0), np.uint16), "id>pfor")
+    (out,) = decoder.decompress([empty], np.uint16)
+    assert out.size == 0 and out.dtype == np.uint16
+    raster = _raster(np.uint16)
+    frame = _frame(raster, "planar>zigzag>pfor")
+    first, middle, last = decoder.decompress([empty, frame, empty], np.uint16)
+    assert first.size == last.size == 0
+    np.testing.assert_array_equal(middle.reshape(raster.shape), raster)
+
+
+def test_checks_empty_frames(decoder):
+    empty = bytearray(_frame(np.zeros((1, 0), np.uint16), "id>pfor"))
+    empty[-1] ^= 0x5A
+    with pytest.raises(geozl.GeoZLError):
+        decoder.decompress([bytes(empty)], np.uint16)
+
+
+def test_refuses_a_frame_past_the_sample_limit(decoder, monkeypatch):
+    monkeypatch.setattr(geozl._gpu, "_SAMPLES", 100)
+    frame = _frame(_raster(np.uint16), "planar>zigzag>pfor")
+    with pytest.raises(ValueError, match="samples"):
+        decoder.decompress([frame], np.uint16)
+
+
+def test_refuses_bad_requests(decoder):
+    frame = _frame(_raster(np.uint16), "planar>zigzag>pfor")
+    with pytest.raises(ValueError, match="bytes per sample"):
+        decoder.decompress([frame], np.dtype("V3"))
+    with pytest.raises(ValueError, match="whole number"):
+        decoder.decompress([_frame(_raster(np.uint8, (1, 1, 3)), "id>pfor")],
+                           np.uint16)
+    with pytest.raises(ValueError, match="native"):
+        decoder.decompress([frame], np.dtype(np.uint16).newbyteorder())
+    with pytest.raises(TypeError, match="sequence"):
+        decoder.decompress(frame, np.uint16)
+    with pytest.raises(geozl.GeoZLError, match="unreadable"):
+        decoder.decompress([b"not a frame"], np.uint16)
+    bad = bytearray(frame)
+    bad[len(bad) // 2] ^= 0x5A
+    with pytest.raises(geozl.GeoZLError):
+        decoder.decompress([bytes(bad)], np.uint16)
+    # The decoder still works after a refused call.
+    (out,) = decoder.decompress([frame], np.uint16)
+    np.testing.assert_array_equal(out, geozl.decompress(frame).view(np.uint16))
+
+
+def test_refuses_bad_arguments():
+    with pytest.raises(ValueError, match="device"):
+        geozl.GpuDecoder("opencl")
+    with pytest.raises(TypeError, match="index"):
+        geozl.GpuDecoder("vulkan", 1.5)
+    with pytest.raises(ValueError, match="threads"):
+        geozl.GpuDecoder("vulkan", threads=0)
+    with pytest.raises(TypeError, match="verify"):
+        geozl.GpuDecoder("vulkan", verify=1)
+
+
+def test_close_is_final():
+    device = _WANTED or next((d for d in ("metal", "cuda", "vulkan") if _open(d)),
+                             None)
+    if device is None:
+        pytest.skip("no GPU backend opens in this build")
+    gpu = geozl.GpuDecoder(device)
+    gpu.close()
+    gpu.close()
+    assert "closed" in repr(gpu)
+    with pytest.raises(ValueError, match="closed"):
+        gpu.decompress([], np.uint16)

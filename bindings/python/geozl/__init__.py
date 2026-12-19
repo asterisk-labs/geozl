@@ -5,6 +5,7 @@ from . import lossy
 from ._2d import Graph, ProfileResults, compress, decompress, graph, profile
 from ._coeffs import coeffs
 from ._error import GeoZLError
+from ._gpu import GpuDecoder
 from ._simd import simd_info
 
 # OpenZL publishes wheels for a few platforms only. Where it has none the
@@ -35,6 +36,6 @@ def register_decoders(dctx: Any) -> None:
         dctx.register_custom_decoder(decoder())
 
 
-__all__ = ["GeoZLError", "Graph", "ProfileResults", *_LOW_LEVEL, "lossy",
+__all__ = ["GeoZLError", "GpuDecoder", "Graph", "ProfileResults", *_LOW_LEVEL, "lossy",
            "coeffs", "compress", "decompress", "graph", "profile",
            "register_decoders", "simd_info", "__version__"]

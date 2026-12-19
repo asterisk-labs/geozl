@@ -1,6 +1,6 @@
 # Python API
 
-Sources: `bindings/python/geozl/_2d.py`, `_coeffs.py`, `_dtype.py` and `_simd.py`.
+Sources: `bindings/python/geozl/_2d.py`, `_coeffs.py`, `_dtype.py`, `_gpu.py` and `_simd.py`.
 
 ## Contents
 
@@ -8,7 +8,7 @@ Sources: `bindings/python/geozl/_2d.py`, `_coeffs.py`, `_dtype.py` and `_simd.py
 2. `profile`
 3. `graph` and `Graph`
 4. `compress`
-5. `decompress`
+5. `decompress` and `GpuDecoder`
 6. `coeffs`
 7. `register_decoders` and `simd_info`
 8. Supported dtypes
@@ -148,7 +148,7 @@ geozl.compress(tile, graph, *, coeffs=None) -> bytes
   every frame, incompressible data and coefficients included.
 - `coeffs` attaches integer metadata to this frame only (section 6).
 
-## 5. `decompress`
+## 5. `decompress` and `GpuDecoder`
 
 ```text
 geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
@@ -169,6 +169,25 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
   is also a `ValueError`. A frame that decodes to fewer bytes than it declares raises
   `GeoZLError("geozl.decompress: the frame held N bytes, not M")` with `code` `None`,
   instead of returning the short array.
+
+### `GpuDecoder`
+
+`geozl.GpuDecoder(device="vulkan", index=0, *, threads=1,
+max_batch_bytes=268435456, verify=True)` needs a GPU-enabled `libgeozl` and
+a device it can open. Its `decompress(frames, dtype)` returns one flat NumPy
+array per frame in input order. Frames without a GPU path decode through
+OpenZL on up to `threads` host threads before their samples go to the device.
+Frames with empty output decode on the host, where checksum verification runs
+when enabled. Both paths return their results in NumPy arrays.
+
+Use a native byte-order boolean, integer or floating-point dtype with 1, 2,
+4 or 8 bytes per sample. The frame's decoded byte count must hold a whole
+number of those samples. A nonempty frame whose element width differs can
+still pass that size check, then fails during decoding with `GeoZLError`.
+Requests split at frame boundaries to stay within `max_batch_bytes`. A frame
+above the limit raises `ValueError`. `close()` waits for queued work before
+freeing the decoder, and a `with` block calls it automatically. An unavailable
+backend, unreadable frame or failed decode raises `GeoZLError`.
 
 ## 6. `coeffs`
 

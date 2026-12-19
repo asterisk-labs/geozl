@@ -98,6 +98,21 @@ int geozl_2d_frame_coeffs_c(const void* frame, size_t frame_size, void* dst, siz
 void geozl_2d_graph_close_c(geozl_2d_graph* g);
 int geozl_2d_grid_c(const char* prior, size_t elt_width, char* names, size_t stride, size_t max_names, size_t* out_count);
 
+typedef struct GeozlGpu GeozlGpu;
+typedef struct GeozlGpuMemory GeozlGpuMemory;
+typedef struct { const void* data; size_t size; size_t decodedBytes; } GeozlGpuFrame;
+typedef struct { size_t frame; size_t source; size_t sourceRow; size_t sourceStep; size_t destination; size_t destinationRow; size_t destinationStep; uint32_t width; uint32_t rows; } GeozlGpuCopy;
+typedef struct { void* memory; size_t offset; size_t bytes; void* stream; } GeozlGpuTarget;
+int geozl_gpu_available(int deviceType);
+GeozlGpu* geozl_gpu_create(int deviceType, int device, size_t threads, size_t maxDecodedBytes, int verifyChecksums, char* error, size_t errorCapacity);
+void geozl_gpu_destroy(GeozlGpu* gpu);
+int geozl_gpu_decode(GeozlGpu* gpu, const GeozlGpuFrame frames[], size_t frameCount, const GeozlGpuCopy copies[], size_t copyCount, size_t sampleBytes, size_t elementBytes, const GeozlGpuTarget* target, const uint8_t forceHost[], uint8_t status[], char* error, size_t errorCapacity);
+int geozl_gpu_synchronize(GeozlGpu* gpu, char* error, size_t errorCapacity);
+GeozlGpuMemory* geozl_gpu_alloc(GeozlGpu* gpu, size_t bytes, char* error, size_t errorCapacity);
+void* geozl_gpu_pointer(const GeozlGpuMemory* memory);
+void geozl_gpu_free(GeozlGpuMemory* memory);
+int geozl_gpu_download(GeozlGpu* gpu, const GeozlGpuMemory* memory, void* dst, size_t bytes, char* error, size_t errorCapacity);
+
 unsigned geozl_simd_built(void);
 unsigned geozl_simd_cpu(void);
 int geozl_simd_active(void);

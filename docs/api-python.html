@@ -85,7 +85,7 @@
       <p>The top-level calls, <code>geozl.lossy.fit_noise</code> and <code>Noise</code> need only NumPy. <code>geozl.lossless</code>, the <code>geozl.lossy</code> nodes and <code>register_decoders</code> also need the <code>openzl</code> package. On other platforms a source install builds the native library first.</p>
 
       <h2 class="part" id="geozl">geozl</h2>
-      <p>Everything below is in <code>geozl.__all__</code>. Arrays go in as NumPy arrays or anything <code>np.ascontiguousarray</code> accepts, in native byte order, at 1, 2, 4 or 8 bytes per sample.</p>
+      <p>Everything below is in <code>geozl.__all__</code>. The compression calls accept NumPy arrays or anything <code>np.ascontiguousarray</code> accepts, in native byte order, at 1, 2, 4 or 8 bytes per sample.</p>
 
       <h3 id="profile">profile</h3>
 <pre><code class="sig language-python">geozl.profile(tile, *, prior='planar', width=None, planes=None, error=None,
@@ -143,6 +143,26 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
         <tr><th>max_output_size</th><td>Refuse a frame that declares more output bytes than this. <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> may still allocate intermediate streams while decoding.</td></tr>
       </table>
       <p>Raises <code>TypeError</code> when <code>verify</code> is not a boolean. Raises <code>ValueError</code> when <code>max_output_size</code> is negative, not finite or below the declared size. Raises <a href="#geozlerror"><code>GeoZLError</code></a> for an unreadable or corrupt frame, and for one that decodes to fewer bytes than it declares.</p>
+
+      <h3 id="gpudecoder">GpuDecoder</h3>
+<pre><code class="sig language-python">geozl.GpuDecoder(device='vulkan', index=0, *, threads=1,
+    max_batch_bytes=268435456, verify=True)</code></pre>
+      <p><code>GpuDecoder</code> opens a device once and reuses it across calls. It needs a GPU-enabled <code>libgeozl</code> and a device the library can open. Release wheels include GPU support, while a default local <code>make lib</code> build does not. Vulkan is the default and can use supported integrated GPUs as well as discrete ones. Frames with a GPU path expand on the device. Other frames decode through OpenZL on host threads, then their samples are copied to the device. Nonempty results are downloaded into flat NumPy arrays. <a href="api-gpu.html#routing">GPU decoding</a> describes the routing.</p>
+      <table class="spec">
+        <tr><th>device</th><td><code>"vulkan"</code>, <code>"cuda"</code> or <code>"metal"</code>.</td></tr>
+        <tr><th>index</th><td>The device index for that backend, starting at 0.</td></tr>
+        <tr><th>threads</th><td>At most this many host threads prepare one batch.</td></tr>
+        <tr><th>max_batch_bytes</th><td>The decoded byte limit for one GPU batch. Larger requests split at frame boundaries. A frame above the limit raises <code>ValueError</code>.</td></tr>
+        <tr><th>verify</th><td>Enable checksum checks. GPU frames check the compressed checksum. Frames decoded on the host check both checksums.</td></tr>
+      </table>
+<pre><code class="sig language-python">geozl.GpuDecoder.decompress(frames, dtype) -&gt; list[ndarray]</code></pre>
+      <p>Pass a sequence of frames and a native byte-order boolean, integer or floating-point dtype with 1, 2, 4 or 8 bytes per sample. The result has one flat array per frame in input order. Save each frame's dtype and shape separately, then use <code>reshape</code> to restore the shape. Arrays from one GPU batch share a host allocation.</p>
+      <p>The call checks that each decoded byte count holds a whole number of <code>dtype</code> samples. It cannot tell the frame's element width from that count. If the count fits but a nonempty frame has another element width, decoding raises <a href="#geozlerror"><code>GeoZLError</code></a>. Invalid arguments and frames over the batch limit raise <code>TypeError</code> or <code>ValueError</code>. An unavailable backend, unreadable frame or failed decode raises <code>GeoZLError</code>.</p>
+<pre><code class="sig language-python">geozl.GpuDecoder.close() -&gt; None</code></pre>
+      <p><code>close</code> waits for queued work before freeing device memory and the decoder. Repeated calls do nothing. A closed decoder cannot decompress more frames, and a <code>with</code> block closes it when the block ends.</p>
+<pre><code class="language-python">with geozl.GpuDecoder("vulkan") as gpu:
+    tiles = gpu.decompress(frames, np.uint16)
+tiles = [tile.reshape(shape) for tile in tiles]</code></pre>
 
       <h3 id="coeffs">coeffs</h3>
 <pre><code class="sig language-python">geozl.coeffs(frame) -&gt; tuple[tuple[int, ...], ...] | None</code></pre>

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `geozl_gpu_download` waits for its decoder's queued work before copying a
   device allocation into host memory on CUDA, Metal or Vulkan.
+- Python `geozl.GpuDecoder` decodes frames on a supported GPU and returns flat
+  NumPy arrays. Frames without a GPU path decode on host threads.
 - A recipe may start with `tokenize>`, which swaps each value for its index in
   a table of the values present. `profile` does not try it.
 - Vulkan GPU decoding is available through `geozl_gpu_decode`. The runtime
