@@ -14,6 +14,7 @@ typedef uint16_t Elt;
 
 #define PFOR_BYTES ELT_BYTES
 #include "../common/payload.slang"
+#include "../common/group.slang"
 #include "../stages/pfor.slang"
 
 struct block_task {
@@ -43,7 +44,7 @@ StructuredBuffer<raw_copy> rawCopies;
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void unpack_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   uint t = thread.x % WAVE;
-  block_task task = blocks[group.x * WAVES_PER_GROUP + thread.x / WAVE];
+  block_task task = blocks[GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE];
   uint v[CPT];
   pfor_lane(task.payOff, t, v);
   uint i0 = t * CPT;
@@ -60,25 +61,25 @@ void unpack_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void size_chunks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  size_chunk(group.x * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
+  size_chunk(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
 }
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void plan_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  plan_chunk(group.x * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
+  plan_chunk(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
 }
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void decode_strips(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  decode_strip(group.x * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
+  decode_strip(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
 }
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void copy_raw(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  raw_copy task = rawCopies[group.x];
+  raw_copy task = rawCopies[GROUP_X(group)];
   for (uint i = thread.x; i < task.count; i += WAVES_PER_GROUP * WAVE)
     output[task.destination + i] = rawValues[task.source + i];
 }

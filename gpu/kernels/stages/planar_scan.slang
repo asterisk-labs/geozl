@@ -4,7 +4,7 @@
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void scan_planes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   uint t = thread.x % WAVE;
-  plane_task task = planes[group.x * WAVES_PER_GROUP + thread.x / WAVE];
+  plane_task task = planes[GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE];
   if (task.width > SEGMENT || task.rows == 0)
     return;
   uint x0 = t * CPT;
@@ -43,7 +43,7 @@ void scan_planes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void scan_rows(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   uint t = thread.x % WAVE;
-  plane_task task = planes[group.x];
+  plane_task task = planes[GROUP_X(group)];
   uint y = group.y * WAVES_PER_GROUP + thread.x / WAVE;
   if (task.width <= SEGMENT || y >= task.rows)
     return;
@@ -74,7 +74,7 @@ static const uint COLUMNS_PER_GROUP = WAVES_PER_GROUP * WAVE;
 [shader("compute")]
 [numthreads(COLUMNS_PER_GROUP, 1, 1)]
 void scan_columns(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  plane_task task = planes[group.x];
+  plane_task task = planes[GROUP_X(group)];
   uint x = group.y * COLUMNS_PER_GROUP + thread.x;
   if (task.width <= SEGMENT || x >= task.width)
     return;

@@ -4,7 +4,8 @@
 Metal source builds anywhere slangc runs. PTX needs slangc's NVRTC, and the
 driver only loads PTX from an NVRTC no newer than itself, so build it with the
 oldest CUDA the library should support. HIP source is Slang's CUDA output
-with its prelude replaced by gpu/kernels/hip/prelude.h.
+with its prelude replaced by gpu/kernels/hip/prelude.h. Vulkan SPIR-V keeps
+each entry point's name so the runtime can find its kernels.
 
 Each build records the compiler inputs and every generated module in
 OUTDIR/sources.sha256. --check fails when an input or output is stale.
@@ -25,7 +26,9 @@ KERNELS = ROOT / "gpu" / "kernels"
 PROGRAMS = KERNELS / "programs"
 MODULE_DIR = ROOT / "core" / "src" / "gpu" / "modules"
 MANIFEST = "sources.sha256"
-TARGETS = ("metal", "ptx", "hip")
+TARGETS = ("metal", "ptx", "hip", "spv")
+SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv"}
+TARGET_FLAGS = {"spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE")}
 HIP_PRELUDE = KERNELS / "hip" / "prelude.h"
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
@@ -59,6 +62,8 @@ def sources_digest(target: str) -> str:
     digest.update(target.encode())
     digest.update(json.dumps(MODULES, sort_keys=True).encode())
     digest.update(json.dumps(FIXED_FLAGS).encode())
+    if target in TARGET_FLAGS:
+        digest.update(json.dumps(TARGET_FLAGS[target]).encode())
     for path in sorted(KERNELS.rglob("*.slang")):
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()
@@ -122,7 +127,7 @@ def main() -> int:
     if sys.argv[1:] == ["--check"]:
         return check()
     if len(sys.argv) != 4 or sys.argv[2] not in TARGETS:
-        print("usage: build_gpu_modules.py SLANGC metal|ptx|hip OUTDIR | "
+        print("usage: build_gpu_modules.py SLANGC metal|ptx|hip|spv OUTDIR | "
               "--check")
         return 2
     slangc, target, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
@@ -142,7 +147,8 @@ def main() -> int:
                 command = [slangc, str(PROGRAMS / f"{name}.slang")]
                 for entry in entries:
                     command += ["-entry", entry, "-stage", "compute"]
-                command += ["-target", "cuda" if hip else target,
+                command += ["-target", SLANG_TARGETS[target],
+                            *TARGET_FLAGS.get(target, ()),
                             "-D", f"ELT_BYTES={width}", *FIXED_FLAGS,
                             "-reflection-json", str(reflection),
                             "-o", str(emitted if hip else module)]

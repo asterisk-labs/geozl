@@ -16,6 +16,7 @@ typedef uint32_t Elt;
 
 #define PFOR_BYTES 1
 #include "../common/payload.slang"
+#include "../common/group.slang"
 #include "../stages/pfor.slang"
 #include "../stages/pivco.slang"
 
@@ -62,7 +63,7 @@ StructuredBuffer<raw_copy> rawCopies;
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void unpack_lane_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   uint t = thread.x % WAVE;
-  lane_block blk = laneBlocks[group.x * WAVES_PER_GROUP + thread.x / WAVE];
+  lane_block blk = laneBlocks[GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE];
   uint v[CPT];
   pfor_lane(blk.payOff, t, v);
   lanes.Store2(blk.outBase + t * CPT,
@@ -74,7 +75,7 @@ void unpack_lane_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadI
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void join_lanes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  join_task f = joins[group.x];
+  join_task f = joins[GROUP_X(group)];
   uint i0 = f.start + thread.x * CPT;
   if (i0 >= f.count)
     return;
@@ -108,7 +109,7 @@ void join_lanes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
 void copy_raw(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  raw_copy task = rawCopies[group.x];
+  raw_copy task = rawCopies[GROUP_X(group)];
   for (uint i = thread.x; i < task.count; i += WAVES_PER_GROUP * WAVE)
     output[task.destination + i] = rawValues[task.source + i];
 }
