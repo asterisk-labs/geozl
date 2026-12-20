@@ -160,7 +160,7 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
       <p>The call checks that each decoded byte count holds a whole number of <code>dtype</code> samples. It cannot tell the frame's element width from that count. If the count fits but a nonempty frame has another element width, decoding raises <a href="#geozlerror"><code>GeoZLError</code></a>. Invalid arguments and frames over the batch limit raise <code>TypeError</code> or <code>ValueError</code>. An unavailable backend, unreadable frame or failed decode raises <code>GeoZLError</code>.</p>
 <pre><code class="sig language-python">geozl.GpuDecoder.close() -&gt; None</code></pre>
       <p><code>close</code> waits for queued work before freeing device memory and the decoder. Repeated calls do nothing. A closed decoder cannot decompress more frames, and a <code>with</code> block closes it when the block ends.</p>
-<pre><code class="language-python">with geozl.GpuDecoder("vulkan") as gpu:
+<pre data-run="skip"><code class="language-python">with geozl.GpuDecoder("vulkan") as gpu:
     tiles = gpu.decompress(frames, np.uint16)
 tiles = [tile.reshape(shape) for tile in tiles]</code></pre>
 
