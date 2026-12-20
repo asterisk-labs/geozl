@@ -183,6 +183,93 @@ jobs:
           path: lib-dist/*.tar.gz
           if-no-files-found: error
 
+  # clang-cl because OpenZL does not build with cl, and Visual Studio's own
+  # copy because its headers reject the older LLVM the image also installs.
+  # The static C runtime, as OpenZL already uses, so both DLLs load with only
+  # system DLLs. OpenZL has no Windows wheel, so the codec classes stay off.
+  windows:
+    name: Wheel windows-x86_64
+    needs: validate
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish_npm
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # check_wheel and the licence tests compare bytes with an LF checkout.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: amd64
+      - name: Build and check the wheel
+        run: |
+          set -euxo pipefail
+          llvm_bin="$(cygpath -u "$VCINSTALLDIR")/Tools/Llvm/x64/bin"
+          export PATH="$llvm_bin:$PATH"
+          clang-cl --version
+          python -m pip install -q --upgrade pip cmake ninja build wheel
+          cmake -S core -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+                -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
+                -DGEOZL_BUILD_FULL=ON -DGEOZL_BUILD_KERNELS_SHARED=ON
+          cmake --build build
+          dependents=$(dumpbin -nologo -dependents build/geozl.dll build/geozl_kernels.dll)
+          echo "$dependents"
+          if grep -Eiq 'msvcp|vcruntime|ucrtbase|api-ms-win-crt' <<<"$dependents"; then
+            echo '::error::the Windows libraries need a DLL that Windows does not ship'
+            exit 1
+          fi
+          mkdir -p bindings/python/geozl/_lib
+          cp -v build/geozl_kernels.dll build/geozl.dll bindings/python/geozl/_lib/
+          python -m build --wheel --outdir raw bindings/python
+          python -m wheel tags --python-tag py3 --abi-tag none \
+            --platform-tag win_amd64 --remove raw/*.whl
+          mkdir -p dist
+          mv raw/*.whl dist/
+          python bindings/python/check_wheel.py dist/*.whl
+          python -m venv wheel-test && source wheel-test/Scripts/activate
+          pip install dist/*.whl
+          python -c "import geozl; print(geozl.__version__)"
+          python -c "import geozl, json; \
+            i=geozl.simd_info(); print('simd', json.dumps(i)); \
+            gap=[p for p in i['cpu'] if p not in i['built']]; \
+            assert not gap, f'the wheel cannot use {gap} on a cpu that has it'"
+          python -c "import numpy as np, geozl; \
+            t=(np.arange(256*256,dtype=np.uint16)%97).reshape(256,256); \
+            best=geozl.profile(t, reps=1)[0]['graph']; \
+            g=geozl.graph(t, best); \
+            f=geozl.compress(t, graph=g); \
+            d=geozl.decompress(f).view(np.uint16).reshape(t.shape); \
+            assert (d == t).all(), 'round-trip mismatch'; \
+            print('compress', len(f), 'bytes, round-trip ok')"
+      # GeoZL.jl looks for bin/geozl.dll on Windows.
+      - name: Package libgeozl
+        run: |
+          set -euxo pipefail
+          name="libgeozl-$(tr -d '[:space:]' < VERSION)-windows-x86_64"
+          mkdir -p "$name/bin" lib-dist
+          cp build/geozl.dll "$name/bin/"
+          cp LICENSE "$name/"
+          cp NOTICE "$name/"
+          cp -R licenses "$name/"
+          tar -czf "lib-dist/$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-windows
+          path: dist/*.whl
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: libgeozl-windows
+          path: lib-dist/*.tar.gz
+          if-no-files-found: error
+
   # The npm package is the wasm build directory, packed after the tests the
   # platforms workflow runs. OpenZL needs a 64-bit size_t, so this is wasm64.
   wasm:
@@ -290,7 +377,7 @@ jobs:
   # stored token.
   publish:
     name: Publish
-    needs: [validate, linux, macos, wasm, notebooks, docs-examples]
+    needs: [validate, linux, macos, windows, wasm, notebooks, docs-examples]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment: pypi

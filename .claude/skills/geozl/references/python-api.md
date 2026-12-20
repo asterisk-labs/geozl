@@ -24,8 +24,8 @@ pip install geozl
 
 - Python 3.11 to 3.15. Runtime dependencies: `numpy>=1.24`, `cffi>=1.17`, and on
   Linux x86-64 and macOS arm64 `openzl>=0.3,<0.4`.
-- Wheels exist for Linux x86-64 (manylinux 2.28) and macOS arm64. Elsewhere, build
-  from a checkout (`make python FULL=ON`, see `contributing.md`).
+- Wheels exist for Linux x86-64 (manylinux 2.28), macOS arm64 and Windows x86-64.
+  Elsewhere, build from a checkout (`make python FULL=ON`, see `contributing.md`).
 - Two native libraries ship inside the wheel under `geozl/_lib/`:
   `libgeozl_kernels` (pure C transforms, loaded at import) and `libgeozl` (links
   OpenZL, loaded lazily by the high-level functions).

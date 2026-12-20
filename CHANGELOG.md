@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Windows x86-64 wheels on PyPI, and a `libgeozl` archive for Windows in each
+  release, which GeoZL.jl downloads. Both DLLs link the C runtime statically,
+  so they need only DLLs that Windows ships. OpenZL publishes no Windows
+  wheel, so there the codec classes are missing and the high-level API runs on
+  the OpenZL inside libgeozl.
+
 ## [0.36.0] - 2026-12-19
 
 ### Added

@@ -11,8 +11,8 @@ publication, so review the candidate and its CI artifacts first.
   written by this release.
 - The C source API and ABI are not promised before 1.0, so consumers should
   rebuild after an update.
-- Prebuilt Python wheels target Linux x86-64 with CUDA and macOS arm64 with
-  Metal. The platform matrix also checks source builds elsewhere.
+- Prebuilt Python wheels target Linux x86-64 with CUDA, macOS arm64 with Metal
+  and Windows x86-64. The platform matrix also checks source builds elsewhere.
 - The OpenZL pin is the `v0.3.0` release, the OpenZL of the Python `openzl`
   0.3.x dependency and of the `openzl-sys` 0.3.0 crate. Check frame
   compatibility with both before changing it.
