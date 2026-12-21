@@ -2,7 +2,7 @@
 
 use std::ffi::CStr;
 
-/// The release libgeozl was built from, such as "0.37.0".
+/// The release libgeozl was built from, such as "0.38.0".
 pub fn version() -> &'static str {
     // SAFETY: geozl_version returns a static NUL-terminated string.
     let version = unsafe { CStr::from_ptr(geozl_sys::geozl_version()) };

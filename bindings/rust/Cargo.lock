@@ -64,14 +64,14 @@ dependencies = [
 
 [[package]]
 name = "geozl"
-version = "0.37.0"
+version = "0.38.0"
 dependencies = [
  "geozl-sys",
 ]
 
 [[package]]
 name = "geozl-sys"
-version = "0.37.0"
+version = "0.38.0"
 dependencies = [
  "bindgen",
 ]

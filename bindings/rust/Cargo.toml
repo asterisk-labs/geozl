@@ -3,11 +3,11 @@ resolver = "3"
 members = ["geozl", "geozl-sys"]
 
 [workspace.package]
-version = "0.37.0"
+version = "0.38.0"
 edition = "2024"
 rust-version = "1.85"
 repository = "https://github.com/asterisk-labs/geozl"
 license = "BSD-3-Clause"
 
 [workspace.dependencies]
-geozl-sys = { path = "geozl-sys", version = "=0.37.0" }
+geozl-sys = { path = "geozl-sys", version = "=0.38.0" }
