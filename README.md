@@ -46,8 +46,9 @@ builds and tests the source builds.
 |----------|----------------|------------|
 | Linux x86-64 | wheel on PyPI | NVIDIA, through CUDA |
 | macOS arm64 | wheel on PyPI | Apple GPUs, through Metal |
+| Linux arm64 | wheel on PyPI | NVIDIA, through CUDA, untested |
 | Windows x86-64 | wheel on PyPI | no |
-| Linux arm64, macOS x86-64, Windows arm64 | build from this repository | no |
+| macOS x86-64, Windows arm64 | build from this repository | no |
 
 ## Quick start
 

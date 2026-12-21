@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Linux arm64 wheels on PyPI, and a `libgeozl` archive for Linux arm64 that GeoZL.jl downloads.
+
 ## [0.37.0] - 2026-12-20
 
 ### Added

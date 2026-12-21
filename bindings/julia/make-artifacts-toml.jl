@@ -19,6 +19,7 @@ const LOCAL = length(ARGS) >= 2 ? ARGS[2] : nothing
 
 const PLATFORMS = [
     (kv = ["arch = \"x86_64\"", "os = \"linux\"", "libc = \"glibc\""], name = "linux-x86_64"),
+    (kv = ["arch = \"aarch64\"", "os = \"linux\"", "libc = \"glibc\""], name = "linux-aarch64"),
     (kv = ["arch = \"aarch64\"", "os = \"macos\""], name = "macos-arm64"),
     (kv = ["arch = \"x86_64\"", "os = \"windows\""], name = "windows-x86_64"),
 ]

@@ -272,7 +272,7 @@ Fuzzing (`fuzz.yml`): replay of `fuzz/replay` on relevant pushes and pull reques
 `quant_linear`, `quant_log`, `quant_sqrt`, `pfor`, `coeffs`.
 
 Releases (`release.yml`) on tags `v*`: the tag must equal `VERSION`; wheels for
-manylinux 2.28 x86-64 and macOS 11 arm64 are built, repaired, smoke tested (import, SIMD
+manylinux 2.28 x86-64 and arm64, macOS 11 arm64 and Windows x86-64 are built, repaired, smoke tested (import, SIMD
 report, profile, graph, compress, decompress round trip), the CPU example notebooks run
 against the Linux wheel, and the wheels are published to PyPI with
 trusted publishing, plus a GitHub release with the wheels and native `libgeozl` archives;

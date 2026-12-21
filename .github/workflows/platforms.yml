@@ -1,8 +1,8 @@
 name: Platforms (alpha)
 
-# The platforms outside the released wheels. OpenZL publishes no Python wheel
-# for any of them, so these jobs test what a user there gets: the high-level API
-# on the OpenZL inside libgeozl, with the openzl.ext codec classes skipped.
+# The platforms where OpenZL publishes no Python wheel. These jobs test what a
+# user there gets: the high-level API on the OpenZL inside libgeozl, with the
+# openzl.ext codec classes skipped.
 
 on:
   push:

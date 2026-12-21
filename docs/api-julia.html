@@ -87,7 +87,7 @@
 <pre data-run="skip"><code class="language-julia">using Pkg
 Pkg.Registry.add(url = "https://github.com/asterisk-labs/AsteriskRegistry")
 Pkg.add("GeoZL")</code></pre>
-      <p>The package calls <code>libgeozl</code> directly. It loads the library named by <code>GEOZL_LIB_PATH</code>, then the one <code>make lib</code> builds in a checkout, then the artifact a release publishes for Linux x86-64, macOS arm64 and Windows x86-64, downloaded on first use.</p>
+      <p>The package calls <code>libgeozl</code> directly. It loads the library named by <code>GEOZL_LIB_PATH</code>, then the one <code>make lib</code> builds in a checkout, then the artifact a release publishes for Linux x86-64 and arm64, macOS arm64 and Windows x86-64, downloaded on first use.</p>
 <pre><code class="language-julia">using GeoZL
 
 tile = [UInt16(1000 + 3 * (x - 1) + 2 * (y - 1)) for x in 1:256, y in 1:256]

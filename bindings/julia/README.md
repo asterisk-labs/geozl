@@ -27,8 +27,8 @@ The package calls `libgeozl` directly. It looks for the library in this order:
 
 1. `GEOZL_LIB_PATH`, for a library built anywhere.
 2. `core/build/` of the repository the package sits in, which `make lib` fills.
-3. The artifact a release publishes for Linux x86-64, macOS arm64 and Windows
-   x86-64, downloaded on first use. The release's `Artifacts.toml` is kept in the
+3. The artifact a release publishes for Linux x86-64 and arm64, macOS arm64
+   and Windows x86-64, downloaded on first use. The release's `Artifacts.toml` is kept in the
    depot under `geozl/`, so later sessions load offline.
 
 ## Rasters

@@ -52,11 +52,17 @@ jobs:
           [ -z "$status" ] || { echo "::error::bindings/r is out of date, run make r-vendor"; echo "$status"; exit 1; }
 
   linux:
-    name: Wheel linux-x86_64
+    name: Wheel linux-${{ matrix.arch }}
     needs: validate
     if: github.event_name != 'workflow_dispatch' || !inputs.publish_npm
-    runs-on: ubuntu-24.04
-    container: quay.io/pypa/manylinux_2_28_x86_64
+    runs-on: ${{ matrix.runner }}
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,8 +72,8 @@ jobs:
           set -euxo pipefail
           export PATH=/opt/python/cp312-cp312/bin:$PATH
           pip install -q cmake ninja build wheel auditwheel
-          # The manylinux x86_64 tag promises the base ISA. Faster kernels are
-          # selected at runtime.
+          # The manylinux tags promise the base ISA. On x86_64 faster kernels
+          # are selected at runtime; NEON is part of the aarch64 base.
           cmake -S core -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 -DGEOZL_BUILD_FULL=ON -DGEOZL_BUILD_KERNELS_SHARED=ON \
                 -DGEOZL_BUILD_GPU=ON
@@ -98,7 +104,7 @@ jobs:
       - name: Package libgeozl
         run: |
           set -euxo pipefail
-          name="libgeozl-$(tr -d '[:space:]' < VERSION)-linux-x86_64"
+          name="libgeozl-$(tr -d '[:space:]' < VERSION)-linux-${{ matrix.arch }}"
           mkdir -p "$name/lib" lib-dist
           cp build/libgeozl.so "$name/lib/"
           cp LICENSE "$name/"
@@ -107,12 +113,12 @@ jobs:
           tar -czf "lib-dist/$name.tar.gz" "$name"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: wheel-linux
+          name: wheel-linux-${{ matrix.arch }}
           path: dist/*.whl
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: libgeozl-linux
+          name: libgeozl-linux-${{ matrix.arch }}
           path: lib-dist/*.tar.gz
           if-no-files-found: error
 
@@ -331,7 +337,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: wheel-linux
+          name: wheel-linux-x86_64
           path: dist
       - name: Run the notebooks
         run: |
@@ -358,7 +364,7 @@ jobs:
           version: '1.10'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: wheel-linux
+          name: wheel-linux-x86_64
           path: dist
       - name: Install Python and build Julia library
         run: |
