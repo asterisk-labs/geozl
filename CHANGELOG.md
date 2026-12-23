@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Vulkan could return wrong samples for `planar_zigzag_lanes` and `lanes`
+  frames on AMD Radeon GPUs.
+
 ## [0.38.0] - 2026-12-21
 
 ### Added

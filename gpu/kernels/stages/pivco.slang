@@ -33,7 +33,8 @@ ByteAddressBuffer symbols;
 StructuredBuffer<tree_node> trees;
 StructuredBuffer<node_bits> nodes;
 StructuredBuffer<pivco_block> pivcoBlocks;
-RWByteAddressBuffer lanes;
+// Vulkan needs coherent writes across the barrier between tree levels.
+globallycoherent RWByteAddressBuffer lanes;
 RWStructuredBuffer<uint8_t> laneBytes;
 
 uint symbol_at(uint symbolBase, uint rank) {
