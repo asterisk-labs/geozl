@@ -1,7 +1,6 @@
+#include "platform.h"
 #include "runtime_internal.h"
 
-#include <dlfcn.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,7 +111,7 @@ static pthread_mutex_t cudaLoadMutex = PTHREAD_MUTEX_INITIALIZER;
 static int load_driver_locked(char *error, size_t errorCapacity) {
   if (cudaLibrary != NULL)
     return 0;
-  void *library = dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL);
+  void *library = dlopen(CUDA_LIBRARY, RTLD_NOW | RTLD_LOCAL);
   if (library == NULL)
     return geozl_gpu_error(error, errorCapacity, "no NVIDIA driver: %s",
                            dlerror());

@@ -8,6 +8,7 @@
 
 #include "gpu/modules.h"
 #include "gpu/pfor_decode.h"
+#include "gpu/platform.h"
 #include "gpu/runtime_internal.h"
 
 #include "openzl/codecs/zl_store.h"
@@ -15,11 +16,23 @@
 #include "openzl/zl_compressor.h"
 #include "openzl/zl_version.h"
 
-#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <malloc.h>
+typedef CONDITION_VARIABLE pthread_cond_t;
+#define PTHREAD_COND_INITIALIZER CONDITION_VARIABLE_INIT
+#define pthread_cond_broadcast WakeAllConditionVariable
+#define pthread_cond_wait(cond, mutex)                                         \
+  SleepConditionVariableSRW(cond, mutex, INFINITE, 0)
+#define aligned_alloc(align, bytes) _aligned_malloc(bytes, align)
+#define aligned_free _aligned_free
+#else
+#define aligned_free free
+#endif
 
 #define ROWS 32
 #define WIDTH 32
@@ -29,7 +42,7 @@
 #define EARLIER "in an earlier call, " REFUSED
 #define INVALID "invalid GPU decode input"
 #define PLACE_FAILED "mock place batch failed"
-#define WAIT_FAILED "mock wait failed"
+#define WAIT_ERROR "mock wait failed"
 #define BUSY "GPU decoder is serving another call"
 #define OUTSIDE "a copy reaches outside its frame or the target"
 
@@ -102,7 +115,7 @@ static GeozlGpuStaging *staging_create(GeozlGpuProgram *program, size_t bytes,
 }
 
 static void staging_destroy(GeozlGpuStaging *staging) {
-  free(staging->data);
+  aligned_free(staging->data);
   free(staging);
 }
 
@@ -181,7 +194,7 @@ static int batch_enqueue(GeozlGpuBatch *batch,
 
 static int batch_wait(GeozlGpuBatch *batch, char *error, size_t errorCapacity) {
   if (((MockBatch *)batch)->failWait)
-    return geozl_gpu_error(error, errorCapacity, WAIT_FAILED);
+    return geozl_gpu_error(error, errorCapacity, WAIT_ERROR);
   return 0;
 }
 
@@ -368,11 +381,11 @@ static void check_refusal(const Run *run) {
 static void check_failed_wait(const Run *run) {
   failWait = 1;
   decode_expect(run, "a call whose wait fails", 2,
-                run->deferred ? NULL : WAIT_FAILED);
+                run->deferred ? NULL : WAIT_ERROR);
   failWait = 0;
   decode_expect(run, "the next call", 2, NULL);
   decode_expect(run, "the call after", 2,
-                run->deferred ? "in an earlier call, " WAIT_FAILED : NULL);
+                run->deferred ? "in an earlier call, " WAIT_ERROR : NULL);
   decode_expect(run, "a later call", 2, NULL);
   synchronize_expect(run, "synchronize", NULL);
 }

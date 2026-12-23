@@ -7,6 +7,7 @@
 #include "pfor/pfor_check.h"
 #include "pfor_decode.h"
 #include "pivco_decode.h"
+#include "platform.h"
 #include "runtime_internal.h"
 
 #include "common/endian.h"
@@ -15,7 +16,6 @@
 #include "openzl/zl_decompress.h"
 
 #include <limits.h>
-#include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>

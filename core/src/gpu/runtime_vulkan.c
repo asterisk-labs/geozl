@@ -1,8 +1,7 @@
+#include "platform.h"
 #include "runtime_internal.h"
 #include "vulkan_api.h"
 
-#include <dlfcn.h>
-#include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -188,6 +187,8 @@ static int open_loader_locked(char *error, size_t errorCapacity) {
       "libvulkan.1.dylib",
       "/usr/local/lib/libvulkan.1.dylib",
       "/opt/homebrew/lib/libvulkan.1.dylib",
+#elif defined(_WIN32)
+      "vulkan-1.dll",
 #else
       "libvulkan.so.1",
 #endif

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- GPU decoding builds on Windows with CUDA and Vulkan.
+
 ### Fixed
 
 - Vulkan could return wrong samples for `planar_zigzag_lanes` and `lanes`

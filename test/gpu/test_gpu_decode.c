@@ -8,6 +8,7 @@
 #include "capture_frame_builder.h"
 
 #include "common/endian.h"
+#include "gpu/platform.h"
 #include "gpu/runtime.h"
 #include "lanes/graph_lanes.h"
 #include "pfor/graph_pfor.h"
@@ -20,9 +21,6 @@
 #include "openzl/zl_input.h"
 #include "openzl/zl_segmenter.h"
 
-#ifndef __APPLE__
-#include <dlfcn.h>
-#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -937,7 +935,7 @@ static void streams_open(Streams *streams) {
   *streams = (Streams){0};
   if (testDevice != GEOZL_GPU_DEVICE_CUDA)
     return;
-  streams->library = dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL);
+  streams->library = dlopen(CUDA_LIBRARY, RTLD_NOW | RTLD_LOCAL);
   if (streams->library == NULL)
     return;
   int (*init)(unsigned) = (int (*)(unsigned))dlsym(streams->library, "cuInit");
