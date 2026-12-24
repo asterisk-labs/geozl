@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `GpuDecoder("hip")`. It needs ROCm 7 or later at run time.
 - GPU decoding builds on Windows with CUDA and Vulkan.
 
+### Changed
+
+- The OpenZL pin moves from `v0.3.0` to `dev` commit `b7f498b`. The frame
+  format does not change, and readers on OpenZL 0.3 decode the frames.
+  The `entropy` terminal codes 2-byte data in larger chunks, so its frames
+  carry fewer tables. The R package again turns OpenZL aborts into R errors
+  and sends logs to the R console.
+
 ### Fixed
 
 - Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs

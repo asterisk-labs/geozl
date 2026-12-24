@@ -46,7 +46,7 @@ test/*.c                standalone C kernel tests (no OpenZL)
 test/api/               C API tests that take an OpenZL compressor, built by gpu/proto
 fuzz/                   libFuzzer harnesses, replay/ inputs kept in git
 docs/                   static site (no build step), compatibility.md, c-api.md, adding-a-codec.md, notebooks/
-extern/openzl           OpenZL submodule (v0.3.0)
+extern/openzl           OpenZL submodule (commit `b7f498b`)
 licenses/ NOTICE        vendored notices shipped in wheels
 VERSION CHANGELOG.md    single version source and Keep a Changelog history
 ```
