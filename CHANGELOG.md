@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs
+  with AVX-512 when part of the context's scratch memory had never been
+  written.
 - Vulkan could return wrong samples for `planar_zigzag_lanes` and `lanes`
   frames on AMD Radeon GPUs.
 
