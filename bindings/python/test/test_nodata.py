@@ -611,7 +611,7 @@ def _frame_from_node(tile, node):
     zl = pytest.importorskip("openzl.ext")
     c = zl.Compressor()
     backend = zl.graphs.Compress()(c)
-    pred = geozl.lossless.PlanarZigzag(COLS)(c, backend)
+    pred = geozl.lossless.Planar(COLS)(c, zl.nodes.Zigzag()(c, backend))
     c.select_starting_graph(node(c, pred, backend))
     cc = zl.CCtx()
     cc.ref_compressor(c)

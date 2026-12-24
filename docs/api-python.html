@@ -208,7 +208,7 @@ except ValueError as exc:
 
       <h3 id="register_decoders">register_decoders</h3>
 <pre><code class="sig language-python">geozl.register_decoders(dctx) -&gt; None</code></pre>
-      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag</code>, <code>med_zigzag</code>, <code>planar_zigzag_pfor</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code> and the three quantizers. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
+      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag_pfor</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code> and the three quantizers. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
 
       <h3 id="version">__version__</h3>
       <p>The installed version string, or <code>"0+unknown"</code> when the package metadata is missing.</p>
@@ -218,10 +218,8 @@ except ValueError as exc:
 <pre><code class="sig language-python">geozl.lossless.DeltaW(width)
 geozl.lossless.DeltaN(width, planes=1)
 geozl.lossless.Planar(width, planes=1)
-geozl.lossless.PlanarZigzag(width, planes=1)
 geozl.lossless.PlanarZigzagPfor(width, planes=1)
 geozl.lossless.Med(width, planes=1)
-geozl.lossless.MedZigzag(width, planes=1)
 geozl.lossless.Average(width, planes=1)
 geozl.lossless.WpStatic(width, planes=1)
 geozl.lossless.Deinterleave()

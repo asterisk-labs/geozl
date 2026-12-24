@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- Remove `planar_zigzag` and `med_zigzag`, their C functions
+  `geozl_node_planar_zigzag` and `geozl_node_med_zigzag`, and their Python
+  classes `geozl.lossless.PlanarZigzag` and `geozl.lossless.MedZigzag`.
+  Frames using either codec no longer decode, so their tiles must be
+  compressed again. Their CTids, `0x72D70F` and `0x72D711`, are retired.
+
 ### Added
 
 - AMD GPU decoding through HIP on Linux x86-64, including Python wheels and
@@ -15,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `planar>zigzag>pfor` and `planar>zigzag>lanes` keep fused codecs that GPUs
+  decode. Other `planar>zigzag>...` and `med>zigzag>...` recipes keep their
+  names but write the predictor and OpenZL's Zigzag as separate nodes.
+  Readers on OpenZL 0.3 still decode the frames these recipes write.
 - Decompression contexts keep memory between tiles, a few times the size
   of the last tile, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new

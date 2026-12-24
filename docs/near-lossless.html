@@ -98,8 +98,8 @@ tile &lt;- outer(0:255, 0:255, function(x, y) 1000 + 3 * x + 2 * y + (x * y) %% 
 
 tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code></pre>
       </div>
-      <section class="codec" id="quant_linear" data-no="15" data-ctid="0x72D781" data-fam="orange" data-page="codecs/quant-linear.html" style="--fam:var(--orange)">
-        <h3><span class="num">15</span>quant_linear</h3>
+      <section class="codec" id="quant_linear" data-no="13" data-ctid="0x72D781" data-fam="orange" data-page="codecs/quant-linear.html" style="--fam:var(--orange)">
+        <h3><span class="num">13</span>quant_linear</h3>
         <p><b>quant_linear</b> snaps samples to <b>one uniform grid</b>, so every sample comes back within MAX_ERROR of where it started, in the data&#8217;s own units.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,9">
           <img src="assets/svg/codecs-light/quant-linear.svg" alt="quant_linear snaps a continuous value to the nearest step of a uniform grid, staying within plus or minus MAX_ERROR, and stores the small integer index" loading="lazy">
@@ -139,8 +139,8 @@ diff = abs.(Int.(back) .- Int.(tile))
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/quant_linear" rel="noopener noreferrer">Source in core/src/quant_linear</a></p>
       </section>
-      <section class="codec" id="quant_log" data-no="16" data-ctid="0x72D782" data-fam="orange" data-page="codecs/quant-log.html" style="--fam:var(--orange)">
-        <h3><span class="num">16</span>quant_log</h3>
+      <section class="codec" id="quant_log" data-no="14" data-ctid="0x72D782" data-fam="orange" data-page="codecs/quant-log.html" style="--fam:var(--orange)">
+        <h3><span class="num">14</span>quant_log</h3>
         <p><b>quant_log</b> bounds the error <b>relative to the value</b>. Its grid is uniform in log2. Values near 8 and 8,000 have the same percentage error bound.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,6.8,9">
           <img src="assets/svg/codecs-light/quant-log.svg" alt="quant_log holds a relative bound. The grid of levels around 8 and the grid around 8000 have the same shape, so a sample at either end comes back within the same one per cent, and in log2 the two grids share one uniform step" loading="lazy">
@@ -180,8 +180,8 @@ diff = abs.(Int.(back) .- Int.(tile))
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/quant_log" rel="noopener noreferrer">Source in core/src/quant_log</a></p>
       </section>
-      <section class="codec" id="quant_sqrt" data-no="17" data-ctid="0x72D783" data-fam="orange" data-page="codecs/quant-sqrt.html" style="--fam:var(--orange)">
-        <h3><span class="num">17</span>quant_sqrt</h3>
+      <section class="codec" id="quant_sqrt" data-no="15" data-ctid="0x72D783" data-fam="orange" data-page="codecs/quant-sqrt.html" style="--fam:var(--orange)">
+        <h3><span class="num">15</span>quant_sqrt</h3>
         <p><b>quant_sqrt</b> bounds the error at <b>K standard deviations of the sensor noise</b>, whose variance grows as a + b&middot;x. Its levels spread out as the signal rises.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,6.8,9">
           <img src="assets/svg/codecs-light/quant-sqrt.svg" alt="quant_sqrt holds a bound that grows with the square root of the value. The levels sit further apart the higher the value goes, so the slack at 81 is three times the slack at 9, and the index behind them still steps by one throughout" loading="lazy">
@@ -232,9 +232,9 @@ diff = abs.(Int.(back) .- Int.(tile))
     <nav class="toc onpage" aria-label="On this page">
       <p class="toc-title">On this page</p>
       <ol class="toc-sections">
-        <li><a href="#quant_linear"><span class="toc-no">15</span><span>quant_<wbr>linear</span></a></li>
-        <li><a href="#quant_log"><span class="toc-no">16</span><span>quant_<wbr>log</span></a></li>
-        <li><a href="#quant_sqrt"><span class="toc-no">17</span><span>quant_<wbr>sqrt</span></a></li>
+        <li><a href="#quant_linear"><span class="toc-no">13</span><span>quant_<wbr>linear</span></a></li>
+        <li><a href="#quant_log"><span class="toc-no">14</span><span>quant_<wbr>log</span></a></li>
+        <li><a href="#quant_sqrt"><span class="toc-no">15</span><span>quant_<wbr>sqrt</span></a></li>
       </ol>
     </nav>
   </main>

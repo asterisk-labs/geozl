@@ -38,10 +38,8 @@ parameterizes unbound ones for you. OpenZL built-ins follow the same pattern:
 | `geozl.lossless.DeltaW(width)` | numeric | numeric | no planes |
 | `geozl.lossless.DeltaN(width, planes=1)` | numeric | numeric | signed residuals, follow with `zl.nodes.Zigzag()` before a packer |
 | `geozl.lossless.Planar(width, planes=1)` | numeric | numeric | signed residuals |
-| `geozl.lossless.PlanarZigzag(width, planes=1)` | numeric | numeric | already zigzagged |
 | `geozl.lossless.PlanarZigzagPfor(width, planes=1)` | numeric | **serial** | successor must accept serial, e.g. `zl.graphs.Store()` |
 | `geozl.lossless.Med(width, planes=1)` | numeric | numeric | |
-| `geozl.lossless.MedZigzag(width, planes=1)` | numeric | numeric | already zigzagged |
 | `geozl.lossless.Average(width, planes=1)` | numeric | numeric | |
 | `geozl.lossless.WpStatic(width, planes=1)` | numeric | numeric | trains weights per stream |
 | `geozl.lossless.Deinterleave()` | numeric | numeric x 2 | even and odd positions; both lanes go to the one successor |
@@ -123,7 +121,7 @@ W = tile.shape[1]                     # float32 tile with -9999 holes
 
 def build(c):
     tail = geozl.lossless.Pfor()(c, zl.graphs.Store())
-    pred = geozl.lossless.PlanarZigzag(W)(c, tail)
+    pred = geozl.lossless.Planar(W)(c, zl.nodes.Zigzag()(c, tail))
     quant = geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.float32)(c, pred)
     nd = geozl.lossless.Nodata(W, value=-9999.0, dtype=np.float32)
     return nd(c, quant, zl.graphs.Compress())
@@ -183,6 +181,6 @@ back = lossless.planar_zigzag_pfor_decode(payload, raster.size, raster.dtype, wi
 `core/src/planar_zigzag_pfor/spec.md`. Prediction restarts at the top of every 16-row
 band and at the left edge of every strip of a band, each PFOR block is a
 two-dimensional tile of a band, and the three header bytes of every block come first,
-so the payload is not `planar_zigzag` followed by `pfor`. This is the payload the GPU
-decoder expands. Its bound needs the row width and plane count, since the block count
-follows from the geometry.
+so the payload differs from separate `planar`, Zigzag and `pfor` nodes. This is the
+payload the GPU decoder expands. Its bound needs the row width and plane count, since
+the block count follows from the geometry.

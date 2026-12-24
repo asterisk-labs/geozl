@@ -26,7 +26,6 @@ PFOR_SRCS := pfor_bench.c bench.c \
 	$(CORE)/src/gpu/pfor_plan_parallel.c \
 	$(CORE)/src/pfor/encode_pfor_kernel.c \
 	$(CORE)/src/pfor/decode_pfor_kernel.c \
-	$(CORE)/src/planar_zigzag/decode_planar_zigzag_kernel.c \
 	$(CORE)/src/planar_zigzag_pfor/encode_planar_zigzag_pfor_kernel.c \
 	$(CORE)/src/planar_zigzag_pfor/decode_planar_zigzag_pfor_kernel.c \
 	$(CORE)/src/common/simd.c

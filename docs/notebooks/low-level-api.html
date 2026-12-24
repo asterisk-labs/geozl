@@ -109,7 +109,7 @@ menu = geozl.compress(tile, graph=geozl.graph(tile, "planar&gt;zigzag&gt;entropy
 print(f"by hand  {len(frame):7,} bytes")
 print(f"menu     {len(menu):7,} bytes")
 print(np.array_equal(decode(frame, tile.dtype).reshape(tile.shape), tile))</code></pre><div class="nb-out"><pre class="nb-text">by hand  116,730 bytes
-menu     116,474 bytes
+menu     116,730 bytes
 True</pre></div></div>
 <p>The two frames come out within a few hundred bytes of each other, and the hand-built one decodes to the same tile.</p>
 <h2 class="part">Any backend after the predictor</h2>
@@ -151,10 +151,10 @@ Bitpack    1.45        1,819
 Pfor       3.79        6,126</pre></div></div>
 <p>Here <code>Huffman</code> ties <code>Entropy</code> on size, and <code>Pfor</code> decodes about three times faster for a lower ratio.</p>
 <h2 class="part">A lossy chain</h2>
-<p>The quantizer is one more node. Here <a href="https://asterisk.coop/geozl/api-python.html#lossy" rel="noopener noreferrer"><code>QuantLinear</code></a> rounds the tile to a 2 m grid before <a href="https://asterisk.coop/geozl/api-python.html#lossless" rel="noopener noreferrer"><code>PlanarZigzag</code></a> and <a href="https://openzl.org/api/py/codecs/entropy/" rel="noopener noreferrer"><code>Entropy</code></a>. The <a href="https://asterisk.coop/geozl/near-lossless.html" rel="noopener noreferrer">near-lossless page</a> describes the <code>LINEAR</code> recipe it takes.</p>
+<p>The quantizer is one more node. Here <a href="https://asterisk.coop/geozl/api-python.html#lossy" rel="noopener noreferrer"><code>QuantLinear</code></a> rounds the tile to a 2 m grid before <a href="https://asterisk.coop/geozl/api-python.html#lossless" rel="noopener noreferrer"><code>Planar</code></a>, <a href="https://openzl.org/api/py/codecs/zigzag/" rel="noopener noreferrer"><code>Zigzag</code></a> and <a href="https://openzl.org/api/py/codecs/entropy/" rel="noopener noreferrer"><code>Entropy</code></a>. The <a href="https://asterisk.coop/geozl/near-lossless.html" rel="noopener noreferrer">near-lossless page</a> describes the <code>LINEAR</code> recipe it takes.</p>
 <p>The node resolves its grid from each tile it encodes. There is no shared range and no check across tiles, as there is with <a href="https://asterisk.coop/geozl/api-python.html#graph" rel="noopener noreferrer"><code>geozl.graph(..., error=2)</code></a>.</p>
 <div class="nb-cell"><pre><code class="language-python">def lossy(c):
-    tail = geozl.lossless.PlanarZigzag(W)(c, zl.graphs.Entropy()(c))
+    tail = geozl.lossless.Planar(W)(c, zl.nodes.Zigzag()(c, zl.graphs.Entropy()(c)))
     return geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=2", tile.dtype)(c, tail)
 
 

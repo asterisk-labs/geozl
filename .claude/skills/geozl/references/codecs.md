@@ -37,16 +37,14 @@ destroys data. Released CTids are never reassigned.
 | `wp_static` | `0x72D707` | predictor | numeric -> numeric | `WpStatic(width, planes)` | fixed-weight JPEG XL self-correcting predictor, weights in header |
 | `nodata` | `0x72D70C` | split | numeric -> values + mask | `Nodata(width, value, dtype)` | holes into a validity mask, filled values onward |
 | `pfor` | `0x72D70D` | terminal | numeric -> serial | `Pfor()` | 256-value blocks bit packed with patched exceptions |
-| `planar_zigzag` | `0x72D70F` | fused | numeric -> numeric | `PlanarZigzag(width, planes)` | planar then Zigzag in one pass |
 | `planar_zigzag_pfor` | `0x72D710` | fused | numeric -> serial | `PlanarZigzagPfor(width, planes)` | planar, Zigzag and PFOR in 16-row bands cut into strips, 256-value 2D blocks with their headers first |
-| `med_zigzag` | `0x72D711` | fused | numeric -> numeric | `MedZigzag(width, planes)` | MED then Zigzag in one pass |
 | `planar_zigzag_lanes` | `0x72D712` | fused | numeric -> weights + serial | none, C only | planar and Zigzag, then PivCo Huffman or byte PFOR per residual byte lane |
 | `lanes` | `0x72D713` | terminal | numeric -> weights + serial | none, C only | byte lanes, each encoded with PivCo Huffman or byte PFOR |
 | `quant_linear` | `0x72D781` | lossy | numeric -> numeric | `QuantLinear(recipe, dtype)` | uniform grid, absolute bound |
 | `quant_log` | `0x72D782` | lossy | numeric -> numeric | `QuantLog(recipe, dtype)` | logarithmic grid, relative bound |
 | `quant_sqrt` | `0x72D783` | lossy | numeric -> numeric | `QuantSqrt(recipe, dtype)` | square-root grid, bound follows `sqrt(a + b*x)` |
 
-The README documents seventeen codecs: six predictors, four fused codecs,
+The README documents fifteen codecs: six predictors, two fused codecs,
 `lanes`, `deinterleave`, `nodata`, `pfor` and three quantizers.
 
 ## 3. Header layouts
@@ -54,7 +52,7 @@ The README documents seventeen codecs: six predictors, four fused codecs,
 | Codec | Bytes | Layout |
 | --- | --- | --- |
 | `delta_w` | 4 | `u32 width` |
-| `delta_n`, `planar`, `planar_zigzag`, `med`, `med_zigzag`, `average` | 4 or 8 | `u32 width` [`u32 planes`, written only when planes > 1] |
+| `delta_n`, `planar`, `med`, `average` | 4 or 8 | `u32 width` [`u32 planes`, written only when planes > 1] |
 | `wp_static` | 13 or 17 | `u32 width`, `u8 shift` (< 64), `i16 cN, cNW, cNE, cNN` [`u32 planes`] |
 | `deinterleave` | 0 | lane counts must be equal or even lane one longer |
 | `nodata` | `w` or `4w` | plain: the NoData bit pattern; guarded: the pattern, then its neighbour above, below and the other signed zero |
@@ -86,9 +84,7 @@ Arithmetic wraps at the element width unless stated.
 | `med` | `out = r + med(W, N, NW)` |
 | `average` | `out = r + (W >> 1) + (N >> 1) + (W & N & 1)` |
 | `wp_static` | `out = r + W + ((cN*N + cNW*NW + cNE*NE + cNN*NN + round) >> shift)`, 32-bit accumulator for 1 and 2 byte samples, 64-bit otherwise |
-| `planar_zigzag` | `r = (z >> 1) ^ -(z & 1)`, then planar |
-| `med_zigzag` | `r = (z >> 1) ^ -(z & 1)`, then med |
-| `planar_zigzag_lanes` | decode each byte lane (PivCo or byte PFOR), `z = sum lane_k << 8k`, then as `planar_zigzag` |
+| `planar_zigzag_lanes` | decode each byte lane (PivCo or byte PFOR), `z = sum lane_k << 8k`, `r = (z >> 1) ^ -(z & 1)`, then planar |
 | `lanes` | decode each byte lane (PivCo or byte PFOR), then join the lanes little endian |
 | `pfor` | per block: unpack the `b`-bit body, then OR `exception_bits << b` into each listed position |
 | `nodata` | plain: `out = mask == 0 ? pattern : values`; guarded (mask 0 hole, 1 above, 2 below, 3 other zero): a hole takes `pattern`, a value equal to `pattern` takes the replacement its code names, anything else is copied; codes above 3 or a replacement equal to `pattern` are corrupt |

@@ -13,8 +13,8 @@ graph and the payloads to `store`.
 
 ## Inputs
 
-One numeric stream of 8-, 16-, 32- or 64-bit samples, with the planar geometry
-of `planar_zigzag` (CTID `0x72D70F`): planes are contiguous, equal-sized and
+One numeric stream of 8-, 16-, 32- or 64-bit samples, with the geometry of
+`planar` (CTID `0x72D703`): planes are contiguous, equal-sized and
 predicted independently, and each holds whole rows of the row width.
 
 ## Outputs on encode
@@ -41,8 +41,11 @@ payload sizes to the length of the serial stream. Any other value is corrupt.
 
 ## Encoding
 
-Compute the `planar_zigzag` values `z[i]` of every plane. Lane `k` is the byte
-string `(z[i] >> 8k) & 0xFF` for `i` from 0 to `n - 1`.
+Predict every plane as `planar` does and map each residual `r[i]` with Zigzag.
+
+    z[i] = (r[i] << 1) ^ sign_mask(r[i])
+
+Lane `k` is the byte string `(z[i] >> 8k) & 0xFF` for `i` from 0 to `n - 1`.
 
 For every lane, encode PivCo Huffman with OpenZL's PivCo bitstream (OpenZL
 `pivco_huffman`, frame format 27) at the block size of the header, with weights
@@ -61,8 +64,9 @@ a decoder reads whichever mode the header names.
    per 256 values. A PivCo lane of one symbol spends none.
 4. Decode every lane to `n` bytes: PivCo Huffman with its weights, or PFOR of
    1-byte elements. Each must consume its payload exactly.
-5. Join the lanes, `z[i] = sum over k of lane_k[i] << 8k`, and undo Zigzag and
-   the planar predictor plane by plane, as `planar_zigzag` decodes.
+5. Join the lanes, `z[i] = sum over k of lane_k[i] << 8k`, undo Zigzag,
+   `r[i] = (z[i] >> 1) ^ -(z[i] & 1)`, and undo the planar predictor plane by
+   plane, as `planar` decodes.
 
 ## Output
 

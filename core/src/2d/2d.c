@@ -152,6 +152,8 @@ static ZL_NodeID predictor_node(ZL_Compressor *c, geozl_predictor p,
   switch (p) {
   case GEOZL_PRED_DELTA_W:   return geozl_node_delta_w(c, width);
   case GEOZL_PRED_DELTA_N:   return geozl_node_delta_n(c, width, planes);
+  case GEOZL_PRED_PLANAR:    return geozl_node_planar(c, width, planes);
+  case GEOZL_PRED_MED:       return geozl_node_med(c, width, planes);
   case GEOZL_PRED_AVERAGE:   return geozl_node_average(c, width, planes);
   case GEOZL_PRED_WP_STATIC: return geozl_node_wp_static(c, width, planes);
   default:                   return ZL_NODE_ILLEGAL;
@@ -286,13 +288,6 @@ static ZL_GraphID build_candidate(ZL_Compressor *c, geozl_predictor p,
     // no residual: the raw numeric stream feeds the terminal
   } else if (p == GEOZL_PRED_DELTA_1D) {
     head[n++] = ZL_NODE_DELTA_INT;
-  } else if (p == GEOZL_PRED_PLANAR || p == GEOZL_PRED_MED) {
-    ZL_NodeID fused = (p == GEOZL_PRED_PLANAR)
-                          ? geozl_node_planar_zigzag(c, width, planes)
-                          : geozl_node_med_zigzag(c, width, planes);
-    if (!ZL_NodeID_isValid(fused))
-      return ZL_GRAPH_ILLEGAL;
-    head[n++] = fused;
   } else {
     ZL_NodeID pred = predictor_node(c, p, width, planes);
     if (!ZL_NodeID_isValid(pred))

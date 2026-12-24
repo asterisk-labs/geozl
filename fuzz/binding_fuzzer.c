@@ -43,8 +43,6 @@ static const codec_slot kSlots[] = {
     {GEOZL_CTID_MED, 1, 0},
     {GEOZL_CTID_AVERAGE, 1, 0},
     {GEOZL_CTID_WP_STATIC, 1, 0},
-    {GEOZL_CTID_PLANAR_ZIGZAG, 1, 0},
-    {GEOZL_CTID_MED_ZIGZAG, 1, 0},
     {GEOZL_CTID_QUANT_LINEAR, 1, 0},
     {GEOZL_CTID_QUANT_LOG, 1, 0},
     {GEOZL_CTID_QUANT_SQRT, 1, 0},

@@ -1,4 +1,4 @@
-#include "planar_zigzag/encode_planar_zigzag_kernel.h"
+#include "planar/encode_planar_kernel.h"
 #include "planar_zigzag_lanes/decode_planar_zigzag_lanes_kernel.h"
 #include "planar_zigzag_lanes/encode_planar_zigzag_lanes_kernel.h"
 
@@ -30,6 +30,30 @@ static uint64_t rnd(void) {
   return rng;
 }
 
+#define ZIGZAG(T, B)                                                           \
+  do {                                                                         \
+    T *r = (T *)transformed;                                                   \
+    for (size_t i = 0; i < n; ++i)                                             \
+      r[i] = (T)((T)(r[i] << 1) ^ (T)(0 - (r[i] >> ((B)-1))));                 \
+  } while (0)
+
+static void zigzag(size_t n, size_t width) {
+  switch (width) {
+  case 1:
+    ZIGZAG(uint8_t, 8);
+    break;
+  case 2:
+    ZIGZAG(uint16_t, 16);
+    break;
+  case 4:
+    ZIGZAG(uint32_t, 32);
+    break;
+  default:
+    ZIGZAG(uint64_t, 64);
+    break;
+  }
+}
+
 static void put(size_t i, size_t width, uint64_t value) {
   switch (width) {
   case 1:
@@ -47,7 +71,7 @@ static void put(size_t i, size_t width, uint64_t value) {
   }
 }
 
-// The lanes hold exactly the bytes of planar_zigzag's residuals, and joining
+// A round trip requires the lanes to match planar plus Zigzag; joining
 // them gives the source back.
 static void trip(size_t n, size_t rowWidth, uint32_t planes, size_t eltWidth,
                  int smooth) {
@@ -61,10 +85,11 @@ static void trip(size_t n, size_t rowWidth, uint32_t planes, size_t eltWidth,
   const size_t planeElts = n / planes;
   for (uint32_t plane = 0; plane < planes; ++plane) {
     const size_t at = (size_t)plane * planeElts * eltWidth;
-    CHECK(planar_zigzag_encode((uint8_t *)transformed + at,
-                               (const uint8_t *)source + at, rowWidth,
-                               planeElts, eltWidth) == 0);
+    CHECK(planar_encode((uint8_t *)transformed + at,
+                        (const uint8_t *)source + at, rowWidth, planeElts,
+                        eltWidth) == 0);
   }
+  zigzag(n, eltWidth);
 
   CHECK(planar_zigzag_lanes_split(lanes, source, rowWidth, n,
                                   eltWidth, planes) == 0);

@@ -10,8 +10,8 @@ layout receives a new CTid, unless it replaces the old layout in place before
 1.0, as recorded below. Encoders may produce different bytes without breaking
 compatibility, and older readers may not understand codecs introduced later.
 
-CTids `0x72D708` through `0x72D70B`, `0x72D70E` and `0x72D780` are retired and
-reserved. Current readers reject frames using them.
+CTids `0x72D708` through `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711` and
+`0x72D780` are retired and reserved. Current readers reject frames using them.
 
 The golden corpus in `bindings/python/test/golden` holds one frame per wire
 layout the current readers decode, written by the current code with
@@ -44,10 +44,9 @@ header. Each plane is now cut into bands of 16 rows and each band into strips
 of 1024 columns, the prediction restarts at every band and strip, each
 PFOR block is a two-dimensional tile of a band, and the three header bytes of
 every block come first, as `core/src/planar_zigzag_pfor/spec.md` describes.
-The earlier layout was `planar_zigzag` followed by `pfor`, Zigzag planar
-residuals in raster order cut into 256-sample blocks. Frames written with it no
-longer decode, apart from the small case below, and no reader keeps a decoder
-for them.
+The earlier layout packed Zigzag planar residuals in raster order into
+256-sample blocks. Frames written with it no longer decode, apart from the
+small case below, and no reader keeps a decoder for them.
 
 It kept its CTid because GeoZL is still in development and no frames of the
 old layout need to survive, so a second CTid, a legacy decoder and a second
@@ -62,6 +61,19 @@ through the payload. A frame that fits in one block and has exceptions parses
 as valid in both layouts. It still decodes correctly when it is a single row,
 but a frame of several rows decodes to wrong samples. The content checksum
 catches that on a CPU, and a GPU, which never checks it, does not.
+
+### Codecs removed
+
+`planar_zigzag` (CTid `0x72D70F`) and `med_zigzag` (CTid `0x72D711`)
+combined a predictor and Zigzag. Their encoders and decoders are gone. Frames
+containing them no longer decode, and their tiles must be compressed again.
+Errors name their CTids in decimal, `7526159` and `7526161`, respectively.
+
+The recipe names remain. `planar>zigzag>pfor` and `planar>zigzag>lanes` still
+write `planar_zigzag_pfor` and `planar_zigzag_lanes`, which GPUs decode. Other
+`planar>zigzag>...` and `med>zigzag>...` recipes now write `planar` or `med`,
+OpenZL's Zigzag, then the terminal. Readers on OpenZL 0.3 decode these new
+frames, but older readers refuse them.
 
 ## APIs
 

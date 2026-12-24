@@ -72,7 +72,7 @@
     <article class="content">
       <h1>GeoZL codecs</h1>
       <ul class="facts">
-        <li>GeoZL 0.38.0, 17 codecs, BSD-3-Clause licence.</li>
+        <li>GeoZL 0.38.0, 15 codecs, BSD-3-Clause licence.</li>
       </ul>
       <aside class="series" aria-label="Section">
         <p class="series-title">Codecs, in six pages</p>
@@ -133,12 +133,12 @@ out = GeoZL.decompress(Int16, frame, size(tile))
 @assert out == tile</code></pre>
       </div>
       <p><code>nodata=</code> adds the first step, and <code>error=</code> would add a quantizer right after it. The frame stores neither dtype nor shape, so keep both beside it. Python's <code>decompress</code> returns <b>bytes</b> to view and reshape, and R and Julia take the type and dimensions as arguments. <code>profile</code> tries candidate recipes on a tile and <b>ranks them</b>.</p>
-      <p>All GeoZL codecs fit into this chain. The map places all <b>seventeen codecs</b> beside the OpenZL codecs they work with.</p>
+      <p>All GeoZL codecs fit into this chain. The map places all <b>fifteen codecs</b> beside the OpenZL codecs they work with.</p>
       <figure class="diagram wide">
-        <img src="assets/svg/codecs-light/geozl-map.svg?v=2" alt="GeoZL codecs arranged by graph stage: split, quantize, predict, map and code. Fused codecs span several stages, and PFOR or lanes endings also decode on the GPU." loading="lazy">
+        <img src="assets/svg/codecs-light/geozl-map.svg?v=3" alt="GeoZL codecs arranged by graph stage: split, quantize, predict, map and code. Fused codecs span several stages, and PFOR or lanes endings also decode on the GPU." loading="lazy">
         <figcaption>The first two slots are optional. Codecs marked <b>gpu</b> also decode on the GPU.</figcaption>
       </figure>
-      <p>The four codec families are on separate pages. <a href="predictors.html"><b>Predictors</b></a> turn samples into small residuals. <a href="streams.html"><b>Stream</b></a> codecs split and pack. <a href="fused.html"><b>Fused</b></a> codecs run a common chain in one pass, and <code>planar&gt;zigzag</code> in the picture above is really one of them. <a href="near-lossless.html"><b>Quantizers</b></a> trade a bounded error for smaller numbers. Each codec ends with its CTid, its header and the call that builds it.</p>
+      <p>The four codec families are on separate pages. <a href="predictors.html"><b>Predictors</b></a> turn samples into small residuals. <a href="streams.html"><b>Stream</b></a> codecs split and pack. <a href="fused.html"><b>Fused</b></a> codecs combine a chain into a layout a GPU can decode. <a href="near-lossless.html"><b>Quantizers</b></a> trade a bounded error for smaller numbers. Each codec ends with its CTid, its header and the call that builds it.</p>
       <p id="ctids">Every codec, with its CTid and a link to its section. The numbers live in <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/ctids.h" rel="noopener noreferrer"><code>geozl/ctids.h</code></a>, which also records the retired ones.</p>
       <table class="spec">
         <thead><tr><th>codec</th><th>CTid</th><th>what it does</th></tr></thead>
@@ -152,9 +152,7 @@ out = GeoZL.decompress(Int16, frame, size(tile))
           <tr><td><a href="predictors.html#wp_static"><code>wp_static</code></a></td><td><code>0x72D707</code></td><td>weighted predictor with its weights in the frame</td></tr>
           <tr><td><a href="streams.html#nodata"><code>nodata</code></a></td><td><code>0x72D70C</code></td><td>missing samples to a validity mask, holes filled</td></tr>
           <tr><td><a href="streams.html#pfor"><code>pfor</code></a></td><td><code>0x72D70D</code></td><td>bit packs blocks of 256 and patches overflows</td></tr>
-          <tr><td><a href="fused.html#planar_zigzag"><code>planar_zigzag</code></a></td><td><code>0x72D70F</code></td><td>planar residuals and Zigzag in one pass</td></tr>
           <tr><td><a href="fused.html#planar_zigzag_pfor"><code>planar_zigzag_pfor</code></a></td><td><code>0x72D710</code></td><td>planar, Zigzag and PFOR as one codec</td></tr>
-          <tr><td><a href="fused.html#med_zigzag"><code>med_zigzag</code></a></td><td><code>0x72D711</code></td><td>MED residuals and Zigzag in one pass</td></tr>
           <tr><td><a href="fused.html#planar_zigzag_lanes"><code>planar_zigzag_lanes</code></a></td><td><code>0x72D712</code></td><td>planar and Zigzag, then PivCo or PFOR per byte lane</td></tr>
           <tr><td><a href="streams.html#lanes"><code>lanes</code></a></td><td><code>0x72D713</code></td><td>byte lanes encoded independently with PivCo or PFOR</td></tr>
           <tr><td><a href="near-lossless.html#quant_linear"><code>quant_linear</code></a></td><td><code>0x72D781</code></td><td>absolute bound, <code>LINEAR:MAX_ERROR=V</code></td></tr>

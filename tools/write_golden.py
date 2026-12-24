@@ -76,10 +76,6 @@ def low_level(build, arr):
     return bytes(cc.compress([zl.Input(zl.Type.Numeric, flat)]))
 
 
-def entropy_tail(c):
-    return zl.nodes.Zigzag()(c, zl.graphs.Entropy()(c))
-
-
 FRAMES = []
 
 
@@ -102,11 +98,9 @@ def build():
     w = u16.shape[1]
 
     # Spatial predictors through the recipe grid, both header forms.
-    for pred, codec in (("planar", "planar_zigzag"), ("med", "med_zigzag"),
-                        ("delta_n", "delta_n"), ("average", "average"),
-                        ("wp_static", "wp_static")):
+    for codec in ("planar", "med", "delta_n", "average", "wp_static"):
         slug = codec.replace("_", "-")
-        g = f"{pred}>zigzag>entropy"
+        g = f"{codec}>zigzag>entropy"
         frame(f"{slug}-uint16", codec, "one plane, short header", g, u16,
               recipe(u16, g))
         frame(f"{slug}-uint16-3p", codec, "three planes, long header", g,
@@ -114,15 +108,6 @@ def build():
     frame("delta-w-uint16", "delta_w", "width header",
           "delta_w>zigzag>entropy", u16, recipe(u16, "delta_w>zigzag>entropy"))
 
-    # The predictors the grid always fuses, as standalone low-level nodes.
-    for node, codec in ((gl.Planar, "planar"), (gl.Med, "med")):
-        frame(f"{codec}-uint16", codec, "one plane, short header",
-              f"{codec}>zigzag>entropy (low level)", u16,
-              low_level(lambda c, n=node: n(w)(c, entropy_tail(c)), u16))
-        frame(f"{codec}-uint16-3p", codec, "three planes, long header",
-              f"{codec}>zigzag>entropy (low level)", u16_3p,
-              low_level(lambda c, n=node: n(w, planes=3)(c, entropy_tail(c)),
-                        u16_3p))
     pairs = u16.reshape(-1)
     frame("deinterleave-uint16", "deinterleave", "two lanes, no header",
           "deinterleave>delta_w>zigzag>compress (low level)", u16,

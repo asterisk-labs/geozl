@@ -117,7 +117,7 @@ import geozl
 
 W = tile.shape[1]
 c = zl.Compressor()
-values = geozl.lossless.PlanarZigzag(W)(c, zl.graphs.Compress()(c))
+values = geozl.lossless.Planar(W)(c, zl.nodes.Zigzag()(c, zl.graphs.Compress()(c)))
 start = geozl.lossless.Nodata(W, value=-9999.0, dtype=np.float32)(
     c, values, zl.graphs.Compress())          # (compressor, values_successor, mask_successor)
 c.select_starting_graph(start)
@@ -138,7 +138,7 @@ predictors restart at each plane boundary, so nothing is predicted across bands:
 
 | Codec | Planes |
 | --- | --- |
-| `planar`, `planar_zigzag`, `planar_zigzag_pfor`, `delta_n`, `average`, `med`, `med_zigzag`, `wp_static` | restart per plane (`wp_static` shares one set of weights across planes, `planar_zigzag_pfor` also restarts every 16 rows and at every strip edge) |
+| `planar`, `planar_zigzag_pfor`, `delta_n`, `average`, `med`, `wp_static` | restart per plane (`wp_static` shares one set of weights across planes, `planar_zigzag_pfor` also restarts every 16 rows and at every strip edge) |
 | `delta_w` | reads only to its left, takes no plane count (`DeltaW(width, planes=2)` raises `TypeError`) |
 | `delta_1d`, `id`, terminals | see a flat stream |
 

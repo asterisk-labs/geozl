@@ -39,12 +39,10 @@ rows; planes that do not split into whole rows are one plane):
 ZL_NodeID geozl_node_delta_w(ZL_Compressor *c, uint32_t width);
 ZL_NodeID geozl_node_delta_n(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_planar(ZL_Compressor *c, uint32_t width, uint32_t planes);
-ZL_NodeID geozl_node_planar_zigzag(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_planar_zigzag_pfor(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_planar_zigzag_lanes(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_lanes(ZL_Compressor *c);
 ZL_NodeID geozl_node_med(ZL_Compressor *c, uint32_t width, uint32_t planes);
-ZL_NodeID geozl_node_med_zigzag(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_average(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_wp_static(ZL_Compressor *c, uint32_t width, uint32_t planes);
 ZL_NodeID geozl_node_deinterleave(ZL_Compressor *c);

@@ -45,7 +45,7 @@
         strips of 1024 columns, and restarts the prediction at the edges of every strip as at the
         edges of the plane. Each PFOR block holds 256 values of one band, 16 by 16 in a full band, and the
         header bytes of every block come first, so a GPU decodes every strip on its own. The payload is not
-        planar_zigzag followed by pfor.</p>
+        the same as the output of separate planar, Zigzag and pfor nodes.</p>
         <dl class="spec">
           <dt>ctid</dt><dd>0x72D710</dd>
           <dt>header</dt><dd>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; row width<br>+ uint32 &middot; plane count</dd>
@@ -70,9 +70,9 @@
     </main>
 
     <footer class="footer pager">
-      <a class="pg prev" href="planar-zigzag.html" style="--fam:var(--gold)" aria-label="Previous codec, planar_zigzag"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span class="pg-fam"></span><span class="pg-lab"><span class="pg-k">prev · 11</span><span class="pg-n">planar_zigzag</span></span></a>
+      <a class="pg prev" href="lanes.html" style="--fam:var(--green)" aria-label="Previous codec, lanes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg><span class="pg-fam"></span><span class="pg-lab"><span class="pg-k">prev · 10</span><span class="pg-n">lanes</span></span></a>
       <span class="pg-mid mono">0x72D710</span>
-      <a class="pg next" href="planar-zigzag-lanes.html" style="--fam:var(--gold)" aria-label="Next codec, planar_zigzag_lanes"><span class="pg-lab"><span class="pg-k">next · 13</span><span class="pg-n">planar_zigzag_lanes</span></span><span class="pg-fam"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+      <a class="pg next" href="planar-zigzag-lanes.html" style="--fam:var(--gold)" aria-label="Next codec, planar_zigzag_lanes"><span class="pg-lab"><span class="pg-k">next · 12</span><span class="pg-n">planar_zigzag_lanes</span></span><span class="pg-fam"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
     </footer>
   </div>
 </body>

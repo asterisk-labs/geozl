@@ -255,12 +255,10 @@ static void builders_refuse_a_null_compressor(void) {
   CHECK(!ZL_NodeID_isValid(geozl_node_delta_w(NULL, W)));
   CHECK(!ZL_NodeID_isValid(geozl_node_delta_n(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_planar(NULL, W, 1)));
-  CHECK(!ZL_NodeID_isValid(geozl_node_planar_zigzag(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_planar_zigzag_pfor(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_planar_zigzag_lanes(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_lanes(NULL)));
   CHECK(!ZL_NodeID_isValid(geozl_node_med(NULL, W, 1)));
-  CHECK(!ZL_NodeID_isValid(geozl_node_med_zigzag(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_average(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_wp_static(NULL, W, 1)));
   CHECK(!ZL_NodeID_isValid(geozl_node_deinterleave(NULL)));

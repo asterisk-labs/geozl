@@ -27,8 +27,7 @@ tokenize><any of the above>       sorted value table first, then the recipe on t
 
 That gives 72 candidates before width filtering. A 1-byte grid offers 56, a
 2-byte grid 72, and 4- and 8-byte grids 56. Anything else, such as
-`planar>entropy`, `id>zigzag>entropy` or `planar_zigzag>entropy`, is
-`unknown method`.
+`planar>entropy` or `id>zigzag>entropy` is `unknown method`.
 
 The graph `geozl.graph` builds around a recipe:
 
@@ -98,16 +97,14 @@ respectively.
 
 ## 5. Fused codecs behind recipe names
 
-The planar recipes do not build separate `planar` and `zigzag` nodes:
+Two planar recipes write fused codecs that GPUs decode.
 
 | Recipe | Codec actually written |
 | --- | --- |
-| `planar>zigzag>pfor` | `planar_zigzag_pfor` (CTid `0x72D710`) into `store`; its own layout of 16-row bands cut into strips, not `planar_zigzag` then `pfor` |
+| `planar>zigzag>pfor` | `planar_zigzag_pfor` (CTid `0x72D710`) into `store`; its own layout of 16-row bands cut into strips |
 | `planar>zigzag>lanes` | `planar_zigzag_lanes` (CTid `0x72D712`) |
 | any non-planar recipe ending in `lanes` | its predictor nodes, then `lanes` (CTid `0x72D713`) |
-| any other `planar>zigzag>...` | `planar_zigzag` (CTid `0x72D70F`) then the terminal |
-| `med>zigzag>...` | `med_zigzag` (CTid `0x72D711`) then the terminal |
-| every other predictor | predictor node, then OpenZL `zigzag`, then the terminal |
+| other predictor and Zigzag recipes | predictor node, then OpenZL `zigzag`, then the terminal |
 
 A reader needs the decoder for each of these CTids (`compatibility.md`).
 

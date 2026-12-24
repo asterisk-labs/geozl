@@ -205,19 +205,19 @@ r[y][x] = s[y][x] - (W + N - NW);
 t[x] = r[y][x] + N - NW;   // the row above is already decoded
 o[y][x] = t[x] + W;        // a prefix sum along the row</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python"># The recipe writes planar and Zigzag as one fused codec, planar_zigzag.
+<pre data-lang="Python"><code class="language-python"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
 g = geozl.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy")
 frame = geozl.compress(tile, graph=g)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Planar(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r"># The recipe writes planar and Zigzag as one fused codec, planar_zigzag.
+<pre data-lang="R"><code class="language-r"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
 g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy", dtype = "int16")
 frame &lt;- geozl_compress(tile, g)
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia"># The recipe writes planar and Zigzag as one fused codec, planar_zigzag.
+<pre data-lang="Julia"><code class="language-julia"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
 g = GeoZL.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy")
 frame = GeoZL.compress(tile, g)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
@@ -246,19 +246,19 @@ else                      p = W + N - NW;
 r = s - p;   // encode
 o = r + p;   // decode, one sample at a time</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python"># The recipe writes med and Zigzag as one fused codec, med_zigzag.
+<pre data-lang="Python"><code class="language-python"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
 g = geozl.graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy")
 frame = geozl.compress(tile, graph=g)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Med(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r"># The recipe writes med and Zigzag as one fused codec, med_zigzag.
+<pre data-lang="R"><code class="language-r"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
 g &lt;- geozl_graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy", dtype = "int16")
 frame &lt;- geozl_compress(tile, g)
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia"># The recipe writes med and Zigzag as one fused codec, med_zigzag.
+<pre data-lang="Julia"><code class="language-julia"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
 g = GeoZL.graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy")
 frame = GeoZL.compress(tile, g)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
