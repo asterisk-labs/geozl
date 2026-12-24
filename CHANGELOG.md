@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Decompression contexts keep memory between tiles, a few times the size
+  of the last tile, until they are freed. `geozl_2d_decompress_c` keeps its
+  contexts between calls, so reading many tiles no longer requests new
+  memory from the system for each tile.
 - The OpenZL pin moves from `v0.3.0` to `dev` commit `b7f498b`. The frame
   format does not change, and readers on OpenZL 0.3 decode the frames.
   The `entropy` terminal codes 2-byte data in larger chunks, so its frames

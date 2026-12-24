@@ -7,12 +7,14 @@
 
 #include "openzl/zl_compress.h"
 #include "openzl/zl_compressor.h"
+#include "openzl/zl_decompress.h"
 #include "openzl/zl_errors.h"
 #include "openzl/zl_input.h"
 #include "openzl/codecs/zl_entropy.h"
 
 #include <float.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -682,6 +684,135 @@ static void grid_names_fit_their_slots(void) {
   CHECK(geozl_2d_grid_c("planar", 2, NULL, 0, 0, &count) == 0 && count > 0);
 }
 
+// Nearly constant tiles leave sparse streams empty or a few bytes long.
+static void kept_contexts_read_empty_streams(void) {
+  static const struct {
+    const char *recipe;
+    uint32_t width, planes;
+  } CASES[2] = {{"delta_n>zigzag>sparse", 128, 1},
+                {"med>zigzag>sparse", 64, 4}};
+  static uint16_t tile[128 * 128];
+  static unsigned char frame[2 * sizeof tile];
+  char err[256];
+  for (int c = 0; c < 2; ++c) {
+    memset(tile, 0, sizeof tile);
+    for (size_t k = 0; k <= 200; ++k) {
+      tile[k * 81] = (uint16_t)k;
+      size_t size = 0, got = 0;
+      CHECK(geozl_2d_compress_c(CASES[c].recipe, CASES[c].width,
+                                CASES[c].planes, NULL, GEOZL_DT_U16,
+                                GEOZL_NODATA_NONE, 0, tile, 128 * 128, 2, frame,
+                                sizeof frame, &size, err, sizeof err) == 0);
+      // A failed decode frees its context before the next read.
+      CHECK(geozl_2d_decompress_c(frame, size / 2, back, sizeof back, &got, 1,
+                                  err, sizeof err) != 0);
+      for (int i = 0; i < 2; ++i) {
+        memset(back, 0xff, sizeof tile);
+        CHECK(geozl_2d_decompress_c(frame, size, back, sizeof back, &got, 1,
+                                    err, sizeof err) == 0 &&
+              got == sizeof tile && memcmp(back, tile, sizeof tile) == 0);
+      }
+    }
+  }
+}
+
+// Exercise buffer reuse across separate and fused codecs.
+static const char *const KEPT[3] = {
+    "planar>zigzag>entropy", "planar>zigzag>pfor", "planar>zigzag>lanes"};
+static unsigned char keptFrame[3][3 * sizeof src];
+static size_t keptSize[3];
+
+static int reads_src(const unsigned char *frame, size_t size, int verify,
+                     uint16_t *out) {
+  size_t got = 0;
+  memset(out, 0, sizeof src);
+  return geozl_2d_decompress_c(frame, size, out, sizeof src, &got, verify, NULL,
+                               0) == 0 &&
+         got == sizeof src && memcmp(out, src, sizeof src) == 0;
+}
+
+static void *read_every_frame(void *arg) {
+  uint16_t *out = malloc(sizeof src);
+  int ok = out != NULL;
+  for (int i = 0; ok && i < 96; ++i)
+    ok = reads_src(keptFrame[i % 3], keptSize[i % 3], i & 1, out);
+  free(out);
+  *(int *)arg = ok;
+  return NULL;
+}
+
+// Check that errors and checksum settings do not affect later calls.
+static void kept_contexts_start_clean(void) {
+  static unsigned char bad[3 * sizeof src];
+  char err[256];
+  for (int k = 0; k < 3; ++k)
+    CHECK(geozl_2d_compress_c(KEPT[k], W, 1, NULL, GEOZL_DT_U16,
+                              GEOZL_NODATA_NONE, 0, src, N, 2, keptFrame[k],
+                              sizeof keptFrame[k], &keptSize[k], err,
+                              sizeof err) == 0);
+
+  // Only a verifying read must refuse a bad checksum.
+  for (int k = 0; k < 3; ++k) {
+    memcpy(bad, keptFrame[k], keptSize[k]);
+    bad[keptSize[k] - 2] ^= 1;
+    for (int i = 0; i < 3; ++i) {
+      CHECK(reads_src(bad, keptSize[k], 0, back));
+      CHECK(!reads_src(bad, keptSize[k], 1, back));
+      CHECK(!reads_src(keptFrame[k], keptSize[k] / 2, 1, back));
+      CHECK(reads_src(keptFrame[k], keptSize[k], 1, back));
+    }
+  }
+
+  // Large tiles must not fill the pool.
+  const size_t samples = ((size_t)16 << 20) / 2 + W;
+  const size_t bytes = samples * sizeof(uint16_t);
+  uint16_t *big = calloc(samples, sizeof *big), *out = malloc(bytes);
+  size_t n = 0, got = 0;
+  CHECK(big != NULL && out != NULL);
+  if (big != NULL && out != NULL) {
+    CHECK(geozl_2d_compress_c("planar>zigzag>zstd", W, 1, NULL, GEOZL_DT_U16,
+                              GEOZL_NODATA_NONE, 0, big, samples, 2, bad,
+                              sizeof bad, &n, err, sizeof err) == 0);
+    CHECK(geozl_2d_decompress_c(bad, n, out, bytes, &got, 1, err, sizeof err) ==
+              0 &&
+          got == bytes && memcmp(out, big, bytes) == 0);
+    CHECK(reads_src(keptFrame[0], keptSize[0], 1, back));
+  }
+  free(big);
+  free(out);
+
+  pthread_t threads[8];
+  int ok[8] = {0}, started = 0;
+  while (started < 8 && pthread_create(&threads[started], NULL,
+                                       read_every_frame, &ok[started]) == 0)
+    ++started;
+  CHECK(started == 8);
+  for (int i = 0; i < started; ++i) {
+    CHECK(pthread_join(threads[i], NULL) == 0);
+    CHECK(ok[i]);
+  }
+}
+
+// A failed frame must not poison a caller's context.
+static void a_registered_context_decodes_frame_after_frame(void) {
+  ZL_DCtx *dctx = ZL_DCtx_create();
+  CHECK(!ZL_isError(geozl_register_decoders(dctx)));
+  for (int i = 0; i < 9; ++i) {
+    const unsigned char *frame = keptFrame[i % 3];
+    const size_t size = keptSize[i % 3];
+    memset(back, 0, sizeof back);
+    ZL_OutputInfo info;
+    ZL_Report r =
+        ZL_DCtx_decompressTyped(dctx, &info, back, sizeof back, frame, size);
+    CHECK(!ZL_isError(r) && info.decompressedByteSize == sizeof back &&
+          memcmp(back, src, sizeof back) == 0);
+    r = ZL_DCtx_decompressTyped(dctx, &info, back, sizeof back, frame,
+                                size / 2);
+    CHECK(ZL_isError(r));
+  }
+  ZL_DCtx_free(dctx);
+}
+
 int main(void) {
   fill();
   node_quant_matches_the_2d_path("LINEAR:MAX_ERROR=2", 2.0);
@@ -712,6 +843,9 @@ int main(void) {
   a_partial_row_is_refused();
   openzl_messages_are_one_line();
   grid_names_fit_their_slots();
+  kept_contexts_read_empty_streams();
+  kept_contexts_start_clean();
+  a_registered_context_decodes_frame_after_frame();
   if (failures != 0) {
     printf("test_c_api: %d failures\n", failures);
     return 1;

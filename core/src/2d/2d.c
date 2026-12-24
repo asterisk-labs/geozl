@@ -27,6 +27,7 @@
 #include "common/fp.h"
 #include "common/half.h"
 #include "common/recipe_parse.h" // geozl_recipe_fail
+#include "dctx_pool.h"
 #include "lossy/lossy_node.h"   // geozl_node_lossy
 #include "lossy/lossy_recipe.h" // geozl_lossy_parse and friends
 
@@ -1078,64 +1079,50 @@ GEOZL_API size_t geozl_2d_compress_bound_c(size_t srcSize, size_t coeffsSize) {
   return ZL_compressBound(srcSize) + (coeffsSize == 0 ? 0 : 4 + coeffsSize);
 }
 
-typedef struct {
-  ZL_DCtx *dctx;
-} geozl_decoder;
-
-static void decoder_close(geozl_decoder *d) {
-  if (d->dctx != NULL)
-    ZL_DCtx_free(d->dctx);
-  d->dctx = NULL;
-}
-
-// verify == 0 skips checksum verification.
-static ZL_Report decoder_open(geozl_decoder *d, int verify, char *errCtx,
-                              size_t errCtxSize) {
-  d->dctx = ZL_DCtx_create();
-  if (d->dctx == NULL) {
+static ZL_Report decoder_open(ZL_DCtx **out, char *errCtx, size_t errCtxSize) {
+  *out = geozl_dctx_take();
+  if (*out != NULL)
+    return ZL_returnSuccess();
+  ZL_DCtx *dctx = ZL_DCtx_create();
+  if (dctx == NULL) {
     copy_err(errCtx, errCtxSize, "out of memory for the decompression context");
     return ZL_returnError(ZL_ErrorCode_allocation);
   }
-
-  ZL_Report r = geozl_register_decoders(d->dctx);
-  if (ZL_isError(r))
-    goto fail;
-  if (!verify) {
-    // Same session reset as the CCtx above.
-    r = ZL_DCtx_setParameter(d->dctx, ZL_DParam_stickyParameters, 1);
-    if (ZL_isError(r))
-      goto fail;
-    r = ZL_DCtx_setParameter(d->dctx, ZL_DParam_checkCompressedChecksum,
-                             ZL_TernaryParam_disable);
-    if (ZL_isError(r))
-      goto fail;
-    r = ZL_DCtx_setParameter(d->dctx, ZL_DParam_checkContentChecksum,
-                             ZL_TernaryParam_disable);
-    if (ZL_isError(r))
-      goto fail;
+  ZL_Report r = geozl_register_decoders(dctx);
+  if (ZL_isError(r)) {
+    zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(dctx, r));
+    ZL_DCtx_free(dctx);
+    return r;
   }
-  return ZL_returnSuccess();
-
-fail:
-  zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(d->dctx, r));
-  decoder_close(d);
+  *out = dctx;
   return r;
 }
 
-static ZL_Report decoder_run(geozl_decoder *d, const void *frame,
+// verify == 0 skips checksum verification.
+static ZL_Report decoder_run(ZL_DCtx *dctx, int verify, const void *frame,
                              size_t frameSize, void *dst, size_t dstCapacity,
-                             size_t *outSize, char *errCtx, size_t errCtxSize) {
+                             size_t *decodedSize, char *errCtx,
+                             size_t errCtxSize) {
+  ZL_Report r = ZL_returnSuccess();
+  if (!verify) {
+    // OpenZL resets both checksum settings after each decoded frame.
+    r = ZL_DCtx_setParameter(dctx, ZL_DParam_checkCompressedChecksum,
+                             ZL_TernaryParam_disable);
+    if (!ZL_isError(r))
+      r = ZL_DCtx_setParameter(dctx, ZL_DParam_checkContentChecksum,
+                               ZL_TernaryParam_disable);
+  }
   // Our frames carry a single numeric output; ZL_DCtx_decompress only returns
   // serial, so the typed variant is required. dst must be aligned to the
   // element width.
   ZL_OutputInfo info;
-  ZL_Report r =
-      ZL_DCtx_decompressTyped(d->dctx, &info, dst, dstCapacity, frame,
-                              frameSize);
+  if (!ZL_isError(r))
+    r = ZL_DCtx_decompressTyped(dctx, &info, dst, dstCapacity, frame,
+                                frameSize);
   if (ZL_isError(r))
-    zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(d->dctx, r));
-  else if (outSize != NULL)
-    *outSize = (size_t)info.decompressedByteSize;
+    zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(dctx, r));
+  else
+    *decodedSize = (size_t)info.decompressedByteSize;
   return r;
 }
 
@@ -1163,14 +1150,21 @@ GEOZL_API int geozl_2d_decompress_c(const void *frame, size_t frameSize,
   if (dst == NULL)
     dst = &none;
 
-  geozl_decoder d;
-  ZL_Report r = decoder_open(&d, verify, errCtx, errCtxSize);
-  if (!ZL_isError(r)) {
-    r = decoder_run(&d, frame, frameSize, dst, dstCapacity, outSize, errCtx,
-                    errCtxSize);
-    decoder_close(&d);
+  ZL_DCtx *dctx;
+  ZL_Report r = decoder_open(&dctx, errCtx, errCtxSize);
+  if (ZL_isError(r))
+    return (int)ZL_errorCode(r);
+  size_t decodedSize = 0;
+  r = decoder_run(dctx, verify, frame, frameSize, dst, dstCapacity,
+                  &decodedSize, errCtx, errCtxSize);
+  if (ZL_isError(r)) {
+    ZL_DCtx_free(dctx);
+    return (int)ZL_errorCode(r);
   }
-  return ZL_isError(r) ? (int)ZL_errorCode(r) : 0;
+  geozl_dctx_give(dctx, decodedSize);
+  if (outSize != NULL)
+    *outSize = decodedSize;
+  return 0;
 }
 
 #ifdef _WIN32
@@ -1219,8 +1213,8 @@ GEOZL_API int geozl_2d_bench_c(const char *method, uint32_t width,
   if (ZL_isError(r))
     return (int)ZL_errorCode(r);
 
-  geozl_decoder dec;
-  r = decoder_open(&dec, verify, errCtx, errCtxSize);
+  ZL_DCtx *dctx;
+  r = decoder_open(&dctx, errCtx, errCtxSize);
   if (ZL_isError(r)) {
     geozl_2d_graph_close_c(enc);
     return (int)ZL_errorCode(r);
@@ -1237,6 +1231,7 @@ GEOZL_API int geozl_2d_bench_c(const char *method, uint32_t width,
   double mark;
   size_t sz = 0;
   size_t dsize;
+  size_t decodedSize = 0;
   int rc = 0;
 
   if (cbuf == NULL) {
@@ -1284,7 +1279,8 @@ GEOZL_API int geozl_2d_bench_c(const char *method, uint32_t width,
   mark = now_sec();
   for (size_t i = 0; i < reps; ++i) {
     double t0 = now_sec();
-    r = decoder_run(&dec, cbuf, sz, dbuf, dsize, NULL, errCtx, errCtxSize);
+    r = decoder_run(dctx, verify, cbuf, sz, dbuf, dsize, &decodedSize, errCtx,
+                    errCtxSize);
     double dt = now_sec() - t0;
     if (ZL_isError(r)) {
       rc = (int)ZL_errorCode(r);
@@ -1305,7 +1301,10 @@ GEOZL_API int geozl_2d_bench_c(const char *method, uint32_t width,
 done:
   free(dbuf);
   free(cbuf);
-  decoder_close(&dec);
+  if (rc == 0)
+    geozl_dctx_give(dctx, decodedSize);
+  else
+    ZL_DCtx_free(dctx);
   geozl_2d_graph_close_c(enc);
   return rc;
 }

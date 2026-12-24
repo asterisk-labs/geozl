@@ -118,8 +118,8 @@ C tests (`test/`): per-kernel round trips (`test_pfor.c`, `test_planar_zigzag*.c
 `test_nodata.c`, `test_planes.c`), quantizer bound walks (`test_quant_*.c`), dtype table
 agreement, header endianness, coefficient blobs, multithreaded `wp_static` training.
 `test/api/test_c_api.c` links GeoZL and OpenZL statically and runs in
-`make -C gpu/proto check`. It checks `geozl_node_quant` against the 2d path, the frame
-size call and the compress bound.
+`make -C gpu/proto check`. It checks `geozl_node_quant` against the 2d path, the
+frame size call, the compress bound and decompression contexts kept between calls.
 
 `make -C gpu/proto check-hip` runs the device tests on an AMD card.
 
