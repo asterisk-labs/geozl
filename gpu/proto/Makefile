@@ -78,6 +78,9 @@ CUDA_RUNTIME := $(CUDA_RUNTIME_SRCS) -DGEOZL_GPU_CUDA \
 VULKAN_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_vulkan.c
 VULKAN_RUNTIME := $(VULKAN_RUNTIME_SRCS) -DGEOZL_GPU_VULKAN \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_VULKAN
+HIP_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_hip.c
+HIP_RUNTIME := $(HIP_RUNTIME_SRCS) -DGEOZL_GPU_HIP \
+	-DGPU_BACKEND=GEOZL_GPU_BACKEND_HIP
 GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
 	$(CORE)/src/gpu/runtime_internal.h
 # Backend checks need a device; check runs without one.
@@ -95,7 +98,7 @@ endif
 .PHONY: metal cuda vulkan hosts-cuda check check-metal check-cuda check-slang check-pfor-metal \
 	check-gpu-decode check-vulkan check-runtime-metal \
 	check-pivco-metal check-pfor-cuda check-pivco-cuda check-pfor-vulkan \
-	check-pivco-vulkan geozl-static
+	check-pivco-vulkan check-hip geozl-static
 metal: check-slang build/pfor_metal build/pzp1.metal build/pzp2.metal build/pivco_metal build/pzv1.metal build/pzv2.metal build/pzv4.metal build/decode_metal
 cuda: check-slang build/pfor_cuda build/pzp1.ptx build/pzp2.ptx build/pivco_cuda build/pzv1.ptx build/pzv2.ptx build/pzv4.ptx build/decode_cuda
 vulkan: check-slang build/pfor_vulkan build/pzp1.spv build/pzp2.spv build/pivco_vulkan build/pzv1.spv build/pzv2.spv build/pzv4.spv build/decode_vulkan
@@ -137,6 +140,16 @@ check-pivco-vulkan: build/test_pivco_decode_vulkan build/test_pivco_e2e_vulkan b
 check-cuda: check-slang check-pfor-cuda check-pivco-cuda check-gpu-decode
 check-vulkan: check-slang check-pfor-vulkan check-pivco-vulkan build/test_gpu_decode
 	GEOZL_TEST_GPU=vulkan ./build/test_gpu_decode
+# slangc does not write HIP, so these run the modules the library ships.
+HIP_MODULES := $(CORE)/src/gpu/modules
+check-hip: build/test_pfor_decode_hip build/test_pfor_list_hip \
+		build/test_pivco_decode_hip build/test_pivco_e2e_hip build/test_gpu_decode
+	./build/test_pfor_decode_hip $(HIP_MODULES)/pfor1.hip $(HIP_MODULES)/pfor2.hip
+	./build/test_pfor_list_hip $(HIP_MODULES)/pfor1.hip $(HIP_MODULES)/pfor2.hip
+	./build/test_pivco_decode_hip $(HIP_MODULES)/pivco1.hip
+	./build/test_pivco_e2e_hip $(HIP_MODULES)/pivco1.hip $(HIP_MODULES)/pivco2.hip \
+		$(HIP_MODULES)/pivco4.hip
+	GEOZL_TEST_GPU=hip ./build/test_gpu_decode
 check-gpu-decode: build/test_gpu_decode
 	./build/test_gpu_decode
 
@@ -309,7 +322,7 @@ build/test_pivco_e2e_metal: ../../test/gpu/test_pivco_e2e.c \
 		$(CORE)/src/gpu/planar_scan.c ../../test/gpu/test_pivco_e2e.c \
 		$(PIVCO_LIBS) -lpthread -lm -framework Metal -framework Foundation -o $@
 
-# Build runtime tests for CUDA and Vulkan. $(1) names the backend and $(2)
+# Build runtime tests for CUDA, Vulkan and HIP. $(1) names the backend and $(2)
 # supplies its sources and flags.
 define RUNTIME_TESTS
 build/test_pfor_decode_$(1): ../../test/gpu/test_pfor_decode.c \
@@ -358,6 +371,7 @@ build/test_pivco_e2e_$(1): ../../test/gpu/test_pivco_e2e.c \
 endef
 $(eval $(call RUNTIME_TESTS,cuda,$(CUDA_RUNTIME)))
 $(eval $(call RUNTIME_TESTS,vulkan,$(VULKAN_RUNTIME)))
+$(eval $(call RUNTIME_TESTS,hip,$(HIP_RUNTIME)))
 
 # CMake handles rebuilds. Reconfigure when CMAKE_FLAGS is set so an existing
 # build uses them.
@@ -444,5 +458,6 @@ endif
 build/test_gpu_decode_mock: ../../test/gpu/test_gpu_decode_mock.c \
 		$(DECODER_SRCS) $(wildcard $(CORE)/src/gpu/*.h) geozl-static | build
 	cc $(PIVCO_CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \
+		-DGEOZL_GPU_HIP \
 		../../test/gpu/test_gpu_decode_mock.c $(DECODER_SRCS) $(PIVCO_LIBS) \
 		-lpthread -lm -o $@

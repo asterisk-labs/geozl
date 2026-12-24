@@ -933,6 +933,21 @@ typedef struct {
 // checks below run on the default stream alone.
 static void streams_open(Streams *streams) {
   *streams = (Streams){0};
+  if (testDevice == GEOZL_GPU_DEVICE_HIP) {
+    streams->library = dlopen("libamdhip64.so.7", RTLD_NOW | RTLD_LOCAL);
+    if (streams->library == NULL)
+      return;
+    int (*create)(void **, unsigned) = (int (*)(void **, unsigned))dlsym(
+        streams->library, "hipStreamCreateWithFlags");
+    streams->destroy =
+        (int (*)(void *))dlsym(streams->library, "hipStreamDestroy");
+    for (size_t i = 0; i < 2 && create != NULL && streams->destroy != NULL;
+         ++i) {
+      if (create(&streams->stream[i], 0) != 0)
+        streams->stream[i] = NULL;
+    }
+    return;
+  }
   if (testDevice != GEOZL_GPU_DEVICE_CUDA)
     return;
   streams->library = dlopen(CUDA_LIBRARY, RTLD_NOW | RTLD_LOCAL);
@@ -990,9 +1005,10 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
   uint8_t *got = NULL, *want = NULL, *written = NULL;
   int failed = 0;
 #ifndef __APPLE__
-  if (testDevice == GEOZL_GPU_DEVICE_CUDA &&
+  if ((testDevice == GEOZL_GPU_DEVICE_CUDA ||
+       testDevice == GEOZL_GPU_DEVICE_HIP) &&
       (streams.stream[0] == NULL || streams.stream[1] == NULL)) {
-    fprintf(stderr, "cannot create the CUDA streams\n");
+    fprintf(stderr, "cannot create the streams\n");
     failed = 1;
   }
 #endif
@@ -1089,6 +1105,8 @@ int main(void) {
   const char *chosen = getenv("GEOZL_TEST_GPU");
   if (chosen != NULL && strcmp(chosen, "vulkan") == 0)
     testDevice = GEOZL_GPU_DEVICE_VULKAN;
+  if (chosen != NULL && strcmp(chosen, "hip") == 0)
+    testDevice = GEOZL_GPU_DEVICE_HIP;
   if (!geozl_gpu_available(testDevice)) {
     if (chosen != NULL) {
       fprintf(stderr, "test_gpu_decode: %s is not built in\n", chosen);
