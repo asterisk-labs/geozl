@@ -6,7 +6,7 @@
 #define GEOZL_GPU_MAX_BUFFERS 16
 #define GEOZL_GPU_MAX_KERNELS 8
 // Buffers bound from staging start at multiples of this, which meets the
-// offset rules of Metal, CUDA and Vulkan.
+// offset rules of Metal, CUDA, HIP and Vulkan.
 #define GEOZL_GPU_STAGING_ALIGNMENT 256
 
 enum {
@@ -22,6 +22,7 @@ typedef enum {
   GEOZL_GPU_BACKEND_METAL,
   GEOZL_GPU_BACKEND_CUDA,
   GEOZL_GPU_BACKEND_VULKAN,
+  GEOZL_GPU_BACKEND_HIP,
 } GeozlGpuBackendId;
 
 typedef struct GeozlGpuProgram GeozlGpuProgram;
@@ -60,8 +61,8 @@ typedef struct {
 
 int geozl_gpu_backend_available(GeozlGpuBackendId backend);
 
-// module is Slang-built Metal source, CUDA PTX or Vulkan SPIR-V. Returns NULL
-// when the backend is not built in.
+// module is Slang-built Metal source, CUDA PTX, HIP source or Vulkan SPIR-V.
+// Returns NULL when the backend is not built in.
 GeozlGpuProgram *geozl_gpu_program_create(GeozlGpuBackendId backend,
                                           const void *module, size_t moduleSize,
                                           int device,
@@ -76,8 +77,8 @@ const char *geozl_gpu_program_device(const GeozlGpuProgram *program);
 size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program);
 
 // Staging gives the GPU access to host-written inputs without another host
-// copy. CUDA page locks it, Metal shares it and Vulkan maps it. Programs on
-// the same device may use it. Keep it alive until their batches finish.
+// copy. CUDA and HIP page lock it, Metal shares it and Vulkan maps it. Programs
+// on the same device may use it. Keep it alive until their batches finish.
 GeozlGpuStaging *geozl_gpu_staging_create(GeozlGpuProgram *program,
                                           size_t bytes, char *error,
                                           size_t errorCapacity);
@@ -96,8 +97,8 @@ int geozl_gpu_batch_run(GeozlGpuBatch *batch,
                         size_t dispatchCount, GeozlGpuRunTimes *times,
                         char *error, size_t errorCapacity);
 
-// Queue uploads and dispatches without timing. CUDA uses stream, with NULL
-// selecting the legacy default, and returns once the work is queued. Metal
+// Queue uploads and dispatches without timing. CUDA and HIP use stream, with
+// NULL selecting the default, and return once the work is queued. Metal
 // ignores stream and waits for completion. Vulkan ignores stream and also
 // returns after queuing. Its queues preserve submission order. Wait before
 // overwriting memory that an earlier batch's output copy still reads. Keep
@@ -123,9 +124,9 @@ GeozlGpuMemory *geozl_gpu_batch_take(GeozlGpuBatch *batch, size_t buffer,
 // Device memory on the program's device, owned by the caller.
 GeozlGpuMemory *geozl_gpu_memory_create(GeozlGpuProgram *program, size_t bytes,
                                         char *error, size_t errorCapacity);
-// Wraps a CUdeviceptr, id<MTLBuffer> or VkBuffer. Vulkan accepts only buffers
-// made by this runtime on the same device. Destroying the wrapper leaves the
-// memory alone.
+// Wraps a CUdeviceptr, HIP pointer, id<MTLBuffer> or VkBuffer. Vulkan accepts
+// only buffers made by this runtime on the same device. Destroying the wrapper
+// leaves the memory alone.
 GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
                                       size_t bytes, char *error,
                                       size_t errorCapacity);

@@ -105,6 +105,9 @@ extern const GeozlGpuBackendOps geozl_gpu_cuda_ops;
 #ifdef GEOZL_GPU_VULKAN
 extern const GeozlGpuBackendOps geozl_gpu_vulkan_ops;
 #endif
+#ifdef GEOZL_GPU_HIP
+extern const GeozlGpuBackendOps geozl_gpu_hip_ops;
+#endif
 
 // Backends call this first so their destroy path sees the buffer list.
 static inline void geozl_gpu_batch_init(GeozlGpuBatch *batch,

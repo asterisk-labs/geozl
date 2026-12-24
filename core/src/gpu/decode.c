@@ -39,7 +39,7 @@ enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 #define DEVICE_BUDGET ((size_t)UINT32_MAX - 4096)
 
 // Staging and queued device work for one call. Two waves let the host prepare
-// the next call while CUDA runs the previous one on the same stream.
+// the next call while CUDA or HIP runs the previous one on the same stream.
 typedef struct {
   GeozlGpuArena staging;
   GeozlGpuBatch *batches[MAX_WAVE_BATCHES];
@@ -101,15 +101,24 @@ static int backend_of(int deviceType, GeozlGpuBackendId *backend) {
   case GEOZL_GPU_DEVICE_VULKAN:
     *backend = GEOZL_GPU_BACKEND_VULKAN;
     break;
+  case GEOZL_GPU_DEVICE_HIP:
+    *backend = GEOZL_GPU_BACKEND_HIP;
+    break;
   default:
     return 0;
   }
   return geozl_gpu_backend_available(*backend);
 }
 
+// CUDA and HIP queue work on the caller's stream and take device addresses.
+static int has_streams(GeozlGpuBackendId backend) {
+  return backend == GEOZL_GPU_BACKEND_CUDA || backend == GEOZL_GPU_BACKEND_HIP;
+}
+
 static const GeozlGpuModule *find_module(GeozlGpuBackendId backend,
                                          const char *program, size_t width) {
   const char *kind = backend == GEOZL_GPU_BACKEND_CUDA     ? "ptx"
+                     : backend == GEOZL_GPU_BACKEND_HIP    ? "hip"
                      : backend == GEOZL_GPU_BACKEND_VULKAN ? "spv"
                                                            : "metal";
   char name[32];
@@ -325,13 +334,13 @@ static int enter(GeozlGpu *gpu, char *error, size_t errorCapacity) {
 
 static void leave(GeozlGpu *gpu) { atomic_store(&gpu->busy, 0); }
 
-// Waves overlap only on one stream, the order CUDA guarantees across them.
+// Waves overlap only on one stream, which keeps them in order.
 static int begin_wave(GeozlGpu *gpu, void *stream, char *error,
                       size_t errorCapacity) {
   if (take_refused(gpu, error, errorCapacity))
     return 1;
   const int overlap =
-      gpu->backend == GEOZL_GPU_BACKEND_CUDA &&
+      has_streams(gpu->backend) &&
       (gpu->waves[gpu->wave].batchCount == 0 || stream == gpu->stream);
   gpu->stream = stream;
   if (!overlap)
@@ -824,7 +833,7 @@ static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
     return 0;
   const size_t grown =
       bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
-  if (gpu->backend == GEOZL_GPU_BACKEND_CUDA &&
+  if (has_streams(gpu->backend) &&
       geozl_gpu_memory_ordered(gpu->place[0])) {
     geozl_gpu_memory_destroy_on(gpu->scratch, stream);
     gpu->scratch = geozl_gpu_memory_create_on(gpu->place[0], grown, stream,
@@ -946,7 +955,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   int aligned =
       target->offset % sampleBytes == 0 &&
       target->offset % geozl_gpu_program_alignment(gpu->place[0]) == 0;
-  if (gpu->backend == GEOZL_GPU_BACKEND_CUDA) {
+  if (has_streams(gpu->backend)) {
     const uintptr_t memory = (uintptr_t)target->memory;
     aligned = target->offset <= UINTPTR_MAX - memory &&
               (memory + target->offset) % sampleBytes == 0;
@@ -1087,9 +1096,9 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     goto done;
   }
   const uintptr_t targetStart = (uintptr_t)target->memory + target->offset;
-  // Direct stores need 16-byte alignment of the CUDA address or Vulkan offset.
+  // Direct stores need a 16-byte aligned device address or Vulkan offset.
   const int direct =
-      ((gpu->backend == GEOZL_GPU_BACKEND_CUDA && targetStart % 16 == 0) ||
+      ((has_streams(gpu->backend) && targetStart % 16 == 0) ||
        (gpu->backend == GEOZL_GPU_BACKEND_VULKAN &&
         target->offset % 16 == 0)) &&
       direct_targets(frames, frameCount, routes, copies, copyCount,
@@ -1417,8 +1426,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
               &dispatch, 1, target->stream, error, errorCapacity) != 0)
       goto done;
   }
-  // Metal completes inline. CUDA reports through a later wait.
-  if (gpu->backend != GEOZL_GPU_BACKEND_CUDA &&
+  // Metal completes inline. CUDA and HIP report through a later wait.
+  if (!has_streams(gpu->backend) &&
       finish_wave(gpu, wave, 0, 1, error, errorCapacity) != 0)
     goto done;
   failed = 0;

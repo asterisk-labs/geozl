@@ -36,8 +36,8 @@ typedef struct {
 } GeozlGpuPlanePlan;
 
 // A checked planar shape returns zero when it should decode on the host.
-// Very short planes could need more task bytes than decoded data. On CUDA
-// and Vulkan, gridLimited also rejects shapes beyond the grid limits above.
+// Very short planes could need more task bytes than decoded data. Outside
+// Metal, gridLimited also rejects shapes beyond the grid limits above.
 int geozl_gpu_plane_shape_fits(const GeozlGpuFrameShape *frame,
                                int gridLimited);
 

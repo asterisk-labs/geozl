@@ -5,7 +5,7 @@
 
 // Kernels compiled by tools/build_gpu_modules.py, named after their program
 // and element width, such as pfor2. kind is the file extension: ptx for CUDA,
-// metal for Metal and spv for Vulkan.
+// hip for HIP, metal for Metal and spv for Vulkan.
 typedef struct {
   const char *name;
   const char *kind;

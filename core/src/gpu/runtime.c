@@ -17,6 +17,10 @@ static const GeozlGpuBackendOps *backend_ops(GeozlGpuBackendId backend) {
   case GEOZL_GPU_BACKEND_VULKAN:
     return &geozl_gpu_vulkan_ops;
 #endif
+#ifdef GEOZL_GPU_HIP
+  case GEOZL_GPU_BACKEND_HIP:
+    return &geozl_gpu_hip_ops;
+#endif
   default:
     return NULL;
   }

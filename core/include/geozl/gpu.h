@@ -17,6 +17,7 @@ extern "C" {
 #define GEOZL_GPU_DEVICE_CUDA 2
 #define GEOZL_GPU_DEVICE_VULKAN 7
 #define GEOZL_GPU_DEVICE_METAL 8
+#define GEOZL_GPU_DEVICE_HIP 10
 
 typedef struct GeozlGpu GeozlGpu;
 typedef struct GeozlGpuMemory GeozlGpuMemory;
@@ -45,12 +46,12 @@ typedef struct {
   uint32_t rows;
 } GeozlGpuCopy;
 
-// On CUDA, memory is a CUdeviceptr; on Metal, it is an id<MTLBuffer>.
-// Vulkan uses a VkBuffer from geozl_gpu_alloc on the same device. offset
-// and bytes bound the writable region and must fit the allocation.
-// Copies use only whole samples. CUDA streams belong to the device's
-// primary context, with NULL selecting the legacy default stream.
-// Metal and Vulkan ignore stream.
+// On CUDA, memory is a CUdeviceptr; on HIP, a device pointer; on Metal, it is
+// an id<MTLBuffer>. Vulkan uses a VkBuffer from geozl_gpu_alloc on the same
+// device. offset and bytes bound the writable region and must fit the
+// allocation. Copies use only whole samples. A CUDA stream belongs to the
+// device's primary context and a HIP stream to the device, with NULL selecting
+// the default stream. Metal and Vulkan ignore stream.
 typedef struct {
   void *memory;
   size_t offset;
@@ -83,7 +84,7 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 
 // Decode frames and copy samples of sampleBytes bytes into target. With no
 // copies there is nothing to decode. On Metal and Vulkan, target->offset
-// must align to sampleBytes. CUDA aligns the device address plus offset.
+// must align to sampleBytes. CUDA and HIP align the device address plus offset.
 // Vulkan also needs storage buffer offset alignment, which is at most 256.
 // Each frame must decode to numeric elements of elementBytes bytes or
 // whole samples. elementBytes must divide sampleBytes. When widths match,
@@ -91,7 +92,7 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // elements can decode on the device. So can single-chunk lanes frames
 // with 1-, 2- or 4-byte elements. Others decode into host staging. Copies
 // may address at most 2^32 samples in each frame and the target. An earlier
-// CUDA failure takes precedence.
+// CUDA or HIP failure takes precedence.
 //
 // forceHost is NULL for automatic routing, or frameCount bytes. A nonzero byte
 // decodes that entire frame on the host before copying its samples to the GPU.
@@ -101,13 +102,13 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // skips its copies and goes on with the other frames. Failures found on the
 // device still fail the call.
 //
-// CUDA decode queues work on target->stream and returns. Metal and Vulkan
+// CUDA and HIP queue work on target->stream and return. Metal and Vulkan
 // finish before returning. The caller may then reuse frames[], their bytes,
-// copies[] and forceHost[]. Keep the target and CUDA stream alive until work
-// finishes. A later CUDA call may report an earlier failure. Malformed
+// copies[] and forceHost[]. Keep the target and its stream alive until work
+// finishes. A later CUDA or HIP call may report an earlier failure. Malformed
 // arguments are rejected before waiting on queued work. A target beyond its
-// CUDA allocation is rejected after the wait. After any failure, the target's
-// contents are unspecified and earlier work may still write to it.
+// CUDA or HIP allocation is rejected after the wait. After any failure, the
+// target's contents are unspecified and earlier work may still write to it.
 GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                size_t frameCount, const GeozlGpuCopy copies[],
                                size_t copyCount, size_t sampleBytes,
@@ -122,7 +123,8 @@ GEOZL_API int geozl_gpu_synchronize(GeozlGpu *gpu, char *error,
                                     size_t errorCapacity);
 
 // Device memory for a target, owned by the caller. geozl_gpu_pointer returns
-// the CUdeviceptr, id<MTLBuffer> or VkBuffer for GeozlGpuTarget.memory.
+// the CUdeviceptr, HIP device pointer, id<MTLBuffer> or VkBuffer for
+// GeozlGpuTarget.memory.
 // Vulkan targets must be allocated with geozl_gpu_alloc on the same device.
 // Allocation, pointer access and free may run during a decode. Do not free a
 // target until queued work using it has finished.
