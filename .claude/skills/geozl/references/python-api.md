@@ -26,6 +26,8 @@ pip install geozl
   Linux x86-64 and macOS arm64 `openzl>=0.3,<0.4`.
 - Wheels exist for Linux x86-64 and arm64 (manylinux 2.28), macOS arm64 and Windows x86-64.
   Elsewhere, build from a checkout (`make python FULL=ON`, see `contributing.md`).
+- Linux x86-64 wheels include CUDA, HIP and Vulkan GPU decode; Linux arm64 wheels
+  include CUDA and Vulkan. macOS arm64 wheels include Metal.
 - Two native libraries ship inside the wheel under `geozl/_lib/`:
   `libgeozl_kernels` (pure C transforms, loaded at import) and `libgeozl` (links
   OpenZL, loaded lazily by the high-level functions).
@@ -174,9 +176,11 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
 
 `geozl.GpuDecoder(device="vulkan", index=0, *, threads=1,
 max_batch_bytes=268435456, verify=True)` needs a GPU-enabled `libgeozl` and
-a device it can open. Its `decompress(frames, dtype)` returns one flat NumPy
-array per frame in input order. Frames without a GPU path decode through
-OpenZL on up to `threads` host threads before their samples go to the device.
+a device it can open. Choose `"vulkan"`, `"cuda"`, `"hip"` or `"metal"`;
+`"hip"` needs ROCm 7 or later at run time. Its `decompress(frames, dtype)`
+returns one flat NumPy array per frame in input order. Frames without a GPU
+path decode through OpenZL on up to `threads` host threads before their samples
+go to the device.
 Frames with empty output decode on the host, where checksum verification runs
 when enabled. Both paths return their results in NumPy arrays.
 

@@ -149,7 +149,7 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
     max_batch_bytes=268435456, verify=True)</code></pre>
       <p><code>GpuDecoder</code> opens a device once and reuses it across calls. It needs a GPU-enabled <code>libgeozl</code> and a device the library can open. Release wheels include GPU support, while a default local <code>make lib</code> build does not. Vulkan is the default and can use supported integrated GPUs as well as discrete ones. Frames with a GPU path expand on the device. Other frames decode through OpenZL on host threads, then their samples are copied to the device. Nonempty results are downloaded into flat NumPy arrays. <a href="api-gpu.html#routing">GPU decoding</a> describes the routing.</p>
       <table class="spec">
-        <tr><th>device</th><td><code>"vulkan"</code>, <code>"cuda"</code> or <code>"metal"</code>.</td></tr>
+        <tr><th>device</th><td><code>"vulkan"</code>, <code>"cuda"</code>, <code>"hip"</code> or <code>"metal"</code>. HIP needs ROCm 7 or later at run time.</td></tr>
         <tr><th>index</th><td>The device index for that backend, starting at 0.</td></tr>
         <tr><th>threads</th><td>At most this many host threads prepare one batch.</td></tr>
         <tr><th>max_batch_bytes</th><td>The decoded byte limit for one GPU batch. Larger requests split at frame boundaries. A frame above the limit raises <code>ValueError</code>.</td></tr>

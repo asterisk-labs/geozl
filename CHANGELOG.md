@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- AMD GPU decoding through HIP on Linux x86-64, including Python wheels and
+  `GpuDecoder("hip")`. It needs ROCm 7 or later at run time.
 - GPU decoding builds on Windows with CUDA and Vulkan.
 
 ### Fixed

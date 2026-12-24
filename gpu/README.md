@@ -2,7 +2,7 @@
 
 `gpu/` holds the Slang kernels and local benchmarks for GeoZL's GPU decoder.
 The host code in `../core/src/gpu/` turns compressed OpenZL frames into work
-for CUDA, Metal or Vulkan and places decoded samples in device memory. The
+for CUDA, HIP, Metal or Vulkan and places decoded samples in device memory. The
 public batch API is in `../core/include/geozl/gpu.h`.
 
 ## One batch
@@ -19,10 +19,10 @@ It prepares block tasks for plain PFOR and lane and tree tasks for PivCo. For
 After the runtime uploads payloads and task data as needed, the decoder
 kernels produce samples in device memory. The `place` kernel then copies the
 requested rectangles from device output or staged host output into the
-target. Some CUDA and Vulkan batches write device output directly there.
+target. Some CUDA, HIP and Vulkan batches write device output directly there.
 
-The rules for device routing, checksums, target alignment and CUDA streams
-are in [`gpu.h`](../core/include/geozl/gpu.h) and the
+The rules for device routing, checksums, target alignment and CUDA and HIP
+streams are in [`gpu.h`](../core/include/geozl/gpu.h) and the
 [GPU API guide](../docs/api-gpu.html).
 
 ## Backends
@@ -30,12 +30,17 @@ are in [`gpu.h`](../core/include/geozl/gpu.h) and the
 | Backend | Runtime file | Module kind | Notes |
 | --- | --- | --- | --- |
 | CUDA | `runtime_cuda.c` | PTX | Queues work on the caller's stream. |
+| HIP | `runtime_hip.c` | HIP source | Queues work on the caller's stream. |
 | Metal | `runtime_metal.m` | Metal source | Finishes each call. |
 | Vulkan | `runtime_vulkan.c` | SPIR-V | Finishes each call. |
-| HIP | None | HIP source | Generated modules, no runtime yet. |
 
 `runtime.c` validates common operations and dispatches to the available
-runtimes. Vulkan opens its loader at run time and reports unsupported device
+runtimes. `runtime_hip.c` includes `runtime_cuda.c` and holds the HIP differences.
+`GEOZL_GPU_HIP` is on by default in x86-64 Linux GPU builds and off
+elsewhere. Building needs no ROCm. At run time HIP loads `libamdhip64.so.7` and
+`libhiprtc.so.7` from ROCm 7 or later, also looking in `/opt/rocm/lib`.
+hipRTC compiles the shipped HIP source for the card at first use.
+Vulkan opens its loader at run time and reports unsupported device
 features and limits when it opens a device. Its `vulkan_api.h` declarations
 let it build without Vulkan headers. Linux GPU builds include Vulkan, and
 `-DGEOZL_GPU_VULKAN=ON` adds it on macOS through MoltenVK.
@@ -109,6 +114,7 @@ That file holds raw little-endian `uint16` cells, each shaped
 `4 x 1056 x 1056`, and `run_all.sh` reads 24 of them. Set `GPU` to select a
 device for the prototype benchmarks. `GEOZL_TEST_GPU=vulkan` runs
 `test_gpu_decode` on Vulkan and fails if the build lacks it.
+`make check-hip` runs the device tests on an AMD card using the shipped modules.
 
 The `data` and `cpu` rows describe the input and CPU reference decode.
 Where present, `plan` reports host planning, `passes` lists kernel times,

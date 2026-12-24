@@ -11,8 +11,9 @@ publication, so review the candidate and its CI artifacts first.
   written by this release.
 - The C source API and ABI are not promised before 1.0, so consumers should
   rebuild after an update.
-- Prebuilt Python wheels target Linux x86-64 and arm64 with CUDA, macOS arm64
-  with Metal and Windows x86-64. The platform matrix also checks source builds elsewhere.
+- Prebuilt Python wheels target Linux x86-64 with CUDA, HIP and Vulkan, Linux arm64
+  with CUDA and Vulkan, macOS arm64 with Metal and Windows x86-64. The platform
+  matrix also checks source builds elsewhere.
 - The OpenZL pin is the `v0.3.0` release, the OpenZL of the Python `openzl`
   0.3.x dependency and of the `openzl-sys` 0.3.0 crate. Check frame
   compatibility with both before changing it.
@@ -34,7 +35,8 @@ python tools/build_gpu_modules.py --check
 ```
 
 Run `make -C gpu/proto check-metal` and `check-cuda` on machines with those
-devices. Require `Status: OK` from `make r-check`. Run the CI platform matrix
+devices. Run `make -C gpu/proto check-hip` on an AMD card. Require `Status: OK`
+from `make r-check`. Run the CI platform matrix
 for Linux arm64, macOS x86-64 and Windows.
 
 Build the Python wheels and npm package, inspect them with

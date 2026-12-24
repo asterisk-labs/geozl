@@ -30,11 +30,13 @@ Julia and JavaScript.
 | Julia | `Pkg.Registry.add(url="https://github.com/asterisk-labs/AsteriskRegistry"); Pkg.add("GeoZL")` | graph, compress, decompress, profile | [README](bindings/julia/README.md) |
 | JavaScript | `npm install @asterisk-labs/geozl` | compress, decompress | [README](tools/wasm/README.md) |
 
-GeoZL can also decode on the GPU, on NVIDIA cards through CUDA and on Apple
-silicon through Metal. The C API for it is [`geozl/gpu.h`](core/include/geozl/gpu.h),
+GeoZL can also decode on NVIDIA GPUs through CUDA, AMD GPUs through HIP, Apple
+GPUs through Metal and supported GPUs through Vulkan. The C API for it is
+[`geozl/gpu.h`](core/include/geozl/gpu.h),
 described in the [GPU decoding guide](https://asterisk.coop/geozl/api-gpu.html).
-The kernels ship inside the library, as PTX for NVIDIA and Metal source for Apple,
-so it needs no CUDA toolkit. On NVIDIA it needs a Volta or newer GPU and a driver
+The library embeds PTX for CUDA, HIP source for AMD, Metal source for Apple and
+SPIR-V for Vulkan, so building needs no CUDA toolkit or ROCm. HIP needs ROCm 7
+or later at run time. CUDA needs a Volta or newer NVIDIA GPU and a driver
 for CUDA 12.2 or newer, since the PTX is built with CUDA 12.2 and a driver only
 loads PTX up to its own version.
 [Loading the embedded modules](https://asterisk.coop/geozl/slang.html#loading)
@@ -44,9 +46,9 @@ builds and tests the source builds.
 
 | Platform | Python package | GPU decode |
 |----------|----------------|------------|
-| Linux x86-64 | wheel on PyPI | NVIDIA, through CUDA |
+| Linux x86-64 | wheel on PyPI | CUDA, HIP and Vulkan |
 | macOS arm64 | wheel on PyPI | Apple GPUs, through Metal |
-| Linux arm64 | wheel on PyPI | NVIDIA, through CUDA, untested |
+| Linux arm64 | wheel on PyPI | CUDA (untested) and Vulkan |
 | Windows x86-64 | wheel on PyPI | no |
 | macOS x86-64, Windows arm64 | build from this repository | no |
 

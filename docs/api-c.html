@@ -213,7 +213,7 @@ size_t geozl_coeffs_pack(void *dst, size_t dstCapacity,
       <p>Reads a blob into <code>dst</code>, vectors back to back, and their lengths into <code>counts</code>. Returns 0 on success, 1 when <code>src</code> is not a GeoZL blob, -1 when it is invalid and -2 when a buffer is too small, with the sizes still written. Call with both buffers <code>NULL</code> to learn the sizes first.</p>
 
       <h2 class="part" id="c-gpu">GPU decode</h2>
-      <p>The decoder in <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/gpu.h" rel="noopener noreferrer"><code>geozl/gpu.h</code></a> writes frames into CUDA, Metal or Vulkan device memory. <a href="api-gpu.html">GPU decoding</a> walks through a full call, and this section lists the exact prototypes.</p>
+      <p>The decoder in <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/gpu.h" rel="noopener noreferrer"><code>geozl/gpu.h</code></a> writes frames into CUDA, HIP, Metal or Vulkan device memory. <code>GEOZL_GPU_DEVICE_HIP</code> is DLPack's <code>kDLROCM</code> (10). <a href="api-gpu.html">GPU decoding</a> walks through a full call, and this section lists the exact prototypes.</p>
 <pre><code class="language-c">#define GEOZL_GPU_DEVICE_CUDA 2     // DLPack device types
 #define GEOZL_GPU_DEVICE_VULKAN 7
 #define GEOZL_GPU_DEVICE_METAL 8
@@ -245,7 +245,7 @@ typedef struct {
   size_t bytes;
   void *stream;
 } GeozlGpuTarget;</code></pre>
-      <p>A <code>GeozlGpuFrame</code> is the compressed bytes and the exact size they decode to. A <code>GeozlGpuCopy</code> moves a window of <code>rows</code> × <code>width</code> samples from one decoded frame into the target, with offsets and strides in bytes. A <code>GeozlGpuTarget</code> names the device memory, the byte offset and writable bytes after it, and the stream the work joins, which on CUDA belongs to the device's primary context.</p>
+      <p>A <code>GeozlGpuFrame</code> is the compressed bytes and the exact size they decode to. A <code>GeozlGpuCopy</code> moves a window of <code>rows</code> × <code>width</code> samples from one decoded frame into the target, with offsets and strides in bytes. A <code>GeozlGpuTarget</code> names the device memory, the byte offset and writable bytes after it, and the stream the work joins, which on CUDA belongs to the device's primary context. On HIP, the memory is a HIP device pointer and the stream is a <code>hipStream_t</code>.</p>
 <pre><code class="proto language-c">int geozl_gpu_available(int deviceType);</code></pre>
       <p>Returns nonzero when this build drives the device type.</p>
 <pre><code class="proto language-c">GeozlGpu *geozl_gpu_create(int deviceType, int device, size_t threads,
@@ -259,9 +259,9 @@ void geozl_gpu_destroy(GeozlGpu *gpu);</code></pre>
                      size_t elementBytes, const GeozlGpuTarget *target,
                      const uint8_t forceHost[], uint8_t status[],
                      char *error, size_t errorCapacity);</code></pre>
-      <p>Decodes the frames and runs the copies into the target. Single-chunk <code>pfor</code> frames of 1- or 2-byte samples and <code>lanes</code> frames of 1-, 2- or 4-byte samples expand on the device, and the rest decode on the host and upload. <code>forceHost</code> is <code>NULL</code> or one byte per frame, nonzero to send that frame through the host. <code>status</code> is <code>NULL</code> or one byte per frame. With <code>NULL</code>, a frame that fails on the host fails the call. Otherwise its byte is set nonzero, its copies are skipped and the other frames decode. Failures found on the device still fail the call. The frames, their bytes, the copies and <code>forceHost</code> may be reused once the call returns. Frame and copy bounds are checked before the call waits on earlier work. On CUDA the target's allocation bounds are checked after. After a failure the target's contents are unspecified, and work queued by earlier calls may still write to it.</p>
+      <p>Decodes the frames and runs the copies into the target. Single-chunk <code>pfor</code> frames of 1- or 2-byte samples and <code>lanes</code> frames of 1-, 2- or 4-byte samples expand on the device, and the rest decode on the host and upload. <code>forceHost</code> is <code>NULL</code> or one byte per frame, nonzero to send that frame through the host. <code>status</code> is <code>NULL</code> or one byte per frame. With <code>NULL</code>, a frame that fails on the host fails the call. Otherwise its byte is set nonzero, its copies are skipped and the other frames decode. Failures found on the device still fail the call. The frames, their bytes, the copies and <code>forceHost</code> may be reused once the call returns. Frame and copy bounds are checked before the call waits on earlier work. On CUDA and HIP the target's allocation bounds are checked after. After a failure the target's contents are unspecified, and work queued by earlier calls may still write to it.</p>
 <pre><code class="proto language-c">int geozl_gpu_synchronize(GeozlGpu *gpu, char *error, size_t errorCapacity);</code></pre>
-      <p>Waits for queued work and reports its errors. On CUDA <code>geozl_gpu_decode</code> returns once work is queued, so keep the target alive until this returns. Metal and Vulkan finish before returning from decode.</p>
+      <p>Waits for queued work and reports its errors. On CUDA and HIP <code>geozl_gpu_decode</code> returns once work is queued, so keep the target and stream alive until this returns. Metal and Vulkan finish before returning from decode.</p>
 <pre><code class="proto language-c">GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes, char *error,
                                 size_t errorCapacity);
 void *geozl_gpu_pointer(const GeozlGpuMemory *memory);

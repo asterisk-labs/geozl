@@ -121,6 +121,8 @@ agreement, header endianness, coefficient blobs, multithreaded `wp_static` train
 `make -C gpu/proto check`. It checks `geozl_node_quant` against the 2d path, the frame
 size call and the compress bound.
 
+`make -C gpu/proto check-hip` runs the device tests on an AMD card.
+
 Test through the buffer or mask a kernel produces, not a value it returns, or the test
 only proves the function agrees with itself.
 

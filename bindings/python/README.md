@@ -38,8 +38,10 @@ tile through it. `geozl.lossless` and `geozl.lossy` hand you the individual node
 apart from `lanes` and `planar_zigzag_lanes`, to place in an OpenZL graph yourself, and `geozl.register_decoders` teaches a
 `DCtx` to read what they wrote.
 
-Prebuilt wheels are published for Linux x86-64 and arm64 with CUDA support,
-macOS arm64 with Metal support and Windows x86-64. Device decode needs a compatible GPU. A source install on
+Prebuilt wheels are published for Linux x86-64 with CUDA, HIP and Vulkan,
+Linux arm64 with CUDA and Vulkan, macOS arm64 with Metal and Windows x86-64.
+Use `geozl.GpuDecoder("hip")` on an AMD GPU with ROCm 7 or later. Device decode
+needs a compatible GPU. A source install on
 another platform has to build the native library first; see the build
 instructions in the repository.
 

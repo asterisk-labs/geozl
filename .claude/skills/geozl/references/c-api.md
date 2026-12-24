@@ -250,9 +250,13 @@ CMake project `core/` (C11, CMake 3.21+). Options:
 | `GEOZL_SANITIZE` | `OFF` | ASan and UBSan |
 | `GEOZL_WERROR` | `OFF` | warnings as errors on geozl targets |
 | `GEOZL_BUILD_FUZZERS` | `OFF` | libFuzzer harnesses (clang) |
-| `GEOZL_BUILD_GPU` | `OFF` | Metal on macOS, CUDA and Vulkan on Linux; requires `GEOZL_BUILD_FULL` |
+| `GEOZL_BUILD_GPU` | `OFF` | Metal on macOS, CUDA, HIP and Vulkan on Linux; requires `GEOZL_BUILD_FULL` |
 | `GEOZL_GPU_VULKAN` | `ON` on Linux, `OFF` on macOS | Enable Vulkan in a GPU build; macOS uses MoltenVK |
+| `GEOZL_GPU_HIP` | `ON` on x86-64 Linux, `OFF` elsewhere | Enable HIP in a GPU build; needs no ROCm to build |
 | `GEOZL_BUILD_WASM` | `OFF` | wasm64 JavaScript module; needs an Emscripten toolchain and `GEOZL_BUILD_FULL` |
+
+At run time, HIP loads `libamdhip64.so.7` and `libhiprtc.so.7` from ROCm 7 or
+later, also looking in `/opt/rocm/lib`.
 
 - Standalone builds produce a shared `geozl` and default to `Release`; a parent project
   that sets `BUILD_SHARED_LIBS=OFF` before `add_subdirectory` gets a static one. GeoZL
@@ -276,10 +280,12 @@ in between.
 
 ## 8. GPU batch decode
 
-`geozl/gpu.h` decodes frames into device memory. CUDA queues work on
+`geozl/gpu.h` decodes frames into device memory. `GEOZL_GPU_DEVICE_HIP` is
+DLPack's `kDLROCM` (10). CUDA and HIP queue work on
 `target->stream` without waiting for completion. A later call on that stream
 may report an earlier failure. Metal and Vulkan finish before returning and
-ignore the stream. `forceHost` is
+ignore the stream. On HIP, `target->stream` is a `hipStream_t` and target memory
+is a HIP device pointer. `forceHost` is
 `NULL` for automatic routing, or one byte per frame where a nonzero byte decodes
 that frame on the host. `status`, the argument before `error`, is `NULL` or one
 byte per frame. With it, a frame that fails on the host gets a nonzero byte, its
@@ -299,7 +305,7 @@ if (failed || synced)
 
 - Keep the target and stream alive until the queued work finishes. A later decode
   on the same stream need not wait for it. On CUDA the stream belongs to the
-  device's primary context.
+  device's primary context; on HIP it belongs to the device.
 - Frames, the bytes they point to, copies and `forceHost` may be reused once the
   call returns. Invalid arguments fail a call before it waits on or reports
   earlier work. After a failure the target's contents are unspecified, and work
@@ -318,10 +324,10 @@ if (failed || synced)
   on CUDA without memory pools. The decoder keeps two pinned staging arenas
   until destruction. They grow with the compressed and host-decoded bytes of a
   call, so bound them by the batch size.
-- On CUDA and Vulkan, whole-frame copies can decode straight into the target.
+- On CUDA, HIP and Vulkan, whole-frame copies can decode straight into the target.
   Other copies use `place`.
 - The GPU finds and checks the blocks of `planar>zigzag>pfor` frames, so a malformed
-  one fails the same call on Metal and Vulkan and, on CUDA, a later call or
+  one fails the same call on Metal and Vulkan and, on CUDA and HIP, a later call or
   `geozl_gpu_synchronize`.
 - Vulkan (`GEOZL_GPU_DEVICE_VULKAN`) opens its own `VkDevice`, so its targets
   must come from `geozl_gpu_alloc` on that device. Align `target->offset` for
