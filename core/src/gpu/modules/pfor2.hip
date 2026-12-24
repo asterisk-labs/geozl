@@ -1,14 +1,14 @@
 // Replaces Slang's CUDA prelude in generated HIP modules. On AMD wave64,
-// wave intrinsics operate on one 32-lane half of the wave.
-#include <hip/hip_runtime.h>
-#include <stdint.h>
-#include <string.h>
-
+// wave intrinsics operate on one 32-lane half of the wave. hipRTC includes
+// hip_runtime.h itself, but not the C headers.
 #define SLANG_CUDA_CALL __device__ __forceinline__
 
+typedef __SIZE_TYPE__ size_t;
+typedef __UINT32_TYPE__ uint32_t;
 typedef unsigned int uint;
 typedef unsigned short ushort;
 typedef unsigned char uchar;
+typedef unsigned long long ulonglong;
 typedef uint32_t WarpMask;
 
 template <typename T, size_t SIZE> struct FixedArray {
@@ -29,7 +29,7 @@ template <typename T> struct RWStructuredBuffer : StructuredBuffer<T> {};
 struct ByteAddressBuffer {
   template <typename T> SLANG_CUDA_CALL T Load(size_t i) const {
     T v;
-    memcpy(&v, (const char *)data + i, sizeof(T));
+    __builtin_memcpy(&v, (const char *)data + i, sizeof(T));
     return v;
   }
   const uint32_t *data;
@@ -39,30 +39,33 @@ struct ByteAddressBuffer {
 struct RWByteAddressBuffer {
   template <typename T> SLANG_CUDA_CALL T Load(size_t i) const {
     T v;
-    memcpy(&v, (const char *)data + i, sizeof(T));
+    __builtin_memcpy(&v, (const char *)data + i, sizeof(T));
     return v;
   }
   template <typename T> SLANG_CUDA_CALL void Store(size_t i, T v) const {
-    memcpy((char *)data + i, &v, sizeof(T));
+    __builtin_memcpy((char *)data + i, &v, sizeof(T));
   }
   uint32_t *data;
   size_t sizeInBytes;
 };
 
-SLANG_CUDA_CALL uint32_t geozl_ballot(uint32_t mask, int pred) {
-  return (uint32_t)(__ballot(pred) >> (__lane_id() & 32u)) & mask;
+// Slang builds lane masks with __ballot_sync inside if/else, where CUDA waits
+// for both branches and AMD sees only one. The masks are ignored here, and each
+// operation uses the lanes active when it runs.
+SLANG_CUDA_CALL uint32_t geozl_ballot(WarpMask, int pred) {
+  return (uint32_t)(__ballot(pred) >> (__lane_id() & 32u));
 }
-SLANG_CUDA_CALL bool geozl_any(uint32_t mask, int pred) {
+SLANG_CUDA_CALL bool geozl_any(WarpMask mask, int pred) {
   return geozl_ballot(mask, pred) != 0;
 }
-template <typename T> SLANG_CUDA_CALL T geozl_shfl(uint32_t, T v, int src) {
+template <typename T> SLANG_CUDA_CALL T geozl_shfl(WarpMask, T v, int src) {
   return __shfl(v, src, 32);
 }
 template <typename T>
-SLANG_CUDA_CALL T geozl_shfl_up(uint32_t, T v, unsigned d) {
+SLANG_CUDA_CALL T geozl_shfl_up(WarpMask, T v, unsigned d) {
   return __shfl_up(v, d, 32);
 }
-template <typename T> SLANG_CUDA_CALL T geozl_shfl_xor(uint32_t, T v, int m) {
+template <typename T> SLANG_CUDA_CALL T geozl_shfl_xor(WarpMask, T v, int m) {
   return __shfl_xor(v, m, 32);
 }
 
@@ -72,20 +75,23 @@ template <typename T> SLANG_CUDA_CALL T geozl_shfl_xor(uint32_t, T v, int m) {
 #define __shfl_up_sync geozl_shfl_up
 #define __shfl_xor_sync geozl_shfl_xor
 
-// One shuffle per lane in mask, so partial masks work.
+// One shuffle per active lane, so these also work inside a branch.
 template <typename T> SLANG_CUDA_CALL T _waveSum(WarpMask mask, T val) {
+  mask = geozl_ballot(mask, 1);
   T acc = 0;
   for (uint32_t r = mask; r; r &= r - 1)
     acc += __shfl(val, __ffs(r) - 1, 32);
   return acc;
 }
 template <typename T> SLANG_CUDA_CALL T _waveOr(WarpMask mask, T val) {
+  mask = geozl_ballot(mask, 1);
   T acc = 0;
   for (uint32_t r = mask; r; r &= r - 1)
     acc |= __shfl(val, __ffs(r) - 1, 32);
   return acc;
 }
 template <typename T> SLANG_CUDA_CALL T _wavePrefixSum(WarpMask mask, T val) {
+  mask = geozl_ballot(mask, 1);
   const uint32_t below = mask & ((1u << (__lane_id() & 31u)) - 1u);
   T acc = 0;
   for (uint32_t r = mask; r; r &= r - 1) {
@@ -100,7 +106,9 @@ template <typename T> SLANG_CUDA_CALL T _wavePrefixSum(WarpMask mask, T val) {
 template <typename T> SLANG_CUDA_CALL T _slang_select(bool c, T a, T b) {
   return c ? a : b;
 }
+SLANG_CUDA_CALL uint4 make_uint4(uint v) { return make_uint4(v, v, v, v); }
 SLANG_CUDA_CALL uint32_t U32_countbits(uint32_t v) { return __popc(v); }
+SLANG_CUDA_CALL uint32_t U32_firstbitlow(uint32_t v) { return __ffs(v) - 1; }
 SLANG_CUDA_CALL uint32_t U32_min(uint32_t a, uint32_t b) {
   return a < b ? a : b;
 }
