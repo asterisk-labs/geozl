@@ -3,6 +3,7 @@
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-BSD--3--Clause-2b8a3e?style=flat-square" alt="License BSD-3-Clause"/></a>
     <a href="https://github.com/asterisk-labs/geozl/actions/workflows/ci.yml"><img src="https://github.com/asterisk-labs/geozl/actions/workflows/ci.yml/badge.svg?event=push" alt="CI"/></a>
+    <a href="https://github.com/asterisk-labs/geozl/actions/workflows/gpu.yml"><img src="https://github.com/asterisk-labs/geozl/actions/workflows/gpu.yml/badge.svg?event=push" alt="GPU tests"/></a>
     <img src="coverage.svg" alt="Coverage"/>
     <a href="https://pypi.org/project/geozl"><img src="https://img.shields.io/pypi/v/geozl?label=python&logo=python&logoColor=white&color=3776AB&style=flat-square" alt="Python"/></a>
     <a href="https://asterisk-labs.r-universe.dev/geozl"><img src="https://asterisk-labs.r-universe.dev/badges/geozl" alt="R-universe"/></a>
