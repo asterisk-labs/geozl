@@ -367,8 +367,8 @@ static void synchronize_expect(const Run *run, const char *step,
         want);
 }
 
-// CUDA reports a refusal from the call two later, Metal from the call itself,
-// and either reports it once.
+// CUDA and HIP report a refusal two calls later, Metal and Vulkan in the same
+// call. Each reports it once.
 static void check_refusal(const Run *run) {
   refuse = 1;
   decode_expect(run, "a refused call", 2, run->deferred ? NULL : REFUSED);
@@ -379,7 +379,8 @@ static void check_refusal(const Run *run) {
   synchronize_expect(run, "synchronize", NULL);
 }
 
-// A failed wait is reported once. CUDA marks it as earlier in a later call.
+// A failed wait is reported once. CUDA and HIP mark it as earlier in a later
+// call.
 static void check_failed_wait(const Run *run) {
   failWait = 1;
   decode_expect(run, "a call whose wait fails", 2,

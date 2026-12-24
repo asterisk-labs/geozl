@@ -127,7 +127,7 @@ for (size_t i = 0; i &lt; TILES; ++i)
       <p>Copies run in parallel, so no two may write the same target sample. The decoder does not check that, as <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/gpu.h#L32-L36" rel="noopener noreferrer"><code>gpu.h</code> says</a>. It does <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/gpu/decode.c#L558-L583" rel="noopener noreferrer">reject a copy</a> that reaches outside its frame or the target.</p>
       <p>A <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/gpu.h#L49-L60" rel="noopener noreferrer"><code>GeozlGpuTarget</code></a> describes the writable part of a device buffer and carries a stream. CUDA, HIP and Metal can use a buffer owned by your framework. On CUDA and HIP, pass that framework's stream so its next kernel runs after decode without a host wait. CUDA streams belong to the device's primary context; <code>target-&gt;stream</code> is a <code>hipStream_t</code> on HIP. <code>NULL</code> selects the default stream. Metal and Vulkan ignore it.</p>
       <pre><code class="language-c">GeozlGpuTarget target = {
-    .memory = (void *)(uintptr_t)batch, // the tensor's CUDA or Metal handle
+    .memory = (void *)(uintptr_t)batch, // the tensor's CUDA, HIP or Metal handle
     .offset = 0,
     .bytes = TILES * WINDOW * WINDOW * SAMPLE,
     .stream = stream,                   // the framework's stream, or NULL

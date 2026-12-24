@@ -1426,7 +1426,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
               &dispatch, 1, target->stream, error, errorCapacity) != 0)
       goto done;
   }
-  // Metal completes inline. CUDA and HIP report through a later wait.
+  // Metal and Vulkan finish here. CUDA and HIP report through a later wait.
   if (!has_streams(gpu->backend) &&
       finish_wave(gpu, wave, 0, 1, error, errorCapacity) != 0)
     goto done;
