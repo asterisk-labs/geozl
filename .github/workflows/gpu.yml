@@ -27,23 +27,53 @@ permissions:
 concurrency: gpu
 
 jobs:
-  cards:
+  start:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
+    env: &private
       GH_TOKEN: ${{ secrets.GPU_CI_TOKEN }}
       API: repos/asterisk-labs-ci/runner-probe/actions
+    outputs:
+      run: ${{ steps.dispatch.outputs.run }}
     steps:
       # The run id is in the reply since API version 2026-03-10.
-      - run: |
+      - id: dispatch
+        run: |
           id=$(gh api "$API/workflows/gpu.yml/dispatches" \
             -H 'X-GitHub-Api-Version: 2026-03-10' \
             -f ref=main -f "inputs[commit]=$GITHUB_SHA" --jq .workflow_run_id)
-          until [ "$(gh api "$API/runs/$id" --jq .status)" = completed ]; do
+          echo "run=$id" >> "$GITHUB_OUTPUT"
+
+  # Show each private card as a public check.
+  card:
+    needs: start
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { job: t4-linux, name: 'NVIDIA T4 Linux (CUDA, Vulkan)' }
+          - { job: t4-windows, name: 'NVIDIA T4 Windows (CUDA, Vulkan)' }
+          - { job: radeon, name: 'AMD Radeon Linux (HIP, Vulkan)' }
+          - { job: intel, name: 'Intel Linux (Vulkan)' }
+    env: *private
+    steps:
+      # Stop too if the private run ends without this job.
+      - env:
+          RUN: ${{ needs.start.outputs.run }}
+          JOB: ${{ matrix.job }}
+        run: |
+          card() {
+            gh api "$API/runs/$RUN/jobs" --jq ".jobs[] | select(.name == \"$JOB\") | $1"
+          }
+          until [ "$(card .status)" = completed ] ||
+            [ "$(gh api "$API/runs/$RUN" --jq .status)" = completed ]; do
             sleep 30
           done
-          gh api "$API/runs/$id/jobs" --jq '.jobs[] | "\(.name) \(.conclusion)"'
-          [ "$(gh api "$API/runs/$id" --jq .conclusion)" = success ]
+          result=$(card '"\(.conclusion) \(.html_url)"')
+          echo "$result"
+          [[ $result == success* ]]
 
   # Not on push yet. GitHub's Mac has a virtual GPU that may not run our kernels.
   metal:
