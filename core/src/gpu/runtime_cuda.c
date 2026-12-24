@@ -1,163 +1,86 @@
-#include "platform.h"
-#include "runtime_internal.h"
+#include "cuda_api.h"
 
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
-typedef int CUresult;
-typedef int CUdevice;
-typedef unsigned long long CUdeviceptr;
-typedef struct CUctx_st *CUcontext;
-typedef struct CUmod_st *CUmodule;
-typedef struct CUfunc_st *CUfunction;
-typedef struct CUstream_st *CUstream;
-typedef struct CUevent_st *CUevent;
-typedef struct CUmemPoolHandle_st *CUmemoryPool;
-typedef int CUjit_option;
+// runtime_hip.c includes this file and brings its own version of this block.
+#ifndef GEOZL_HIP
 
-// Copy of CUmemPoolProps, since this file does not include cuda.h.
-typedef struct {
-  int allocType;
-  int handleTypes;
-  int locationType;
-  int locationId;
-  void *win32SecurityAttributes;
-  unsigned char reserved[64];
-} CudaPoolProps;
-
-#define CUDA_SUCCESS 0
-#define CU_STREAM_NON_BLOCKING 1
-#define CU_EVENT_DEFAULT 0
-#define CU_EVENT_DISABLE_TIMING 2
-#define CU_DEVICE_ATTRIBUTE_MAX_THREADS_PER_BLOCK 1
-#define CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_X 5
-#define CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_Y 6
-#define CU_FUNC_ATTRIBUTE_MAX_THREADS_PER_BLOCK 0
 #define CU_JIT_ERROR_LOG_BUFFER 5
 #define CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES 6
-#define CU_DEVICE_ATTRIBUTE_MEMORY_POOLS_SUPPORTED 115
-#define CU_MEM_ALLOCATION_TYPE_PINNED 1
-#define CU_MEM_LOCATION_TYPE_DEVICE 1
-#define CU_MEMPOOL_ATTR_RELEASE_THRESHOLD 4
 
-#define CU_API(X)                                                              \
-  X(cuInit, "cuInit", CUresult, (unsigned))                                    \
-  X(cuGetErrorString, "cuGetErrorString", CUresult, (CUresult, const char **)) \
-  X(cuDeviceGet, "cuDeviceGet", CUresult, (CUdevice *, int))                   \
-  X(cuDeviceGetName, "cuDeviceGetName", CUresult, (char *, int, CUdevice))     \
-  X(cuDeviceGetAttribute, "cuDeviceGetAttribute", CUresult,                    \
-    (int *, int, CUdevice))                                                    \
-  X(cuDevicePrimaryCtxRetain, "cuDevicePrimaryCtxRetain", CUresult,            \
+#define CU_ONLY_API(X)                                                         \
+  X(cuDevicePrimaryCtxRetain, "cuDevicePrimaryCtxRetain", ,                    \
     (CUcontext *, CUdevice))                                                   \
-  X(cuDevicePrimaryCtxRelease, "cuDevicePrimaryCtxRelease_v2", CUresult,       \
-    (CUdevice))                                                                \
-  X(cuCtxPushCurrent, "cuCtxPushCurrent_v2", CUresult, (CUcontext))            \
-  X(cuCtxPopCurrent, "cuCtxPopCurrent_v2", CUresult, (CUcontext *))            \
-  X(cuModuleLoadDataEx, "cuModuleLoadDataEx", CUresult,                        \
-    (CUmodule *, const void *, unsigned, CUjit_option *, void **))             \
-  X(cuModuleUnload, "cuModuleUnload", CUresult, (CUmodule))                    \
-  X(cuModuleGetFunction, "cuModuleGetFunction", CUresult,                      \
-    (CUfunction *, CUmodule, const char *))                                    \
-  X(cuModuleGetGlobal, "cuModuleGetGlobal_v2", CUresult,                       \
-    (CUdeviceptr *, size_t *, CUmodule, const char *))                         \
-  X(cuFuncGetAttribute, "cuFuncGetAttribute", CUresult,                        \
-    (int *, int, CUfunction))                                                  \
-  X(cuMemHostAlloc, "cuMemHostAlloc", CUresult, (void **, size_t, unsigned))   \
-  X(cuMemFreeHost, "cuMemFreeHost", CUresult, (void *))                        \
-  X(cuMemAlloc, "cuMemAlloc_v2", CUresult, (CUdeviceptr *, size_t))            \
-  X(cuMemFree, "cuMemFree_v2", CUresult, (CUdeviceptr))                        \
-  X(cuMemGetAddressRange, "cuMemGetAddressRange_v2", CUresult,                 \
-    (CUdeviceptr *, size_t *, CUdeviceptr))                                    \
-  X(cuMemcpyHtoDAsync, "cuMemcpyHtoDAsync_v2", CUresult,                       \
-    (CUdeviceptr, const void *, size_t, CUstream))                             \
-  X(cuMemcpyDtoH, "cuMemcpyDtoH_v2", CUresult, (void *, CUdeviceptr, size_t))  \
-  X(cuMemcpyDtoHAsync, "cuMemcpyDtoHAsync_v2", CUresult,                       \
-    (void *, CUdeviceptr, size_t, CUstream))                                   \
-  X(cuStreamCreate, "cuStreamCreate", CUresult, (CUstream *, unsigned))        \
-  X(cuStreamDestroy, "cuStreamDestroy_v2", CUresult, (CUstream))               \
-  X(cuStreamSynchronize, "cuStreamSynchronize", CUresult, (CUstream))          \
-  X(cuEventCreate, "cuEventCreate", CUresult, (CUevent *, unsigned))           \
-  X(cuEventDestroy, "cuEventDestroy_v2", CUresult, (CUevent))                  \
-  X(cuEventRecord, "cuEventRecord", CUresult, (CUevent, CUstream))             \
-  X(cuEventSynchronize, "cuEventSynchronize", CUresult, (CUevent))             \
-  X(cuEventElapsedTime, "cuEventElapsedTime", CUresult,                        \
-    (float *, CUevent, CUevent))                                               \
-  X(cuLaunchKernel, "cuLaunchKernel", CUresult,                                \
-    (CUfunction, unsigned, unsigned, unsigned, unsigned, unsigned, unsigned,   \
-     unsigned, CUstream, void **, void **))
+  X(cuDevicePrimaryCtxRelease, "cuDevicePrimaryCtxRelease_v2", , (CUdevice))   \
+  X(cuCtxPushCurrent, "cuCtxPushCurrent_v2", , (CUcontext))                    \
+  X(cuCtxPopCurrent, "cuCtxPopCurrent_v2", , (CUcontext *))                    \
+  X(cuModuleLoadDataEx, "cuModuleLoadDataEx", ,                                \
+    (CUmodule *, const void *, unsigned, CUjit_option *, void **))
 
-// Memory pool calls. When the driver lacks them, each program keeps a few
-// freed buffers to reuse, its spares.
-#define CU_POOL_API(X)                                                         \
-  X(cuCtxSynchronize, "cuCtxSynchronize", CUresult, (void))                    \
-  X(cuMemPoolCreate, "cuMemPoolCreate", CUresult,                              \
-    (CUmemoryPool *, const CudaPoolProps *))                                   \
-  X(cuMemPoolDestroy, "cuMemPoolDestroy", CUresult, (CUmemoryPool))            \
-  X(cuMemPoolSetAttribute, "cuMemPoolSetAttribute", CUresult,                  \
-    (CUmemoryPool, int, void *))                                               \
-  X(cuMemAllocFromPoolAsync, "cuMemAllocFromPoolAsync", CUresult,              \
-    (CUdeviceptr *, size_t, CUmemoryPool, CUstream))                           \
-  X(cuMemFreeAsync, "cuMemFreeAsync", CUresult, (CUdeviceptr, CUstream))
+CU_ONLY_API(DRIVER_DECLARE)
+static const DriverEntry cudaOnlyApi[] = {CU_ONLY_API(DRIVER_ENTRY)};
 
-#define CU_DECLARE(name, symbol, result, args) static result(*name) args;
-CU_API(CU_DECLARE)
-CU_POOL_API(CU_DECLARE)
+static int load_backend_api(void *library, char *error, size_t errorCapacity) {
+  return load_entries(library, DRIVER_LIBRARY, cudaOnlyApi,
+                      DRIVER_COUNT(cudaOnlyApi), error, errorCapacity);
+}
+
+// The JIT log names the PTX feature a too-old driver rejects.
+static int load_module(CUmodule *module, void **code, const void *source,
+                       size_t sourceSize, char *error, size_t errorCapacity) {
+  (void)code;
+  char *ptx = malloc(sourceSize + 1);
+  if (ptx == NULL)
+    return geozl_gpu_error(error, errorCapacity, "out of memory");
+  memcpy(ptx, source, sourceSize);
+  ptx[sourceSize] = 0;
+  char log[512] = {0};
+  CUjit_option options[] = {CU_JIT_ERROR_LOG_BUFFER,
+                            CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES};
+  void *values[] = {log, (void *)(uintptr_t)sizeof(log)};
+  const CUresult result = cuModuleLoadDataEx(module, ptx, 2, options, values);
+  free(ptx);
+  if (result == CUDA_SUCCESS)
+    return 0;
+  cuda_ok(result, "cuModuleLoadDataEx", error, errorCapacity);
+  append_log(log, error, errorCapacity);
+  *module = NULL;
+  return 1;
+}
+
+#endif // GEOZL_HIP
+
 static int cudaPools;
-
-static void *cudaLibrary;
+static int cudaLoaded;
 static pthread_mutex_t cudaLoadMutex = PTHREAD_MUTEX_INITIALIZER;
 
 static int load_driver_locked(char *error, size_t errorCapacity) {
-  if (cudaLibrary != NULL)
+  if (cudaLoaded)
     return 0;
-  void *library = dlopen(CUDA_LIBRARY, RTLD_NOW | RTLD_LOCAL);
+  void *library = open_library(DRIVER_LIBRARY, cudaApi, DRIVER_COUNT(cudaApi),
+                               error, errorCapacity);
   if (library == NULL)
-    return geozl_gpu_error(error, errorCapacity, "no NVIDIA driver: %s",
-                           dlerror());
-#define CU_RESOLVE(name, symbol, result, args)                                 \
-  do {                                                                         \
-    void *address = dlsym(library, symbol);                                    \
-    if (address == NULL) {                                                     \
-      dlclose(library);                                                        \
-      return geozl_gpu_error(error, errorCapacity, "libcuda lacks %s",         \
-                             symbol);                                          \
-    }                                                                          \
-    memcpy(&name, &address, sizeof(address));                                  \
-  } while (0);
-  CU_API(CU_RESOLVE)
-#undef CU_RESOLVE
-  cudaPools = 1;
-#define CU_RESOLVE_POOL(name, symbol, result, args)                            \
-  do {                                                                         \
-    void *address = dlsym(library, symbol);                                    \
-    cudaPools &= address != NULL;                                              \
-    memcpy(&name, &address, sizeof(address));                                  \
-  } while (0);
-  CU_POOL_API(CU_RESOLVE_POOL)
-#undef CU_RESOLVE_POOL
-  cudaLibrary = library;
+    return 1;
+  if (load_backend_api(library, error, errorCapacity) != 0) {
+    dlclose(library);
+    return 1;
+  }
+  cudaPools = DRIVER_POOLS;
+  for (size_t i = 0; i < DRIVER_COUNT(cudaPoolApi); ++i)
+    cudaPools &= driver_entry(library, &cudaPoolApi[i]);
+  cudaLoaded = 1;
   return 0;
 }
 
 static int load_driver(char *error, size_t errorCapacity) {
   if (pthread_mutex_lock(&cudaLoadMutex) != 0)
-    return geozl_gpu_error(error, errorCapacity, "cannot lock the CUDA loader");
+    return geozl_gpu_error(error, errorCapacity,
+                           "cannot lock the " DRIVER_NAME " loader");
   const int failed = load_driver_locked(error, errorCapacity);
   pthread_mutex_unlock(&cudaLoadMutex);
   return failed;
-}
-
-static int cuda_ok(CUresult result, const char *operation, char *error,
-                   size_t errorCapacity) {
-  if (result == CUDA_SUCCESS)
-    return 1;
-  const char *message = NULL;
-  if (cuGetErrorString != NULL)
-    cuGetErrorString(result, &message);
-  geozl_gpu_error(error, errorCapacity, "%s: %s", operation,
-                  message == NULL ? "CUDA error" : message);
-  return 0;
 }
 
 typedef struct {
@@ -177,6 +100,8 @@ typedef struct {
   CUdevice device;
   CUcontext context;
   CUmodule module;
+  // HIP code object kept until the module unloads.
+  void *code;
   CUfunction kernels[GEOZL_GPU_MAX_KERNELS];
   CUdeviceptr params;
   size_t paramsSize;
@@ -354,34 +279,8 @@ static void cuda_program_destroy(GeozlGpuProgram *base) {
     }
     cuDevicePrimaryCtxRelease(program->device);
   }
+  free(program->code);
   free(program);
-}
-
-// The JIT log names the PTX feature a too-old driver rejects.
-static int load_module(CudaProgram *program, const void *module,
-                       size_t moduleSize, char *error, size_t errorCapacity) {
-  char *ptx = malloc(moduleSize + 1);
-  if (ptx == NULL)
-    return geozl_gpu_error(error, errorCapacity, "out of memory");
-  memcpy(ptx, module, moduleSize);
-  ptx[moduleSize] = 0;
-  char log[512] = {0};
-  CUjit_option options[] = {CU_JIT_ERROR_LOG_BUFFER,
-                            CU_JIT_ERROR_LOG_BUFFER_SIZE_BYTES};
-  void *values[] = {log, (void *)(uintptr_t)sizeof(log)};
-  const CUresult result =
-      cuModuleLoadDataEx(&program->module, ptx, 2, options, values);
-  free(ptx);
-  if (result == CUDA_SUCCESS)
-    return 0;
-  cuda_ok(result, "cuModuleLoadDataEx", error, errorCapacity);
-  log[strcspn(log, "\n")] = 0;
-  if (log[0] != 0 && error != NULL && errorCapacity != 0) {
-    const size_t used = strlen(error);
-    snprintf(error + used, errorCapacity - used, ": %s", log);
-  }
-  program->module = NULL;
-  return 1;
 }
 
 static GeozlGpuProgram *cuda_program_create(const void *module,
@@ -424,7 +323,7 @@ static GeozlGpuProgram *cuda_program_create(const void *module,
   }
   if (maxGridX <= 0 || maxGridY <= 0 || maxThreads <= 0) {
     geozl_gpu_error(error, errorCapacity,
-                    "CUDA device reports invalid launch limits");
+                    DRIVER_NAME " device reports invalid launch limits");
     cuda_program_destroy(&program->base);
     return NULL;
   }
@@ -440,7 +339,8 @@ static GeozlGpuProgram *cuda_program_create(const void *module,
     cuda_program_destroy(&program->base);
     return NULL;
   }
-  if (load_module(program, module, moduleSize, error, errorCapacity) != 0) {
+  if (load_module(&program->module, &program->code, module, moduleSize, error,
+                  errorCapacity) != 0) {
     pop_context(NULL, 0);
     cuda_program_destroy(&program->base);
     return NULL;
@@ -547,8 +447,8 @@ static int acquire(CudaProgram *program, size_t bytes, CUstream stream,
   return 1;
 }
 
-static void release(CudaProgram *program, CUdeviceptr pointer,
-                    size_t capacity, CUstream stream) {
+static void release(CudaProgram *program, CUdeviceptr pointer, size_t capacity,
+                    CUstream stream) {
   if (program->pool == NULL)
     release_device(program, pointer, capacity);
   else
@@ -628,7 +528,8 @@ static GeozlGpuBatch *cuda_batch_create(GeozlGpuProgram *base,
   CudaProgram *program = (CudaProgram *)base;
   if (program->paramsSize != bufferCount * sizeof(SlangBuffer)) {
     geozl_gpu_error(error, errorCapacity,
-                    "CUDA module declares %zu bytes of buffers, need %zu",
+                    DRIVER_NAME
+                    " module declares %zu bytes of buffers, need %zu",
                     program->paramsSize, bufferCount * sizeof(SlangBuffer));
     return NULL;
   }
@@ -650,12 +551,14 @@ static GeozlGpuBatch *cuda_batch_create(GeozlGpuProgram *base,
     if (buffers[i].alias < 0 && (buffers[i].flags & GEOZL_GPU_COPY_IN) != 0) {
       unstaged |= buffers[i].staging == NULL;
       if (buffers[i].bytes > SIZE_MAX - 255) {
-        geozl_gpu_error(error, errorCapacity, "CUDA input %zu is too large", i);
+        geozl_gpu_error(error, errorCapacity,
+                        DRIVER_NAME " input %zu is too large", i);
         goto fail;
       }
       const size_t padded = (buffers[i].bytes + 255) & ~(size_t)255;
       if (padded > SIZE_MAX - batch->inputBytes) {
-        geozl_gpu_error(error, errorCapacity, "CUDA inputs are too large");
+        geozl_gpu_error(error, errorCapacity,
+                        DRIVER_NAME " inputs are too large");
         goto fail;
       }
       batch->inputOffsets[i] = batch->inputBytes;
@@ -678,8 +581,8 @@ static GeozlGpuBatch *cuda_batch_create(GeozlGpuProgram *base,
   return &batch->base;
 
 fail:
-  cuda_batch_destroy(&batch->base);
   pop_context(NULL, 0);
+  cuda_batch_destroy(&batch->base);
   return NULL;
 }
 
@@ -695,7 +598,8 @@ static int cuda_dispatches_fit(const GeozlGpuProgram *base,
         dispatch->threads > program->maxThreadsPerBlock ||
         dispatch->threads > program->maxThreads[dispatch->kernel])
       return geozl_gpu_error(error, errorCapacity,
-                             "CUDA dispatch %zu exceeds device limits", i);
+                             DRIVER_NAME " dispatch %zu exceeds device limits",
+                             i);
   }
   return 0;
 }
@@ -979,10 +883,9 @@ static GeozlGpuMemory *cuda_memory_create_on(GeozlGpuProgram *base,
   if (!push_context(program->context, error, errorCapacity))
     return NULL;
   CUdeviceptr pointer = 0;
-  const int failed =
-      !cuda_ok(cuMemAllocFromPoolAsync(&pointer, bytes, program->pool,
-                                       (CUstream)stream),
-               "cuMemAllocFromPoolAsync", error, errorCapacity);
+  const int failed = !cuda_ok(
+      cuMemAllocFromPoolAsync(&pointer, bytes, program->pool, (CUstream)stream),
+      "cuMemAllocFromPoolAsync", error, errorCapacity);
   GeozlGpuMemory *memory =
       failed ? NULL : new_memory(program, pointer, 1, error, errorCapacity);
   if (!failed && memory == NULL)
@@ -1021,7 +924,7 @@ static GeozlGpuMemory *cuda_memory_wrap(GeozlGpuProgram *base, void *data,
     return NULL;
   if (bytes > size - (size_t)(pointer - start)) {
     geozl_gpu_error(error, errorCapacity,
-                    "wrapped memory exceeds its CUDA allocation");
+                    "wrapped memory exceeds its " DRIVER_NAME " allocation");
     return NULL;
   }
   return new_memory(program, pointer, 0, error, errorCapacity);
@@ -1058,8 +961,13 @@ static int cuda_memory_download(const GeozlGpuMemory *base, void *dst,
   return failed;
 }
 
+#ifdef GEOZL_HIP
+const GeozlGpuBackendOps geozl_gpu_hip_ops = {
+    .name = "hip",
+#else
 const GeozlGpuBackendOps geozl_gpu_cuda_ops = {
     .name = "cuda",
+#endif
     .program_create = cuda_program_create,
     .program_destroy = cuda_program_destroy,
     .program_device = cuda_program_device,
