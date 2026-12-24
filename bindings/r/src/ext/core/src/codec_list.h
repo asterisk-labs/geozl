@@ -16,9 +16,7 @@
   X(WP_STATIC, 0)                                                              \
   X(NODATA, 0)                                                                 \
   X(PFOR, 0)                                                                   \
-  X(PLANAR_ZIGZAG, 0)                                                          \
   X(PLANAR_ZIGZAG_PFOR, 0)                                                     \
-  X(MED_ZIGZAG, 0)                                                             \
   X(PLANAR_ZIGZAG_LANES, 0)                                                    \
   X(LANES, 0)                                                                  \
   X(QUANT_LINEAR, 1)                                                           \

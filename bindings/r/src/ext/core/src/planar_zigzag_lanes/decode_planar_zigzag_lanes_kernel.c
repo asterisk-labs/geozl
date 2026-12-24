@@ -1,7 +1,7 @@
 #include "decode_planar_zigzag_lanes_kernel.h"
 
 #include "common/raster.h"
-#include "planar_zigzag/decode_planar_zigzag_kernel.h"
+#include "planar/decode_planar_kernel.h"
 
 #include <stdint.h>
 
@@ -12,7 +12,7 @@
       T z = 0;                                                                 \
       for (size_t k = 0; k < sizeof(T); ++k)                                   \
         z = (T)(z | ((T)lanes[k * nbElts + i] << (8 * k)));                    \
-      d[i] = z;                                                                \
+      d[i] = (T)((z >> 1) ^ (T)(0 - (z & 1)));                                 \
     }                                                                          \
   } while (0)
 
@@ -45,7 +45,7 @@ int planar_zigzag_lanes_join(void *dst, const uint8_t *lanes,
   uint8_t *base = (uint8_t *)dst;
   for (uint32_t plane = 0; plane < planes; ++plane) {
     uint8_t *p = base + (size_t)plane * planeElts * eltWidth;
-    if (planar_zigzag_decode(p, p, width, planeElts, eltWidth) != 0)
+    if (planar_decode(p, p, width, planeElts, eltWidth) != 0)
       return 1;
   }
   return 0;

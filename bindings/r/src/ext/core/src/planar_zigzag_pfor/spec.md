@@ -8,9 +8,8 @@ before it.
 
 Planar prediction restarts at the top of every band of rows and at the left
 edge of every strip of a band, and the PFOR blocks are two-dimensional tiles of
-a band, so the payload is not what `planar_zigzag` followed by `pfor` writes.
-Those two remain codecs of their own, and a low-level graph may still chain
-them.
+a band. The payload differs from separate `planar`, Zigzag and `pfor` nodes.
+A low-level graph may still chain those three.
 
 ## Selection
 
@@ -80,7 +79,7 @@ boundaries inside a strip. Arithmetic wraps at the element width:
 
     residual = sample - (W + N - NW)
 
-Each residual is Zigzag mapped as in `planar_zigzag` (CTID `0x72D70F`):
+Each residual is mapped with Zigzag.
 
     encoded = (residual << 1) ^ sign_mask(residual)
 
@@ -126,9 +125,8 @@ One numeric stream with the header's element count and element width.
 
 ## Relation to the other codecs
 
-`planar` stops after the predictor and `planar_zigzag` after the Zigzag
-mapping; both hand a numeric stream to whatever follows. This codec goes to the
-end and emits the serial stream itself.
+`planar` stops after the predictor and hands a numeric stream to whatever
+follows. This codec goes to the end and emits the serial stream itself.
 
 Restarting the prediction every 16 rows costs a little on smooth data, and
 restarting it every 1024 columns costs far less, 0.02% of the payload of one

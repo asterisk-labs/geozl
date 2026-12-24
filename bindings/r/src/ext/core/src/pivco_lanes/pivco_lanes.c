@@ -221,6 +221,10 @@ ZL_Report geozl_pivco_lanes_decode(ZL_Decoder *decoder,
       ZL_PivCoHuffmanDecode_scratchBytes(header->count, header->blockSize);
   uint8_t *scratch = ZL_Decoder_getScratchSpace(decoder, scratchSize);
   ZL_ERR_IF_NULL(scratch, allocation);
+  // Touch each page before AVX-512 masked loads to avoid slow reads from
+  // untouched scratch pages.
+  for (size_t i = 0; i < scratchSize; i += 4096)
+    scratch[i] = 0;
 
   size_t weightsOffset = 0;
   size_t bitsOffset = 0;

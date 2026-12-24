@@ -220,6 +220,7 @@ if(GEOZL_BUILD_FULL)
         ${GEOZL_BINDINGS}
         ${GEOZL_KERNELS}
         src/2d/2d.c
+        src/2d/dctx_pool.c
         src/encoder_registry.c
         src/decoder_registry.c)
     add_library(geozl::geozl ALIAS geozl)
