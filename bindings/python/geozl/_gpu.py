@@ -10,7 +10,7 @@ from ._error import GeoZLError
 from ._ffi import _load_lib_full, _ptr, ffi
 
 # These device types use the DLPack values from geozl/gpu.h.
-_DEVICES = {"cuda": 2, "vulkan": 7, "metal": 8}
+_DEVICES = {"cuda": 2, "vulkan": 7, "metal": 8, "hip": 10}
 _ROW = 1 << 31  # Keep each copy's width below the uint32 limit.
 _SAMPLES = (1 << 32) - 1  # Largest sample count one call can address.
 
@@ -30,8 +30,8 @@ def _error(err: Any) -> str:
 class GpuDecoder:
     """Decode frames on a GPU and return flat NumPy arrays.
 
-    Choose ``"vulkan"``, ``"cuda"`` or ``"metal"`` with ``device`` and select
-    a device with ``index``. Vulkan can reach supported integrated and
+    Choose ``"vulkan"``, ``"cuda"``, ``"hip"`` or ``"metal"`` with ``device``
+    and select a device with ``index``. Vulkan can reach supported integrated and
     discrete GPUs. Frames without a GPU path decode on up to ``threads`` host
     threads before their samples are copied to the device.
 
@@ -48,7 +48,7 @@ class GpuDecoder:
                  threads: int = 1, max_batch_bytes: int = 256 << 20,
                  verify: bool = True) -> None:
         if device not in _DEVICES:
-            raise ValueError(f"device must be cuda, metal or vulkan, got "
+            raise ValueError("device must be cuda, hip, metal or vulkan, got "
                              f"{device!r}")
         if not isinstance(verify, (bool, np.bool_)):
             raise TypeError("verify must be a boolean")

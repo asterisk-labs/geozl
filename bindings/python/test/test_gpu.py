@@ -1,6 +1,6 @@
 """GpuDecoder against geozl.decompress, on whatever GPU the build reaches.
 
-GEOZL_TEST_GPU=vulkan, cuda or metal picks the backend and fails when it is
+GEOZL_TEST_GPU=vulkan, cuda, hip or metal picks the backend and fails when it is
 missing. Without it the test uses the first backend that opens and skips when
 none does.
 """
@@ -34,7 +34,7 @@ def decoder():
     if _WANTED:
         gpu = geozl.GpuDecoder(_WANTED)
     else:
-        gpu = next(filter(None, map(_open, ("metal", "cuda", "vulkan"))), None)
+        gpu = next(filter(None, map(_open, ("metal", "cuda", "hip", "vulkan"))), None)
         if gpu is None:
             pytest.skip("no GPU backend opens in this build")
     yield gpu
@@ -78,9 +78,9 @@ def test_matches_the_cpu_decoder(decoder, method, dtype):
 
 def test_splits_requests_above_the_batch_limit():
     if _WANTED is None and not any(map(geozl._ffi._load_lib_full().geozl_gpu_available,
-                                       (2, 7, 8))):
+                                       (2, 7, 8, 10))):
         pytest.skip("no GPU backend in this build")
-    device = _WANTED or next((d for d in ("metal", "cuda", "vulkan")
+    device = _WANTED or next((d for d in ("metal", "cuda", "hip", "vulkan")
                               if _open(d)), None)
     if device is None:
         pytest.skip("no GPU backend opens in this build")
@@ -155,7 +155,7 @@ def test_refuses_bad_arguments():
 
 
 def test_close_is_final():
-    device = _WANTED or next((d for d in ("metal", "cuda", "vulkan") if _open(d)),
+    device = _WANTED or next((d for d in ("metal", "cuda", "hip", "vulkan") if _open(d)),
                              None)
     if device is None:
         pytest.skip("no GPU backend opens in this build")
