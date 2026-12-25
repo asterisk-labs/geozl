@@ -30,7 +30,7 @@ static void check_width(size_t width) {
   enum { count = 257 };
   uint8_t source[count * 8];
   uint8_t lanes[count * 8];
-  uint8_t decoded[count * 8];
+  uint64_t decoded[count];
   for (size_t i = 0; i < count * width; ++i)
     source[i] = (uint8_t)(i * 131u + i / 7u);
   memset(lanes, 0, sizeof(lanes));

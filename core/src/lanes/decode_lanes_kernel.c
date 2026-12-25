@@ -2,16 +2,14 @@
 
 #include "common/raster.h"
 
-#include <string.h>
-
 #define JOIN_LANES(T)                                                          \
   do {                                                                         \
-    uint8_t *bytes = (uint8_t *)dst;                                           \
+    T *d = (T *)dst;                                                           \
     for (size_t i = 0; i < count; ++i) {                                       \
       T value = 0;                                                             \
       for (size_t lane = 0; lane < sizeof(T); ++lane)                          \
         value |= (T)((T)lanes[lane * count + i] << (8 * lane));                \
-      memcpy(bytes + i * sizeof(T), &value, sizeof(T));                        \
+      d[i] = value;                                                            \
     }                                                                          \
   } while (0)
 

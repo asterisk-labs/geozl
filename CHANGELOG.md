@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written.
 - Vulkan could return wrong samples for `planar_zigzag_lanes` and `lanes`
   frames on AMD Radeon GPUs.
+- The checked `memcpy` in macOS headers slowed `lanes` decoding by
+  blocking vectorization of the loop that joins byte lanes into samples.
 
 ## [0.38.0] - 2026-12-21
 
