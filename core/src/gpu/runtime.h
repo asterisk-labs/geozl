@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define GEOZL_GPU_MAX_BUFFERS 16
+#define GEOZL_GPU_MAX_BUFFERS 32
 #define GEOZL_GPU_MAX_KERNELS 8
 // Buffers bound from staging start at multiples of this, which meets the
 // offset rules of Metal, CUDA, HIP and Vulkan.
