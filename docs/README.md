@@ -33,7 +33,7 @@ docs/
 ├── api-gpu.html        the geozl/gpu.h API, as a guide
 ├── api-r.html, api-julia.html, api-js.html  the R, Julia and JavaScript bindings
 ├── examples.html       example notebooks that open in Colab, and the ones coming soon
-├── codecs/*.html       17 pages, one per documented codec
+├── codecs/*.html       15 pages, one per documented codec
 ├── compatibility.md    frame compatibility policy
 ├── c-api.md            C source compatibility policy
 ├── releasing.md        release gates and version procedure
@@ -52,7 +52,7 @@ docs/
     └── svg/
         ├── mark.svg          animated 2x2 prediction mark
         ├── banner.svg        the README banner
-        ├── codecs/*.svg      17 diagrams, one per codec page
+        ├── codecs/*.svg      15 diagrams, one per codec page
         ├── codecs-light/*.svg  the same diagrams in light colors, for the reading pages
         ├── cpu/*.svg         figures of cpu.html
         ├── gpu/*.svg         figures of the PFOR, PivCo, GPU and API GPU pages
