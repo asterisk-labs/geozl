@@ -17,6 +17,7 @@ on:
       - 'core/src/planar_zigzag_lanes/**'
       - 'core/src/planar_zigzag_pfor/**'
       - 'core/CMakeLists.txt'
+      - 'contrib/blosc/**'
       - 'extern/openzl'
       - '.github/workflows/gpu.yml'
   workflow_dispatch: {}

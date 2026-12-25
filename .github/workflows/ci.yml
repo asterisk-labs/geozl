@@ -205,7 +205,23 @@ jobs:
         run: make -C gpu/proto check SAN=ON
 
       - name: Check the embedded kernels against their Slang sources
-        run: python tools/build_gpu_modules.py --check
+        run: |
+          python tools/build_gpu_modules.py --check
+          python contrib/blosc/build_modules.py --check
+
+      - name: Build contrib/blosc and run its host test
+        run: |
+          cmake -S contrib/blosc -B build-blosc -DGEOZL_WERROR=ON
+          cmake --build build-blosc --parallel 4
+          build-blosc/test_chunk
+
+      # It reads sizes and offsets of chunks that may be damaged.
+      - name: Run that test under ASan and UBSan
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S contrib/blosc -B build-blosc-san -DGEOZL_SANITIZE=ON
+          cmake --build build-blosc-san --parallel 4 --target test_chunk
+          build-blosc-san/test_chunk
 
       # The Vulkan runtime declares the API it uses by hand.
       - name: Check the Vulkan declarations against vulkan.h
