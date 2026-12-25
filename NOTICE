@@ -25,6 +25,11 @@ The R source package also carries these zstd sources, which nothing links.
   divsufsort, in zstd     MIT              licenses/LICENSE.divsufsort
   JoinPaths, in zstd      MIT or CC0-1.0   licenses/LICENSE.JoinPaths
 
+The repository also holds Microsoft's Zstd kernels, which only `contrib/blosc`
+uses. No package carries them.
+
+  DirectStorage 1a68f63   MIT              contrib/blosc/kernels/zstd/LICENSE
+
 Where each distribution keeps the licence texts:
 
   Wheels                  <name>.dist-info/licenses/, the libgeozl list only

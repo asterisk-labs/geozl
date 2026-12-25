@@ -42,6 +42,7 @@ bindings/python/
 bindings/r/ bindings/julia/  R and Julia packages
 tools/wasm/             wasm64 JavaScript package
 gpu/                    Slang kernels for the GPU decoder
+contrib/blosc/          Blosc chunks with Zstd opened on the GPU, in no package
 test/*.c                standalone C kernel tests (no OpenZL)
 test/api/               C API tests that take an OpenZL compressor, built by gpu/proto
 fuzz/                   libFuzzer harnesses, replay/ inputs kept in git
