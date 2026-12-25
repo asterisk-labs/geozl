@@ -72,10 +72,6 @@ def main() -> None:
     for listfile in (OPENZL / "tools").glob("*/CMakeLists.txt"):
         copy(listfile, VENDOR / "openzl" / listfile.relative_to(OPENZL))
     copy(OPENZL / "tools" / "fileio", VENDOR / "openzl" / "tools" / "fileio")
-    # The top level always declares the profile graph library too.
-    for name in ("profile_graphs.cpp", "profile_graphs.h"):
-        copy(OPENZL / "cli" / "utils" / name,
-             VENDOR / "openzl" / "cli" / "utils" / name)
     for dep in ("zstd", "lz4"):
         # lz4's CMake reads its README for CPack.
         for part in ("lib", "build/cmake", "LICENSE", "COPYING", "README.md"):
