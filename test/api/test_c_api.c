@@ -803,6 +803,19 @@ static void kept_contexts_start_clean(void) {
   }
 }
 
+// A context without decoders fails the read that takes it.
+// The pool keeps 64 contexts and frees the next one.
+static void a_read_takes_a_kept_context(void) {
+  drain();
+  geozl_dctx_give(ZL_DCtx_create(), 0);
+  CHECK(!reads_src(keptFrame[0], keptSize[0], 1, back));
+  CHECK(drain() == 0);
+
+  for (int i = 0; i < 65; ++i)
+    geozl_dctx_give(ZL_DCtx_create(), 0);
+  CHECK(drain() == 64);
+}
+
 // A failed frame must not poison a caller's context.
 static void a_registered_context_decodes_frame_after_frame(void) {
   ZL_DCtx *dctx = ZL_DCtx_create();
@@ -855,6 +868,7 @@ int main(void) {
   grid_names_fit_their_slots();
   kept_contexts_read_empty_streams();
   kept_contexts_start_clean();
+  a_read_takes_a_kept_context();
   a_registered_context_decodes_frame_after_frame();
   if (failures != 0) {
     printf("test_c_api: %d failures\n", failures);
