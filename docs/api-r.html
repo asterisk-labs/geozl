@@ -150,7 +150,7 @@ g$itemsize                                   # 2</code></pre>
       <h3 id="geozl_decompress">geozl_decompress</h3>
 <pre><code class="sig language-r">geozl_decompress(frame, dtype = NULL, dim = NULL, as = NULL,
     nodata = NULL, verify = TRUE, max_output_size = NULL)</code></pre>
-      <p>Decodes a frame. The frame stores no dtype or shape, so pass the ones it was written with. Decoding keeps memory between calls, a few times the last tile size per thread, to speed up later tiles.</p>
+      <p>Decodes a frame. The frame stores no dtype or shape, so pass the ones it was written with. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
       <table class="spec">
         <tr><th>dtype</th><td>The storage type of the frame. Without it the result is the raw native bytes.</td></tr>
         <tr><th>dim</th><td>Dimensions for the result, in samples, whole numbers from 0 to 2147483647 with a product of at most 2<sup>52</sup>.</td></tr>

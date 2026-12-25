@@ -137,7 +137,7 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
 
       <h3 id="decompress">decompress</h3>
 <pre><code class="sig language-python">geozl.decompress(frame, *, verify=True, max_output_size=None) -&gt; ndarray</code></pre>
-      <p>Decodes a frame into a flat, 8-byte aligned <code>uint8</code> array. The frame stores no dtype or shape, so restore them with <code>.view(dtype).reshape(shape)</code>. Decoding keeps memory between calls, a few times the last tile size per thread, to speed up later tiles.</p>
+      <p>Decodes a frame into a flat, 8-byte aligned <code>uint8</code> array. The frame stores no dtype or shape, so restore them with <code>.view(dtype).reshape(shape)</code>. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
       <table class="spec">
         <tr><th>verify</th><td>A boolean, to check the frame checksums. Set <code>False</code> to skip them.</td></tr>
         <tr><th>max_output_size</th><td>Refuse a frame that declares more output bytes than this. <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> may still allocate intermediate streams while decoding.</td></tr>

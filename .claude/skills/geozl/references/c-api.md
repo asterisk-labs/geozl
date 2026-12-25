@@ -82,7 +82,7 @@ High-level raster API (the same engine the Python `profile`, `graph`, `compress`
 | `geozl_2d_graph_close_c(g)` | free; accepts `NULL` |
 | `geozl_2d_frame_dsize_c(frame, frameSize, &outSize)` | decompressed byte size into `outSize`; `0` on success (an empty frame gives size 0), a `ZL_ErrorCode` when unreadable |
 | `geozl_2d_compress_bound_c(srcSize, coeffsSize)` | largest frame a compress call writes for `srcSize` bytes and a `coeffsSize` blob (0 for none); 0 on overflow |
-| `geozl_2d_decompress_c(frame, frameSize, dst, dstCapacity, &outSize, verify, errCtx, errCtxSize)` | decode; `dst` must be aligned to the frame's element width (8 bytes always suffices), which the call cannot check |
+| `geozl_2d_decompress_c(frame, frameSize, dst, dstCapacity, &outSize, verify, errCtx, errCtxSize)` | decode; `dst` must be aligned to the frame's element width (8 bytes always suffices), which the call cannot check; safe across threads; keeps up to 64 contexts for later calls |
 | `geozl_2d_frame_coeffs_c(frame, frameSize, dst, dstCapacity, &outSize)` | copy the coefficient blob; `dst == NULL` queries the size; `-1` when absent |
 | `geozl_2d_bench_c(method, width, planes, error, dtype, nodataMode, nodataBits, src, numElts, eltWidth, reps, checksum, verify, &compSize, &encSec, &decSec, errCtx, errCtxSize)` | time one recipe |
 | `geozl_2d_grid_c(prior, eltWidth, names, stride, maxNames, &count)` | list recipe names for a prior (`""` for all, `"none"`) into `stride`-byte slots; `-1` when `stride < GEOZL_2D_NAME_MAX` (48) |

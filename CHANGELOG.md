@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   names but write the predictor and OpenZL's Zigzag as separate nodes.
   Readers on OpenZL 0.3 still decode the frames these recipes write.
 - Decompression contexts keep memory between tiles, a few times the size
-  of the last tile, until they are freed. `geozl_2d_decompress_c` keeps its
+  of recent tiles, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new
   memory from the system for each tile.
 - The OpenZL pin moves from `v0.3.0` to `dev` commit `b7f498b`. The frame
