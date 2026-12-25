@@ -2,6 +2,7 @@
 // which need OpenZL linked in and so cannot run from the Python tests, and the
 // 2d argument checks no binding can pass.
 
+#include "2d/dctx_pool.h"
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
 
@@ -739,6 +740,14 @@ static void *read_every_frame(void *arg) {
   return NULL;
 }
 
+// Empty the pool and count the contexts it held.
+static int drain(void) {
+  int held = 0;
+  for (ZL_DCtx *dctx; (dctx = geozl_dctx_take()) != NULL; ++held)
+    ZL_DCtx_free(dctx);
+  return held;
+}
+
 // Check that errors and checksum settings do not affect later calls.
 static void kept_contexts_start_clean(void) {
   static unsigned char bad[3 * sizeof src];
@@ -757,6 +766,7 @@ static void kept_contexts_start_clean(void) {
       CHECK(reads_src(bad, keptSize[k], 0, back));
       CHECK(!reads_src(bad, keptSize[k], 1, back));
       CHECK(!reads_src(keptFrame[k], keptSize[k] / 2, 1, back));
+      CHECK(drain() == 0);
       CHECK(reads_src(keptFrame[k], keptSize[k], 1, back));
     }
   }
@@ -774,7 +784,9 @@ static void kept_contexts_start_clean(void) {
     CHECK(geozl_2d_decompress_c(bad, n, out, bytes, &got, 1, err, sizeof err) ==
               0 &&
           got == bytes && memcmp(out, big, bytes) == 0);
+    CHECK(drain() == 0);
     CHECK(reads_src(keptFrame[0], keptSize[0], 1, back));
+    CHECK(drain() == 1);
   }
   free(big);
   free(out);
