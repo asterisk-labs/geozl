@@ -177,6 +177,10 @@ GEOZL_API size_t geozl_2d_compress_bound_c(size_t srcSize, size_t coeffsSize);
 // not record, so the call cannot check it; 8 bytes always suffices.
 // Returns 0 on success; otherwise a ZL_ErrorCode with a one-line message in
 // errCtx and *outSize set to 0.
+// Safe across threads. After decoding a tile of up to 16 MiB, this call
+// keeps a decompression context for later calls. It keeps at most 64,
+// each using a few times the size of its last tile. They are freed when
+// the library unloads, except on Windows.
 GEOZL_API int geozl_2d_decompress_c(const void *frame, size_t frameSize,
                                     void *dst, size_t dstCapacity,
                                     size_t *outSize, int verify, char *errCtx,

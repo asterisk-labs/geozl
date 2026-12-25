@@ -740,7 +740,7 @@ static void *read_every_frame(void *arg) {
   return NULL;
 }
 
-// Empty the pool and count the contexts it held.
+// Free and count pooled contexts.
 static int drain(void) {
   int held = 0;
   for (ZL_DCtx *dctx; (dctx = geozl_dctx_take()) != NULL; ++held)
