@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `geozl_node_planar_zigzag` and `geozl_node_med_zigzag`, and their Python
   classes `geozl.lossless.PlanarZigzag` and `geozl.lossless.MedZigzag`.
   Frames using either codec no longer decode, so their tiles must be
-  compressed again. Their CTids, `0x72D70F` and `0x72D711`, are retired.
+  compressed again. GeoZL 0.38.0 still reads them. Their CTids, `0x72D70F`
+  and `0x72D711`, are retired.
 
 ### Added
 
