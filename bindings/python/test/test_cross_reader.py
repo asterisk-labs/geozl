@@ -124,6 +124,22 @@ def test_a_recipe_frame_needs_only_its_predictor(predictor, decoder):
     assert np.array_equal(out.reshape(arr.shape), arr)
 
 
+@pytest.mark.parametrize("planes", [1, _B], ids=["single", "stacked"])
+@pytest.mark.parametrize("node", [geozl.lossless.Planar, geozl.lossless.Med],
+                         ids=["planar", "med"])
+def test_a_python_zigzag_entropy_graph_reads_in_the_c_decoders(node, planes):
+    arr = _tile("uint16") if planes == 1 else _cube("uint16")
+    c = zl.Compressor()
+    tail = zl.nodes.Zigzag()(c, zl.graphs.Entropy()(c))
+    c.select_starting_graph(node(_W, planes=planes)(c, tail))
+    cc = zl.CCtx()
+    cc.ref_compressor(c)
+    cc.set_parameter(zl.CParam.FormatVersion, zl.MAX_FORMAT_VERSION)
+    frame = bytes(cc.compress([zl.Input(zl.Type.Numeric, arr.reshape(-1))]))
+    out = geozl.decompress(frame).view(arr.dtype)
+    assert np.array_equal(out.reshape(arr.shape), arr)
+
+
 @pytest.mark.parametrize("predictor,node", _STACKED,
                          ids=[p for p, _ in _STACKED])
 def test_planes_change_the_python_frame(predictor, node):
@@ -164,9 +180,12 @@ def test_the_high_level_planar_pfor_recipe_uses_the_fused_codec():
     assert np.array_equal(out.reshape(arr.shape), arr)
 
 
-def _pfor_frame_from_python(arr):
+def _pfor_frame_from_python(arr, predictor=None):
     c = zl.Compressor()
-    c.select_starting_graph(geozl.lossless.Pfor()(c, zl.graphs.Store()))
+    graph = geozl.lossless.Pfor()(c, zl.graphs.Store())
+    if predictor is not None:
+        graph = predictor(c, zl.nodes.Zigzag()(c, graph))
+    c.select_starting_graph(graph)
     cc = zl.CCtx()
     cc.ref_compressor(c)
     cc.set_parameter(zl.CParam.FormatVersion, zl.MAX_FORMAT_VERSION)
@@ -179,6 +198,18 @@ def test_a_python_pfor_frame_reads_in_the_c_decoders(dtype):
     arr = _tile(dtype)
     out = geozl.decompress(_pfor_frame_from_python(arr))
     assert np.array_equal(out.view(dtype).reshape(-1, _W), arr)
+
+
+@pytest.mark.parametrize("dtype", _PFOR_DTYPES)
+@pytest.mark.parametrize("shape", [(_W, _W), (1, 129), (13, 17), (_B, _W, _W)],
+                         ids=["square", "tail", "ragged", "stacked"])
+def test_a_python_planar_zigzag_pfor_graph_reads_in_the_c_decoders(dtype,
+                                                                   shape):
+    arr = _tile(dtype, shape) if len(shape) == 2 else _cube(dtype)
+    planes = 1 if arr.ndim == 2 else _B
+    node = geozl.lossless.Planar(shape[-1], planes=planes)
+    out = geozl.decompress(_pfor_frame_from_python(arr, node))
+    assert np.array_equal(out.view(dtype).reshape(shape), arr)
 
 
 def test_pfor_can_regenerate_an_intermediate_larger_than_the_final_output():
