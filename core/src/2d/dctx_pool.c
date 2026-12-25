@@ -47,3 +47,11 @@ void geozl_dctx_give(ZL_DCtx *dctx, size_t decodedSize) {
 }
 
 #endif
+
+#if defined(__GNUC__) && !defined(_WIN32)
+// Unloading the library must not leave the kept contexts behind.
+__attribute__((destructor)) static void drain(void) {
+  for (ZL_DCtx *dctx; (dctx = geozl_dctx_take()) != NULL;)
+    ZL_DCtx_free(dctx);
+}
+#endif
