@@ -10,6 +10,10 @@
 // Avoid retaining contexts grown by large tiles.
 #define LARGEST_TILE ((size_t)16 << 20)
 
+// Decoding a small tile can need large intermediate streams. The recipes use
+// about 80 MiB at LARGEST_TILE.
+#define LARGEST_CONTEXT ((size_t)128 << 20)
+
 #if defined(__STDC_NO_ATOMICS__)
 
 ZL_DCtx *geozl_dctx_take(void) { return NULL; }
@@ -36,7 +40,9 @@ ZL_DCtx *geozl_dctx_take(void) {
 }
 
 void geozl_dctx_give(ZL_DCtx *dctx, size_t decodedSize) {
-  for (size_t i = 0; decodedSize <= LARGEST_TILE && i < SLOTS; ++i) {
+  const int keep = decodedSize <= LARGEST_TILE &&
+                   ZL_DCtx_sizeof(dctx) <= LARGEST_CONTEXT;
+  for (size_t i = 0; keep && i < SLOTS; ++i) {
     ZL_DCtx *empty = NULL;
     if (atomic_compare_exchange_strong_explicit(&slots[i], &empty, dctx,
                                                 memory_order_release,

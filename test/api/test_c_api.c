@@ -11,6 +11,7 @@
 #include "openzl/zl_decompress.h"
 #include "openzl/zl_errors.h"
 #include "openzl/zl_input.h"
+#include "openzl/codecs/zl_bitunpack.h"
 #include "openzl/codecs/zl_entropy.h"
 
 #include <float.h>
@@ -803,6 +804,41 @@ static void kept_contexts_start_clean(void) {
   }
 }
 
+// Each step back through bitunpack makes a stream eight times smaller, so a
+// small tile can come from a large one.
+static void a_large_context_is_not_kept(void) {
+  static unsigned char tile[256 << 10], out[sizeof tile], frame[1 << 16];
+  size_t size = 0, got = 0;
+  ZL_Compressor *c = ZL_Compressor_create();
+  const ZL_NodeID bits = ZL_CREATENODE_BITUNPACK(c, 1);
+  const ZL_GraphID graph = ZL_Compressor_registerStaticGraph_fromPipelineNodes1o(
+      c,
+      ZL_NODELIST(bits, ZL_NODE_CONVERT_NUM_TO_SERIAL, bits,
+                  ZL_NODE_CONVERT_NUM_TO_SERIAL, bits),
+      ZL_GRAPH_FIELD_LZ);
+  ZL_CCtx *cc = ZL_CCtx_create();
+  CHECK(!ZL_isError(ZL_CCtx_setParameter(cc, ZL_CParam_formatVersion,
+                                         ZL_MAX_FORMAT_VERSION)));
+  CHECK(!ZL_isError(ZL_CCtx_refCompressor(cc, c)));
+  CHECK(!ZL_isError(ZL_CCtx_selectStartingGraphID(cc, c, graph, NULL)));
+  const ZL_Report r =
+      ZL_CCtx_compress(cc, frame, sizeof frame, tile, sizeof tile);
+  CHECK(!ZL_isError(r));
+  if (!ZL_isError(r))
+    size = ZL_validResult(r);
+  ZL_CCtx_free(cc);
+  ZL_Compressor_free(c);
+
+  // OpenZL sizes its buffer for the whole frame on the second read.
+  drain();
+  for (int i = 0; i < 2; ++i) {
+    CHECK(geozl_2d_decompress_c(frame, size, out, sizeof out, &got, 1, NULL,
+                                0) == 0 &&
+          got == sizeof tile && memcmp(out, tile, sizeof tile) == 0);
+  }
+  CHECK(drain() == 0);
+}
+
 // A context without decoders fails the read that takes it.
 // The pool keeps 64 contexts and frees the next one.
 static void a_read_takes_a_kept_context(void) {
@@ -868,6 +904,7 @@ int main(void) {
   grid_names_fit_their_slots();
   kept_contexts_read_empty_streams();
   kept_contexts_start_clean();
+  a_large_context_is_not_kept();
   a_read_takes_a_kept_context();
   a_registered_context_decodes_frame_after_frame();
   if (failures != 0) {
