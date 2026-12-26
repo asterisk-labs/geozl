@@ -4,7 +4,7 @@
 
 #include "geozl/geozl.h"
 
-#include "../core/src/codec_list.h" // GEOZL_CODECS, not installed
+#include "../core/src/api/codec_list.h" // GEOZL_CODECS, not installed
 
 #include "openzl/codecs/zl_store.h"
 #include "openzl/zl_common_types.h" // ZL_TernaryParam_disable

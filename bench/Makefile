@@ -58,7 +58,7 @@ DECODE_SRCS := decode_bench.c bench.c gpu.c $(CORE)/src/gpu/frame_batch.c \
 	$(CORE)/src/gpu/pivco_plan.c $(CORE)/src/gpu/pivco_plan_parallel.c \
 	$(CORE)/src/gpu/planar_scan.c
 # The host side of the public decoder, without a backend or its kernels.
-DECODER_SRCS := $(CORE)/src/gpu/decode.c $(CORE)/src/gpu/runtime.c \
+DECODER_SRCS := $(CORE)/src/api/gpu_decode.c $(CORE)/src/gpu/runtime.c \
 	$(CORE)/src/gpu/frame_batch.c $(CORE)/src/gpu/staging_arena.c \
 	$(CORE)/src/gpu/pfor_decode.c $(CORE)/src/gpu/pfor_capture.c \
 	$(CORE)/src/gpu/pfor_plan.c $(CORE)/src/gpu/pfor_plan_parallel.c \

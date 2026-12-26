@@ -1,7 +1,7 @@
 #include "fuzzer.h"
 
+#include "api/lossy_recipe.h"
 #include "geozl/dtype.h"
-#include "lossy/lossy_recipe.h"
 
 #include "codecs/quant_linear/quant_linear_spec.h"
 #include "codecs/quant_log/quant_log_spec.h"

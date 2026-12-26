@@ -154,9 +154,9 @@ list(APPEND GEOZL_BINDINGS src/codecs/lanes/pivco_lanes.c)
 # turn an error string into a bound, the noise fit the sqrt quantizer needs, and
 # the report of which vector paths this build carries.
 list(APPEND GEOZL_KERNELS
-    src/coeffs/coeffs.c
+    src/api/coeffs.c
     src/codecs/wp_static/train_wp_static.c
-    src/lossy/lossy_recipe.c
+    src/api/lossy_recipe.c
     src/codecs/quant_linear/quant_linear_spec.c
     src/codecs/quant_log/quant_log_spec.c
     src/codecs/quant_sqrt/quant_sqrt_spec.c
@@ -206,10 +206,10 @@ if(GEOZL_BUILD_FULL)
     add_library(geozl ${GEOZL_LIB_TYPE}
         ${GEOZL_BINDINGS}
         ${GEOZL_KERNELS}
-        src/2d/2d.c
-        src/2d/dctx_pool.c
-        src/encoder_registry.c
-        src/decoder_registry.c)
+        src/api/2d.c
+        src/api/dctx_pool.c
+        src/api/encoder_registry.c
+        src/api/decoder_registry.c)
     add_library(geozl::geozl ALIAS geozl)
 
     # OpenZL is PUBLIC, a C consumer runs the graph itself. src is private for the
@@ -252,7 +252,7 @@ if(GEOZL_BUILD_FULL)
             src/gpu/planar_scan.c
             src/gpu/runtime.c
             src/gpu/staging_arena.c
-            src/gpu/decode.c)
+            src/api/gpu_decode.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
         # Ship PTX, HIP and Metal source and SPIR-V in the library. Slang is not
         # needed to build or run it.
@@ -310,7 +310,7 @@ if(GEOZL_BUILD_FULL)
             target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()
     else()
-        target_sources(geozl PRIVATE src/gpu/unavailable.c)
+        target_sources(geozl PRIVATE src/api/gpu_unavailable.c)
     endif()
     if(GEOZL_LIBM)
         target_link_libraries(geozl PRIVATE ${GEOZL_LIBM})

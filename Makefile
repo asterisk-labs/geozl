@@ -106,9 +106,9 @@ CTEST_BINS    := $(patsubst test/%.c,$(CTEST_DIR)/%,$(CTEST_SRCS))
 # matches the kernel glob.
 CTEST_KERNELS := $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
                  $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c) \
-                 $(CORE)/src/coeffs/coeffs.c \
+                 $(CORE)/src/api/coeffs.c \
                  $(CORE)/src/codecs/wp_static/train_wp_static.c \
-                 $(CORE)/src/lossy/lossy_recipe.c \
+                 $(CORE)/src/api/lossy_recipe.c \
                  $(CORE)/src/codecs/quant_linear/quant_linear_spec.c \
                  $(CORE)/src/codecs/quant_sqrt/quant_sqrt_spec.c \
                  $(CORE)/src/codecs/quant_sqrt/quant_sqrt_fit.c \

@@ -229,7 +229,7 @@ hides its vendored copy. Through CMake, `geozl::geozl` brings OpenZL along. By h
 a build tree, link `libgeozl` plus `core/build/openzl/libopenzl.a`,
 `zstd_build/lib/libzstd.a`, `lz4_build/liblz4.a` and the C++ runtime (`-lc++` on macOS).
 
-Useful OpenZL glue from `core/src/2d/2d.c`: `ZL_NODE_DELTA_INT`,
+Useful OpenZL glue from `core/src/api/2d.c`: `ZL_NODE_DELTA_INT`,
 `ZL_NODE_CONVERT_NUM_TO_SERIAL` (before `ZL_GRAPH_ZSTD`),
 `ZL_NODE_CONVERT_NUM_TO_STRUCT_LE` with `ZL_Compressor_registerTransposeSplitGraph(c, backend)`,
 `ZL_GRAPH_FIELD_LZ`, `ZL_GRAPH_STORE` (after serial outputs such as `pfor`),

@@ -125,8 +125,8 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           mkdir -p core/build-wasm/ctest
           kernels="$(ls core/src/codecs/*/encode_*_kernel.c core/src/codecs/*/decode_*_kernel.c) \
-            core/src/coeffs/coeffs.c core/src/codecs/wp_static/train_wp_static.c \
-            core/src/lossy/lossy_recipe.c core/src/codecs/quant_linear/quant_linear_spec.c \
+            core/src/api/coeffs.c core/src/codecs/wp_static/train_wp_static.c \
+            core/src/api/lossy_recipe.c core/src/codecs/quant_linear/quant_linear_spec.c \
             core/src/codecs/quant_sqrt/quant_sqrt_spec.c core/src/codecs/quant_sqrt/quant_sqrt_fit.c \
             core/src/codecs/quant_log/quant_log_spec.c core/src/common/simd.c"
           for t in test/test_*.c; do

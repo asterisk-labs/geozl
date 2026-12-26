@@ -58,9 +58,7 @@ def main() -> None:
     copy(ROOT / "VERSION", VENDOR / "VERSION")
     copy(ROOT / "core" / "include", VENDOR / "core" / "include")
     # The R package builds without the GPU runtime but still needs its stub.
-    copy(ROOT / "core" / "src", VENDOR / "core" / "src", "gpu")
-    copy(ROOT / "core" / "src" / "gpu" / "unavailable.c",
-         VENDOR / "core" / "src" / "gpu" / "unavailable.c")
+    copy(ROOT / "core" / "src", VENDOR / "core" / "src", "gpu", "gpu_decode.c")
 
     # build-scripts/make holds GNU Makefiles, which R flags; CMake reads only cmake/.
     for part in ("CMakeLists.txt", "LICENSE", "build-scripts/cmake", "include", "src"):

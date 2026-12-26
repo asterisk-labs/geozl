@@ -3,13 +3,6 @@
 #include "geozl/coeffs.h"
 #include "geozl/geozl.h"
 
-#include "openzl/zl_compress.h"
-#include "openzl/zl_compressor.h"
-#include "openzl/zl_data.h"
-#include "openzl/zl_decompress.h"
-#include "openzl/zl_errors_types.h"
-#include "openzl/zl_graph_api.h"
-#include "openzl/zl_input.h"   // ZL_Input_numElts and friends
 #include "openzl/codecs/zl_constant.h"   // ZL_GRAPH_CONSTANT
 #include "openzl/codecs/zl_conversion.h" // ZL_NODE_CONVERT_*
 #include "openzl/codecs/zl_delta.h"      // ZL_NODE_DELTA_INT
@@ -23,13 +16,20 @@
 #include "openzl/codecs/zl_transpose.h"  // ZL_NODE_TRANSPOSE_SPLIT
 #include "openzl/codecs/zl_zigzag.h"     // ZL_NODE_ZIGZAG
 #include "openzl/codecs/zl_zstd.h"       // ZL_GRAPH_ZSTD
+#include "openzl/zl_compress.h"
+#include "openzl/zl_compressor.h"
+#include "openzl/zl_data.h"
+#include "openzl/zl_decompress.h"
+#include "openzl/zl_errors_types.h"
+#include "openzl/zl_graph_api.h"
+#include "openzl/zl_input.h" // ZL_Input_numElts and friends
 
 #include "common/fp.h"
 #include "common/half.h"
 #include "common/recipe_parse.h" // geozl_recipe_fail
 #include "dctx_pool.h"
-#include "lossy/lossy_node.h"   // geozl_node_lossy
-#include "lossy/lossy_recipe.h" // geozl_lossy_parse and friends
+#include "lossy_node.h"   // geozl_node_lossy
+#include "lossy_recipe.h" // geozl_lossy_parse and friends
 
 #include <float.h>
 #include <stdint.h>

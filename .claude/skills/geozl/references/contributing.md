@@ -21,15 +21,17 @@ the test suites.
 ```text
 core/
   include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h
+  src/api/              what a caller reaches
+    2d.c                recipe grammar, graph builder, geozl_2d_* entry points, bench
+    lossy_recipe.c      recipe parse, SQRT fit, resolve, domain check
+    encoder_registry.c  geozl_node_* builders
+    decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
+    codec_list.h        GEOZL_CODECS, the active codecs and their lossy flag
+    gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
                         (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
-  src/2d/2d.c           recipe grammar, graph builder, geozl_2d_* entry points, bench
   src/gpu/              GPU decode runtime (GEOZL_BUILD_GPU)
-  src/lossy/            recipe parse, SQRT fit, resolve, domain check
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
-  src/encoder_registry.c  geozl_node_* builders
-  src/codec_list.h      GEOZL_CODECS, the active codecs and their lossy flag
-  src/decoder_registry.c  kDecoders built from it, compile-time CTid checks, geozl_register_decoders
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
   CMakeLists.txt        codec discovery by file name
 bindings/python/
@@ -149,7 +151,7 @@ Checklist (from `docs/adding-a-codec.md`):
       macros `EI_<NAME>(id)` / `DI_<NAME>(id)`.
 - [ ] CTid in `core/include/geozl/ctids.h`: next free id in the right band, lossless
       `0x72D700` to `0x72D77F`, lossy `0x72D780` to `0x72D7FF`. Never reuse or renumber.
-- [ ] `X(<NAME>, lossy)` in `GEOZL_CODECS` (`core/src/codec_list.h`) and the decode
+- [ ] `X(<NAME>, lossy)` in `GEOZL_CODECS` (`core/src/api/codec_list.h`) and the decode
       binding included in `decoder_registry.c`; a `kSlots` row at the end of
       `fuzz/binding_fuzzer.c`. A wrong band or a CTid listed twice or retired fails
       the build, a missing slot fails the fuzzer build, and `-Wswitch` names an
@@ -179,7 +181,7 @@ gcc -fsyntax-only -std=c11 -Icore/include -Icore/src -Iextern/openzl/include \
 ```
 
 To add the codec to the recipe grid instead of (or besides) exposing a node, edit
-`core/src/2d/2d.c`: the predictor or terminal enum, its name function (parse and format
+`core/src/api/2d.c`: the predictor or terminal enum, its name function (parse and format
 share one spelling), `build_candidate`, and the width filter in `geozl_2d_grid_c`. Then
 update grid-size tests in `test_2d.py`.
 

@@ -1,6 +1,6 @@
 # Recipes: grammar, predictors, terminals
 
-The recipe grammar lives in `core/src/2d/2d.c` (`candidate_name`, `build_candidate`,
+The recipe grammar lives in `core/src/api/2d.c` (`candidate_name`, `build_candidate`,
 `geozl_2d_grid_c`). Python only forwards the string.
 
 ## Contents

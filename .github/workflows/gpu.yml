@@ -8,6 +8,7 @@ on:
       - 'bench/**'
       - 'core/include/geozl/gpu.h'
       - 'core/modules/**'
+      - 'core/src/api/gpu_decode.c'
       - 'core/src/gpu/**'
       - 'gpu/kernels/**'
       - 'test/gpu/**'

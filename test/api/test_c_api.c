@@ -2,7 +2,7 @@
 // which need OpenZL linked in and so cannot run from the Python tests, and the
 // 2d argument checks no binding can pass.
 
-#include "2d/dctx_pool.h"
+#include "api/dctx_pool.h"
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
 

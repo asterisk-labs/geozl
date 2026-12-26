@@ -1,5 +1,5 @@
+#include "api/lossy_recipe.h"
 #include "geozl/dtype.h"
-#include "lossy/lossy_recipe.h"
 
 #include <math.h>
 #include <stdint.h>

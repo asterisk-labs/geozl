@@ -2,9 +2,9 @@
 #include "codecs/nodata/encode_nodata_kernel.h"
 #include "codecs/planar/encode_planar_kernel.h"
 
+#include "api/lossy_recipe.h"
 #include "common/half.h"
 #include "geozl/dtype.h"
-#include "lossy/lossy_recipe.h"
 
 #include <math.h>
 #include <stdint.h>

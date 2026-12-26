@@ -1,7 +1,7 @@
 # Bounded-error (near lossless) compression
 
 Three quantizers turn a raster into integer grid indices under a declared per-sample
-bound. Sources: `core/src/codecs/quant_*/spec.md`, `quant_*_spec.c`, `core/src/lossy/lossy_recipe.c`.
+bound. Sources: `core/src/codecs/quant_*/spec.md`, `quant_*_spec.c`, `core/src/api/lossy_recipe.c`.
 
 ## Contents
 

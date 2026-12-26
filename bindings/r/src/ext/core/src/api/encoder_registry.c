@@ -21,10 +21,10 @@
 #include "codecs/quant_log/quant_log_check.h"       // quant_log_params_ok
 #include "codecs/quant_sqrt/graph_quant_sqrt.h"     // QUANT_SQRT_PARAM_*
 #include "codecs/quant_sqrt/quant_sqrt_check.h"     // quant_sqrt_params_ok
-#include "common/endian.h"                   // geozl_st_le64
-#include "common/graph_num1to1.h"            // GEOZL_PARAM_WIDTH
-#include "common/recipe_parse.h"             // geozl_recipe_fail
-#include "lossy/lossy_node.h"                // geozl_lossy_plan
+#include "common/endian.h"                          // geozl_st_le64
+#include "common/graph_num1to1.h"                   // GEOZL_PARAM_WIDTH
+#include "common/recipe_parse.h"                    // geozl_recipe_fail
+#include "lossy_node.h"                             // geozl_lossy_plan
 
 #include "openzl/zl_compressor.h"
 #include "openzl/zl_ctransform.h"

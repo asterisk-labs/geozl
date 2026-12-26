@@ -77,7 +77,7 @@ Follow whichever the codec is closer to rather than padding out headings.
 Then three edits, and one non-edit.
 
 1. `ctids.h`, add the CTid in the right band.
-2. `core/src/codec_list.h`, add `X(FOO, 0)` to `GEOZL_CODECS`, 1 for a lossy
+2. `core/src/api/codec_list.h`, add `X(FOO, 0)` to `GEOZL_CODECS`, 1 for a lossy
    codec, and include the decode binding in `decoder_registry.c`, which builds
    `kDecoders` from the list. The registry then fails to compile when the CTid
    is outside the band its flag names or repeats a listed or retired id, and
@@ -168,7 +168,7 @@ preconditions.
 - [ ] four file pairs, plus `graph_foo.h` if the stream types are the codec's own
 - [ ] CTid in `ctids.h`, in the right band
 - [ ] `EI_FOO` and `DI_FOO` descriptor macros in the two binding headers
-- [ ] `X(FOO, lossy)` in `GEOZL_CODECS`, `core/src/codec_list.h`, and a `kSlots`
+- [ ] `X(FOO, lossy)` in `GEOZL_CODECS`, `core/src/api/codec_list.h`, and a `kSlots`
       row in `fuzz/binding_fuzzer.c`
 - [ ] node builder in `encoder_registry.c` and declared in `geozl.h`
 - [ ] `core/CMakeLists.txt` only if the codec has a source outside the convention

@@ -4,11 +4,11 @@
 #include "geozl/geozl.h"
 
 #include "codecs/pfor/pfor_check.h"
-#include "modules.h"
-#include "pfor_decode.h"
-#include "pivco_decode.h"
-#include "platform.h"
-#include "runtime_internal.h"
+#include "gpu/modules.h"
+#include "gpu/pfor_decode.h"
+#include "gpu/pivco_decode.h"
+#include "gpu/platform.h"
+#include "gpu/runtime_internal.h"
 
 #include "common/endian.h"
 

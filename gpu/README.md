@@ -59,7 +59,7 @@ How each kernel splits its work is described in
 | `kernels/common/` | Shared payload access and constants |
 | `kernels/hip/prelude.h` | Wave support for generated HIP modules |
 | `../core/modules/` | Generated modules and source hashes |
-| `../core/src/gpu/decode.c` | Public batch decoder |
+| `../core/src/api/gpu_decode.c` | Public batch decoder |
 | `../core/src/gpu/` | Capture, planning and backend runtimes |
 | `../test/gpu/` | Host and device tests |
 | `../bench/` | Benchmarks and the Makefile of the GPU tests |
