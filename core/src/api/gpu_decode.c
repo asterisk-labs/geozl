@@ -76,7 +76,7 @@ struct GeozlGpu {
   atomic_int busy;
 };
 
-// Mirrors place_copy in gpu/kernels/programs/place.slang. Counts are samples.
+// Mirrors place_copy in runtime/slang/place.slang. Counts are samples.
 typedef struct {
   uint32_t source;
   uint32_t sourceRow;

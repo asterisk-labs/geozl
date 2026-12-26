@@ -59,7 +59,7 @@ typedef struct {
 // GeoZL writes 32768-symbol blocks.
 #define GEOZL_GPU_PIVCO_MIN_BLOCK 1024
 
-// Builds the immutable task lists consumed by gpu/kernels/programs/pivco.slang.
+// Builds the immutable task lists consumed by pivco.slang.
 // The capture step validates the outer frame, but this planner is responsible
 // for validating the PivCo and PFOR streams that the CPU decoder did not run.
 int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,

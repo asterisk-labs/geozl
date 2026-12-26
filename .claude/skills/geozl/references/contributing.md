@@ -30,7 +30,7 @@ core/
     gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
                         (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
-    gpu/                the C that launches the Slang kernels, today in pfor/ and lanes/
+    gpu/                Slang kernels and the C that launches them, today in pfor/ and lanes/
   src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
@@ -47,7 +47,6 @@ bindings/python/
 bindings/r/ bindings/julia/  R and Julia packages
 tools/wasm/             wasm64 JavaScript package
 bench/                  GPU benchmarks and the Makefile that runs test/gpu
-gpu/                    Slang kernels for the GPU decoder
 contrib/blosc/          Blosc chunks with Zstd opened on the GPU, in no package
 test/*.c                standalone C kernel tests (no OpenZL)
 test/api/               C API tests that take an OpenZL compressor, built by bench

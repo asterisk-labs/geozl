@@ -13,7 +13,7 @@
 typedef struct GeozlPivcoGpuDecoder GeozlPivcoGpuDecoder;
 
 // module is Metal source, CUDA PTX, HIP source or Vulkan SPIR-V generated from
-// gpu/kernels/programs/pivco.slang with the same elementBytes.
+// pivco.slang with the same elementBytes.
 GeozlPivcoGpuDecoder *
 geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
                                size_t moduleSize, size_t elementBytes,

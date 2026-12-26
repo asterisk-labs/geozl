@@ -281,7 +281,7 @@ int main(int argc, char **argv) {
       outElts * W > laneBytes ? outElts * W : laneBytes;
   uint8_t *out = page_alloc(outputCapacity, &outAlloc);
   uint32_t dummy[3] = {0};
-  // In declaration order in kernels/programs/pivco.slang.
+  // In declaration order in codecs/lanes/gpu/pivco.slang.
   GpuBuffer buffers[] = {
       {payload, page_round(payloadCapacity), 1, 0, -1},
       {plan.symbols, (plan.symbolCount > 4 ? plan.symbolCount : 4), 1, 0, -1},

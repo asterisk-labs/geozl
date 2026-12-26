@@ -37,7 +37,7 @@ int pfor_gpu_frame_init(PforGpuFrame *frame, const CapturedPforFrame *captured,
                         size_t payloadBase, size_t elementBytes,
                         size_t outputBytes, size_t outputBase);
 
-// Buffer indices, in declaration order in gpu/kernels/programs/pfor.slang.
+// Buffer indices, in declaration order in pfor.slang.
 enum {
   PFOR_GPU_OUTPUT = 2,
   PFOR_GPU_OUTPUT_BYTES = 3,

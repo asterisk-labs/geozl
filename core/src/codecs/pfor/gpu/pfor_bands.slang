@@ -1,4 +1,4 @@
-// GPU path for the banded layout in planar_zigzag_pfor/spec.md.
+// GPU path for the banded layout in spec_planar_zigzag_pfor.md.
 // Include after planar_zigzag.slang.
 
 struct band_frame {

@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
   uint8_t *out = page_alloc(outElts * W, &outAlloc);
   uint32_t dummy[4] = {0};
   uint32_t status[2] = {UINT32_MAX, UINT32_MAX};
-  // In declaration order in kernels/programs/pfor.slang.
+  // In declaration order in codecs/pfor/gpu/pfor.slang.
   GpuBuffer buffers[] = {
       {payload, page_round(pos + 64), 1, 0, -1},
       {dummy, sizeof(dummy), sizeof(GpuPforBlock), 0, -1},

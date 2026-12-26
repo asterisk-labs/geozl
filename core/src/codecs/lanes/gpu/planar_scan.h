@@ -14,7 +14,7 @@
 #define GEOZL_GPU_SCAN_MAX_ROWS ((size_t)65535 * 4)
 #define GEOZL_GPU_SCAN_MAX_WIDTH ((size_t)65535 * 128)
 
-// Mirrors plane_task in gpu/kernels/programs/pfor.slang and pivco.slang.
+// Mirrors plane_task in pivco.slang.
 typedef struct {
   uint32_t outBase;
   uint32_t width;

@@ -1,7 +1,7 @@
 // Copies bytes to their destinations. order_blocks also reverses Blosc's byte
 // and bit shuffles.
 
-#include "../../../gpu/kernels/common/group.slang"
+#include "../../../core/src/runtime/slang/group.slang"
 
 static const uint THREADS = 32;
 static const uint COPY_BYTES = 16384;

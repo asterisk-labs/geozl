@@ -13,9 +13,9 @@ typedef uint16_t Elt;
 #endif
 
 #define PFOR_BYTES ELT_BYTES
-#include "../common/payload.slang"
-#include "../common/group.slang"
-#include "../stages/pfor.slang"
+#include "../../../runtime/slang/payload.slang"
+#include "../../../runtime/slang/group.slang"
+#include "pfor_blocks.slang"
 
 struct block_task {
   uint payOff;
@@ -28,8 +28,8 @@ StructuredBuffer<block_task> blocks;
 RWStructuredBuffer<Elt> output;
 RWByteAddressBuffer outputBytes;
 
-#include "../stages/planar_zigzag.slang"
-#include "../stages/pfor_bands.slang"
+#include "planar_zigzag.slang"
+#include "pfor_bands.slang"
 
 struct raw_copy {
   uint source;

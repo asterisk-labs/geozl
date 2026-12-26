@@ -10,7 +10,6 @@ on:
       - 'core/modules/**'
       - 'core/src/api/gpu_decode.c'
       - 'core/src/runtime/**'
-      - 'gpu/kernels/**'
       - 'test/gpu/**'
       # The codecs with a GPU decoder.
       - 'core/src/codecs/lanes/**'

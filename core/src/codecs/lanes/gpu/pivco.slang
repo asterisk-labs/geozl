@@ -15,10 +15,10 @@ typedef uint32_t Elt;
 #endif
 
 #define PFOR_BYTES 1
-#include "../common/payload.slang"
-#include "../common/group.slang"
-#include "../stages/pfor.slang"
-#include "../stages/pivco.slang"
+#include "../../../runtime/slang/payload.slang"
+#include "../../../runtime/slang/group.slang"
+#include "../../pfor/gpu/pfor_blocks.slang"
+#include "pivco_tree.slang"
 
 struct lane_block {
   uint payOff;
@@ -56,8 +56,8 @@ struct raw_copy {
 StructuredBuffer<Elt> rawValues;
 StructuredBuffer<raw_copy> rawCopies;
 
-#include "../stages/planar_zigzag.slang"
-#include "../stages/planar_scan.slang"
+#include "../../pfor/gpu/planar_zigzag.slang"
+#include "planar_scan.slang"
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]

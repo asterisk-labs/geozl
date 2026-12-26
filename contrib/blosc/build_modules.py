@@ -141,7 +141,7 @@ def sources_digest(target: str) -> str:
             [flag.replace(str(FOLDER), "") for flag in flags]]).encode())
     paths = [path for path in KERNELS.rglob("*")
              if path.suffix in (".hlsl", ".hlsli", ".h", ".slang")]
-    paths += (geozl.KERNELS / "common").glob("*.slang")
+    paths.append(geozl.SHARED / "group.slang")
     for path in sorted(paths):
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()

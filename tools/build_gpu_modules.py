@@ -4,7 +4,7 @@
 Metal source builds anywhere slangc runs. PTX needs slangc's NVRTC, and the
 driver only loads PTX from an NVRTC no newer than itself, so build it with the
 oldest CUDA the library should support. HIP source is Slang's CUDA output
-with its prelude replaced by gpu/kernels/hip/prelude.h. Vulkan SPIR-V keeps
+with its prelude replaced by core/src/runtime/slang/hip_prelude.h. Vulkan SPIR-V keeps
 each entry point's name so the runtime can find its kernels.
 
 Each build records the compiler inputs and every generated module in
@@ -23,36 +23,39 @@ import tempfile
 
 SLANG_VERSION = "2026.19"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-KERNELS = ROOT / "gpu" / "kernels"
-PROGRAMS = KERNELS / "programs"
+SOURCES = ROOT / "core" / "src"
+SHARED = SOURCES / "runtime" / "slang"
 MODULE_DIR = ROOT / "core" / "modules"
 MANIFEST = "sources.sha256"
 TARGETS = ("metal", "ptx", "hip", "spv")
 SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv"}
 TARGET_FLAGS = {"spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE")}
-HIP_PRELUDE = KERNELS / "hip" / "prelude.h"
+HIP_PRELUDE = SHARED / "hip_prelude.h"
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
 FEATURES = ROOT / "tools" / "check_vulkan_features.py"
 SCAN = ["scan_planes", "scan_rows", "scan_columns"]
+# Each program, its entry points and the element widths it is built for.
 MODULES = {
     "pfor": (
+        "codecs/pfor/gpu/pfor.slang",
         ["unpack_blocks", "size_chunks", "plan_blocks", "decode_strips",
          "copy_raw"],
         [1, 2],
     ),
     "pivco": (
+        "codecs/lanes/gpu/pivco.slang",
         ["decode_symbols", "unpack_lane_blocks", "join_lanes", *SCAN,
          "copy_raw"],
         [1, 2, 4],
     ),
-    "place": (["place"], [1, 2, 4, 8, 16]),
+    "place": ("runtime/slang/place.slang", ["place"], [1, 2, 4, 8, 16]),
 }
 
 
 def module_names(target: str) -> list[str]:
     return [f"{name}{width}.{target}"
-            for name, (_, widths) in MODULES.items() for width in widths]
+            for name, (_, _, widths) in MODULES.items() for width in widths]
 
 
 def file_digest(path: pathlib.Path) -> str:
@@ -66,7 +69,7 @@ def sources_digest(target: str) -> str:
     digest.update(json.dumps(FIXED_FLAGS).encode())
     if target in TARGET_FLAGS:
         digest.update(json.dumps(TARGET_FLAGS[target]).encode())
-    for path in sorted(KERNELS.rglob("*.slang")):
+    for path in sorted(SOURCES.rglob("*.slang")):
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()
         digest.update(f"{name}\0{len(data)}\0".encode() + data)
@@ -144,12 +147,12 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     hip = target == "hip"
     with tempfile.TemporaryDirectory() as scratch:
-        for name, (entries, widths) in MODULES.items():
+        for name, (program, entries, widths) in MODULES.items():
             for width in widths:
                 module = out / f"{name}{width}.{target}"
                 reflection = pathlib.Path(scratch) / f"{module.name}.json"
                 emitted = pathlib.Path(scratch) / f"{module.name}.cu"
-                command = [slangc, str(PROGRAMS / f"{name}.slang")]
+                command = [slangc, str(SOURCES / program)]
                 for entry in entries:
                     command += ["-entry", entry, "-stage", "compute"]
                 command += ["-target", SLANG_TARGETS[target],

@@ -19,7 +19,7 @@ typedef uint4 Elt;
 #error "ELT_BYTES must be 1, 2, 4, 8 or 16"
 #endif
 
-#include "../common/group.slang"
+#include "group.slang"
 
 static const uint THREADS = 128;
 static const uint ROWS = 4;
