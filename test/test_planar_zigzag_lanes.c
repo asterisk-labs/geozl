@@ -1,6 +1,6 @@
+#include "lanes/decode_planar_zigzag_lanes_kernel.h"
+#include "lanes/encode_planar_zigzag_lanes_kernel.h"
 #include "planar/encode_planar_kernel.h"
-#include "planar_zigzag_lanes/decode_planar_zigzag_lanes_kernel.h"
-#include "planar_zigzag_lanes/encode_planar_zigzag_lanes_kernel.h"
 
 #include <stdint.h>
 #include <stdio.h>

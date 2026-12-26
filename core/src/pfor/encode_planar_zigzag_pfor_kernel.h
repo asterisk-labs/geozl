@@ -8,7 +8,7 @@
 size_t planar_zigzag_pfor_bound(size_t nbElts, size_t eltWidth, size_t width,
                                 uint32_t planes);
 
-// Encode the banded layout described in spec.md.
+// Encode the banded layout described in spec_planar_zigzag_pfor.md.
 int planar_zigzag_pfor_encode(void *dst, size_t dstCapacity, size_t *outSize,
                               const void *src, size_t width, size_t nbElts,
                               size_t eltWidth, uint32_t planes);

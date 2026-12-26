@@ -6,13 +6,13 @@
 #include "pivco_plan.h"
 
 #include "common/endian.h"
+#include "lanes/pivco_lanes.h"
 #include "openzl/codecs/pivco_huffman/decode_pivco_kernel.h"
 #include "openzl/codecs/pivco_huffman/encode_pivco_kernel.h"
 #include "pfor/decode_pfor_kernel.h"
 #include "pfor/encode_pfor_kernel.h"
 #include "pfor/pfor_check.h"
-#include "pivco_lanes/pivco_lanes.h"
-#include "planar_zigzag_pfor/planar_zigzag_pfor_layout.h"
+#include "pfor/planar_zigzag_pfor_layout.h"
 
 #include <stddef.h>
 #include <stdint.h>

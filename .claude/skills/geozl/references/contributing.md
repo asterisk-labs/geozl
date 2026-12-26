@@ -22,6 +22,7 @@ the test suites.
 core/
   include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h
   src/<codec>/          encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
+                        (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
   src/2d/2d.c           recipe grammar, graph builder, geozl_2d_* entry points, bench
   src/gpu/              GPU decode runtime (GEOZL_BUILD_GPU)
   src/lossy/            recipe parse, SQRT fit, resolve, domain check
@@ -30,7 +31,7 @@ core/
   src/codec_list.h      GEOZL_CODECS, the active codecs and their lossy flag
   src/decoder_registry.c  kDecoders built from it, compile-time CTid checks, geozl_register_decoders
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
-  CMakeLists.txt        codec discovery by folder convention
+  CMakeLists.txt        codec discovery by file name
 bindings/python/
   geozl/_ffi.py         hand-written cffi cdef (ABI mode) and library loading
   geozl/_2d.py          profile, graph, compress, decompress, error shorthand

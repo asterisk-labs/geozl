@@ -6,7 +6,7 @@
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
 #include "lanes/graph_lanes.h"
-#include "pivco_lanes/pivco_lanes.h"
+#include "lanes/pivco_lanes.h"
 
 #include "openzl/zl_compress.h"
 

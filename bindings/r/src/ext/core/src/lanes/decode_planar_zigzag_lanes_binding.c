@@ -8,7 +8,7 @@
 #include "openzl/zl_output.h"
 
 #include "common/endian.h"
-#include "pivco_lanes/pivco_lanes.h"
+#include "pivco_lanes.h"
 
 #include <assert.h>
 #include <stdint.h>

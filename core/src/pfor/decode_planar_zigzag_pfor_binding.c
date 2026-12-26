@@ -8,7 +8,7 @@
 #include "openzl/zl_output.h"
 
 #include "common/endian.h"
-#include "pfor/pfor_check.h"
+#include "pfor_check.h"
 #include "planar_zigzag_pfor_layout.h"
 
 #include <assert.h>

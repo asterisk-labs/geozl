@@ -1,7 +1,7 @@
 #ifndef GEOZL_CODECS_LANES_GRAPH_H
 #define GEOZL_CODECS_LANES_GRAPH_H
 
-#include "pivco_lanes/pivco_lanes.h"
+#include "pivco_lanes.h"
 
 #include "openzl/zl_data.h"
 

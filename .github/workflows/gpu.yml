@@ -14,9 +14,6 @@ on:
       # The codecs with a GPU decoder.
       - 'core/src/lanes/**'
       - 'core/src/pfor/**'
-      - 'core/src/pivco_lanes/**'
-      - 'core/src/planar_zigzag_lanes/**'
-      - 'core/src/planar_zigzag_pfor/**'
       - 'core/CMakeLists.txt'
       - 'contrib/blosc/**'
       - 'extern/openzl'

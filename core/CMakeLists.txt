@@ -142,25 +142,12 @@ if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" AND CMAKE_C_COMPILER_ID STR
     endif()
 endif()
 
-# Discover encoder and decoder sides independently.
-file(GLOB GEOZL_ENCODER_BINDINGS CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/*/encode_*_binding.c)
-foreach(binding IN LISTS GEOZL_ENCODER_BINDINGS)
-    get_filename_component(dir ${binding} DIRECTORY)
-    get_filename_component(name ${dir} NAME)
-    list(APPEND GEOZL_BINDINGS src/${name}/encode_${name}_binding.c)
-    list(APPEND GEOZL_KERNELS src/${name}/encode_${name}_kernel.c)
-endforeach()
-
-file(GLOB GEOZL_DECODER_BINDINGS CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/*/decode_*_binding.c)
-foreach(binding IN LISTS GEOZL_DECODER_BINDINGS)
-    get_filename_component(dir ${binding} DIRECTORY)
-    get_filename_component(name ${dir} NAME)
-    list(APPEND GEOZL_BINDINGS src/${name}/decode_${name}_binding.c)
-    list(APPEND GEOZL_KERNELS src/${name}/decode_${name}_kernel.c)
-endforeach()
-list(APPEND GEOZL_BINDINGS src/pivco_lanes/pivco_lanes.c)
+# A codec is discovered by its bindings, encoder and decoder independently. Each
+# binding has its kernel beside it.
+file(GLOB GEOZL_BINDINGS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
+    src/*/encode_*_binding.c src/*/decode_*_binding.c)
+string(REPLACE _binding.c _kernel.c GEOZL_KERNELS "${GEOZL_BINDINGS}")
+list(APPEND GEOZL_BINDINGS src/lanes/pivco_lanes.c)
 # The rest of the kernels library, which the glob above cannot find because none
 # of it is a codec. It is here so a Python caller reaches it without OpenZL: the
 # coefficient blob's serializer, the wp_static trainer, the recipe parsers that

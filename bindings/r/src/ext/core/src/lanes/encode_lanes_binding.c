@@ -2,7 +2,7 @@
 #include "encode_lanes_kernel.h"
 
 #include "common/endian.h"
-#include "pivco_lanes/pivco_lanes.h"
+#include "pivco_lanes.h"
 
 #include "openzl/codecs/pivco_huffman/common_pivco_kernel.h"
 #include "openzl/zl_errors.h"

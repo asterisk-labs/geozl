@@ -183,13 +183,13 @@ def test_no_codec_page_ships_a_dead_link():
 
 
 def test_code_button_points_at_the_codec_source():
-    """The button resolves to core/src/<codec>, which has to be a real folder
-    with a binding in it, or the glob in CMakeLists would not call it a codec."""
+    """The button opens the folder that holds the codec's binding."""
     for card in catalog_cards():
         page = DOCS / "codecs" / card["file"]
-        found = re.search(r'class="btn-code" href="([^"]+)"', _read(page))
+        found = re.search(r'class="btn-code" href="[^"]+/tree/main/([^"]+)"',
+                          _read(page))
         assert found is not None, f"{card['name']} has no Code button"
-        name = found.group(1).rsplit("/", 1)[-1]
-        assert name == card["name"], f"{card['name']} links to core/src/{name}"
-        binding = ROOT / "core" / "src" / name / f"encode_{name}_binding.c"
-        assert binding.exists(), f"core/src/{name} is not a codec folder"
+        folder = ROOT / found.group(1)
+        assert folder.parent == ROOT / "core" / "src"
+        assert (folder / f"encode_{card['name']}_binding.c").exists(), \
+            f"{card['name']} is not in {found.group(1)}"

@@ -95,7 +95,7 @@ Arithmetic wraps at the element width unless stated.
 PFOR body layout: 256 values per block interleaved over 16-byte groups
 (`L = 16 / W` lanes per group), `b` bits per value LSB first; exceptions listed as a
 32-byte bitmap or an ascending position list, whichever the encoder chose. The layout is
-fixed across machines. See `core/src/pfor/spec.md` for the full block grammar.
+fixed across machines. See `core/src/pfor/spec_pfor.md` for the full block grammar.
 
 ## 5. dtype codes
 

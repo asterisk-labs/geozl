@@ -178,7 +178,7 @@ back = lossless.planar_zigzag_pfor_decode(payload, raster.size, raster.dtype, wi
 ```
 
 `planar_zigzag_pfor_encode` writes the codec's own layout from
-`core/src/planar_zigzag_pfor/spec.md`. Prediction restarts at the top of every 16-row
+`core/src/pfor/spec_planar_zigzag_pfor.md`. Prediction restarts at the top of every 16-row
 band and at the left edge of every strip of a band, each PFOR block is a
 two-dimensional tile of a band, and the three header bytes of every block come first,
 so the payload differs from separate `planar`, Zigzag and `pfor` nodes. This is the

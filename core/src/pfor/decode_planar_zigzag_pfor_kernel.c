@@ -3,8 +3,8 @@
 
 #include "common/raster.h"
 #include "common/simd.h"
-#include "pfor/decode_pfor_kernel.h"
-#include "pfor/pfor_check.h"
+#include "decode_pfor_kernel.h"
+#include "pfor_check.h"
 
 #include <stdint.h>
 #include <string.h>

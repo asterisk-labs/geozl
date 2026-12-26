@@ -9,7 +9,7 @@
 
 #include "common/endian.h"
 #include "common/predictor_binding.h"
-#include "pivco_lanes/pivco_lanes.h"
+#include "pivco_lanes.h"
 
 #include <assert.h>
 #include <stdint.h>

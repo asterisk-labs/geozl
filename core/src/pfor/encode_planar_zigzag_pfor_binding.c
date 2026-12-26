@@ -9,7 +9,7 @@
 
 #include "common/endian.h"
 #include "common/predictor_binding.h"
-#include "pfor/pfor_check.h"
+#include "pfor_check.h"
 
 #include <assert.h>
 #include <stdint.h>
