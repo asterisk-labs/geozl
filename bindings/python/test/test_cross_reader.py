@@ -116,11 +116,19 @@ def test_a_stacked_python_frame_reads_in_the_c_decoders(predictor, node):
     ("med", geozl.lossless.MedDecoder)], ids=["planar", "med"])
 def test_a_recipe_frame_needs_only_its_predictor(predictor, decoder):
     """Only the predictor needs a GeoZL decoder."""
+    fired = []
+
+    class Spy(decoder):
+        def decode(self, state):
+            fired.append(1)
+            super().decode(state)
+
     arr = _tile("uint16")
     frame = _frame_from_c(arr, f"{predictor}>zigzag>entropy")
     d = zl.DCtx()
-    d.register_custom_decoder(decoder())
+    d.register_custom_decoder(Spy())
     out = d.decompress(frame)[0].content.as_nparray().view(arr.dtype)
+    assert fired
     assert np.array_equal(out.reshape(arr.shape), arr)
 
 

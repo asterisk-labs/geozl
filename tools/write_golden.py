@@ -7,9 +7,9 @@ after a change to a wire layout, then commit the frames and the manifest.
     python tools/write_golden.py
 
 Every frame is checked on the way out. It must decode back to its input
-within the declared bound, and the header byte that names its layout must be
-the one the entry claims, so a resolver change that silently picks another
-layout fails here rather than shrinking the corpus.
+within the declared bound. For lanes and quant_sqrt, whose header names one of
+several layouts, that layout must be the one the entry claims, so a resolver
+change that silently picks another fails here rather than shrinking the corpus.
 """
 
 import hashlib
