@@ -121,8 +121,8 @@ it up in `codecs.md`:
 
 - A geozl CTid the reader lacks means the reader is older than the writer. Upgrade the
   reader.
-- `0x72D708` through `0x72D70B`, `0x72D70E` and `0x72D780` are retired and have no
-  decoder.
+- `0x72D708` through `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711` and `0x72D780` are
+  retired and have no decoder. GeoZL 0.38.0 still reads `0x72D70F` and `0x72D711`.
 - An id outside `0x72D700` to `0x72D7FF` is not a geozl codec; the frame needs that
   other library's decoders.
 

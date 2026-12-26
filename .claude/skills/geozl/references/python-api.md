@@ -82,9 +82,9 @@ graph                             ratio  enc MB/s  dec MB/s  shan%
 ...
 ```
 
-Rows whose recipe fails on this tile are skipped, which is why a float32
-profile with `prior=None` returns 56 rows while the grid lists 64 names (every
-plain `>entropy` recipe fails at 4 bytes). If every recipe fails, `profile` raises a
+Rows whose recipe fails on this tile are skipped. The grid already leaves out the
+recipes that a width cannot use, so a float32 profile with `prior=None` returns 56
+rows and a uint16 one returns 72. If every recipe fails, `profile` raises a
 `GeoZLError` with the first reason (`geozl.profile failed: ...`). Speeds depend on the
 machine and the SIMD path; compare rows from one run only.
 

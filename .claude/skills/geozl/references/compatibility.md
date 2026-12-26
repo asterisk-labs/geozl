@@ -21,8 +21,8 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
   frame of one block with exceptions parses in both layouts and decodes to wrong samples
   when it spans several rows, which only the content checksum on a CPU catches
   (`docs/compatibility.md`).
-  Retired CTids (`0x72D708` to `0x72D70B`, `0x72D70E`, `0x72D780`) stay reserved in
-  `ctids.h`.
+  Retired CTids (`0x72D708` to `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711`,
+  `0x72D780`) stay reserved in `ctids.h`.
 - **Encoders may produce different bytes** in later releases. Do not compare frame bytes or
   hashes across versions; compare decoded data.
 - **Older readers may not understand newer codecs.**
@@ -51,8 +51,8 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
   quantizers cover integer and float storage at every float width. One frame carries a
   coefficient comment.
 - `tools/write_golden.py` writes the whole corpus from deterministic integer fields.
-  It checks every frame round trip and the header byte that names its layout, so a
-  frame cannot quietly land in another layout.
+  It checks every frame round trip and, for `lanes` and `quant_sqrt`, the header byte
+  that names its layout, so those frames cannot quietly land in another layout.
 - `manifest.json` records per frame `codec`, `layout`, `graph`, `error`, `nodata`,
   `dtype`, `shape`, `written_by`, `sha256_frame` and `sha256_decoded`, plus `coeffs`
   where a frame carries them.
