@@ -239,20 +239,15 @@ if(GEOZL_BUILD_FULL)
     endif()
     if(GEOZL_BUILD_GPU)
         find_package(Threads REQUIRED)
+        # A codec that opens on a GPU keeps the host side of it in its gpu folder.
+        file(GLOB GEOZL_CODEC_GPU RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+            CONFIGURE_DEPENDS src/codecs/*/gpu/*.c)
         target_sources(geozl PRIVATE
+            src/api/gpu_decode.c
+            ${GEOZL_CODEC_GPU}
             src/gpu/frame_batch.c
-            src/gpu/pfor_capture.c
-            src/gpu/pfor_decode.c
-            src/gpu/pfor_plan.c
-            src/gpu/pfor_plan_parallel.c
-            src/gpu/pivco_capture.c
-            src/gpu/pivco_decode.c
-            src/gpu/pivco_plan.c
-            src/gpu/pivco_plan_parallel.c
-            src/gpu/planar_scan.c
             src/gpu/runtime.c
-            src/gpu/staging_arena.c
-            src/api/gpu_decode.c)
+            src/gpu/staging_arena.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
         # Ship PTX, HIP and Metal source and SPIR-V in the library. Slang is not
         # needed to build or run it.
@@ -408,15 +403,14 @@ if(GEOZL_BUILD_FULL)
         find_package(Threads REQUIRED)
         add_executable(geozl_gpu_plan_fuzzer
             ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/gpu_plan_fuzzer.c
-            src/gpu/pfor_plan.c
-            src/gpu/pfor_plan_parallel.c
-            src/gpu/pivco_plan.c
-            src/gpu/pivco_plan_parallel.c
+            src/codecs/pfor/gpu/pfor_plan.c
+            src/codecs/pfor/gpu/pfor_plan_parallel.c
+            src/codecs/lanes/gpu/pivco_plan.c
+            src/codecs/lanes/gpu/pivco_plan_parallel.c
             ${GEOZL_KERNELS})
         target_include_directories(geozl_gpu_plan_fuzzer PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include
             ${CMAKE_CURRENT_SOURCE_DIR}/src
-            ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu
             ${GEOZL_OPENZL_DIR}/src)
         target_compile_options(geozl_gpu_plan_fuzzer PRIVATE ${GEOZL_WARN} ${GEOZL_FP})
         target_link_options(geozl_gpu_plan_fuzzer PRIVATE -fsanitize=fuzzer)

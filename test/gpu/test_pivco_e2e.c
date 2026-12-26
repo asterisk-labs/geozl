@@ -1,6 +1,6 @@
-#include "gpu/pivco_capture.h"
-#include "gpu/pivco_decode.h"
-#include "gpu/pivco_plan.h"
+#include "codecs/lanes/gpu/pivco_capture.h"
+#include "codecs/lanes/gpu/pivco_decode.h"
+#include "codecs/lanes/gpu/pivco_plan.h"
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"

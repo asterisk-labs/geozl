@@ -1,8 +1,8 @@
 #ifndef GEOZL_GPU_PLANAR_SCAN_H
 #define GEOZL_GPU_PLANAR_SCAN_H
 
-#include "frame_batch.h"
-#include "host_alloc.h"
+#include "gpu/frame_batch.h"
+#include "gpu/host_alloc.h"
 
 #include <stddef.h>
 #include <stdint.h>

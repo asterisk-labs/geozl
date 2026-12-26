@@ -1,12 +1,12 @@
 #ifndef GEOZL_GPU_PIVCO_DECODE_H
 #define GEOZL_GPU_PIVCO_DECODE_H
 
-#include "frame_batch.h"
+#include "gpu/frame_batch.h"
+#include "gpu/runtime.h"
+#include "gpu/staging_arena.h"
 #include "pivco_capture.h"
 #include "pivco_plan.h"
 #include "planar_scan.h"
-#include "runtime.h"
-#include "staging_arena.h"
 
 #include <stddef.h>
 

@@ -1,10 +1,9 @@
 #include "pivco_plan.h"
 
-#include "common/popcount.h"
-#include "pfor_plan.h"
-
+#include "codecs/pfor/gpu/pfor_plan.h"
 #include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"
+#include "common/popcount.h"
 
 #include <limits.h>
 #include <stdlib.h>

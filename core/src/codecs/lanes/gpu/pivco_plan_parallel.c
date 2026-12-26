@@ -1,5 +1,5 @@
+#include "gpu/platform.h"
 #include "pivco_plan.h"
-#include "platform.h"
 
 #include <limits.h>
 #include <stdint.h>

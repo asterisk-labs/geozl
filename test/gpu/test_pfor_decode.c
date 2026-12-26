@@ -1,5 +1,5 @@
-#include "gpu/pfor_capture.h"
-#include "gpu/pfor_decode.h"
+#include "codecs/pfor/gpu/pfor_capture.h"
+#include "codecs/pfor/gpu/pfor_decode.h"
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"

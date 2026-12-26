@@ -30,6 +30,7 @@ core/
     gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
                         (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
+    gpu/                the C that launches the Slang kernels, today in pfor/ and lanes/
   src/gpu/              GPU decode runtime (GEOZL_BUILD_GPU)
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py

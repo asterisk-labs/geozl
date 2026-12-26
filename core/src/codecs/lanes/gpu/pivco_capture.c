@@ -1,13 +1,13 @@
-#include "pfor_capture.h"
+#include "pivco_capture.h"
 
-#include "frame_inspect.h"
+#include "gpu/frame_inspect.h"
 
 #include "geozl/ctids.h"
 
-#include "codecs/pfor/decode_pfor_binding.h"
-#include "codecs/pfor/decode_planar_zigzag_pfor_binding.h"
+#include "codecs/lanes/decode_lanes_binding.h"
+#include "codecs/lanes/decode_planar_zigzag_lanes_binding.h"
 
-#include "codecs/pfor/pfor_check.h"
+#include "codecs/lanes/pivco_lanes.h"
 #include "common/endian.h"
 
 #include "openzl/zl_errors.h"
@@ -18,29 +18,42 @@
 
 static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
                                  int kind) {
-  PforCapture *capture = (PforCapture *)ZL_Decoder_getOpaquePtr(decoder);
-  CapturedPforFrame *frame = capture == NULL ? NULL : capture->current;
+  PivcoCapture *capture = (PivcoCapture *)ZL_Decoder_getOpaquePtr(decoder);
+  CapturedFrame *frame = capture == NULL ? NULL : capture->current;
   const ZL_RBuffer header = ZL_Decoder_getCodecHeader(decoder);
 
   if (frame == NULL || frame->seen != 0 || inputs == NULL ||
-      inputs[0] == NULL || header.start == NULL ||
-      header.size < PFOR_HEADER_SIZE ||
-      ZL_Input_type(inputs[0]) != ZL_Type_serial ||
-      ZL_Input_eltWidth(inputs[0]) != 1) {
+      inputs[0] == NULL || inputs[1] == NULL || header.start == NULL ||
+      header.size < 9 || ZL_Input_type(inputs[0]) != ZL_Type_numeric ||
+      ZL_Input_eltWidth(inputs[0]) != 1 ||
+      ZL_Input_type(inputs[1]) != ZL_Type_serial ||
+      ZL_Input_eltWidth(inputs[1]) != 1) {
     if (frame != NULL)
       frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_corruption);
   }
 
   const uint8_t *bytes = header.start;
-  const uint64_t count = geozl_ld_le64(bytes);
   const size_t elementBytes = bytes[8];
-  const size_t headerSize = kind == PFOR_CAPTURE_KIND_PLANAR_ZIGZAG
-                                ? PLANAR_ZIGZAG_PFOR_HEADER_SIZE
-                                : PFOR_HEADER_SIZE;
+  if (!geozl_pivco_lanes_width_ok(elementBytes)) {
+    frame->seen = -1;
+    return ZL_returnError(ZL_ErrorCode_corruption);
+  }
+  const size_t fixedHeader = kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG
+                                 ? PLANAR_ZIGZAG_LANES_HEADER_FIXED
+                                 : LANES_HEADER_FIXED;
+  if ((kind != PIVCO_CAPTURE_KIND_ID &&
+       kind != PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG) ||
+      header.size !=
+          fixedHeader + elementBytes * GEOZL_PIVCO_LANE_HEADER_SIZE) {
+    frame->seen = -1;
+    return ZL_returnError(ZL_ErrorCode_corruption);
+  }
   frame->kind = kind;
-  if (header.size != headerSize || count == 0 ||
-      !geozl_pfor_width_ok(elementBytes) || count > SIZE_MAX / elementBytes) {
+
+  const uint64_t count = geozl_ld_le64(bytes);
+  if (count == 0 || count > SIZE_MAX / elementBytes ||
+      !geozl_pivco_lanes_size_ok((size_t)count, elementBytes)) {
     frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_corruption);
   }
@@ -50,42 +63,51 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
     frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_corruption);
   }
-  if (frame->kind == PFOR_CAPTURE_KIND_PLANAR_ZIGZAG) {
+  if (frame->kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG) {
     const uint32_t width = geozl_ld_le32(bytes + 9);
     const uint32_t planes = geozl_ld_le32(bytes + 13);
-    if (planes == 0 || width == 0 || count % planes != 0 ||
-        count / planes % width != 0) {
+    if (width == 0 || planes == 0 || count % planes != 0 ||
+        width > count / planes || count / planes % width != 0) {
       frame->seen = -1;
       return ZL_returnError(ZL_ErrorCode_corruption);
     }
   }
 
-  const size_t payloadSize = ZL_Input_contentSize(inputs[0]);
-  const size_t paddedSize = payloadSize <= SIZE_MAX - 15
-                                ? (payloadSize + 15) & ~(size_t)15
-                                : SIZE_MAX;
-  const uint8_t *payload = ZL_Input_ptr(inputs[0]);
-  if (payloadSize != 0 && payload == NULL) {
+  const size_t weightsSize = ZL_Input_contentSize(inputs[0]);
+  const size_t bitsSize = ZL_Input_contentSize(inputs[1]);
+  const size_t paddedBitsSize =
+      bitsSize <= SIZE_MAX - 15 ? (bitsSize + 15) & ~(size_t)15 : SIZE_MAX;
+  const uint8_t *weights = ZL_Input_ptr(inputs[0]);
+  const uint8_t *bits = ZL_Input_ptr(inputs[1]);
+  if (header.size > sizeof(frame->header) ||
+      weightsSize > sizeof(frame->weights) ||
+      (weightsSize != 0 && weights == NULL) ||
+      (bitsSize != 0 && bits == NULL) ||
+      capture->payloadSize > capture->payloadCapacity) {
     frame->seen = -1;
     return ZL_returnError(ZL_ErrorCode_allocation);
   }
-  // An earlier codec, such as zstd, can expand the payload past its slot.
-  if (paddedSize > capture->payloadCapacity - capture->payloadSize) {
+  // An earlier codec, such as zstd, can expand the bits past their slot.
+  if (paddedBitsSize > capture->payloadCapacity - capture->payloadSize) {
     frame->seen = 2;
     return ZL_returnError(ZL_ErrorCode_graph_invalid);
   }
 
-  memcpy(frame->header, header.start, header.size);
-  if (payloadSize != 0)
-    memcpy(capture->payload + capture->payloadSize, payload, payloadSize);
-  if (paddedSize != payloadSize)
-    memset(capture->payload + capture->payloadSize + payloadSize, 0,
-           paddedSize - payloadSize);
+  memcpy(frame->header, bytes, header.size);
+  if (weightsSize != 0)
+    memcpy(frame->weights, weights, weightsSize);
+  if (bitsSize != 0)
+    memcpy(capture->payload + capture->payloadSize, bits, bitsSize);
+  if (paddedBitsSize != bitsSize)
+    memset(capture->payload + capture->payloadSize + bitsSize, 0,
+           paddedBitsSize - bitsSize);
   frame->headerSize = header.size;
-  frame->payloadOffset = capture->payloadSize;
-  frame->payloadSize = payloadSize;
+  frame->weightsSize = weightsSize;
+  frame->bitsOffset = capture->payloadSize;
+  frame->bitsSize = bitsSize;
   frame->seen = 1;
-  capture->payloadSize += paddedSize;
+  capture->payloadSize += paddedBitsSize;
+
   ZL_Output *output =
       ZL_Decoder_create1OutStream(decoder, (size_t)count, elementBytes);
   if (output == NULL) {
@@ -103,19 +125,20 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder, const ZL_Input *inputs[],
 
 static ZL_Report capture_planar_decoder(ZL_Decoder *decoder,
                                         const ZL_Input *inputs[]) {
-  return capture_decoder(decoder, inputs, PFOR_CAPTURE_KIND_PLANAR_ZIGZAG);
+  return capture_decoder(decoder, inputs, PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG);
 }
 
-static ZL_Report capture_id_decoder(ZL_Decoder *decoder,
-                                    const ZL_Input *inputs[]) {
-  return capture_decoder(decoder, inputs, PFOR_CAPTURE_KIND_ID);
+static ZL_Report capture_lanes_decoder(ZL_Decoder *decoder,
+                                       const ZL_Input *inputs[]) {
+  return capture_decoder(decoder, inputs, PIVCO_CAPTURE_KIND_ID);
 }
 
-int pfor_capture_init(PforCapture *capture, uint8_t *payload,
-                      size_t payloadCapacity) {
+int pivco_capture_init(PivcoCapture *capture, uint8_t *payload,
+                       size_t payloadCapacity) {
   if (capture == NULL || (payload == NULL && payloadCapacity != 0))
     return 1;
-  *capture = (PforCapture){
+
+  *capture = (PivcoCapture){
       .dctx = ZL_DCtx_create(),
       .payload = payload,
       .payloadCapacity = payloadCapacity,
@@ -123,14 +146,14 @@ int pfor_capture_init(PforCapture *capture, uint8_t *payload,
   if (capture->dctx == NULL)
     return 1;
 
-  ZL_TypedDecoderDesc desc =
-      DI_PLANAR_ZIGZAG_PFOR(GEOZL_CTID_PLANAR_ZIGZAG_PFOR);
+  ZL_TypedDecoderDesc desc = DI_PLANAR_ZIGZAG_LANES(
+      GEOZL_CTID_PLANAR_ZIGZAG_LANES);
   desc.transform_f = capture_planar_decoder;
   desc.opaque.ptr = capture;
   ZL_Report report = ZL_DCtx_registerTypedDecoder(capture->dctx, &desc);
   if (!ZL_isError(report)) {
-    desc = (ZL_TypedDecoderDesc)DI_PFOR(GEOZL_CTID_PFOR);
-    desc.transform_f = capture_id_decoder;
+    desc = (ZL_TypedDecoderDesc)DI_LANES(GEOZL_CTID_LANES);
+    desc.transform_f = capture_lanes_decoder;
     desc.opaque.ptr = capture;
     report = ZL_DCtx_registerTypedDecoder(capture->dctx, &desc);
   }
@@ -141,28 +164,28 @@ int pfor_capture_init(PforCapture *capture, uint8_t *payload,
         ZL_DCtx_setParameter(capture->dctx, ZL_DParam_checkCompressedChecksum,
                              ZL_TernaryParam_enable);
   if (ZL_isError(report)) {
-    pfor_capture_destroy(capture);
+    pivco_capture_destroy(capture);
     return 1;
   }
   return 0;
 }
 
-void pfor_capture_destroy(PforCapture *capture) {
+void pivco_capture_destroy(PivcoCapture *capture) {
   if (capture == NULL)
     return;
   ZL_DCtx_free(capture->dctx);
-  *capture = (PforCapture){0};
+  *capture = (PivcoCapture){0};
 }
 
-PforCaptureResult pfor_capture_frame(PforCapture *capture,
-                                     CapturedPforFrame *frame, void *dst,
-                                     size_t dstCapacity, const void *src,
-                                     size_t srcSize) {
+PivcoCaptureResult pivco_capture_frame(PivcoCapture *capture,
+                                       CapturedFrame *frame, void *dst,
+                                       size_t dstCapacity, const void *src,
+                                       size_t srcSize) {
   if (capture == NULL || capture->dctx == NULL || frame == NULL ||
       dst == NULL || src == NULL)
-    return PFOR_CAPTURE_ERROR;
+    return PIVCO_CAPTURE_ERROR;
 
-  *frame = (CapturedPforFrame){0};
+  *frame = (CapturedFrame){0};
   capture->current = frame;
   capture->destination = dst;
   capture->destinationCapacity = dstCapacity;
@@ -174,19 +197,19 @@ PforCaptureResult pfor_capture_frame(PforCapture *capture,
   capture->destinationCapacity = 0;
   if (frame->seen == 1 && ZL_isError(report) &&
       ZL_errorCode(report) == ZL_ErrorCode_temporaryLibraryLimitation)
-    return PFOR_CAPTURE_CODEC;
+    return PIVCO_CAPTURE_CODEC;
   if (frame->seen == 0 && !ZL_isError(report) &&
       geozl_gpu_frame_is_raw(src, srcSize) &&
       outputInfo.type == ZL_Type_numeric &&
       outputInfo.decompressedByteSize == dstCapacity) {
     frame->rawElementBytes = outputInfo.fixedWidth;
-    return PFOR_CAPTURE_RAW;
+    return PIVCO_CAPTURE_RAW;
   }
   if (frame->seen == 0 || frame->seen == 2) {
     // OpenZL returns graph_invalid when this context lacks a codec.
     frame->corrupt = frame->seen == 0 && ZL_isError(report) &&
                      ZL_errorCode(report) != ZL_ErrorCode_graph_invalid;
-    return PFOR_CAPTURE_FALLBACK;
+    return PIVCO_CAPTURE_FALLBACK;
   }
-  return PFOR_CAPTURE_ERROR;
+  return PIVCO_CAPTURE_ERROR;
 }

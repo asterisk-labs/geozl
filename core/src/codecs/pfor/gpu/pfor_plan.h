@@ -1,8 +1,8 @@
 #ifndef GEOZL_GPU_PFOR_PLAN_H
 #define GEOZL_GPU_PFOR_PLAN_H
 
-#include "frame_batch.h"
-#include "host_alloc.h"
+#include "gpu/frame_batch.h"
+#include "gpu/host_alloc.h"
 
 #include <stddef.h>
 #include <stdint.h>

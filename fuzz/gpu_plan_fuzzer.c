@@ -2,8 +2,8 @@
 
 #include "fuzzer.h"
 
-#include "pfor_plan.h"
-#include "pivco_plan.h"
+#include "codecs/lanes/gpu/pivco_plan.h"
+#include "codecs/pfor/gpu/pfor_plan.h"
 
 #include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/decode_pfor_kernel.h"

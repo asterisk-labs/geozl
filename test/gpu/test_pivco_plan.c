@@ -1,5 +1,5 @@
-#include "gpu/pfor_plan.h"
-#include "gpu/pivco_plan.h"
+#include "codecs/lanes/gpu/pivco_plan.h"
+#include "codecs/pfor/gpu/pfor_plan.h"
 
 #include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"

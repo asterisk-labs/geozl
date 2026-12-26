@@ -1,4 +1,4 @@
-#include "gpu/pivco_plan.h"
+#include "codecs/lanes/gpu/pivco_plan.h"
 #include "gpu/runtime.h"
 
 #include "common/endian.h"

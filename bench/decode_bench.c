@@ -4,9 +4,9 @@
 // the last reuses it; both are checked against the source.
 
 #include "bench.h"
+#include "codecs/lanes/gpu/pivco_decode.h"
+#include "codecs/pfor/gpu/pfor_decode.h"
 #include "gpu.h"
-#include "gpu/pfor_decode.h"
-#include "gpu/pivco_decode.h"
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"

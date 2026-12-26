@@ -1,8 +1,8 @@
 // CPU/GPU benchmark for planar_zigzag_pfor.
 
 #include "bench.h"
+#include "codecs/pfor/gpu/pfor_plan.h"
 #include "gpu.h"
-#include "gpu/pfor_plan.h"
 
 #include "codecs/pfor/decode_planar_zigzag_pfor_kernel.h"
 #include "codecs/pfor/encode_planar_zigzag_pfor_kernel.h"

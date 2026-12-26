@@ -1,7 +1,7 @@
 # GPU decode
 
 `gpu/` holds the Slang kernels for GeoZL's GPU decoder.
-The host code in `../core/src/gpu/` turns compressed OpenZL frames into work
+The host code in `../core/src/` turns compressed OpenZL frames into work
 for CUDA, HIP, Metal or Vulkan and places decoded samples in device memory. The
 public batch API is in `../core/include/geozl/gpu.h`.
 
@@ -60,7 +60,8 @@ How each kernel splits its work is described in
 | `kernels/hip/prelude.h` | Wave support for generated HIP modules |
 | `../core/modules/` | Generated modules and source hashes |
 | `../core/src/api/gpu_decode.c` | Public batch decoder |
-| `../core/src/gpu/` | Capture, planning and backend runtimes |
+| `../core/src/codecs/*/gpu/` | Capture and planning |
+| `../core/src/gpu/` | Backend runtimes |
 | `../test/gpu/` | Host and device tests |
 | `../bench/` | Benchmarks and the Makefile of the GPU tests |
 

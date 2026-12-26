@@ -3,10 +3,10 @@
 #include "geozl/ctids.h"
 #include "geozl/geozl.h"
 
+#include "codecs/lanes/gpu/pivco_decode.h"
+#include "codecs/pfor/gpu/pfor_decode.h"
 #include "codecs/pfor/pfor_check.h"
 #include "gpu/modules.h"
-#include "gpu/pfor_decode.h"
-#include "gpu/pivco_decode.h"
 #include "gpu/platform.h"
 #include "gpu/runtime_internal.h"
 

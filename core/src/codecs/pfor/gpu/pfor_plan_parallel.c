@@ -1,5 +1,5 @@
+#include "gpu/platform.h"
 #include "pfor_plan.h"
-#include "platform.h"
 
 #include <stdint.h>
 #include <stdlib.h>

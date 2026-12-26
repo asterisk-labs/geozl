@@ -1,6 +1,6 @@
 #include "bench.h"
+#include "codecs/pfor/gpu/pfor_plan.h"
 #include "codecs/pfor/pfor_check.h"
-#include "gpu/pfor_plan.h"
 
 #include <stdio.h>
 #include <string.h>

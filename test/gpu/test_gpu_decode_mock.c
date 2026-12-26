@@ -6,8 +6,8 @@
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
 
+#include "codecs/pfor/gpu/pfor_decode.h"
 #include "gpu/modules.h"
-#include "gpu/pfor_decode.h"
 #include "gpu/platform.h"
 #include "gpu/runtime_internal.h"
 

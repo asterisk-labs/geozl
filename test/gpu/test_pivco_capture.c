@@ -1,4 +1,4 @@
-#include "gpu/pivco_capture.h"
+#include "codecs/lanes/gpu/pivco_capture.h"
 
 #include "capture_frame_builder.h"
 
