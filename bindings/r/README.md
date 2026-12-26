@@ -11,7 +11,7 @@ tile <- outer(1:1024, 1:1024, function(x, y) 2000 + 5 * (x - 1) + 8 * (y - 1))
 
 print(geozl_profile(tile, dtype = "uint16", reps = 1))
 
-g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
 frame <- geozl_compress(tile, g)
 back <- geozl_decompress(frame, "uint16", dim = dim(tile))
 identical(back, tile)

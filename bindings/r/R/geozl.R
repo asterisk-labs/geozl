@@ -84,7 +84,7 @@
 #'   so use data spanning the product. NaN and infinity are not checked. A
 #'   later tile holding them may be accepted, and they then decode to finite
 #'   values. Only a graph with NaN nodata, set or found in `x`, keeps NaN.
-#' @param method A recipe such as `"planar>zigzag>pfor"` or
+#' @param method A recipe such as `"planar_zigzag_pfor"` or
 #'   `"planar>zigzag>transpose>entropy"`; see [geozl_profile()].
 #' @param width,planes Row width in samples and number of stacked images.
 #' @param error `NULL` or `0` for lossless, a positive number for an absolute
@@ -103,7 +103,7 @@
 #'   not thread-safe and does not survive saving and reloading.
 #' @examples
 #' tile <- matrix(1000L + 1:(64 * 64) %% 97L, 64, 64)
-#' g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+#' g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
 #' frame <- geozl_compress(tile, g)
 #' back <- geozl_decompress(frame, "uint16", dim = dim(tile), as = "integer")
 #' identical(back, tile)
@@ -112,7 +112,7 @@ geozl_graph <- function(x, method, width = NULL, planes = NULL, error = NULL,
                         nodata = NULL, dtype = NULL) {
   if (!is.character(method) || length(method) != 1L || is.na(method) ||
       !nzchar(method))
-    stop("`method` must be a recipe such as \"planar>zigzag>pfor\"",
+    stop("`method` must be a recipe such as \"planar_zigzag_pfor\"",
          call. = FALSE)
   recipe <- .normalize_error(error)
   dt <- .dtype(dtype, x)

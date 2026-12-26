@@ -1,7 +1,7 @@
 test_that("NA in an integer raster round trips through a sentinel", {
   x <- round(smooth_raster(40, 30, -2000, 2000))
   x[c(5, 77, 1200)] <- NA
-  g <- geozl_graph(x, "planar>zigzag>pfor", nodata = -9999, dtype = "INT2S")
+  g <- geozl_graph(x, "planar_zigzag_pfor", nodata = -9999, dtype = "INT2S")
   frame <- geozl_compress(x, g)
   back <- geozl_decompress(frame, "INT2S", dim = dim(x), nodata = -9999)
   expect_identical(back, x)

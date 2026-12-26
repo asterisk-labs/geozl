@@ -14,7 +14,7 @@ describe('GeoZL wasm64', () => {
       for (let x = 0; x < 64; x++) view.setUint16((y * 64 + x) * 2, 2000 + 8 * y + 5 * x, true);
     }
     const frame = geozl.compress(data, {
-      method: 'planar>zigzag>pfor',
+      method: 'planar_zigzag_pfor',
       width: 64,
       dtype: DType.U16,
     });
@@ -51,7 +51,7 @@ describe('GeoZL wasm64', () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
       data[i] = s >>> 24;
     }
-    for (const method of ['id>zstd', 'planar>zigzag>pfor', 'planar>zigzag>lanes']) {
+    for (const method of ['id>zstd', 'planar_zigzag_pfor', 'planar_zigzag_lanes']) {
       const frame = geozl.compress(data, {method, width: 64, dtype: DType.U64});
       assert.ok(frame.length <= data.length + 64 + 2 * 16, method);
       assert.deepEqual(geozl.decompress(frame), data);

@@ -10,7 +10,7 @@ tile = [UInt16(2000 + 5 * (x - 1) + 8 * (y - 1)) for x in 1:1024, y in 1:1024]
 
 GeoZL.profile(tile; reps = 1)
 
-g = GeoZL.graph(tile, "planar>zigzag>pfor")
+g = GeoZL.graph(tile, "planar_zigzag_pfor")
 frame = GeoZL.compress(tile, g)
 back = GeoZL.decompress(UInt16, frame, size(tile)...)
 back == tile

@@ -21,7 +21,7 @@ so use data spanning the product. NaN and infinity are not checked. A
 later tile holding them may be accepted, and they then decode to finite
 values. Only a graph with NaN nodata, set or found in \code{x}, keeps NaN.}
 
-\item{method}{A recipe such as \code{"planar>zigzag>pfor"} or
+\item{method}{A recipe such as \code{"planar_zigzag_pfor"} or
 \code{"planar>zigzag>transpose>entropy"}; see \code{\link[=geozl_profile]{geozl_profile()}}.}
 
 \item{width, planes}{Row width in samples and number of stacked images.}
@@ -72,7 +72,7 @@ code, or \code{NA} when there is none. Every error has a \code{NULL} call.
 }
 \examples{
 tile <- matrix(1000L + 1:(64 * 64) \%\% 97L, 64, 64)
-g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
 frame <- geozl_compress(tile, g)
 back <- geozl_decompress(frame, "uint16", dim = dim(tile), as = "integer")
 identical(back, tile)

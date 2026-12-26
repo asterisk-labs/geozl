@@ -27,7 +27,7 @@ for (name in names(cases)) {
 test_that("one and two byte integers round trip through the fused codecs", {
   for (name in c("uint8", "int8", "uint16", "int16")) {
     x <- cases[[name]](base)
-    for (method in c("planar>zigzag>pfor", "planar>zigzag>lanes",
+    for (method in c("planar_zigzag_pfor", "planar_zigzag_lanes",
                      "planar>zigzag>entropy", "med>zigzag>entropy")) {
       g <- geozl_graph(x, method, dtype = name)
       back <- geozl_decompress(geozl_compress(x, g), name, dim = dim(x))
@@ -47,7 +47,7 @@ test_that("wide integers round trip through transpose>entropy", {
 
 test_that("integer input and output stay integer", {
   x <- matrix(as.integer(cases$uint16(base)), nrow(base))
-  g <- geozl_graph(x, "planar>zigzag>pfor", dtype = "INT2U")
+  g <- geozl_graph(x, "planar_zigzag_pfor", dtype = "INT2U")
   back <- geozl_decompress(geozl_compress(x, g), "UInt16", dim = dim(x),
                            as = "integer")
   expect_identical(back, x)
@@ -55,13 +55,13 @@ test_that("integer input and output stay integer", {
 
 test_that("raw input is native samples and raw output returns them", {
   x <- cases$int16(base)
-  g <- geozl_graph(x, "planar>zigzag>pfor", dtype = "int16")
+  g <- geozl_graph(x, "planar_zigzag_pfor", dtype = "int16")
   frame <- geozl_compress(x, g)
   bytes <- geozl_decompress(frame)
   expect_type(bytes, "raw")
   expect_length(bytes, 2 * length(x))
   expect_identical(geozl_decompress(frame, "int16", as = "raw"), bytes)
-  g_raw <- geozl_graph(bytes, "planar>zigzag>pfor", width = nrow(x),
+  g_raw <- geozl_graph(bytes, "planar_zigzag_pfor", width = nrow(x),
                        dtype = "int16")
   expect_identical(geozl_compress(bytes, g_raw), frame)
 })
@@ -113,10 +113,10 @@ test_that("the dtype defaults from the R type", {
 })
 
 test_that("a graph keeps its fields and prints them", {
-  g <- geozl_graph(matrix(1, 48, 4), "planar>zigzag>pfor", dtype = "UInt16")
+  g <- geozl_graph(matrix(1, 48, 4), "planar_zigzag_pfor", dtype = "UInt16")
   expect_named(g, c("ptr", "method", "width", "planes", "dtype", "itemsize",
                     "error", "nodata"))
   expect_identical(g$itemsize, 2)
-  expect_output(print(g), paste("<geozl_graph> planar>zigzag>pfor, uint16,",
+  expect_output(print(g), paste("<geozl_graph> planar_zigzag_pfor, uint16,",
                                 "row width 48, 1 plane, lossless"), fixed = TRUE)
 })

@@ -107,7 +107,7 @@ function _dtype_code(::Type{T}, recipe) where {T}
 end
 
 function _method(method::AbstractString)
-    isempty(method) && throw(ArgumentError("`method` must be a recipe such as \"planar>zigzag>pfor\""))
+    isempty(method) && throw(ArgumentError("`method` must be a recipe such as \"planar_zigzag_pfor\""))
     '\0' in method && throw(ArgumentError("`method` must not contain a NUL character"))
     return String(method)
 end
@@ -176,7 +176,7 @@ end
 """
     graph(x, method; width=nothing, planes=nothing, error=nothing, nodata=nothing)
 
-Build a reusable graph for `method`, such as `"planar>zigzag>pfor"`, from the
+Build a reusable graph for `method`, such as `"planar_zigzag_pfor"`, from the
 raster `x`. The graph fixes the element type and the geometry for every tile
 compressed with it. A lossless graph takes any primitive element of 1, 2, 4 or
 8 bytes other than a pointer, or a `Complex` of one, and a lossy one or a

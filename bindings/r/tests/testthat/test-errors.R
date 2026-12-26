@@ -128,7 +128,7 @@ test_that("a frame declaring more than an R vector holds is a frame error", {
 })
 
 test_that("damaged and oversized frames are refused", {
-  g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
   frame <- geozl_compress(tile, g)
   expect_error(geozl_decompress(frame[seq_len(length(frame) %/% 2)]),
                class = "geozl_error")
@@ -160,7 +160,7 @@ test_that("damaged and oversized frames are refused", {
 })
 
 test_that("a frame that decodes to an invalid graph is a geozl_error", {
-  frame <- geozl_compress(tile, geozl_graph(tile, "planar>zigzag>pfor",
+  frame <- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_pfor",
                                             dtype = "uint16"))
   # Flip one bit at a time until decoding reports ZL error code 30.
   graph_invalid <- function() {
@@ -182,7 +182,7 @@ test_that("a frame that decodes to an invalid graph is a geozl_error", {
 })
 
 test_that("max_output_size must be a finite, non-negative number", {
-  g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
   frame <- geozl_compress(tile, g)
   for (limit in list(-1, Inf, NaN, NA, "100", c(1, 2), TRUE))
     expect_error(geozl_decompress(frame, max_output_size = limit),
@@ -192,7 +192,7 @@ test_that("max_output_size must be a finite, non-negative number", {
 })
 
 test_that("decompress checks nodata as geozl_graph does", {
-  g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
   frame <- geozl_compress(tile, g)
   for (nodata in list(NaN, NA))
     expect_error(geozl_decompress(frame, "uint16", nodata = nodata),
@@ -223,7 +223,7 @@ test_that("nodata needs a dtype and samples to mark", {
 })
 
 test_that("bad arguments are plain errors without a call", {
-  g <- geozl_graph(tile, "planar>zigzag>pfor", dtype = "uint16")
+  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
   frame <- geozl_compress(tile, g)
   dt <- geozl:::.dtype("uint16")
   bytes <- .Call(geozl:::geozl_r_pack, tile, dt$code, NULL)

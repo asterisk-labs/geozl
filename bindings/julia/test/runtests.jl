@@ -45,7 +45,7 @@ roundtrip(x, method; kw...) =
     end
     for T in (UInt8, Int8, UInt16, Int16)
         x = cases[T](base)
-        for method in ("planar>zigzag>pfor", "planar>zigzag>lanes", "planar>zigzag>entropy", "med>zigzag>entropy")
+        for method in ("planar_zigzag_pfor", "planar_zigzag_lanes", "planar>zigzag>entropy", "med>zigzag>entropy")
             @test roundtrip(x, method) == x
         end
     end
@@ -62,7 +62,7 @@ end
 
 @testset "raw bytes" begin
     x = cases[Int16](base)
-    frame = GeoZL.compress(x, GeoZL.graph(x, "planar>zigzag>pfor"))
+    frame = GeoZL.compress(x, GeoZL.graph(x, "planar_zigzag_pfor"))
     bytes = GeoZL.decompress(frame)
     @test bytes isa Vector{UInt8}
     @test bytes == reinterpret(UInt8, vec(x))
@@ -72,7 +72,7 @@ end
 
 @testset "frames own only their bytes" begin
     x = cases[UInt16](smooth(256, 256, 0.0, 0.01))
-    frame = GeoZL.compress(x, GeoZL.graph(x, "planar>zigzag>pfor"))
+    frame = GeoZL.compress(x, GeoZL.graph(x, "planar_zigzag_pfor"))
     @test length(frame) < sizeof(x) ÷ 4
     # Not the compress bound the frame was written into.
     @test Base.summarysize(frame) == Base.summarysize(Vector{UInt8}(undef, length(frame)))
@@ -95,19 +95,19 @@ end
 
 @testset "layout" begin
     x = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar>zigzag>pfor")
+    g = GeoZL.graph(x, "planar_zigzag_pfor")
     @test (g.width, g.planes) == (48, 1)
-    explicit = GeoZL.graph(vec(x), "planar>zigzag>pfor"; width = 48)
+    explicit = GeoZL.graph(vec(x), "planar_zigzag_pfor"; width = 48)
     @test GeoZL.compress(x, g) == GeoZL.compress(vec(x), explicit)
 
     cube = reshape(cases[UInt16](smooth(16, 36, 0.0, 1.0)), 16, 12, 3)
-    gc = GeoZL.graph(cube, "planar>zigzag>pfor")
+    gc = GeoZL.graph(cube, "planar_zigzag_pfor")
     @test (gc.width, gc.planes) == (16, 3)
-    @test roundtrip(cube, "planar>zigzag>pfor") == cube
+    @test roundtrip(cube, "planar_zigzag_pfor") == cube
 
     # A view or a transpose is copied to dense samples first.
-    @test roundtrip(view(x, 1:16, :), "planar>zigzag>pfor") == x[1:16, :]
-    @test roundtrip(permutedims(x), "planar>zigzag>pfor") == permutedims(x)
+    @test roundtrip(view(x, 1:16, :), "planar_zigzag_pfor") == x[1:16, :]
+    @test roundtrip(permutedims(x), "planar_zigzag_pfor") == permutedims(x)
 
     @test_throws ArgumentError GeoZL.graph(collect(UInt16, 1:64), "id>zstd")
     @test_throws ArgumentError GeoZL.graph(collect(UInt16, 1:64), "id>zstd"; width = 8, planes = 3)
@@ -136,12 +136,12 @@ end
 
 @testset "graph fields" begin
     x = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar>zigzag>pfor")
+    g = GeoZL.graph(x, "planar_zigzag_pfor")
     @test g isa GeoZL.Graph{UInt16}
     @test eltype(g) === UInt16
     @test (g.method, g.width, g.planes, g.dtype, g.itemsize, g.error, g.nodata) ==
-          ("planar>zigzag>pfor", 48, 1, "uint16", 2, nothing, nothing)
-    @test repr(g) == "GeoZL.Graph(planar>zigzag>pfor, uint16, row width 48, 1 plane, lossless)"
+          ("planar_zigzag_pfor", 48, 1, "uint16", 2, nothing, nothing)
+    @test repr(g) == "GeoZL.Graph(planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless)"
     f = GeoZL.graph(Float32.(x), "planar>zigzag>transpose>entropy"; error = 2.0, planes = 2)
     @test (f.dtype, f.itemsize, f.planes, f.error) == ("float32", 4, 2, "LINEAR:MAX_ERROR=2.0")
     @test occursin("float32, row width 48, 2 planes, LINEAR:MAX_ERROR=2.0", repr(f))
@@ -188,7 +188,7 @@ end
 
 @testset "arguments" begin
     t = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    m = "planar>zigzag>pfor"
+    m = "planar_zigzag_pfor"
     message(f) = try f(); "" catch e; e isa ArgumentError ? e.msg : rethrow() end
     for bad in (3.7, 48.0, "48", true, 0, -1, 2^33, typemax(UInt32) + 1)
         @test_throws ArgumentError GeoZL.graph(vec(t), m; width = bad)
@@ -229,7 +229,7 @@ end
     @test_throws ArgumentError GeoZL.graph(fill(missing, 8, 8), "id>zstd"; nodata = 0)
     with_missing = Union{Missing,UInt8}[missing, 1]
     @test_throws ArgumentError GeoZL.graph(with_missing, "id>zstd"; nodata = -1, width = 2)
-    g = GeoZL.graph(tile, "planar>zigzag>pfor")
+    g = GeoZL.graph(tile, "planar_zigzag_pfor")
     @test_throws ArgumentError GeoZL.compress(Int16.(tile .÷ 2), g)
     frame = GeoZL.compress(tile, g)
     @test_throws GeoZLError GeoZL.decompress(frame[1:end÷2])
@@ -363,12 +363,12 @@ end
 @testset "nodata" begin
     x = Union{Missing,Int16}[round(Int16, v) for v in smooth(40, 30, -2000.0, 2000.0)]
     x[[5, 77, 1200]] .= missing
-    g = GeoZL.graph(x, "planar>zigzag>pfor"; nodata = -9999)
+    g = GeoZL.graph(x, "planar_zigzag_pfor"; nodata = -9999)
     frame = GeoZL.compress(x, g)
     back = GeoZL.decompress(Int16, frame, size(x)...; nodata = -9999)
     @test isequal(back, x)
     @test GeoZL.decompress(Int16, frame, size(x)...)[[5, 77, 1200]] == fill(Int16(-9999), 3)
-    @test_throws ArgumentError GeoZL.graph(x, "planar>zigzag>pfor")
+    @test_throws ArgumentError GeoZL.graph(x, "planar_zigzag_pfor")
 
     # The eltype allows missing but no sample is, so no sentinel is needed.
     full = Union{Missing,Int16}[1 2; 3 4]
@@ -433,7 +433,7 @@ end
 
 @testset "coefficients" begin
     x = cases[UInt16](smooth(32, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar>zigzag>pfor")
+    g = GeoZL.graph(x, "planar_zigzag_pfor")
     vectors = [[1, 2, 3], [-5, 7], [typemax(Int32)]]
     frame = GeoZL.compress(x, g; coeffs = vectors)
     @test GeoZL.coeffs(frame) == vectors
@@ -533,12 +533,12 @@ else
         withmissing = Union{Missing,Int16}[round(Int16, v) for v in smooth(30, 30, -100.0, 100.0)]
         withmissing[[4, 9]] .= missing
         compare = [
-            (cases[UInt16](smooth(64, 48, 0.0, 0.06)), "planar>zigzag>pfor", nothing, nothing),
-            (reshape(cases[UInt16](smooth(32, 72, 0.0, 0.01)), 32, 24, 3), "planar>zigzag>lanes", nothing, nothing),
+            (cases[UInt16](smooth(64, 48, 0.0, 0.06)), "planar_zigzag_pfor", nothing, nothing),
+            (reshape(cases[UInt16](smooth(32, 72, 0.0, 0.01)), 32, 24, 3), "planar_zigzag_lanes", nothing, nothing),
             (cases[UInt8](smooth(40, 40, 0.0, 1.0)), "med>zigzag>entropy", nothing, nothing),
             (Float32.(smooth(48, 40, 0.0, 500.0)), "planar>zigzag>transpose>entropy", 0.5, nothing),
             (smooth(48, 40, 1.0, 500.0), "planar>zigzag>transpose>entropy", "1%", nothing),
-            (withmissing, "planar>zigzag>pfor", nothing, -9999),
+            (withmissing, "planar_zigzag_pfor", nothing, -9999),
             (Float16.(smooth(16, 16, -3.0, 3.0)), "id>zstd", nothing, nothing),
             (holes, "planar>zigzag>transpose>entropy", nothing, nothing),
             (ComplexF32[complex(i, -j) for i in 1:16, j in 1:8], "planar>zigzag>transpose>entropy", nothing, nothing),
@@ -554,12 +554,12 @@ else
         cube = reshape(cases[UInt16](smooth(16, 36, 0.0, 1.0)), 16, 12, 3)
         float = Float32.(smooth(48, 40, 0.0, 500.0))
         compare = [
-            (vec(flat), "planar>zigzag>pfor", (width = 48,)),
-            (vec(flat), "planar>zigzag>pfor", (width = 48, planes = 2)),
-            (flat, "planar>zigzag>pfor", (planes = 4,)),
-            (cube, "planar>zigzag>lanes", (;)),
-            (cube, "planar>zigzag>lanes", (width = 16 * 12, planes = 1)),
-            (cube, "planar>zigzag>pfor", (width = 16, planes = 6)),
+            (vec(flat), "planar_zigzag_pfor", (width = 48,)),
+            (vec(flat), "planar_zigzag_pfor", (width = 48, planes = 2)),
+            (flat, "planar_zigzag_pfor", (planes = 4,)),
+            (cube, "planar_zigzag_lanes", (;)),
+            (cube, "planar_zigzag_lanes", (width = 16 * 12, planes = 1)),
+            (cube, "planar_zigzag_pfor", (width = 16, planes = 6)),
             (float, "planar>zigzag>transpose>entropy", (error = 0.5,)),
             (float, "planar>zigzag>transpose>entropy", (error = 2.0,)),
             (float, "planar>zigzag>transpose>entropy", (error = 2,)),
@@ -590,7 +590,7 @@ else
         tile = cases[UInt16](smooth(32, 32, 0.0, 1.0))
         float = Float32.(smooth(64, 48, 200.0, 3000.0))
         lossy = GeoZL.graph(float, "planar>zigzag>transpose>entropy"; error = 0.5)
-        frame = GeoZL.compress(tile, GeoZL.graph(tile, "planar>zigzag>pfor"))
+        frame = GeoZL.compress(tile, GeoZL.graph(tile, "planar_zigzag_pfor"))
         flipped = copy(frame)
         flipped[end-4] ⊻= 0x01
         julia = [

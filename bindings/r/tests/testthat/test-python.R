@@ -7,25 +7,25 @@ skip_without_python <- function() {
 }
 
 cases <- list(
-  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar>zigzag>pfor",
+  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar_zigzag_pfor",
        dtype = "uint16"),
   list(x = array(round(smooth_raster(32, 24 * 3, 0, 900)), c(32, 24, 3)),
-       method = "planar>zigzag>lanes", dtype = "uint16"),
+       method = "planar_zigzag_lanes", dtype = "uint16"),
   list(x = round(smooth_raster(40, 40, 0, 255)), method = "med>zigzag>entropy",
        dtype = "uint8"),
   list(x = smooth_raster(48, 40, 0, 500), method = "planar>zigzag>transpose>entropy",
        dtype = "float32", error = 0.5),
   list(x = smooth_raster(48, 40, 1, 500), method = "planar>zigzag>transpose>entropy",
        dtype = "float64", error = "1%"),
-  list(x = round(smooth_raster(30, 30, -100, 100)), method = "planar>zigzag>pfor",
+  list(x = round(smooth_raster(30, 30, -100, 100)), method = "planar_zigzag_pfor",
        dtype = "int16", nodata = -9999),
   list(x = smooth_raster(16, 16, -3, 3), method = "id>zstd", dtype = "float16"),
   list(x = smooth_raster(40, 30, 0, 1), method = "planar>zigzag>transpose>entropy",
        dtype = "float64", holes = TRUE),
-  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar>zigzag>pfor",
+  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar_zigzag_pfor",
        dtype = "uint16", width = 32, planes = 2),
   list(x = array(round(smooth_raster(16, 12 * 3, 0, 900)), c(16, 12, 3)),
-       method = "planar>zigzag>pfor", dtype = "uint16", width = 16 * 12,
+       method = "planar_zigzag_pfor", dtype = "uint16", width = 16 * 12,
        planes = 1),
   list(x = as.vector(round(smooth_raster(30, 20, 0, 255))),
        method = "med>zigzag>entropy", dtype = "uint8", width = 30),
@@ -83,7 +83,7 @@ test_that("R and Python refuse the same requests the same way", {
   skip_without_python()
   tile <- round(smooth_raster(32, 32, 0, 4000))
   x <- smooth_raster(48, 40, 0, 500)
-  frame <- geozl_compress(tile, geozl_graph(tile, "planar>zigzag>pfor",
+  frame <- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_pfor",
                                             dtype = "uint16"))
   flipped <- frame
   flipped[length(flipped) - 4] <- xor(flipped[length(flipped) - 4], as.raw(1))

@@ -12,7 +12,7 @@ import {createGeoZL, DType} from '@asterisk-labs/geozl';
 
 const geozl = await createGeoZL();
 const frame = geozl.compress(bytes, {
-  method: 'planar>zigzag>pfor',
+  method: 'planar_zigzag_pfor',
   width: 256,
   dtype: DType.U16,
 });
