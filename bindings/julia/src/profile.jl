@@ -21,6 +21,7 @@ struct Profile{T} <: AbstractVector{ProfileRow}
     prior::Union{Nothing,String}
     reps::Int
     error::Union{Nothing,String}
+    _added::String
 end
 
 Base.size(p::Profile) = size(p.rows)
@@ -43,7 +44,8 @@ function Base.show(io::IO, ::MIME"text/plain", p::Profile{T}) where {T}
         print(io, "no compatible graphs")
         return
     end
-    @printf(io, "%-32s %6s %9s %9s %6s", "graph", "ratio", "enc MB/s", "dec MB/s", "shan%")
+    title = isempty(p._added) ? "graph" : "graph  $(p._added)..."
+    @printf(io, "%-32s %6s %9s %9s %6s", title, "ratio", "enc MB/s", "dec MB/s", "shan%")
     for r in p.rows
         @printf(io, "\n%-32s %6.2f %9.1f %9.1f %6.0f", r.graph, r.ratio, r.encode_mbps,
                 r.decode_mbps, r.shannon_pct)
@@ -142,5 +144,5 @@ function profile(x::AbstractArray; prior="planar", width=nothing, planes=nothing
     return Profile{T}(rows, size(x), _dtype_name(T), raw, Int(w), Int(p),
                       # "id" names the no-predictor path, which Python reports as "none".
                       prior === nothing ? nothing : prior == "id" ? "none" : String(prior),
-                      Int(reps), recipe)
+                      Int(reps), recipe, _added_codecs(mode, recipe))
 end

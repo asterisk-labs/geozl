@@ -183,14 +183,14 @@ geozl.coeffs(frame)                         # ((1, 2, 3), (4,))</code></pre>
 
       <h3 id="graph-class">Graph</h3>
       <p>The type <code>geozl.graph</code> returns. It is exported for <code>isinstance</code> checks and annotations, and calling it raises <code>TypeError</code>.</p>
-      <p>Its attributes are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, <code>itemsize</code>, <code>error</code>, the normalized recipe or <code>None</code>, and <code>nodata</code>. Its repr shows the method, the dtype, the row width, the planes and the recipe.</p>
+      <p>Its attributes are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, <code>itemsize</code>, <code>error</code>, the normalized recipe or <code>None</code>, and <code>nodata</code>. Its repr shows the codecs added by <code>nodata=</code> and <code>error=</code> before the method, then the dtype, row width, planes and error recipe. It also shows <code>nodata&gt;</code> when NaNs are found automatically. The <code>method</code> attribute keeps the recipe as given.</p>
       <p>A graph holds native state. Pickling or copying one raises <code>TypeError</code>, so a process pool builds one graph per worker from the same raster and recipe.</p>
 <pre><code class="language-python">geozl.graph(tile, "planar_zigzag_pfor")
 # &lt;geozl.Graph planar_zigzag_pfor, uint16, row width 256, 1 plane, lossless&gt;</code></pre>
 
       <h3 id="profileresults">ProfileResults</h3>
       <p>The type <code>geozl.profile</code> returns. It is exported for <code>isinstance</code> checks and annotations, and calling it raises <code>TypeError</code>.</p>
-      <p>It is a list of profile rows that also keeps the input and settings as the attributes <code>shape</code>, <code>dtype</code>, <code>raw_bytes</code>, <code>width</code>, <code>planes</code>, <code>prior</code>, <code>reps</code> and <code>error</code>. <code>print(rows)</code> shows them above the table.</p>
+      <p>It is a list of profile rows that also keeps the input and settings as the attributes <code>shape</code>, <code>dtype</code>, <code>raw_bytes</code>, <code>width</code>, <code>planes</code>, <code>prior</code>, <code>reps</code> and <code>error</code>. <code>print(rows)</code> shows them above the table. The first column title shows any added <code>nodata&gt;</code> and quantizer codecs once, as in <code>graph  nodata&gt;quant_linear&gt;...</code>. The rows keep the names <code>graph</code> takes.</p>
 
       <h3 id="geozlerror">GeoZLError</h3>
 <pre><code class="sig language-python">geozl.GeoZLError(message, code=None)</code></pre>

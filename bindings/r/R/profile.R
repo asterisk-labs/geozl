@@ -85,7 +85,9 @@ geozl_profile <- function(x, prior = "planar", width = NULL, planes = NULL,
             planes = geometry$planes,
             # "id" names the no-predictor path, which Python reports as "none".
             prior = if (identical(prior, "id")) "none" else prior, reps = reps,
-            error = recipe, class = c("geozl_profile", "data.frame"))
+            error = recipe,
+            added = .added_codecs(input$nodata$mode, recipe),
+            class = c("geozl_profile", "data.frame"))
 }
 
 #' @export
@@ -113,7 +115,9 @@ print.geozl_profile <- function(x, ...) {
     cat("no compatible graphs\n")
     return(invisible(x))
   }
-  cat(sprintf("%-32s %6s %9s %9s %6s\n", "graph", "ratio", "enc MB/s",
+  added <- attr(x, "added")
+  title <- if (nzchar(added)) paste0("graph  ", added, "...") else "graph"
+  cat(sprintf("%-32s %6s %9s %9s %6s\n", title, "ratio", "enc MB/s",
               "dec MB/s", "shan%"))
   for (i in seq_len(nrow(x)))
     cat(sprintf("%-32s %6.2f %9.1f %9.1f %6.0f\n", x$graph[[i]], x$ratio[[i]],

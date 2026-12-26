@@ -120,8 +120,11 @@ What `graph()` fixes, and what it means later:
 
 `Graph` attributes: `method`, `width`, `planes`, `dtype` (read-only), `itemsize`,
 `error` (normalized recipe string or `None`), `nodata` (the argument you passed; it
-stays `None` even when NaN mode was detected automatically). `repr(g)` prints them in
-order, as `<geozl.Graph planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless>`.
+stays `None` even when NaN mode was detected automatically). `repr(g)` shows
+the codecs added by `nodata=` and `error=` before `method`, then the dtype,
+geometry and error recipe. It also shows `nodata>` for detected NaNs.
+`method` keeps the recipe as given. Without added codecs, the repr is
+`<geozl.Graph planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless>`.
 Only `graph()` makes one; `geozl.Graph(...)` raises `TypeError`, and the type is
 exported for `isinstance` and annotations.
 

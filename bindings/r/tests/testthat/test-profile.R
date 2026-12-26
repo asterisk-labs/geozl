@@ -62,6 +62,18 @@ test_that("profile prints its settings as Python does", {
           "1 rep \u00b7 lossless")))
 })
 
+test_that("profile prints the codecs error and nodata add", {
+  x <- round(smooth_raster(64, 64, 0, 4000))
+  table <- function(...) {
+    p <- geozl_profile(x, dtype = "uint16", reps = 1, ...)
+    out <- capture.output(print(p))[-(1:6)]
+    expect_identical(sub(" .*", "", out[-1]), p$graph)
+    trimws(substr(out[[1]], 1, 33))
+  }
+  expect_identical(table(), "graph")
+  expect_identical(table(error = 2, nodata = 0), "graph  nodata>quant_linear>...")
+})
+
 test_that("a profile where every recipe fails stops with the first reason", {
   x <- round(smooth_raster(32, 32, 0, 4000))
   e <- caught(geozl_profile(x, error = "NOPE:1", dtype = "uint16", reps = 1))

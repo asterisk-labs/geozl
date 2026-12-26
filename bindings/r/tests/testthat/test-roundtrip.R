@@ -119,4 +119,12 @@ test_that("a graph keeps its fields and prints them", {
   expect_identical(g$itemsize, 2)
   expect_output(print(g), paste("<geozl_graph> planar_zigzag_pfor, uint16,",
                                 "row width 48, 1 plane, lossless"), fixed = TRUE)
+  f <- geozl_graph(matrix(1, 48, 4), "pfor", dtype = "UInt16", error = "1%",
+                   nodata = 0)
+  expect_identical(f$method, "pfor")
+  expect_output(print(f), "<geozl_graph> nodata>quant_log>pfor, uint16,",
+                fixed = TRUE)
+  hole <- matrix(c(NaN, 1:63), 8)
+  expect_output(print(geozl_graph(hole, "lanes")), "<geozl_graph> nodata>lanes,",
+                fixed = TRUE)
 })

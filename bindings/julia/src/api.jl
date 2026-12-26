@@ -98,6 +98,12 @@ function _nodata(::Type{T}, a::Array{T}, nodata) where {T}
     return _NODATA_VALUE, UInt64(reinterpret(_bits_type(T), value))
 end
 
+# The codecs that nodata and error put in front of a recipe, as show prints them.
+function _added_codecs(nodata_mode, error)
+    quantizer = error === nothing ? "" : "quant_" * lowercase(first(split(error, ':'))) * ">"
+    return (nodata_mode == _NODATA_NONE ? "" : "nodata>") * quantizer
+end
+
 # The C API uses 0 for lossless types outside Sample.
 function _dtype_code(::Type{T}, recipe) where {T}
     T <: Sample && return _CODES[T]
@@ -155,9 +161,10 @@ mutable struct Graph{T}
     itemsize::Int
     error::Union{Nothing,String}
     nodata::Any
+    _added::String
 
-    function Graph{T}(ptr, method, width, planes, error, nodata) where {T}
-        g = new{T}(ptr, method, width, planes, _dtype_name(T), sizeof(T), error, nodata)
+    function Graph{T}(ptr, method, width, planes, error, nodata, added) where {T}
+        g = new{T}(ptr, method, width, planes, _dtype_name(T), sizeof(T), error, nodata, added)
         return finalizer(g) do g
             g.ptr == C_NULL || ccall(_sym(:geozl_2d_graph_close_c), Cvoid, (Ptr{Cvoid},), g.ptr)
             g.ptr = C_NULL
@@ -169,7 +176,7 @@ Base.eltype(::Type{Graph{T}}) where {T} = T
 
 function Base.show(io::IO, g::Graph)
     plane_word = g.planes == 1 ? "plane" : "planes"
-    print(io, "GeoZL.Graph(", g.method, ", ", g.dtype, ", row width ", g.width, ", ",
+    print(io, "GeoZL.Graph(", g._added, g.method, ", ", g.dtype, ", row width ", g.width, ", ",
           g.planes, " ", plane_word, ", ", something(g.error, "lossless"), ")")
 end
 
@@ -215,7 +222,7 @@ function graph(x::AbstractArray, method::AbstractString; width=nothing, planes=n
         buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
     rc == 0 || throw(_refusal(rc, "GeoZL.graph failed (method = $(repr(method))): " *
                                   "$(_errmsg(buf)) (ZL error code $rc)"))
-    return Graph{T}(out[], method, Int(w), Int(p), recipe, nodata)
+    return Graph{T}(out[], method, Int(w), Int(p), recipe, nodata, _added_codecs(mode, recipe))
 end
 
 """

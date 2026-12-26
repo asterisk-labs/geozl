@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `planar>zigzag>...` and `med>zigzag>...` recipes write the predictor and
   OpenZL's Zigzag as separate nodes. Readers on OpenZL 0.3 still decode the
   frames these recipes write.
+- Printing a graph in Python, R or Julia shows the `nodata` and quantizer
+  codecs added by `nodata=` and `error=`, including `nodata` for detected NaNs.
+  A printed profile shows them once in the first column title. Its rows keep
+  the recipe names accepted by `graph`.
 - Decompression contexts keep memory between tiles, a few times the size
   of recent tiles, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new

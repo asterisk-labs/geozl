@@ -144,7 +144,14 @@ end
     @test repr(g) == "GeoZL.Graph(planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless)"
     f = GeoZL.graph(Float32.(x), "planar>zigzag>transpose>entropy"; error = 2.0, planes = 2)
     @test (f.dtype, f.itemsize, f.planes, f.error) == ("float32", 4, 2, "LINEAR:MAX_ERROR=2.0")
-    @test occursin("float32, row width 48, 2 planes, LINEAR:MAX_ERROR=2.0", repr(f))
+    @test repr(f) == "GeoZL.Graph(quant_linear>planar>zigzag>transpose>entropy, float32, " *
+                     "row width 48, 2 planes, LINEAR:MAX_ERROR=2.0)"
+    h = GeoZL.graph(x, "pfor"; error = "1%", nodata = 0)
+    @test h.method == "pfor"
+    @test startswith(repr(h), "GeoZL.Graph(nodata>quant_log>pfor, uint16,")
+    hole = Float32.(x)
+    hole[3, 4] = NaN
+    @test startswith(repr(GeoZL.graph(hole, "lanes")), "GeoZL.Graph(nodata>lanes, float32,")
 end
 
 @testset "element types" begin
@@ -417,6 +424,12 @@ end
     @test occursin("dec MB/s", text)
     @test occursin("  dtype    uint16  [2 bytes/sample]\n", text)
     @test occursin("  profile  1 plane · row width 64 · planar + id · 1 rep · lossless\n", text)
+    # The title shows the codecs error and nodata add, and the rows the names graph takes.
+    @test occursin("\n\ngraph   ", text)
+    lossy = GeoZL.profile(x; error = 2, nodata = 0, reps = 1)
+    title, table... = split(split(sprint(show, MIME"text/plain"(), lossy), "\n\n")[2], '\n')
+    @test startswith(title, "graph  nodata>quant_linear>...   ")
+    @test [first(split(line)) for line in table] == [r.graph for r in lossy]
     # When every recipe fails, the first reason is thrown.
     err = try GeoZL.profile(x; error = "NOPE:1", reps = 1) catch e; e end
     @test err isa ArgumentError

@@ -67,6 +67,14 @@ def _nodata_args(arr: np.ndarray, nodata: Any) -> tuple[int, int]:
     return _NODATA_VALUE, nodata_bits(nodata, arr.dtype)
 
 
+def _added_codecs(nd_mode: int, error: str | None) -> str:
+    """Spell the codecs that nodata and error put in front of a recipe."""
+    added = "" if nd_mode == _NODATA_NONE else "nodata>"
+    if error is not None:
+        added += f"quant_{error.partition(':')[0].lower()}>"
+    return added
+
+
 def _zero_recipe(error: str) -> bool:
     """Return whether a simple or canonical recipe declares zero error."""
     forms = (
@@ -229,6 +237,7 @@ class ProfileResults(list[dict[str, Any]]):
     prior: str | None
     reps: int
     error: str | None
+    _added: str
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         raise TypeError("geozl.ProfileResults is returned by geozl.profile and "
@@ -237,7 +246,7 @@ class ProfileResults(list[dict[str, Any]]):
     @classmethod
     def _new(cls, *, shape: tuple[int, ...], dtype: np.dtype, raw_bytes: int,
              width: int, planes: int, prior: str | None, reps: int,
-             error: str | None) -> "ProfileResults":
+             error: str | None, added: str) -> "ProfileResults":
         rows = list.__new__(cls)
         rows.shape = shape
         rows.dtype = dtype
@@ -247,6 +256,7 @@ class ProfileResults(list[dict[str, Any]]):
         rows.prior = prior
         rows.reps = reps
         rows.error = error
+        rows._added = added
         return rows
 
     def __str__(self) -> str:
@@ -279,8 +289,9 @@ class ProfileResults(list[dict[str, Any]]):
             return "\n".join(lines)
 
         graph_width = 32
+        title = f"graph  {self._added}..." if self._added else "graph"
         lines.append(
-            f"{'graph':{graph_width}} {'ratio':>6} {'enc MB/s':>9} "
+            f"{title:{graph_width}} {'ratio':>6} {'enc MB/s':>9} "
             f"{'dec MB/s':>9} {'shan%':>6}")
         for row in self:
             lines.append(
@@ -300,12 +311,13 @@ class Graph:
     build one per thread to compress in parallel. It cannot be pickled or copied.
     """
 
-    __slots__ = ("_h", "_lock", "_dtype", "method", "width", "planes",
+    __slots__ = ("_h", "_lock", "_dtype", "_added", "method", "width", "planes",
                  "itemsize", "error", "nodata")
 
     _h: Any
     _lock: threading.Lock
     _dtype: np.dtype
+    _added: str
     method: str
     width: int
     planes: int
@@ -320,7 +332,7 @@ class Graph:
     @classmethod
     def _new(cls, handle: Any, *, method: str, width: int, planes: int,
              dtype: np.dtype, itemsize: int, error: str | None,
-             nodata: Any) -> "Graph":
+             nodata: Any, added: str) -> "Graph":
         g = object.__new__(cls)
         g._h = handle
         g._lock = threading.Lock()
@@ -331,6 +343,7 @@ class Graph:
         g.itemsize = itemsize
         g.error = error
         g.nodata = nodata
+        g._added = added
         return g
 
     @property
@@ -339,7 +352,7 @@ class Graph:
 
     def __repr__(self) -> str:
         plane_word = "plane" if self.planes == 1 else "planes"
-        return (f"<geozl.Graph {self.method}, {self.dtype}, row width "
+        return (f"<geozl.Graph {self._added}{self.method}, {self.dtype}, row width "
                 f"{self.width}, {self.planes} {plane_word}, "
                 f"{self.error or 'lossless'}>")
 
@@ -393,7 +406,8 @@ def graph(raster: ArrayLike, method: str, *, width: SupportsIndex | None = None,
     return Graph._new(ffi.gc(out[0], lib.geozl_2d_graph_close_c),
                  method=method, width=width, planes=planes,
                  dtype=arr.dtype, itemsize=elt,
-                 error=error_recipe, nodata=nodata)
+                 error=error_recipe, nodata=nodata,
+                 added=_added_codecs(nd_mode, error_recipe))
 
 
 def compress(tile: ArrayLike, graph: Graph, *,
@@ -573,7 +587,7 @@ def profile(tile: ArrayLike, *, prior: str | None = "planar",
     rows = ProfileResults._new(
         shape=arr.shape, dtype=arr.dtype, raw_bytes=raw, width=width,
         planes=planes, prior="none" if prior == "id" else prior, reps=reps,
-        error=error_recipe)
+        error=error_recipe, added=_added_codecs(nd_mode, error_recipe))
     failure = None
     for name in _grid_names(prior, elt):
         comp = ffi.new("size_t*")

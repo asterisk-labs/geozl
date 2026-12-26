@@ -399,6 +399,20 @@ def test_print_profile_shows_the_normalized_error():
     assert "planar + id · 1 rep · LINEAR:MAX_ERROR=2" in str(rows)
 
 
+def test_print_profile_shows_the_codecs_error_and_nodata_add():
+    def table(**kwargs):
+        rows = geozl.profile(_tile(), reps=1, **kwargs)
+        title, *lines = str(rows).split("\n\n")[1].splitlines()
+        # the rows keep the names graph() takes
+        assert [line.split()[0] for line in lines] == [r["graph"] for r in rows]
+        assert title.endswith(" ratio  enc MB/s  dec MB/s  shan%")
+        return title[:33].rstrip()
+
+    assert table() == "graph"
+    assert table(error=2) == "graph  quant_linear>..."
+    assert table(error=2, nodata=0) == "graph  nodata>quant_linear>..."
+
+
 def test_the_id_prior_is_the_none_path_and_prints_as_it():
     by_id = geozl.profile(_tile(), prior="id", reps=1)
     by_none = geozl.profile(_tile(), prior="none", reps=1)

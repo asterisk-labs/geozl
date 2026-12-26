@@ -125,13 +125,22 @@ geozl_graph <- function(x, method, width = NULL, planes = NULL, error = NULL,
                  planes = geometry$planes, dtype = dt$name,
                  itemsize = as.double(dt$itemsize), error = recipe,
                  nodata = nodata),
+            added = .added_codecs(input$nodata$mode, recipe),
             class = "geozl_graph")
+}
+
+# The codecs that nodata and error put in front of a recipe, as print shows them.
+.added_codecs <- function(nodata_mode, error) {
+  quantizer <- if (!is.null(error))
+    paste0("quant_", tolower(sub(":.*", "", error)), ">")
+  paste0(if (nodata_mode == 0L) "" else "nodata>", quantizer)
 }
 
 #' @export
 print.geozl_graph <- function(x, ...) {
   plane_word <- if (x$planes == 1) "plane" else "planes"
-  parts <- c(x$method, x$dtype, paste("row width", format(x$width)),
+  parts <- c(paste0(attr(x, "added"), x$method), x$dtype,
+             paste("row width", format(x$width)),
              paste(format(x$planes), plane_word),
              if (is.null(x$error)) "lossless" else x$error)
   cat("<geozl_graph> ", paste(parts, collapse = ", "), "\n", sep = "")

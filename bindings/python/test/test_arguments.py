@@ -42,8 +42,31 @@ def test_a_graph_prints_its_fields_in_order():
         "<geozl.Graph planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless>")
     cube = np.stack([tile, tile + 1]).astype(np.float32)
     assert repr(geozl.graph(cube, METHOD, error=2.0)) == (
-        "<geozl.Graph planar_zigzag_pfor, float32, row width 48, 2 planes, "
-        "LINEAR:MAX_ERROR=2.0>")
+        "<geozl.Graph quant_linear>planar_zigzag_pfor, float32, row width 48, "
+        "2 planes, LINEAR:MAX_ERROR=2.0>")
+
+
+@pytest.mark.parametrize("kwargs, added", [
+    ({}, ""),
+    ({"error": 0}, ""),
+    ({"error": 2}, "quant_linear>"),
+    ({"error": "1%"}, "quant_log>"),
+    ({"error": "SQRT:MAX_ERROR=1N,A=1,B=1"}, "quant_sqrt>"),
+    ({"nodata": 0}, "nodata>"),
+    ({"nodata": 0, "error": 2}, "nodata>quant_linear>"),
+])
+def test_a_graph_prints_the_codecs_error_and_nodata_add(kwargs, added):
+    g = geozl.graph(_tile(), METHOD, **kwargs)
+    assert g.method == METHOD
+    assert repr(g).startswith(f"<geozl.Graph {added}{METHOD}, uint16,")
+
+
+def test_a_graph_prints_nodata_when_it_finds_a_nan():
+    tile = _tile(np.float32)
+    tile[3, 4] = np.nan
+    g = geozl.graph(tile, METHOD)
+    assert g.nodata is None
+    assert repr(g).startswith(f"<geozl.Graph nodata>{METHOD}, float32,")
 
 
 def test_a_graph_keeps_its_fields():
