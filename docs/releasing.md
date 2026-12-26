@@ -1,4 +1,4 @@
-# Preparing GeoZL 0.38.0
+# Preparing GeoZL 0.39.0
 
 This checklist prepares a local release candidate. Pushing a `v*` tag starts
 publication, so review the candidate and its CI artifacts first.
@@ -33,11 +33,15 @@ make r-check
 make julia
 make wasm-test
 python tools/build_gpu_modules.py --check
+python contrib/blosc/build_modules.py --check
+cmake -S contrib/blosc -B build-blosc -DGEOZL_WERROR=ON
+cmake --build build-blosc && build-blosc/test_chunk
 ```
 
 Run `make -C gpu/proto check-metal` and `check-cuda` on machines with those
-devices. Run `make -C gpu/proto check-hip` on an AMD card. Require `Status: OK`
-from `make r-check`. Run the CI platform matrix
+devices and `make -C gpu/proto check-hip` on an AMD card. Run
+`build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its
+backend. Require `Status: OK` from `make r-check`. Run the CI platform matrix
 for Linux arm64, macOS x86-64 and Windows.
 
 Build the Python wheels and npm package, inspect them with
@@ -46,12 +50,12 @@ artifacts in clean environments.
 
 ## Version and publication
 
-1. Move the candidate notes into the dated 0.38.0 changelog entry. State the
+1. Move the candidate notes into the dated 0.39.0 changelog entry. State the
    compatibility direction of any wire change.
 2. Set `VERSION` and run `python tools/sync_r_vendor.py` to synchronize R,
    Julia and npm. `test_release.py` checks their versions.
 3. Re-run the validation gates on that exact tree. Review the release
    workflow's dry-run artifacts.
-4. Push a `v0.38.0` tag only when publication is intended. The tag workflow
+4. Push a `v0.39.0` tag only when publication is intended. The tag workflow
    publishes PyPI wheels and a GitHub release, then npm. R and Julia use their
    own package channels.
