@@ -34,6 +34,7 @@ set(GEOZL_CORE ${CMAKE_CURRENT_SOURCE_DIR}/../../core)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 if(APPLE)
     set(kinds metal)
@@ -94,6 +95,16 @@ if(GEOZL_BLOSC_TESTS)
     target_include_directories(test_chunk PRIVATE
         . src ${GEOZL_CORE}/include)
     target_link_libraries(test_chunk PRIVATE libzstd_static)
+    # The test needs a separate decoder to cap GPU allocations.
+    add_library(limited_blosc OBJECT
+        src/blosc.c src/launch.c src/zstd_decode.c)
+    target_include_directories(limited_blosc PRIVATE . ${GEOZL_CORE}/src)
+    target_compile_definitions(limited_blosc PRIVATE
+        geozl_gpu_memory_create=limited_memory_create
+        geozl_gpu_memory_destroy=limited_memory_destroy)
+    target_link_libraries(limited_blosc PRIVATE geozl)
     add_executable(test_blosc test/test_blosc.c ${chunks})
-    target_link_libraries(test_blosc PRIVATE geozl_blosc libzstd_static)
+    target_include_directories(test_blosc PRIVATE ${GEOZL_CORE}/src)
+    target_link_libraries(test_blosc PRIVATE
+        limited_blosc geozl_blosc libzstd_static)
 endif()

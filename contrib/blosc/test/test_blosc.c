@@ -8,6 +8,8 @@
 #include "golden.h"
 #include "random_chunk.h"
 
+#include "gpu/runtime.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +21,38 @@
 
 static GeozlGpu *gpu;
 static GeozlBlosc *blosc;
+
+// The build routes the decoder's GPU allocations here to cap their total.
+static size_t room = SIZE_MAX;
+static GeozlGpuMemory *scratch[8];
+
+static size_t scratch_bytes(void) {
+  size_t bytes = 0;
+  for (size_t i = 0; i < sizeof(scratch) / sizeof(*scratch); ++i)
+    bytes += geozl_gpu_memory_capacity(scratch[i]);
+  return bytes;
+}
+
+GeozlGpuMemory *limited_memory_create(GeozlGpuProgram *program, size_t bytes,
+                                      char *error, size_t errorCapacity) {
+  if (bytes > room || scratch_bytes() > room - bytes) {
+    snprintf(error, errorCapacity, "no room for %zu bytes", bytes);
+    return NULL;
+  }
+  size_t slot = 0;
+  while (scratch[slot] != NULL)
+    ++slot;
+  scratch[slot] = geozl_gpu_memory_create(program, bytes, error, errorCapacity);
+  return scratch[slot];
+}
+
+void limited_memory_destroy(GeozlGpuMemory *memory) {
+  for (size_t i = 0; i < sizeof(scratch) / sizeof(*scratch); ++i) {
+    if (scratch[i] == memory)
+      scratch[i] = NULL;
+  }
+  geozl_gpu_memory_destroy(memory);
+}
 
 typedef struct {
   GeozlBloscChunk chunks[MAX_CHUNKS];
@@ -233,15 +267,14 @@ static int check_golden(void) {
   return 0;
 }
 
-// The same chunk many times, more than one pass can hold.
-static int check_passes(void) {
-  enum { CHUNK = 9000001, TIMES = 61 };
+static int repeat_chunk(size_t times) {
+  enum { CHUNK = 9000001, MOST = 61 };
   const CpuBloscOptions options = {
       .blockBytes = 1 << 18, .elementBytes = 2, .shuffle = 1, .level = 1};
   const size_t bound = cpu_blosc_bound(CHUNK, &options);
-  const size_t bytes = (size_t)CHUNK * TIMES;
+  const size_t bytes = CHUNK * times;
   uint8_t *plain = malloc(CHUNK), *chunk = malloc(bound), *got = malloc(bytes);
-  GeozlBloscChunk chunks[TIMES];
+  GeozlBloscChunk chunks[MOST];
   char error[256] = "out of memory";
   GeozlGpuMemory *memory = geozl_gpu_alloc(gpu, bytes, error, sizeof(error));
   int failed = plain == NULL || chunk == NULL || got == NULL || memory == NULL;
@@ -252,13 +285,13 @@ static int check_passes(void) {
       plain[i] = (uint8_t)(value >> (8 * (i % 2)));
     }
     const size_t size = cpu_blosc_write(chunk, bound, plain, CHUNK, &options);
-    for (size_t i = 0; i < TIMES; ++i)
+    for (size_t i = 0; i < times; ++i)
       chunks[i] = (GeozlBloscChunk){chunk, size, CHUNK, i * CHUNK};
     const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0, bytes, NULL};
-    failed = geozl_blosc_decode(blosc, chunks, TIMES, &target, NULL, error,
+    failed = geozl_blosc_decode(blosc, chunks, times, &target, NULL, error,
                                 sizeof(error)) ||
              geozl_gpu_download(gpu, memory, got, bytes, error, sizeof(error));
-    for (size_t i = 0; i < TIMES && !failed; ++i) {
+    for (size_t i = 0; i < times && !failed; ++i) {
       failed = memcmp(got + i * CHUNK, plain, CHUNK) != 0;
       if (failed)
         snprintf(error, sizeof(error), "chunk %zu differs", i);
@@ -268,9 +301,31 @@ static int check_passes(void) {
   free(plain);
   free(chunk);
   free(got);
+  return failed ? complain("repeat_chunk", error) : 0;
+}
+
+// The chunks exceed the 512 MB pass limit.
+static int check_passes(void) {
+  if (repeat_chunk(61))
+    return complain("check_passes", "failed");
+  puts("  passes ok");
+  return 0;
+}
+
+// The first decode takes all the room. Run this before the other tests, or the
+// decoder already has the buffers that the second one needs.
+static int check_room(void) {
+  enum { BYTES = 40 << 20 };
+  char error[256] = "";
+  GeozlGpuMemory *memory = geozl_gpu_alloc(gpu, BYTES, error, sizeof(error));
+  int failed = memory == NULL ? complain("alloc", error) : paint(memory, BYTES);
+  geozl_gpu_free(memory);
+  for (room = scratch_bytes(); room > 8 << 20 && !failed; room /= 2)
+    failed = repeat_chunk(5);
+  room = SIZE_MAX;
   if (failed)
-    return complain("check_passes", error);
-  printf("  passes ok, %zu MB\n", bytes >> 20);
+    return complain("check_room", "failed");
+  puts("  room ok");
   return 0;
 }
 
@@ -413,8 +468,9 @@ int main(int argc, char **argv) {
                  ? complain("BYTES", "must not be 0")
                  : check_kinds(rounds, most) || check_damage(rounds, most);
   } else if (!failed) {
-    failed = check_golden() || check_refusals() || check_kinds(12, 400000) ||
-             check_damage(12, 60000) || check_passes() || check_tables();
+    failed = check_room() || check_golden() || check_refusals() ||
+             check_kinds(12, 400000) || check_damage(12, 60000) ||
+             check_passes() || check_tables();
   }
   geozl_blosc_destroy(blosc);
   geozl_gpu_destroy(gpu);

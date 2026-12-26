@@ -496,20 +496,33 @@ static BloscResult run_pass(GeozlBlosc *blosc, const Call *call) {
   return blosc_queue_finish(&queue);
 }
 
+static void free_scratch(GeozlBlosc *blosc) {
+  geozl_gpu_memory_destroy(blosc->input);
+  geozl_gpu_memory_destroy(blosc->decoded);
+  blosc->input = NULL;
+  blosc->decoded = NULL;
+  blosc_zstd_trim(blosc->zstd);
+}
+
 static int decode(GeozlBlosc *blosc, Call *call) {
   size_t maxBlocks = SIZE_MAX;
+  int freed = 0;
   while (call->chunk < call->chunkCount) {
     const Call before = *call;
     if (plan_pass(&blosc->pass, call, maxBlocks))
       return 1;
-    if (blosc->pass.blockCount == 0)
+    const size_t blocks = blosc->pass.blockCount;
+    if (blocks == 0)
       return 0;
     const BloscResult result = run_pass(blosc, call);
     if (result == BLOSC_FAILED ||
-        (result == BLOSC_NO_ROOM && blosc->pass.blockCount == 1))
+        (result == BLOSC_NO_ROOM && blocks == 1 && freed))
       return 1;
-    if (result == BLOSC_NO_ROOM) {
-      maxBlocks = blosc->pass.blockCount / 2;
+    freed = result == BLOSC_NO_ROOM;
+    if (freed) {
+      // Cached scratch can leave too little room for a retry.
+      free_scratch(blosc);
+      maxBlocks = (blocks + 1) / 2;
       *call = before;
     }
   }

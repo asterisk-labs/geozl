@@ -38,6 +38,8 @@ typedef struct {
 BloscZstd *blosc_zstd_create(GeozlGpuBackendId backend, int device, char *error,
                              size_t errorCapacity);
 void blosc_zstd_destroy(BloscZstd *zstd);
+// Frees the GPU memory kept between calls.
+void blosc_zstd_trim(BloscZstd *zstd);
 
 // outputBytes is a multiple of four. status receives one code per frame, with
 // 0 for a frame accepted by the decoder. The call leaves the queue empty.

@@ -205,11 +205,17 @@ static uint32_t divide_up(uint32_t value, uint32_t by) {
   return value / by + (value % by != 0);
 }
 
+void blosc_zstd_trim(BloscZstd *zstd) {
+  for (size_t i = 0; i < STAGES; ++i) {
+    geozl_gpu_memory_destroy(zstd->memories[i]);
+    zstd->memories[i] = NULL;
+  }
+}
+
 void blosc_zstd_destroy(BloscZstd *zstd) {
   if (zstd == NULL)
     return;
-  for (size_t i = 0; i < STAGES; ++i)
-    geozl_gpu_memory_destroy(zstd->memories[i]);
+  blosc_zstd_trim(zstd);
   geozl_gpu_staging_destroy(zstd->staging);
   for (size_t i = 0; i < KERNEL_COUNT; ++i)
     geozl_gpu_program_destroy(zstd->programs[i]);
@@ -259,7 +265,7 @@ BloscZstd *blosc_zstd_create(GeozlGpuBackendId backend, int device, char *error,
       goto fail;
   }
   zstd->staging = geozl_gpu_staging_create(zstd->programs[0],
-                                           (BLOSC_QUEUE_LAUNCHES + 1) *
+                                           (BLOSC_QUEUE_LAUNCHES + 2) *
                                                GEOZL_GPU_STAGING_ALIGNMENT,
                                            error, errorCapacity);
   if (zstd->staging == NULL)
@@ -565,6 +571,7 @@ BloscResult blosc_zstd_decode(BloscZstd *zstd, const BloscZstdInput *input,
   if (frames == 0 || frames > BLOSC_ZSTD_MAX_FRAMES || input->bytes % 4 != 0 ||
       outputBytes == 0 || outputBytes % 4 != 0 ||
       outputBytes > BLOSC_ZSTD_MAX_OUTPUT) {
+    blosc_queue_finish(queue);
     geozl_gpu_error(queue->error, queue->errorCapacity,
                     "invalid Zstd decode input");
     return BLOSC_FAILED;

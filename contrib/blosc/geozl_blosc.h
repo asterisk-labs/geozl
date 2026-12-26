@@ -34,7 +34,7 @@ enum {
 
 // deviceType and device are those of geozl_gpu_create. threads limits the
 // number of host threads that copy chunks, and 0 uses one thread. Host staging
-// and device scratch stay allocated between calls until destroy.
+// and device scratch may stay allocated between calls until destroy.
 //
 // Only one decode may use a GeozlBlosc at a time. Concurrent calls fail.
 GeozlBlosc *geozl_blosc_create(int deviceType, int device, size_t threads,
