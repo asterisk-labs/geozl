@@ -45,8 +45,8 @@ backend. Require `Status: OK` from `make r-check`. Run the CI platform matrix
 for Linux arm64, macOS x86-64 and Windows.
 
 Build the Python wheels and npm package, inspect them with
-`bindings/python/check_wheel.py` and `npm pack`, then install and smoke-test the
-artifacts in clean environments.
+`bindings/python/check_wheel.py` and `npm pack ./core/build-wasm/wasm`, then
+install and smoke-test the artifacts in clean environments.
 
 ## Version and publication
 
