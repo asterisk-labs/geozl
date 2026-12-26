@@ -8,7 +8,8 @@ with its prelude replaced by gpu/kernels/hip/prelude.h. Vulkan SPIR-V keeps
 each entry point's name so the runtime can find its kernels.
 
 Each build records the compiler inputs and every generated module in
-OUTDIR/sources.sha256. --check fails when an input or output is stale.
+OUTDIR/sources.sha256. --check fails when an input or output is stale, or when
+a Vulkan module declares a feature the runtime does not turn on.
 """
 
 import hashlib
@@ -32,6 +33,7 @@ TARGET_FLAGS = {"spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE")}
 HIP_PRELUDE = KERNELS / "hip" / "prelude.h"
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
+FEATURES = ROOT / "tools" / "check_vulkan_features.py"
 SCAN = ["scan_planes", "scan_rows", "scan_columns"]
 MODULES = {
     "pfor": (
@@ -119,6 +121,9 @@ def check() -> int:
         print(f"stale {' and '.join(stale)} modules, rebuild them with "
               "tools/build_gpu_modules.py")
         return 1
+    modules = [str(MODULE_DIR / name) for name in module_names("spv")]
+    if subprocess.run([sys.executable, str(FEATURES), *modules]).returncode:
+        return 1
     print("GPU modules are up to date")
     return 0
 
@@ -157,6 +162,9 @@ def main() -> int:
                     module.write_text(hip_source(emitted.read_text()))
                 subprocess.run([sys.executable, str(CHECK), str(reflection),
                                 name], check=True)
+                if target == "spv":
+                    subprocess.run([sys.executable, str(FEATURES), str(module)],
+                                   check=True)
     recorded = read_manifest(out)
     for key in [key for key in recorded if key.startswith(f"{target}:")]:
         del recorded[key]

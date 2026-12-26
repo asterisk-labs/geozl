@@ -637,6 +637,10 @@ static int device_open(VulkanDevice *device, char *error,
       {int8.shaderInt8, "shaderInt8"},
       {storage8.storageBuffer8BitAccess, "storageBuffer8BitAccess"},
       {storage16.storageBuffer16BitAccess, "storageBuffer16BitAccess"},
+      {storage8.uniformAndStorageBuffer8BitAccess,
+       "uniformAndStorageBuffer8BitAccess"},
+      {storage16.uniformAndStorageBuffer16BitAccess,
+       "uniformAndStorageBuffer16BitAccess"},
   };
   for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); ++i) {
     if (!required[i].present)
@@ -711,11 +715,13 @@ static int device_open(VulkanDevice *device, char *error,
   VkPhysicalDevice8BitStorageFeatures enable8 = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES,
       .pNext = &enableInt8,
-      .storageBuffer8BitAccess = VK_TRUE};
+      .storageBuffer8BitAccess = VK_TRUE,
+      .uniformAndStorageBuffer8BitAccess = VK_TRUE};
   VkPhysicalDevice16BitStorageFeatures enable16 = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES,
       .pNext = &enable8,
-      .storageBuffer16BitAccess = VK_TRUE};
+      .storageBuffer16BitAccess = VK_TRUE,
+      .uniformAndStorageBuffer16BitAccess = VK_TRUE};
   VkPhysicalDeviceFeatures2 enable = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
       .pNext = &enable16};
