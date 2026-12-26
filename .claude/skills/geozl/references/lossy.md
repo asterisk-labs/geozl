@@ -14,6 +14,7 @@ bound. Sources: `core/src/codecs/quant_*/spec.md`, `quant_*_spec.c`, `core/src/a
 7. SQRT and the noise model (`fit_noise`)
 8. Choosing a family and a budget
 9. Verifying the bound
+10. WAVELET, all the bands of a satellite image
 
 ## 1. The three families
 
@@ -40,7 +41,8 @@ Unknown keys, a trailing comma, or a repeated `MAX_ERROR` are refused.
 
 Python shorthand for `error=` (`graph`, `profile`): a positive number is
 `LINEAR:MAX_ERROR=<n>`, `"P%"` is `LOG:MAX_ERROR=P%`, zero in any form is lossless.
-SQRT always needs the full recipe. Any other key is refused.
+SQRT always needs the full recipe. Any other key is refused. A fourth family, WAVELET, is
+not a quantizer and has its own section 10.
 
 ## 3. What the stream stores
 
@@ -232,3 +234,37 @@ def check_sqrt(tile, frame, k, a, b):
 ```
 
 Compute errors in float64 (or int64) to avoid wraparound in unsigned subtraction.
+
+## 10. WAVELET, all the bands of a satellite image
+
+`WAVELET:RMSE=V` holds a root mean square error, not a bound on each sample. `V` is in units
+of the samples, positive and at most 65535, and every tile the codec cuts keeps it. It is
+measured over the pixels of a group that have data, on the group's own grid, so a repeated
+pixel counts once. It goes only with four methods, which take no other error. CTid `0x72D784`,
+`core/src/codecs/wavelet/spec.md`.
+
+| Method | Planes | Which bands predict which |
+| --- | ---: | --- |
+| `ec-l1c` | 13 | B02 B03 B04 B08 predict B05 B06 B07 B8A B11 B12, the ten predict B01 B09, B10 alone at 0.2 of `V` |
+| `ec-l2a` | 12 | the same without B10 |
+| `ec-landsat-l1` | 11 | B8 predicts B1 to B7, B9 alone at 0.2 of `V`, B10 with B11 at 0.78 |
+| `ec-landsat-l2` | 8 | SR_B1 to SR_B7 together, ST_B10 alone at 0.806 |
+
+```python
+g = geozl.graph(bands, "ec-l2a", error="WAVELET:RMSE=20")   # (12, Y, X) uint16
+```
+
+- Planes go in the order of the band numbers, B8A after B08, all on the grid of the finest
+  bands with the coarse pixels repeated. The codec finds the repeats and codes each band in
+  its own pixels. `band.repeat(2, 0).repeat(2, 1)` repeats a 20 m band of Sentinel-2, and a
+  60 m one takes 6. In Landsat Level-1 every band but B8 takes 2, which gives one row and
+  one column more than B8 has, so the last ones go.
+- An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in
+  Landsat Level-2.
+- 0 means no data. It comes back as 0 and every other sample comes back as 1 or more. Another
+  `nodata` sentinel goes through the `nodata` node first.
+- For other sets of bands use `geozl.lossy.Wavelet` (`low-level-graphs.md`). Its
+  `WaveletDecoder(groups=[0])` reads only some groups, `None` all of them and `[]` none. In C
+  the mask 0 of `geozl_register_wavelet` means all.
+- GPUs decode these frames (`geozl/gpu.h`, `GpuDecoder`), with the same pixels as the CPU.
+- Compressing is slow by design. `profile` does not try these methods.

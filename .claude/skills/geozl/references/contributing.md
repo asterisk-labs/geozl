@@ -20,16 +20,18 @@ the test suites.
 
 ```text
 core/
-  include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h
+  include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h, wavelet_params.h
   src/api/              what a caller reaches
     2d.c                recipe grammar, graph builder, geozl_2d_* entry points, bench
+    products.c          the ec recipes, the groups of bands of each satellite product
     lossy_recipe.c      recipe parse, SQRT fit, resolve, domain check
     encoder_registry.c  geozl_node_* builders
     decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
     codec_list.h        GEOZL_CODECS, active codecs and lossy flags; GEOZL_GPU_CODECS, GPU folders
     gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
-    gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes and planar_zigzag_lanes
+                        (wavelet/ has its decoder in decode/ and its encoder in encode/)
+    gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes, planar_zigzag_lanes and wavelet
                         <codec>_codec.c describes the kernels to the decoder
   src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it; codec.h declares GeozlGpuCodec
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
@@ -46,6 +48,7 @@ bindings/python/
   pyproject.toml        hatchling, version from ../../VERSION
 bindings/r/ bindings/julia/  R and Julia packages
 tools/wasm/             wasm64 JavaScript package
+tools/wavelet_tables/   fits the tables of the wavelet codec to images
 bench/                  GPU benchmarks and the Makefile that runs test/gpu
 contrib/blosc/          Blosc chunks with Zstd opened on the GPU, in no package
 test/*.c                standalone C kernel tests (no OpenZL)
@@ -118,7 +121,7 @@ otherwise Python keeps loading the previously staged libraries.
 | `test_release.py` | `VERSION` has a `## [X.Y.Z] - date` entry and compare links in `CHANGELOG.md` |
 | `test_licenses.py` | `licenses/` copies equal the vendored upstream texts and `NOTICE` lists them |
 | `test_simd.py`, `test_ffi.py` | SIMD capping via `GEOZL_SIMD` in fresh processes; library lookup errors; the package and `fit_noise` with `openzl` hidden |
-| `test_planes.py`, `test_nodata.py`, `test_noise.py`, `test_categorical.py`, `test_coeffs.py`, `test_wpstatic.py`, `test_deinterleave.py`, `test_planar_zigzag_pfor.py`, `test_linear_zero.py` | feature suites |
+| `test_planes.py`, `test_nodata.py`, `test_noise.py`, `test_categorical.py`, `test_coeffs.py`, `test_wpstatic.py`, `test_deinterleave.py`, `test_planar_zigzag_pfor.py`, `test_linear_zero.py`, `test_wavelet.py` | feature suites |
 
 C tests (`test/`): per-kernel round trips (`test_pfor.c`, `test_planar_zigzag*.c`,
 `test_nodata.c`, `test_planes.c`), quantizer bound walks (`test_quant_*.c`), dtype table
@@ -162,8 +165,8 @@ Checklist (from `docs/adding-a-codec.md`):
       (a width predictor is one line through `geometry_node` or `width_node`); refuse bad
       caller input at the top.
 - [ ] `core/CMakeLists.txt` only for sources outside the naming convention (in the
-      `GEOZL_KERNELS` list, next to the `wp_static` trainer, spec parsers, SQRT fit and
-      `common/simd.c`).
+      `GEOZL_KERNELS` list, next to the `wp_static` trainer, spec parsers, SQRT fit,
+      `common/simd.c` and the folders of `wavelet`).
 - [ ] For GPU decoding, add `gpu/<name>.slang` and `gpu/<name>_codec.c`, and
       entries in `GEOZL_GPU_CODECS`, `MODULES` and `LAYOUTS`. Include
       `payload.slang` first and `samples.slang` second in the program, add
@@ -236,8 +239,8 @@ packing, so the cross-reader test can compare two independent bindings.
   `dark.css`. Pages open from disk. Preview with
   `python3 -m http.server 8000 --directory docs`.
 - The codec catalog appears five times: `ctids.h` (checked one way, a codec may exist in
-  C before it is documented), the README codec table, the cards in `docs/docs.html`, the
-  `CODECS` array in `docs/assets/js/main.js`, and a codec page whose file name uses
+  C before it is documented), the table in `docs/docs.html`, a section in the page of its
+  family, the `CODECS` array in `docs/assets/js/main.js`, and a codec page whose file name uses
   hyphens (`docs/codecs/delta-n.html`, `docs/codecs/planar-zigzag-pfor.html`). Codec
   families carry colours: purple predictors, green stream splitters, orange near lossless.
 - The API section is `docs/api.html`, an overview, and one page per language,
@@ -286,7 +289,8 @@ publishes no Python wheel, plus wasm and R on Windows.
 Fuzzing (`fuzz.yml`): replay of `fuzz/replay` on relevant pushes and pull requests; nightly
 `make fuzz-check` at 420 seconds per target with a cached corpus. Targets: `decode`,
 `binding` (valid frames around fuzzed headers), `roundtrip`, `lossy_recipe`,
-`quant_linear`, `quant_log`, `quant_sqrt`, `pfor`, `coeffs`.
+`quant_linear`, `quant_log`, `quant_sqrt`, `pfor`, `coeffs`, and `gpu_plan` and
+`wavelet_plan` for the host side of the GPU decoder.
 
 Releases (`release.yml`) on tags `v*`: the tag must equal `VERSION`; wheels for
 manylinux 2.28 x86-64 and arm64, macOS 11 arm64 and Windows x86-64 are built, repaired, smoke tested (import, SIMD

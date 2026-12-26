@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- The four recipes a GPU decodes take the name of the one codec they write.
+- The four lossless recipes a GPU decodes take the name of the one codec they write.
   `id>pfor` is now `pfor`, `id>lanes` is `lanes`, `planar>zigzag>pfor` is
   `planar_zigzag_pfor` and `planar>zigzag>lanes` is `planar_zigzag_lanes`.
   An arrow in a recipe now always means a graph, which decodes on the CPU.
@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through CUDA, HIP, Metal and Vulkan. No package ships it.
 - `geozl_gpu_alloc_export` allocates a Vulkan target on Linux with a `dma_buf`
   that another API, such as Level Zero, can import without a copy.
+- `wavelet` codec, CTid `0x72D784`. It codes the bands of a satellite image
+  together, predicts coarse bands from finer ones and holds a root mean square
+  error. The recipes `ec-l1c`, `ec-l2a`, `ec-landsat-l1` and `ec-landsat-l2`
+  have the groups of Sentinel-2 and of Landsat 8 and 9, and take
+  `error="WAVELET:RMSE=V"`. `geozl.lossy.Wavelet` and `geozl_node_wavelet`
+  take any set of groups, and `geozl.lossy.WaveletDecoder` and
+  `geozl_register_wavelet` read some of them. GPUs decode its frames too.
 
 ### Changed
 

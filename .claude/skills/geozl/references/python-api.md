@@ -98,7 +98,7 @@ geozl.graph(raster, method, *, width=None, planes=None, error=None,
 | Argument | Meaning |
 | --- | --- |
 | `raster` | Array-like, converted with `np.ascontiguousarray`. Native byte order; 1, 2, 4 or 8 bytes per element. |
-| `method` | Recipe string, exactly as `profile` spells it. Non-string, empty or holding a NUL raises `ValueError`; an unknown name raises `GeoZLError(... unknown method ...)`; a recipe the element width cannot run raises `GeoZLError(... does not apply to N-byte elements ...)`. Both refusals are also `ValueError` (section 11). |
+| `method` | Recipe string, exactly as `profile` spells it. Non-string, empty or holding a NUL raises `ValueError`; an unknown name raises `GeoZLError(... unknown method ...)`; a recipe the element width cannot run raises `GeoZLError(... does not apply to N-byte elements ...)`. Both refusals are also `ValueError` (section 11). The `ec-*` methods take a satellite image with all its bands (`lossy.md` section 10). |
 | `width` | Row width in samples, a whole number from 1 to 4294967295 (`int` or NumPy integer). A bool, float or string raises `TypeError`, and a count out of range raises `ValueError`. Defaults to `raster.shape[-1]`; required for 1-D input. |
 | `planes` | Number of stacked images whose row predictors restart at each boundary. The same whole-number rule as `width`. Defaults to `shape[0]` when `ndim >= 3`, else 1. Must split the size into whole rows. |
 | `error` | `None` or `0` lossless; number, percentage string or full recipe (section 9, `lossy.md`). |

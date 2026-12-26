@@ -29,6 +29,9 @@ ZL_Report geozl_register_decoders(ZL_DCtx *dctx);   // every geozl codec
 const char *geozl_version(void);   // VERSION the library was built from
 int geozl_owns_ctid(uint32_t ctid);
 int geozl_ctid_is_lossy(uint32_t ctid);
+// A wavelet decoder that reads the groups in the mask, 0 for all of them. Call it
+// before geozl_register_decoders.
+ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups);
 ```
 
 Node builders (return `ZL_NODE_ILLEGAL` on failure; `width` in samples, 0 or a width
@@ -60,6 +63,10 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c, const quant_sqrt_params *param
 ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error, uint32_t width, int dtype,
                            int nodataMode, uint64_t nodataBits, const void *src,
                            size_t numElts, char *errCtx, size_t errCtxSize);
+// uint16 planes in groups (geozl/wavelet_params.h), each with its error and a mask of
+// the earlier groups that predict it. The successor is ZL_GRAPH_STORE.
+ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width, uint32_t planes,
+                             const wavelet_group *groups, size_t numGroups);
 
 typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2 } geozl_nodata_mode;
 // VALUE mode needs the sample dtype. The geozl_2d_* calls refuse NAN with an
@@ -88,7 +95,7 @@ High-level raster API (the same engine the Python `profile`, `graph`, `compress`
 | `geozl_2d_grid_c(prior, eltWidth, names, stride, maxNames, &count)` | list recipe names for a prior (`""` for all, `"none"`) into `stride`-byte slots; `-1` when `stride < GEOZL_2D_NAME_MAX` (48) |
 
 `error` is `NULL` or `""` for lossless, or a full recipe (`"LINEAR:MAX_ERROR=V"`,
-`"LOG:MAX_ERROR=P%"`, `"SQRT:MAX_ERROR=KN[,A=..,B=..]"`). The C API has no numeric
+`"LOG:MAX_ERROR=P%"`, `"SQRT:MAX_ERROR=KN[,A=..,B=..]"`, or `"WAVELET:RMSE=V"` with an `ec` method). The C API has no numeric
 shorthand. `dtype` is a `geozl_dtype` code (`dtype.h`); `nodataBits` holds the
 sentinel's low `eltWidth` bytes and is read only for `GEOZL_NODATA_VALUE`.
 
@@ -324,9 +331,14 @@ if (failed || synced)
   call, so bound them by the batch size.
 - On CUDA, HIP and Vulkan, whole-frame copies can decode straight into the target.
   Other copies use `place`.
-- The GPU finds and checks the blocks of `planar_zigzag_pfor` frames, so a malformed
-  one fails the same call on Metal and Vulkan and, on CUDA and HIP, a later call or
-  `geozl_gpu_synchronize`.
+- Frames that end in `pfor`, `lanes` or `wavelet` decode on the device when they have one
+  chunk and elements of the width of the target samples, 1 or 2 bytes for `pfor`, up to 4
+  for `lanes` and 2 for `wavelet`. The others decode with OpenZL on the CPU.
+- Wavelet frames need up to about 1 GiB of device memory besides the target, which the
+  decoder keeps.
+- The GPU finds and checks the blocks of `planar_zigzag_pfor` frames and the strips of
+  wavelet frames, so a malformed one fails the same call on Metal and Vulkan and, on CUDA
+  and HIP, a later call or `geozl_gpu_synchronize`.
 - `geozl_gpu_alloc_export` allocates a Vulkan target with a Linux `dma_buf` for
   another API such as Level Zero. The caller closes `out->fd` unless an import
   takes ownership. It fails with `GPU memory cannot be exported as a dma_buf` where

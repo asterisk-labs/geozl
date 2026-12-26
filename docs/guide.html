@@ -138,7 +138,7 @@ length(frame)                               # 204</code></pre>
       <p>The tile is smooth on purpose, so 128 KiB shrinks to 204 bytes. Real elevation data usually has a much lower compression ratio.</p>
 
       <h2 class="part" id="recipe">Choosing a recipe</h2>
-      <p>A recipe names the codecs in the order data flows through them, joined by arrows. Most read <code>predictor&gt;zigzag&gt;terminal</code>. The predictor turns samples into small residuals, zigzag folds signed residuals into small unsigned numbers, and the terminal stores them. <code>id&gt;terminal</code> skips the prediction. Four recipes have no arrow because each is a single codec, and those are the ones <a href="#gpu">a GPU can decode</a>. <a href="api-python.html#graph">graph</a> lists every predictor and terminal.</p>
+      <p>A recipe names the codecs in the order data flows through them, joined by arrows. Most read <code>predictor&gt;zigzag&gt;terminal</code>. The predictor turns samples into small residuals, zigzag folds signed residuals into small unsigned numbers, and the terminal stores them. <code>id&gt;terminal</code> skips the prediction. A recipe without an arrow is a single codec, and those are the ones <a href="#gpu">a GPU can decode</a>. <a href="api-python.html#graph">graph</a> lists every predictor and terminal.</p>
       <p>Profile tries the recipes on a sample tile and ranks them by ratio. The default prior tries <code>planar</code> and the <code>id</code> path. Pass another predictor, or none to try them all.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">rows = geozl.profile(tile, reps=1)
@@ -194,7 +194,7 @@ missing_mask = ismissing.(back)</code></pre>
       <p>The sentinel comes back exactly. Python returns it as a number. R turns it into <code>NA</code> and Julia into <code>missing</code> when decompress gets the same <code>nodata</code>. A float raster with NaN holes gets the mask without asking.</p>
 
       <h2 class="part" id="error">Bounded error</h2>
-      <p>Lossless is the default. <code>error</code> adds a quantizer right after the nodata step and keeps finite, unmasked samples within the bound you give. A number is an absolute bound, a percentage is a bound relative to each value, and a full recipe picks the quantizer by name. <a href="near-lossless.html">Near-lossless</a> explains the three.</p>
+      <p>Lossless is the default. <code>error</code> adds a quantizer right after the nodata step and keeps finite, unmasked samples within the bound you give. A number is an absolute bound, a percentage is a bound relative to each value, and a full recipe picks the quantizer by name. <a href="near-lossless.html">Near-lossless</a> explains the three. It also has <code>wavelet</code>, the codec of the <code>ec</code> recipes for whole satellite images, where the error is a mean over many samples and a single one can differ by more.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "planar&gt;zigzag&gt;zstd", error=2)
 frame = geozl.compress(tile, graph=g)
@@ -298,7 +298,7 @@ end</code></pre>
       <p>A frame the library cannot read raises <code>geozl.GeoZLError</code> in Python, signals a <code>geozl_error</code> condition in R and throws <code>GeoZLError</code> in Julia. Each carries the ZL error code. A frame that declares more than <code>max_output_size</code> is refused before decoding, as a <code>ValueError</code> in Python, a plain error in R and an <code>ArgumentError</code> in Julia.</p>
 
       <h2 class="part" id="gpu">GPU-friendly recipes</h2>
-      <p>The four recipes without an arrow have a GPU decoder. They are <code>pfor</code>, <code>planar_zigzag_pfor</code>, <code>lanes</code> and <code>planar_zigzag_lanes</code>. Their blocks or byte lanes can be decoded in parallel. GPU routing requires one chunk and 1- or 2-byte samples for the pfor recipes, or samples up to 4 bytes for the lanes recipes. Wider samples decode on the CPU. A lossy <code>error=</code> or a <code>nodata=</code> value puts more codecs in front, so those frames also decode on the CPU. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
+      <p>The four lossless recipes without an arrow have a GPU decoder. They are <code>pfor</code>, <code>planar_zigzag_pfor</code>, <code>lanes</code> and <code>planar_zigzag_lanes</code>. Their blocks or byte lanes can be decoded in parallel. The lossy <a href="near-lossless.html#wavelet">wavelet</a> recipes, whose names begin with <code>ec</code>, have one too. GPU routing requires one chunk and 1- or 2-byte samples for the pfor recipes, samples up to 4 bytes for the lanes recipes, or 2-byte samples for wavelet. Wider samples decode on the CPU. A <code>nodata=</code> value, or a lossy <code>error=</code> in any other recipe, puts more codecs in front, so those frames also decode on the CPU. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">pfor = geozl.compress(tile, graph=geozl.graph(tile, "planar_zigzag_pfor"))
 lanes = geozl.compress(tile, graph=geozl.graph(tile, "planar_zigzag_lanes"))

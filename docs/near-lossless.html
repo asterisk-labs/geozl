@@ -84,7 +84,8 @@
       </aside>
       <p>A <b>quantizer</b> snaps each sample to a grid, so the error never passes the bound you set. Every stage after it is lossless. <b>quant_linear</b> bounds the absolute error, <b>quant_log</b> the relative error, and <b>quant_sqrt</b> an error that grows with the signal, like sensor noise.</p>
       <p>The bound covers every finite sample. NaN and infinities are outside it and belong to the <a href="streams.html#nodata">nodata</a> codec. On floats, quant_log and quant_sqrt guarantee their bound only from the smallest normal value up, because subnormals sit a fixed gap apart that no bound shrinking with the signal can cover.</p>
-      <p>The examples on this page compress one 256 by 256 <code>uint16</code> tile, made the same way in each language, and check the bound on the way back.</p>
+      <p><b>wavelet</b> is a different kind of codec. It takes all the bands of a satellite image at once and holds a root mean square error over many samples instead of a bound on each one, which makes a much smaller frame.</p>
+      <p>The examples on this page compress one 256 by 256 <code>uint16</code> tile, made the same way in each language, and check the bound on the way back. The one of wavelet makes an image of twelve bands from it.</p>
       <div class="code-tabs">
       <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
@@ -222,6 +223,65 @@ diff = abs.(Int.(back) .- Int.(tile))
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/quant_sqrt" rel="noopener noreferrer">Source in core/src/codecs/quant_sqrt</a></p>
       </section>
+      <section class="codec" id="wavelet" data-no="16" data-ctid="0x72D784" data-fam="orange" data-page="codecs/wavelet.html" style="--fam:var(--orange)">
+        <h3><span class="num">16</span>wavelet</h3>
+        <p><b>wavelet</b> codes all the bands of a satellite image as one stream and holds the <b>root mean square error</b> of each group of bands. Bands that look alike go in one group, and a group can predict another one.</p>
+        <figure class="diagram">
+          <img src="assets/svg/codecs-light/wavelet.svg" alt="How the wavelet codec predicts bands. In Sentinel-2 the 10 m bands B02 B03 B04 B08 predict the 20 m bands B05 B06 B07 B8A B11 B12, and both predict the 60 m bands B01 B09. B10 goes alone. In Landsat Level-1 the 15 m band B8 predicts the 30 m bands B1 to B7, B9 goes alone and the thermal bands B10 B11 go together" loading="lazy">
+          <figcaption>each arrow goes from the bands that predict to the bands they predict, and a box without an arrow goes on its own</figcaption>
+        </figure>
+        <p>The raster has every band on the grid of the finest one, with the pixels of the coarser bands repeated. The codec finds the repeats and codes each band in its own pixels, so repeating them costs nothing. In NumPy <code>band.repeat(2, 0).repeat(2, 1)</code> repeats a 20 m band of Sentinel-2, and a 60 m one takes 6. In Landsat Level-1 every band but B8 takes 2. That gives one row and one column more than B8 has, so the last ones go. Landsat Level-2 has one grid and needs nothing.</p>
+        <p>A sample of 0 means no data. It comes back as 0, and every other sample comes back as 1 or more.</p>
+        <p>The codec cuts each group into tiles, and the error that you give is the most that any tile has. It is measured over all the pixels of the group that have data, before they are repeated, so a pixel of a coarse band counts once however many samples it fills.</p>
+        <p>Four recipes name the groups of a product. The raster needs one plane for each band, in the order of their numbers with B8A after B08. The error is in units of the samples. An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in Landsat Level-2. The graph does not look at the samples, so one built from any raster serves all those of the same shape.</p>
+        <table class="spec">
+          <tr><th>ec-l1c</th><td>Sentinel-2 L1C, 13 planes. B02 B03 B04 B08 predict B05 B06 B07 B8A B11 B12, and the ten of them predict B01 B09. B10 goes alone with 0.2 of the error</td></tr>
+          <tr><th>ec-l2a</th><td>Sentinel-2 L2A, 12 planes. The same without B10</td></tr>
+          <tr><th>ec-landsat-l1</th><td>Landsat 8 and 9 Level-1, 11 planes. B8 predicts B1 to B7. B9 goes alone with 0.2 of the error, and B10 with B11 with 0.78</td></tr>
+          <tr><th>ec-landsat-l2</th><td>Landsat 8 and 9 Level-2, 8 planes. SR_B1 to SR_B7 go together, and ST_B10 alone with 0.806 of the error</td></tr>
+        </table>
+        <p>For any other set of bands, build the groups yourself with <a href="api-python.html#lossy"><code>geozl.lossy.Wavelet</code></a> or <a href="api-c.html"><code>geozl_node_wavelet</code></a>. Frames of this codec also decode on the GPU, where <a href="gpu-internals.html#wavelet">the finer bands go first</a>.</p>
+        <table class="spec">
+          <tr><th>ctid</th><td>0x72D784</td></tr>
+          <tr><th>header</th><td>shape + planes and grid of every group &middot; at most 114 bytes</td></tr>
+          <tr><th>recipe</th><td>WAVELET:RMSE=V, with one of the ec methods</td></tr>
+          <tr><th>types</th><td>uint16</td></tr>
+          <tr><th>decode</th><td>rANS, an inverse wavelet, a small matrix that unmixes the bands and the prediction from the groups before</td></tr>
+        </table>
+        <pre class="algo"><code class="language-pseudo">// encode, for every group in its own pixels
+r = bands - prediction(groups before);
+q = quantize(wavelet(matrix * r));              // then rANS
+
+// decode
+r = transpose(matrix) * inverse_wavelet(q * step);
+o = clamp(prediction(groups before) + r, tile.min, tile.max);
+
+// once no group needs them, the pixels without data
+o = no_data ? 0 : o;</code></pre>
+        <div class="code-tabs">
+        <pre data-lang="Python"><code class="language-python"># A made-up L2A raster, one plane for each band.
+bands = np.stack([tile + 40 * b for b in range(12)])
+g = geozl.graph(bands, "ec-l2a", error="WAVELET:RMSE=20")
+frame = geozl.compress(bands, graph=g)
+back = geozl.decompress(frame).view(bands.dtype).reshape(bands.shape)
+diff = back.astype(np.int64) - bands
+assert np.sqrt(np.mean(diff**2)) &lt;= 20</code></pre>
+        <pre data-lang="R"><code class="language-r"># A made-up L2A raster, one plane for each band.
+bands &lt;- sapply(0:11, function(b) tile + 40 * b, simplify = "array")
+g &lt;- geozl_graph(bands, "ec-l2a", error = "WAVELET:RMSE=20", dtype = "uint16")
+frame &lt;- geozl_compress(bands, g)
+back &lt;- geozl_decompress(frame, "uint16", dim = dim(bands))
+stopifnot(sqrt(mean((back - bands)^2)) &lt;= 20)</code></pre>
+        <pre data-lang="Julia"><code class="language-julia"># A made-up L2A raster, one plane for each band.
+bands = [tile[x, y] + UInt16(40b) for x in 1:256, y in 1:256, b in 0:11]
+g = GeoZL.graph(bands, "ec-l2a"; error = "WAVELET:RMSE=20")
+frame = GeoZL.compress(bands, g)
+back = GeoZL.decompress(UInt16, frame, size(bands))
+diff = Int.(back) .- Int.(bands)
+@assert sqrt(sum(abs2, diff) / length(diff)) &lt;= 20</code></pre>
+        </div>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/wavelet" rel="noopener noreferrer">Source in core/src/codecs/wavelet</a></p>
+      </section>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="fused.html"><span>Previous</span>Fused</a>
@@ -235,6 +295,7 @@ diff = abs.(Int.(back) .- Int.(tile))
         <li><a href="#quant_linear"><span class="toc-no">13</span><span>quant_<wbr>linear</span></a></li>
         <li><a href="#quant_log"><span class="toc-no">14</span><span>quant_<wbr>log</span></a></li>
         <li><a href="#quant_sqrt"><span class="toc-no">15</span><span>quant_<wbr>sqrt</span></a></li>
+        <li><a href="#wavelet"><span class="toc-no">16</span><span>wavelet</span></a></li>
       </ol>
     </nav>
   </main>

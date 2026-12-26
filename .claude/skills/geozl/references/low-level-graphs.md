@@ -48,13 +48,16 @@ parameterizes unbound ones for you. OpenZL built-ins follow the same pattern:
 | `geozl.lossy.QuantLinear(recipe, dtype)` | numeric | numeric | full recipe string, e.g. `"LINEAR:MAX_ERROR=0.5"` |
 | `geozl.lossy.QuantLog(recipe, dtype)` | numeric | numeric | `"LOG:MAX_ERROR=1%"` |
 | `geozl.lossy.QuantSqrt(recipe, dtype)` | numeric | numeric | recipe **must** carry `A=` and `B=` (use `fit_noise(...).recipe(k)`); the constructor raises `ValueError` without them |
+| `geozl.lossy.Wavelet(width, planes, groups)` | numeric `uint16` | **serial** | `groups` is a list of `geozl.lossy.Group(planes, rmse, predicted_by=())`, every plane goes in one group of up to 8, and a group is predicted by earlier ones; the successor must be `zl.graphs.Store()` |
 
 Low-level quantizers resolve their grid from each stream they encode. There is no
 frozen domain and no cross-tile check as in `geozl.graph`; float LINEAR grids can differ
 between tiles while every tile keeps its bound.
 
 Each node class has a matching decoder (`PlanarDecoder`, `QuantLinearDecoder`, ...),
-all registered by `geozl.register_decoders`.
+all registered by `geozl.register_decoders`. `WaveletDecoder(groups=[...])` reads only some
+groups and the ones that predict them, and leaves the planes of the others at 0. Register it
+before `geozl.register_decoders`, because OpenZL keeps the first decoder of a CTid.
 
 ## 3. Compression context settings you must set
 
@@ -62,10 +65,10 @@ all registered by `geozl.register_decoders`.
 cc = zl.CCtx()
 cc.ref_compressor(c)
 cc.set_parameter(zl.CParam.FormatVersion, zl.MAX_FORMAT_VERSION)   # without it: OpenZL error code 61
-cc.set_parameter(zl.CParam.ContentChecksum, 2)                      # only with a quantizer; 2 disables
+cc.set_parameter(zl.CParam.ContentChecksum, 2)                      # with a quantizer or Wavelet; 2 disables
 ```
 
-A quantizer under the default content checksum raises inside the encoder
+A lossy node, a quantizer or `Wavelet`, raises inside the encoder under the default content checksum
 (`disable ContentChecksum on the CCtx`), surfacing as `RuntimeError: OpenZL error code: 1`.
 Decoding without `geozl.register_decoders(dctx)` fails with error code 30.
 

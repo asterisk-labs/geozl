@@ -21,7 +21,11 @@ delta_1d><terminal>               OpenZL integer delta, no zigzag
 id><terminal>                     no predictor
 pfor | lanes | planar_zigzag_pfor | planar_zigzag_lanes    one GeoZL codec
 tokenize><any of the above>       sorted value table first, then the recipe on the indices
+ec-l1c, ec-l2a, ec-landsat-l1, ec-landsat-l2
+                                  all the bands of a satellite image, only with WAVELET:RMSE=V
 ```
+
+The `ec` names are in `core/src/api/products.c` and `lossy.md` section 10 describes them.
 
 `<terminal>` is one of `entropy`, `field_lz`, `zstd`, `categorical`,
 `transpose>entropy`, `transpose>zstd`, `pfor`, `lanes`, `sparse`.
@@ -119,6 +123,8 @@ predictor and Zigzag recipes write separate nodes. A `tokenize>` prefix,
 `nodata=` or `error=` adds a codec, so the frame decodes on the CPU. A GPU also
 needs the frame to be one chunk. A reader needs the decoder for each CTid
 (`compatibility.md`).
+
+GPUs also decode the four lossy `ec-*` methods (`lossy.md`).
 
 ## 6. Reading a profile and picking a row
 

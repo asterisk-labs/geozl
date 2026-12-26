@@ -114,11 +114,19 @@ side, `geozl_gpu_job_buffers` in `core/src/runtime/codec.h` fills these buffers,
 `geozl_gpu_dispatch_add` appends a dispatch. Code from another codec is
 included from its folder and never copied.
 
+Most codecs need one batch of kernels. When some parts of a frame have to wait
+for others, or do not all fit on the device, as in `wavelet`, `build` links
+several batches through `next`. What the kernels write for a later batch goes in
+buffers that the decoder puts in memory of its own, and `scratchBytes` says how
+much of it they need together. The comments of `codec.h` say how to ask for it.
+
 Three lists then need one entry each. `GEOZL_GPU_CODECS` in
 `core/src/api/codec_list.h` takes `X(foo)`. `MODULES` in
 `tools/build_gpu_modules.py` takes the program with its entry points and
 element widths, and `LAYOUTS` in `tools/check_slang_layout.py` takes its buffer
-names in the order the Slang file declares them. After that, the modules need
+names in the order the Slang file declares them. A program that needs compiler
+flags of its own, or HIP functions that the prelude does not have, names them in
+`PROGRAM_FLAGS` and `HIP_HEADERS` beside `MODULES`. After that, the modules need
 rebuilding as `core/README.md` explains. `core/src/api/gpu_decode.c` does not
 change.
 
@@ -208,7 +216,7 @@ preconditions.
 - [ ] `spec.md`, enough for a reader to invert the codec without the encoder
 - [ ] if exposed, the `_CDEF` block, the module, and the `__init__.py` exports
       including `_DECODERS`
-- [ ] the catalog, all four, or `test_catalog.py` fails. README table, cards in
-      `docs/docs.html`, the `CODECS` array in `docs/assets/js/main.js`, and a page
-      under `docs/codecs/`
+- [ ] the catalog, all four, or `test_catalog.py` fails. The table in
+      `docs/docs.html`, a section in the page of its family, the `CODECS` array in
+      `docs/assets/js/main.js`, and a page under `docs/codecs/`
 - [ ] round trip and cross reader pass

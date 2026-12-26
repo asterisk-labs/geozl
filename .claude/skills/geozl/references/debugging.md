@@ -48,7 +48,10 @@ skipped. When none survive, `profile` raises `GeoZLError` with the first reason,
 | `ValueError: reps must be at least 1, got 0` | `reps=0` | use `reps >= 1` |
 | `TypeError: verify must be a boolean` | `verify=1` and similar | pass `True` or `False` |
 | `ValueError: the quantizers do not support dtype bool` | lossy on an unsupported dtype | cast to one of the 11 geozl dtypes |
-| `ValueError: error must be a number, a percentage such as "10%", or a LINEAR, LOG or SQRT recipe, got '10'` | numeric string | pass `10` or `"LINEAR:MAX_ERROR=10"` |
+| `ValueError: error must be a number, a percentage such as "10%", or a LINEAR, LOG, SQRT or WAVELET recipe, got '10'` | numeric string | pass `10` or `"LINEAR:MAX_ERROR=10"` |
+| `geozl._error._InvalidError: ... method "ec-l2a" needs the error "WAVELET:RMSE=V"` | an `ec` method without its error | `error="WAVELET:RMSE=20"` |
+| `geozl._error._InvalidError: ... does not take a WAVELET error, only the ec methods do` | WAVELET with a quantizer recipe or in `profile` | use an `ec` method in `graph` |
+| `geozl._error._InvalidError: ... takes 12 planes, one for each band, and this raster has 13` | the wrong product for the method | stack the bands of that product (`lossy.md` section 10) |
 | `ValueError: relative error must be between 0% and 100%` | `"100%"` or more | use a smaller percentage |
 | `ValueError: error must not contain a NUL character` | NUL inside the recipe | pass the recipe without it |
 | `geozl._error._InvalidError: ... MAX_ERROR takes one number ending in N` | SQRT recipe without `N` | `SQRT:MAX_ERROR=0.5N` |

@@ -14,8 +14,9 @@ description: >-
 small codecs and writes the resolved graph into every frame. A reader can rebuild
 that graph when it has every codec used by the frame. GeoZL adds raster-aware
 spatial predictors (`planar`, `med`, `wp_static`, ...), a NoData mask codec,
-bounded-error quantizers (`quant_linear`, `quant_log`, `quant_sqrt`) and a block
-bit packer (`pfor`).
+bounded-error quantizers (`quant_linear`, `quant_log`, `quant_sqrt`), a block
+bit packer (`pfor`) and `wavelet`, which codes all the bands of a satellite image
+with a root mean square error.
 
 This skill describes **geozl 0.38.0** (OpenZL `b7f498b`). Check `geozl.__version__`.
 If it differs, trust the installed source and `CHANGELOG.md` over this file.
@@ -29,7 +30,8 @@ If it differs, trust the installed source and `CHANGELOG.md` over this file.
   `nodata=` and `error=` add the first two stages, they are never spelled in the string.
 - An arrow means a graph, and its frame decodes on the CPU. `pfor`, `lanes`,
   `planar_zigzag_pfor` and `planar_zigzag_lanes` are one codec each, and a GPU can
-  decode them unless `nodata=` or `error=` adds another.
+  decode them unless `nodata=` or `error=` adds another. The lossy `ec-*` recipes are
+  one codec too, `wavelet`.
 - `profile` measures recipes on a sample, `graph` builds one recipe once (and
   freezes lossy parameters), `compress` runs it per tile, `decompress` returns flat `uint8`.
 
@@ -70,6 +72,7 @@ recipes that fail. Treat these as starting points, not fixed recommendations.
 | Absolute tolerance in data units | `error=V` (LINEAR) |
 | Values spanning decades | `error="P%"` (LOG) |
 | Photon counting sensors, variance `a + b*x` | `SQRT:MAX_ERROR=kN,A=..,B=..` from `geozl.lossy.fit_noise(stack).recipe(k)` |
+| Sentinel-2 or Landsat 8 and 9 for storage, all the bands, lossy | `ec-l1c`, `ec-l2a`, `ec-landsat-l1` or `ec-landsat-l2` with `error="WAVELET:RMSE=V"` |
 | Complex SAR (`complex64`, `complex128`) | low-level `Deinterleave` over the component view |
 
 ## Invariants and pitfalls
@@ -112,7 +115,7 @@ files in the repository and is scoped to GeoZL 0.38.0.
 | --- | --- |
 | Python API: arguments, return values, dtypes, tiling, parallelism | [references/python-api.md](references/python-api.md) |
 | Recipe grammar, predictors, terminals, width rules, reading `profile` | [references/recipes.md](references/recipes.md) |
-| Bounded error: LINEAR, LOG, SQRT, what the stream stores, domains, `fit_noise` | [references/lossy.md](references/lossy.md) |
+| Bounded error: LINEAR, LOG, SQRT, what the stream stores, domains, `fit_noise`, and the `ec` recipes with WAVELET | [references/lossy.md](references/lossy.md) |
 | NoData, NaN, sentinels, planes and cubes | [references/nodata-and-planes.md](references/nodata-and-planes.md) |
 | `openzl.ext` graphs with geozl nodes, complex rasters, raw PFOR | [references/low-level-graphs.md](references/low-level-graphs.md) |
 | Codec catalog: CTids, streams, header layouts, retired CTids | [references/codecs.md](references/codecs.md) |

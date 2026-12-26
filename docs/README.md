@@ -64,7 +64,7 @@ docs/
 
 ## The catalog is written down five times
 
-`core/include/geozl/ctids.h` holds the CTid, the README table lists the codecs, the
+`core/include/geozl/ctids.h` holds the CTid, the table in `docs.html` lists the codecs, the
 sections of the four family pages describe them, and the `CODECS` array in `main.js` lists them for
 `test_catalog.py`. Each codec page repeats its name and CTid and carries its prev
 and next links as static HTML. Adding a codec means updating all five
