@@ -1,6 +1,6 @@
 #include "pfor_capture.h"
 
-#include "gpu/frame_inspect.h"
+#include "runtime/frame_inspect.h"
 
 #include "geozl/ctids.h"
 

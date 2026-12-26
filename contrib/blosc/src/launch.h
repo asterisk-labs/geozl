@@ -1,7 +1,7 @@
 #ifndef BLOSC_LAUNCH_H
 #define BLOSC_LAUNCH_H
 
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 // Loads this folder's embedded kernels through GeoZL's GPU runtime.
 

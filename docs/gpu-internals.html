@@ -72,7 +72,7 @@
     <article class="content">
       <h1>From compressed bytes to a GPU tensor</h1>
       <ul class="facts">
-        <li>Kernels written once in <a href="slang.html">Slang</a> and compiled for each backend. Sources in <a href="https://github.com/asterisk-labs/geozl/tree/main/gpu/kernels" rel="noopener noreferrer"><code>gpu/kernels</code></a> and <a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/gpu" rel="noopener noreferrer"><code>core/src/gpu</code></a>.</li>
+        <li>Kernels written once in <a href="slang.html">Slang</a> and compiled for each backend. Sources in <a href="https://github.com/asterisk-labs/geozl/tree/main/gpu/kernels" rel="noopener noreferrer"><code>gpu/kernels</code></a> and <a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/runtime" rel="noopener noreferrer"><code>core/src/runtime</code></a>.</li>
       </ul>
       <aside class="series" aria-label="Series">
         <p class="series-title">Optimizations, a series in four parts</p>
@@ -150,7 +150,7 @@
         <img src="assets/svg/gpu/host-before-after.svg?v=2" alt="Before, a host thread copied frames 0, 3 and 6 before planning frame 0, so frame 0 had left the core cache and was read from memory a second time. After, the thread plans frame 0 right after copying it, while it is still in the cache." loading="lazy">
         <figcaption>Planning a frame right after copying it finds its bytes still in the cache.</figcaption>
       </figure>
-      <p>Staging is memory the GPU can read directly, page-locked or shared with the device depending on the backend. Capture and planning write straight into a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/gpu/staging_arena.c" rel="noopener noreferrer">staging arena</a>. Before, each call built its inputs in ordinary memory, asked for page-locked memory and copied them across.</p>
+      <p>Staging is memory the GPU can read directly, page-locked or shared with the device depending on the backend. Capture and planning write straight into a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/runtime/staging_arena.c" rel="noopener noreferrer">staging arena</a>. Before, each call built its inputs in ordinary memory, asked for page-locked memory and copied them across.</p>
       <div class="note"><p><b>What an arena is.</b> Asking the operating system for memory the GPU can read is slow, so GeoZL asks once and keeps the block from one call to the next. A call takes the pieces it needs from the block one after another, and the next call starts again from the beginning, so nothing is freed or asked for again. If a batch does not fit, the arena grows, and after a few calls it stops growing.</p></div>
       <figure class="diagram wide">
         <img src="assets/svg/gpu/internals-arena.svg?v=2" alt="Before, each of three calls asked the operating system for GPU-readable memory, wrote its inputs and freed it. After, the first call asks once and the next two write into the same memory, so the three calls end sooner." loading="lazy">

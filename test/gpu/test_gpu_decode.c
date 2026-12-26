@@ -14,8 +14,8 @@
 #include "codecs/pfor/graph_pfor.h"
 #include "codecs/pfor/graph_planar_zigzag_pfor.h"
 #include "common/endian.h"
-#include "gpu/platform.h"
-#include "gpu/runtime.h"
+#include "runtime/platform.h"
+#include "runtime/runtime.h"
 
 #include "openzl/zl_compress.h"
 #include "openzl/zl_input.h"

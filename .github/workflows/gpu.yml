@@ -9,7 +9,7 @@ on:
       - 'core/include/geozl/gpu.h'
       - 'core/modules/**'
       - 'core/src/api/gpu_decode.c'
-      - 'core/src/gpu/**'
+      - 'core/src/runtime/**'
       - 'gpu/kernels/**'
       - 'test/gpu/**'
       # The codecs with a GPU decoder.

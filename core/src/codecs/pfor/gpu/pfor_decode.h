@@ -1,11 +1,11 @@
 #ifndef GEOZL_GPU_PFOR_DECODE_H
 #define GEOZL_GPU_PFOR_DECODE_H
 
-#include "gpu/frame_batch.h"
-#include "gpu/runtime.h"
-#include "gpu/staging_arena.h"
 #include "pfor_capture.h"
 #include "pfor_plan.h"
+#include "runtime/frame_batch.h"
+#include "runtime/runtime.h"
+#include "runtime/staging_arena.h"
 
 #include <stddef.h>
 

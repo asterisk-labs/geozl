@@ -1,5 +1,5 @@
-#include "gpu/runtime.h"
-#include "gpu/staging_arena.h"
+#include "runtime/runtime.h"
+#include "runtime/staging_arena.h"
 
 #include <stdint.h>
 #include <stdio.h>

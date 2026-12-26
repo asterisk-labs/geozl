@@ -1,5 +1,5 @@
 #include "codecs/pfor/gpu/pfor_plan.h"
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #include "codecs/pfor/pfor_check.h"
 

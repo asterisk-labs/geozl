@@ -1,9 +1,9 @@
 #ifndef GEOZL_GPU_PIVCO_PLAN_H
 #define GEOZL_GPU_PIVCO_PLAN_H
 
-#include "gpu/host_alloc.h"
 #include "pivco_capture.h"
 #include "planar_scan.h"
+#include "runtime/host_alloc.h"
 
 #include <stddef.h>
 #include <stdint.h>

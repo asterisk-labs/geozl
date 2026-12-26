@@ -61,7 +61,7 @@ How each kernel splits its work is described in
 | `../core/modules/` | Generated modules and source hashes |
 | `../core/src/api/gpu_decode.c` | Public batch decoder |
 | `../core/src/codecs/*/gpu/` | Capture and planning |
-| `../core/src/gpu/` | Backend runtimes |
+| `../core/src/runtime/` | Backend runtimes |
 | `../test/gpu/` | Host and device tests |
 | `../bench/` | Benchmarks and the Makefile of the GPU tests |
 

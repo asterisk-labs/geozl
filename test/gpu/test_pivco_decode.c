@@ -1,5 +1,5 @@
 #include "codecs/lanes/gpu/pivco_plan.h"
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #include "common/endian.h"
 #include "openzl/codecs/pivco_huffman/encode_pivco_kernel.h"

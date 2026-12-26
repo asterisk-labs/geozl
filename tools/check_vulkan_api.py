@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER = ROOT / "core" / "src" / "gpu" / "vulkan_api.h"
+HEADER = ROOT / "core" / "src" / "runtime" / "vulkan_api.h"
 
 STRUCT = re.compile(r"typedef struct \{\n(.*?)\n\} (Vk\w+);", re.S)
 FIELD = re.compile(r"(\w+)(?:\[[^\]]+\])?;$")
@@ -70,8 +70,8 @@ def run(directory, name, source):
 def main():
     lines = expressions(HEADER.read_text())
     with tempfile.TemporaryDirectory() as directory:
-        ours = run(directory, "ours", program('#include "gpu/vulkan_api.h"',
-                                              lines))
+        ours = run(directory, "ours",
+                   program('#include "runtime/vulkan_api.h"', lines))
         theirs = run(directory, "theirs",
                      program("#include <vulkan/vulkan.h>", lines))
     differences = [label for label, _ in lines if ours[label] != theirs[label]]

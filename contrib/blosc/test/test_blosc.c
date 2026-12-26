@@ -8,7 +8,7 @@
 #include "golden.h"
 #include "random_chunk.h"
 
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>

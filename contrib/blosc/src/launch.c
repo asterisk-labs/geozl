@@ -1,7 +1,7 @@
 #include "launch.h"
 
-#include "gpu/modules.h"
-#include "gpu/runtime_internal.h"
+#include "runtime/modules.h"
+#include "runtime/runtime_internal.h"
 
 #include <string.h>
 

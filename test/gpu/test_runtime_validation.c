@@ -1,4 +1,4 @@
-#include "gpu/runtime_internal.h"
+#include "runtime/runtime_internal.h"
 
 #include <stdint.h>
 #include <stdio.h>

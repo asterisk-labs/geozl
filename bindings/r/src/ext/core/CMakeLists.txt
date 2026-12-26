@@ -245,9 +245,9 @@ if(GEOZL_BUILD_FULL)
         target_sources(geozl PRIVATE
             src/api/gpu_decode.c
             ${GEOZL_CODEC_GPU}
-            src/gpu/frame_batch.c
-            src/gpu/runtime.c
-            src/gpu/staging_arena.c)
+            src/runtime/frame_batch.c
+            src/runtime/runtime.c
+            src/runtime/staging_arena.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)
         # Ship PTX, HIP and Metal source and SPIR-V in the library. Slang is not
         # needed to build or run it.
@@ -275,14 +275,14 @@ if(GEOZL_BUILD_FULL)
             COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${GEOZL_GPU_MODULE_DIR}
                     -DEXTENSIONS=${GEOZL_GPU_MODULE_LIST}
                     -DOUTPUT=${GEOZL_GPU_MODULES_C}
-                    -P ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/embed_modules.cmake
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/embed_modules.cmake
             DEPENDS ${GEOZL_GPU_MODULE_FILES}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/embed_modules.cmake
+                    ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/embed_modules.cmake
             VERBATIM)
         target_sources(geozl PRIVATE ${GEOZL_GPU_MODULES_C})
         if(APPLE)
             enable_language(OBJC)
-            target_sources(geozl PRIVATE src/gpu/runtime_metal.m)
+            target_sources(geozl PRIVATE src/runtime/runtime_metal.m)
             target_compile_definitions(geozl PRIVATE GEOZL_GPU_METAL)
             target_compile_options(geozl PRIVATE
                 $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>
@@ -290,17 +290,17 @@ if(GEOZL_BUILD_FULL)
             target_link_libraries(geozl PRIVATE
                 "-framework Metal" "-framework Foundation")
         else()
-            target_sources(geozl PRIVATE src/gpu/runtime_cuda.c)
+            target_sources(geozl PRIVATE src/runtime/runtime_cuda.c)
             target_compile_definitions(geozl PRIVATE GEOZL_GPU_CUDA)
             target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()
         if(GEOZL_GPU_VULKAN)
-            target_sources(geozl PRIVATE src/gpu/runtime_vulkan.c)
+            target_sources(geozl PRIVATE src/runtime/runtime_vulkan.c)
             target_compile_definitions(geozl PRIVATE GEOZL_GPU_VULKAN)
             target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()
         if(GEOZL_GPU_HIP)
-            target_sources(geozl PRIVATE src/gpu/runtime_hip.c)
+            target_sources(geozl PRIVATE src/runtime/runtime_hip.c)
             target_compile_definitions(geozl PRIVATE GEOZL_GPU_HIP)
             target_link_libraries(geozl PRIVATE ${CMAKE_DL_LIBS})
         endif()

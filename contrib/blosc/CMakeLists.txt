@@ -58,8 +58,8 @@ add_custom_command(
     OUTPUT ${embedded}
     COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/modules
             -DEXTENSIONS=${extensions} -DOUTPUT=${embedded}
-            -P ${GEOZL_CORE}/src/gpu/embed_modules.cmake
-    DEPENDS ${modules} ${GEOZL_CORE}/src/gpu/embed_modules.cmake
+            -P ${GEOZL_CORE}/src/runtime/embed_modules.cmake
+    DEPENDS ${modules} ${GEOZL_CORE}/src/runtime/embed_modules.cmake
     VERBATIM)
 # GeoZL's script names the table, and GeoZL already has one with that name.
 set_source_files_properties(${embedded} PROPERTIES COMPILE_DEFINITIONS

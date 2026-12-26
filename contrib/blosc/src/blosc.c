@@ -4,9 +4,9 @@
 #include "launch.h"
 #include "zstd_decode.h"
 
-#include "gpu/platform.h"
-#include "gpu/runtime_internal.h"
-#include "gpu/staging_arena.h"
+#include "runtime/platform.h"
+#include "runtime/runtime_internal.h"
+#include "runtime/staging_arena.h"
 
 #include <stdatomic.h>
 #include <stdlib.h>

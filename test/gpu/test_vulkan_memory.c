@@ -1,7 +1,7 @@
 // Checks which memory type each buffer gets, with the lists of real drivers.
 // Level Zero imports a dma_buf as uncompressed.
 
-#include "gpu/runtime_vulkan.c"
+#include "runtime/runtime_vulkan.c"
 
 // L is device local, H is host visible and coherent, and C is host cached. U
 // has AMD's device coherent and uncached flags.

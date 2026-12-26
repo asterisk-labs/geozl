@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RUNTIME = ROOT / "core" / "src" / "gpu" / "runtime_vulkan.c"
+RUNTIME = ROOT / "core" / "src" / "runtime" / "runtime_vulkan.c"
 
 MAGIC = 0x07230203
 HEADER_WORDS = 5

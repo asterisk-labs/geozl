@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #define GPU_MAX_BUFFERS GEOZL_GPU_MAX_BUFFERS
 #define GPU_MAX_DISPATCHES GEOZL_GPU_MAX_KERNELS

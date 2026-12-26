@@ -1,6 +1,6 @@
 #include "gpu.h"
 
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>

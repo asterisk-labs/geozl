@@ -4,7 +4,7 @@
 
 #include "../kernels/status.h"
 
-#include "gpu/runtime_internal.h"
+#include "runtime/runtime_internal.h"
 
 #include <stdlib.h>
 #include <string.h>

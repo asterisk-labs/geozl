@@ -1,6 +1,6 @@
 #include "pivco_decode.h"
 
-#include "gpu/runtime_internal.h"
+#include "runtime/runtime_internal.h"
 
 #include "common/endian.h"
 

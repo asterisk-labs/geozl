@@ -12,9 +12,10 @@ UNAME := $(shell uname -s)
 CORE := ../core
 OPENZL := ../extern/openzl
 KERNELS := ../gpu/kernels
+RUNTIME := $(CORE)/src/runtime
 PFOR_GPU := $(CORE)/src/codecs/pfor/gpu
 LANES_GPU := $(CORE)/src/codecs/lanes/gpu
-GPU_HEADERS := $(wildcard $(CORE)/src/gpu/*.h $(PFOR_GPU)/*.h $(LANES_GPU)/*.h)
+GPU_HEADERS := $(wildcard $(RUNTIME)/*.h $(PFOR_GPU)/*.h $(LANES_GPU)/*.h)
 SLANG_DEPS := $(shell find $(KERNELS) -name '*.slang')
 PFOR_PROGRAM := $(KERNELS)/programs/pfor.slang
 PIVCO_PROGRAM := $(KERNELS)/programs/pivco.slang
@@ -50,19 +51,19 @@ PIVCO_LIBS := $(STATIC)/libgeozl.a $(STATIC)/openzl/libopenzl.a \
 PIVCO_SRCS := pivco_bench.c $(LANES_GPU)/pivco_capture.c \
 	$(LANES_GPU)/pivco_plan.c $(LANES_GPU)/pivco_decode.c \
 	$(LANES_GPU)/pivco_plan_parallel.c \
-	$(PFOR_GPU)/pfor_plan.c $(CORE)/src/gpu/frame_batch.c \
-	$(CORE)/src/gpu/staging_arena.c \
+	$(PFOR_GPU)/pfor_plan.c $(RUNTIME)/frame_batch.c \
+	$(RUNTIME)/staging_arena.c \
 	$(LANES_GPU)/planar_scan.c bench.c
-DECODE_SRCS := decode_bench.c bench.c gpu.c $(CORE)/src/gpu/frame_batch.c \
-	$(CORE)/src/gpu/staging_arena.c \
+DECODE_SRCS := decode_bench.c bench.c gpu.c $(RUNTIME)/frame_batch.c \
+	$(RUNTIME)/staging_arena.c \
 	$(PFOR_GPU)/pfor_decode.c $(PFOR_GPU)/pfor_capture.c \
 	$(PFOR_GPU)/pfor_plan.c $(PFOR_GPU)/pfor_plan_parallel.c \
 	$(LANES_GPU)/pivco_decode.c $(LANES_GPU)/pivco_capture.c \
 	$(LANES_GPU)/pivco_plan.c $(LANES_GPU)/pivco_plan_parallel.c \
 	$(LANES_GPU)/planar_scan.c
 # The host side of the public decoder, without a backend or its kernels.
-DECODER_SRCS := $(CORE)/src/api/gpu_decode.c $(CORE)/src/gpu/runtime.c \
-	$(CORE)/src/gpu/frame_batch.c $(CORE)/src/gpu/staging_arena.c \
+DECODER_SRCS := $(CORE)/src/api/gpu_decode.c $(RUNTIME)/runtime.c \
+	$(RUNTIME)/frame_batch.c $(RUNTIME)/staging_arena.c \
 	$(PFOR_GPU)/pfor_decode.c $(PFOR_GPU)/pfor_capture.c \
 	$(PFOR_GPU)/pfor_plan.c $(PFOR_GPU)/pfor_plan_parallel.c \
 	$(LANES_GPU)/pivco_decode.c $(LANES_GPU)/pivco_capture.c \
@@ -71,20 +72,20 @@ DECODER_SRCS := $(CORE)/src/api/gpu_decode.c $(CORE)/src/gpu/runtime.c \
 PIVCO_CFLAGS := -O3 -std=gnu11 -Wall -I$(CORE)/include -I$(CORE)/src \
 	-I$(STATIC)/openzl/include -I$(OPENZL)/include -I$(OPENZL)/src
 # Each binary links one backend; GPU_BACKEND names it for tests and benchmarks.
-METAL_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_metal.m
-CUDA_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_cuda.c
+METAL_RUNTIME_SRCS := $(RUNTIME)/runtime.c $(RUNTIME)/runtime_metal.m
+CUDA_RUNTIME_SRCS := $(RUNTIME)/runtime.c $(RUNTIME)/runtime_cuda.c
 METAL_RUNTIME := $(METAL_RUNTIME_SRCS) -DGEOZL_GPU_METAL \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_METAL
 CUDA_RUNTIME := $(CUDA_RUNTIME_SRCS) -DGEOZL_GPU_CUDA \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_CUDA
-VULKAN_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_vulkan.c
+VULKAN_RUNTIME_SRCS := $(RUNTIME)/runtime.c $(RUNTIME)/runtime_vulkan.c
 VULKAN_RUNTIME := $(VULKAN_RUNTIME_SRCS) -DGEOZL_GPU_VULKAN \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_VULKAN
-HIP_RUNTIME_SRCS := $(CORE)/src/gpu/runtime.c $(CORE)/src/gpu/runtime_hip.c
+HIP_RUNTIME_SRCS := $(RUNTIME)/runtime.c $(RUNTIME)/runtime_hip.c
 HIP_RUNTIME := $(HIP_RUNTIME_SRCS) -DGEOZL_GPU_HIP \
 	-DGPU_BACKEND=GEOZL_GPU_BACKEND_HIP
-GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
-	$(CORE)/src/gpu/runtime_internal.h
+GPU_COMMON := gpu.c gpu.h $(RUNTIME)/runtime.h \
+	$(RUNTIME)/runtime_internal.h
 # Backend checks need a device; check runs without one.
 CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 	build/test_pivco_plan build/test_planar_scan build/test_runtime_validation \
@@ -272,34 +273,34 @@ build/test_planar_scan: ../test/gpu/test_planar_scan.c \
 		$(LANES_GPU)/planar_scan.c -o $@
 
 build/test_runtime_validation: ../test/gpu/test_runtime_validation.c \
-		$(CORE)/src/gpu/runtime.h $(CORE)/src/gpu/runtime_internal.h | build
+		$(RUNTIME)/runtime.h $(RUNTIME)/runtime_internal.h | build
 	cc $(CFLAGS) ../test/gpu/test_runtime_validation.c -o $@
 
 build/test_vulkan_memory: ../test/gpu/test_vulkan_memory.c \
-		$(VULKAN_RUNTIME_SRCS) $(CORE)/src/gpu/vulkan_api.h \
-		$(CORE)/src/gpu/runtime.h $(CORE)/src/gpu/runtime_internal.h | build
+		$(VULKAN_RUNTIME_SRCS) $(RUNTIME)/vulkan_api.h \
+		$(RUNTIME)/runtime.h $(RUNTIME)/runtime_internal.h | build
 	cc $(CFLAGS) -D_GNU_SOURCE -DGEOZL_GPU_VULKAN \
-		../test/gpu/test_vulkan_memory.c $(CORE)/src/gpu/runtime.c \
+		../test/gpu/test_vulkan_memory.c $(RUNTIME)/runtime.c \
 		-ldl -lpthread -lm -o $@
 
 build/test_runtime_metal: ../test/gpu/test_runtime_metal.m \
-		$(METAL_RUNTIME_SRCS) $(CORE)/src/gpu/runtime.h \
-		$(CORE)/src/gpu/runtime_internal.h $(CORE)/src/gpu/staging_arena.c \
-		$(CORE)/src/gpu/staging_arena.h | build
+		$(METAL_RUNTIME_SRCS) $(RUNTIME)/runtime.h \
+		$(RUNTIME)/runtime_internal.h $(RUNTIME)/staging_arena.c \
+		$(RUNTIME)/staging_arena.h | build
 	clang $(CFLAGS) -fobjc-arc $(METAL_RUNTIME) \
-		$(CORE)/src/gpu/staging_arena.c ../test/gpu/test_runtime_metal.m \
+		$(RUNTIME)/staging_arena.c ../test/gpu/test_runtime_metal.m \
 		-framework Metal -framework Foundation -o $@
 
 build/test_pfor_decode_metal: ../test/gpu/test_pfor_decode.c \
-		$(PFOR_GPU)/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(PFOR_GPU)/pfor_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(PFOR_GPU)/pfor_capture.c $(PFOR_GPU)/pfor_plan.c \
 		$(PFOR_GPU)/pfor_plan_parallel.c \
 		$(LANES_GPU)/planar_scan.c $(METAL_RUNTIME_SRCS) \
 		geozl-static | build
 	clang $(PIVCO_CFLAGS) -fobjc-arc $(METAL_RUNTIME) \
-		$(PFOR_GPU)/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(PFOR_GPU)/pfor_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(PFOR_GPU)/pfor_capture.c $(PFOR_GPU)/pfor_plan.c \
 		$(PFOR_GPU)/pfor_plan_parallel.c \
 		$(LANES_GPU)/planar_scan.c ../test/gpu/test_pfor_decode.c \
@@ -320,15 +321,15 @@ build/test_pivco_decode_metal: ../test/gpu/test_pivco_decode.c \
 		-framework Metal -framework Foundation -o $@
 
 build/test_pivco_e2e_metal: ../test/gpu/test_pivco_e2e.c \
-		$(LANES_GPU)/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(LANES_GPU)/pivco_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(LANES_GPU)/pivco_capture.c $(LANES_GPU)/pivco_plan.c \
 		$(LANES_GPU)/pivco_plan_parallel.c $(PFOR_GPU)/pfor_plan.c \
 		$(LANES_GPU)/planar_scan.c $(METAL_RUNTIME_SRCS) \
 		geozl-static | build
 	clang $(PIVCO_CFLAGS) -fobjc-arc $(METAL_RUNTIME) \
-		$(LANES_GPU)/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(LANES_GPU)/pivco_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(LANES_GPU)/pivco_capture.c $(LANES_GPU)/pivco_plan.c \
 		$(LANES_GPU)/pivco_plan_parallel.c $(PFOR_GPU)/pfor_plan.c \
 		$(LANES_GPU)/planar_scan.c ../test/gpu/test_pivco_e2e.c \
@@ -338,15 +339,15 @@ build/test_pivco_e2e_metal: ../test/gpu/test_pivco_e2e.c \
 # supplies its sources and flags.
 define RUNTIME_TESTS
 build/test_pfor_decode_$(1): ../test/gpu/test_pfor_decode.c \
-		$(PFOR_GPU)/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(PFOR_GPU)/pfor_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(PFOR_GPU)/pfor_capture.c $(PFOR_GPU)/pfor_plan.c \
 		$(PFOR_GPU)/pfor_plan_parallel.c \
 		$(LANES_GPU)/planar_scan.c $(filter %.c,$(2)) \
 		geozl-static | build
 	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
-		$(PFOR_GPU)/pfor_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(PFOR_GPU)/pfor_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(PFOR_GPU)/pfor_capture.c $(PFOR_GPU)/pfor_plan.c \
 		$(PFOR_GPU)/pfor_plan_parallel.c \
 		$(LANES_GPU)/planar_scan.c ../test/gpu/test_pfor_decode.c \
@@ -367,15 +368,15 @@ build/test_pivco_decode_$(1): ../test/gpu/test_pivco_decode.c \
 		-ldl -lpthread -lm -o $$@
 
 build/test_pivco_e2e_$(1): ../test/gpu/test_pivco_e2e.c \
-		$(LANES_GPU)/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(LANES_GPU)/pivco_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(LANES_GPU)/pivco_capture.c $(LANES_GPU)/pivco_plan.c \
 		$(LANES_GPU)/pivco_plan_parallel.c $(PFOR_GPU)/pfor_plan.c \
 		$(LANES_GPU)/planar_scan.c $(filter %.c,$(2)) \
 		geozl-static | build
 	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $(2) \
-		$(LANES_GPU)/pivco_decode.c $(CORE)/src/gpu/frame_batch.c \
-		$(CORE)/src/gpu/staging_arena.c \
+		$(LANES_GPU)/pivco_decode.c $(RUNTIME)/frame_batch.c \
+		$(RUNTIME)/staging_arena.c \
 		$(LANES_GPU)/pivco_capture.c $(LANES_GPU)/pivco_plan.c \
 		$(LANES_GPU)/pivco_plan_parallel.c $(PFOR_GPU)/pfor_plan.c \
 		$(LANES_GPU)/planar_scan.c ../test/gpu/test_pivco_e2e.c \

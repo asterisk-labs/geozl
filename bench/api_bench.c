@@ -12,7 +12,7 @@
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
 
-#include "gpu/runtime.h"
+#include "runtime/runtime.h"
 
 #include "openzl/zl_compress.h"
 
