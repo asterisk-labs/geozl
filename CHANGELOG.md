@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The `entropy` terminal codes 2-byte data in larger chunks, so its frames
   carry fewer tables. The R package again turns OpenZL aborts into R errors
   and sends logs to the R console.
+- The C sources are in `core/src/api`, `codecs`, `runtime` and `common`, and
+  a codec that a GPU can decode keeps its kernels in its own folder. The API
+  and the frames do not change.
 
 ### Fixed
 

@@ -134,9 +134,10 @@ only proves the function agrees with itself.
 
 ## 4. Adding a codec
 
-A codec is a self-contained folder `core/src/codecs/<name>/`, shaped like an OpenZL codec so it
-could move upstream. File names are load bearing: CMake globs
-`src/codecs/<name>/encode_<name>_binding.c` and derives the rest.
+A codec is a self-contained folder `core/src/codecs/<name>/`, shaped like an OpenZL codec
+so it could move upstream. `pfor` and `lanes` share theirs with their `planar_zigzag_`
+versions. File names are load bearing: CMake globs `encode_*_binding.c` and
+`decode_*_binding.c` in every folder and derives the kernels.
 
 Checklist (from `docs/adding-a-codec.md`):
 
@@ -159,9 +160,11 @@ Checklist (from `docs/adding-a-codec.md`):
 - [ ] Node builder in `encoder_registry.c`, declared in `geozl.h` with `GEOZL_API`
       (a width predictor is one line through `geometry_node` or `width_node`); refuse bad
       caller input at the top.
-- [ ] `core/CMakeLists.txt` only for sources outside the naming convention (after the
-      loop, next to the `wp_static` trainer, spec parsers, SQRT fit and `common/simd.c`).
-- [ ] `spec.md`: enough for a reader to invert the codec without the encoder
+- [ ] `core/CMakeLists.txt` only for sources outside the naming convention (in the
+      `GEOZL_KERNELS` list, next to the `wp_static` trainer, spec parsers, SQRT fit and
+      `common/simd.c`).
+- [ ] `spec.md` (`spec_<codec>.md` in a shared folder): enough for a reader to invert the
+      codec without the encoder
       (`## Inputs`, `## Codec header`, `## Decoding`, `## Output` for simple codecs).
 - [ ] Codec header: the only channel from encoder to decoder. Write it with
       `ZL_Encoder_sendCodecHeader`, read with `ZL_Decoder_getCodecHeader`, keep it minimal,
@@ -177,7 +180,7 @@ Syntax-check a binding against the real OpenZL headers:
 
 ```bash
 gcc -fsyntax-only -std=c11 -Icore/include -Icore/src -Iextern/openzl/include \
-    core/src/codecs/<name>/decode_<name>_binding.c
+    core/src/codecs/<folder>/decode_<name>_binding.c
 ```
 
 To add the codec to the recipe grid instead of (or besides) exposing a node, edit

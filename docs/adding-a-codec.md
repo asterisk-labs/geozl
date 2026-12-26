@@ -1,9 +1,11 @@
 # Adding a codec
 
-A codec is a self contained folder under `core/src/codecs/`, shaped like a standard codec
+A codec lives in a folder under `core/src/codecs/`, shaped like a standard codec
 in OpenZL's own `codecs/`, so it copies out whole if it ever graduates upstream.
-The names are load bearing, `core/CMakeLists.txt` globs for
-`src/codecs/<name>/encode_<name>_binding.c` and takes the codec from there.
+Two codecs that share most of their code share the folder too, as `pfor` and
+`planar_zigzag_pfor` do. The names are load bearing, `core/CMakeLists.txt` globs
+for `encode_*_binding.c` and `decode_*_binding.c` in every folder there and finds
+each kernel by the name of its binding.
 
 ## The CTid
 
@@ -68,7 +70,8 @@ in, so the shared macro does not describe them.
 
 **`spec.md`.** The decoder contract. What a reader has to know to invert the
 codec without seeing the encoder, so inputs, header layout, the widths accepted,
-and for a near lossless codec the error bound. A simple codec settles into
+and for a near lossless codec the error bound. In a folder that two codecs share
+it is `spec_<codec>.md`. A simple codec settles into
 `## Inputs`, `## Codec header`, `## Decoding` and `## Output`, which the
 predictors all use. The quantizers are longer and organised around what they
 refuse and where the bound ends, since that is what a reader of those needs.
@@ -89,12 +92,18 @@ Then three edits, and one non-edit.
    else registers the encoder and attaches its params, and refuses at the top
    whatever a caller can get wrong, since that is the one boundary a C caller
    crosses.
-4. `core/CMakeLists.txt`, nothing. A `CONFIGURE_DEPENDS` glob takes any
-   `src/codecs/<name>/` holding an `encode_<name>_binding.c` for a codec and re-globs on
-   build, so a new folder is picked up on its own and the four pairs come with it
-   by the naming convention. A source outside that convention needs its own line
-   after the loop, where the wp_static trainer, the spec parsers, the sqrt noise
-   fit and `common/simd.c` already sit.
+4. `core/CMakeLists.txt`, nothing. A `CONFIGURE_DEPENDS` glob takes any folder
+   of `src/codecs/` holding an `encode_<name>_binding.c` for a codec and re-globs
+   on build, so a new folder is picked up on its own and the four pairs come with
+   it by the naming convention. A source outside that convention needs its own
+   line in the `GEOZL_KERNELS` list below the glob, where the wp_static trainer,
+   the spec parsers, the sqrt noise fit and `common/simd.c` already sit.
+
+A codec that a GPU can decode has one more folder inside its own, `gpu/`, with
+its Slang program and the C code that captures a frame, plans the work and
+launches it. CMake compiles whatever C it finds there. The program also has to be
+listed in `MODULES`, in `tools/build_gpu_modules.py`, and
+`core/src/api/gpu_decode.c` has to learn how to route its frames.
 
 ## The Python side
 

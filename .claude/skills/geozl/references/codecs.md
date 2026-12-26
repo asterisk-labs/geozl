@@ -1,8 +1,9 @@
 # Codec catalog and wire layouts
 
 The CTid is a codec's only identity on the wire; names never travel. Every CTid is in
-`core/include/geozl/ctids.h`; each codec folder under `core/src/codecs/<name>/` has a
-`spec.md` with the full decoder contract. All header integers are little endian.
+`core/include/geozl/ctids.h`; each codec under `core/src/codecs/<folder>/` has a
+`spec.md`, or `spec_<codec>.md` when two codecs share a folder, with the full
+decoder contract. All header integers are little endian.
 
 ## Contents
 
