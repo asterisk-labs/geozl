@@ -164,8 +164,7 @@ static int parse_candidate(const char *name, geozl_predictor *outP,
   return -1;
 }
 
-// Single codecs had arrows before 0.39, and those names still work. NULL for
-// any other name.
+// Single codecs had arrows before 0.39. NULL for any other name.
 static const char *renamed(const char *name) {
   static const char *const names[][2] = {
       {"id>pfor", "pfor"},
@@ -754,11 +753,15 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
   if (method == NULL)
     method = "(null)";
   const char *recipeName = tokenize ? method + tokenizeLen : method;
-  const char *name = renamed(recipeName);
   geozl_predictor pred;
   geozl_terminal term;
-  if (parse_candidate(name != NULL ? name : recipeName, &pred, &term) != 0) {
-    geozl_recipe_fail(errCtx, errCtxSize, "unknown method \"%s\"", method);
+  if (parse_candidate(recipeName, &pred, &term) != 0) {
+    const char *name = renamed(recipeName);
+    if (name != NULL)
+      geozl_recipe_fail(errCtx, errCtxSize, "method \"%s\" is now \"%s%s\"",
+                        method, tokenize ? tokenizePrefix : "", name);
+    else
+      geozl_recipe_fail(errCtx, errCtxSize, "unknown method \"%s\"", method);
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
 

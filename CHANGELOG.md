@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
+- The four recipes a GPU decodes take the name of the one codec they write.
+  `id>pfor` is now `pfor`, `id>lanes` is `lanes`, `planar>zigzag>pfor` is
+  `planar_zigzag_pfor` and `planar>zigzag>lanes` is `planar_zigzag_lanes`.
+  An arrow in a recipe now always means a graph, which decodes on the CPU.
+  The old names raise an error that gives the new one. Frames do not store
+  the name, so they do not change.
 - Remove `planar_zigzag` and `med_zigzag`, their C functions
   `geozl_node_planar_zigzag` and `geozl_node_med_zigzag`, and their Python
   classes `geozl.lossless.PlanarZigzag` and `geozl.lossless.MedZigzag`.
@@ -28,10 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `planar>zigzag>pfor` and `planar>zigzag>lanes` keep fused codecs that GPUs
-  decode. Other `planar>zigzag>...` and `med>zigzag>...` recipes keep their
-  names but write the predictor and OpenZL's Zigzag as separate nodes.
-  Readers on OpenZL 0.3 still decode the frames these recipes write.
+- `planar>zigzag>...` and `med>zigzag>...` recipes write the predictor and
+  OpenZL's Zigzag as separate nodes. Readers on OpenZL 0.3 still decode the
+  frames these recipes write.
 - Decompression contexts keep memory between tiles, a few times the size
   of recent tiles, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new

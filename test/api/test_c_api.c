@@ -546,6 +546,40 @@ static void an_empty_tile_needs_no_pointer(void) {
         got == 0);
 }
 
+// A single codec spelled with arrows, as before 0.39, is refused with its name.
+static void a_renamed_method_names_the_new_one(void) {
+  static const char *const cases[][2] = {
+      {"id>pfor", "method \"id>pfor\" is now \"pfor\""},
+      {"tokenize>planar>zigzag>lanes",
+       "method \"tokenize>planar>zigzag>lanes\" is now "
+       "\"tokenize>planar_zigzag_lanes\""},
+      {"planar>pfor", "unknown method \"planar>pfor\""},
+      {"tokenize>", "unknown method \"tokenize>\""},
+      {"", "unknown method \"\""},
+      {NULL, "unknown method \"(null)\""}};
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+    geozl_2d_graph *g = NULL;
+    char err[256] = "";
+    CHECK(geozl_2d_graph_open_c(&g, cases[i][0], W, 1, NULL, GEOZL_DT_U16,
+                                GEOZL_NODATA_NONE, 0, src, 64, 2, err,
+                                sizeof err) == ZL_ErrorCode_parameter_invalid);
+    CHECK(g == NULL && strcmp(err, cases[i][1]) == 0);
+    if (strcmp(err, cases[i][1]) != 0)
+      printf("  \"%s\"\n", err);
+  }
+
+  // The message is cut to the buffer, and the buffer is optional.
+  geozl_2d_graph *g = NULL;
+  char cut[8] = "";
+  CHECK(geozl_2d_graph_open_c(&g, "id>pfor", W, 1, NULL, GEOZL_DT_U16,
+                              GEOZL_NODATA_NONE, 0, src, 64, 2, cut,
+                              sizeof cut) == ZL_ErrorCode_parameter_invalid);
+  CHECK(g == NULL && strcmp(cut, "method ") == 0);
+  CHECK(geozl_2d_graph_open_c(&g, "id>pfor", W, 1, NULL, GEOZL_DT_U16,
+                              GEOZL_NODATA_NONE, 0, src, 64, 2, NULL,
+                              0) == ZL_ErrorCode_parameter_invalid);
+}
+
 // Every 2D predictor fails on a partial row, and before OpenZL it says so
 // instead of naming a node.
 static void a_partial_row_is_refused(void) {
@@ -900,6 +934,7 @@ int main(void) {
   nodata_modes_need_their_dtype();
   null_arguments_are_refused();
   an_empty_tile_needs_no_pointer();
+  a_renamed_method_names_the_new_one();
   a_partial_row_is_refused();
   openzl_messages_are_one_line();
   grid_names_fit_their_slots();

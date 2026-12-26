@@ -71,11 +71,12 @@ GeoZL 0.38.0 is the last release that reads these codecs. Read a tile there
 first if its source is unavailable.
 Errors name their CTids in decimal, `7526159` and `7526161`, respectively.
 
-The recipe names remain. `planar>zigzag>pfor` and `planar>zigzag>lanes` still
-write `planar_zigzag_pfor` and `planar_zigzag_lanes`, which GPUs decode. Other
-`planar>zigzag>...` and `med>zigzag>...` recipes now write `planar` or `med`,
-OpenZL's Zigzag, then the terminal. GeoZL 0.30 through 0.38 use OpenZL 0.3
-and read these new frames. Readers on an earlier OpenZL version refuse them.
+The single-codec recipes are now `pfor`, `lanes`, `planar_zigzag_pfor` and
+`planar_zigzag_lanes`. The rename does not affect frames because recipe names
+are not stored in them. Other `planar>zigzag>...` and `med>zigzag>...` recipes
+now write `planar` or `med`, OpenZL's Zigzag, then the terminal. GeoZL 0.30
+through 0.38 use OpenZL 0.3 and read these new frames. Readers on an earlier
+OpenZL version refuse them.
 
 ## APIs
 

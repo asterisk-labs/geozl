@@ -448,6 +448,18 @@ def test_only_the_single_codecs_have_no_arrow(elt_width):
         "pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"}
 
 
+@pytest.mark.parametrize("method, name", [
+    ("id>pfor", "pfor"),
+    ("id>lanes", "lanes"),
+    ("planar>zigzag>pfor", "planar_zigzag_pfor"),
+    ("planar>zigzag>lanes", "planar_zigzag_lanes"),
+    ("tokenize>id>lanes", "tokenize>lanes"),
+])
+def test_a_single_codec_spelled_with_arrows_is_refused_with_its_name(method, name):
+    with pytest.raises(ValueError, match=f'"{method}" is now "{name}"'):
+        geozl.graph(_tile(), method)
+
+
 def test_a_grid_longer_than_the_first_buffer_is_read_whole(monkeypatch):
     whole = _2d._grid_names(None, 2)
     monkeypatch.setattr(_2d, "_GRID_SLOTS", 5)

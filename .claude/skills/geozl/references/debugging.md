@@ -41,6 +41,7 @@ skipped. When none survive, `profile` raises `GeoZLError` with the first reason,
 | `ValueError: method must be a recipe name` | `method` is not a non-empty `str` | pass a recipe string |
 | `ValueError: method must not contain a NUL character` | NUL inside `method` | pass the recipe without it |
 | `geozl._error._InvalidError: geozl.graph failed (...): unknown method "planar>entropy"` | misspelled recipe | copy from `profile` rows; predictors need `>zigzag>`; `id` and `delta_1d` must not have it |
+| `method "planar>zigzag>pfor" is now "planar_zigzag_pfor"` | old name of a single-codec recipe, also after `tokenize>` | pass the name the error gives |
 | `geozl._error._InvalidError: ... does not apply to 1-byte elements; the transpose terminals need 2 to 8, categorical needs 1 or 2, and lanes needs 1, 2, 4 or 8` | terminal vs element width | choose another terminal (`recipes.md` section 4) |
 | `ValueError: prior 'x' is not one of (...) or None` | bad `prior`, a NUL included | `planar med delta_w delta_n average wp_static delta_1d none` or `None` |
 | `TypeError: reps must be a whole number` | `reps=1.5`, a bool or a string | pass an `int` |
