@@ -29,6 +29,7 @@ core/
   src/encoder_registry.c  geozl_node_* builders
   src/codec_list.h      GEOZL_CODECS, the active codecs and their lossy flag
   src/decoder_registry.c  kDecoders built from it, compile-time CTid checks, geozl_register_decoders
+  modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
   CMakeLists.txt        codec discovery by folder convention
 bindings/python/
   geozl/_ffi.py         hand-written cffi cdef (ABI mode) and library loading

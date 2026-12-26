@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile the Slang GPU programs into the modules core/src/gpu/modules embeds.
+"""Compile the Slang GPU programs into the modules core/modules embeds.
 
 Metal source builds anywhere slangc runs. PTX needs slangc's NVRTC, and the
 driver only loads PTX from an NVRTC no newer than itself, so build it with the
@@ -25,7 +25,7 @@ SLANG_VERSION = "2026.19"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KERNELS = ROOT / "gpu" / "kernels"
 PROGRAMS = KERNELS / "programs"
-MODULE_DIR = ROOT / "core" / "src" / "gpu" / "modules"
+MODULE_DIR = ROOT / "core" / "modules"
 MANIFEST = "sources.sha256"
 TARGETS = ("metal", "ptx", "hip", "spv")
 SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv"}

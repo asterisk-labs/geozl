@@ -58,7 +58,7 @@ How each kernel splits its work is described in
 | `kernels/stages/` | Codec and inverse transform stages |
 | `kernels/common/` | Shared payload access and constants |
 | `kernels/hip/prelude.h` | Wave support for generated HIP modules |
-| `../core/src/gpu/modules/` | Generated modules and source hashes |
+| `../core/modules/` | Generated modules and source hashes |
 | `../core/src/gpu/decode.c` | Public batch decoder |
 | `../core/src/gpu/` | Capture, planning and backend runtimes |
 | `../test/gpu/` | Host and device tests |
@@ -67,19 +67,19 @@ How each kernel splits its work is described in
 ## Rebuilding kernels
 
 `../tools/build_gpu_modules.py` compiles the Slang programs into
-`../core/src/gpu/modules/`. It requires Slang 2026.19, checks reflected
+`../core/modules/`. It requires Slang 2026.19, checks reflected
 buffer layouts and records source and module hashes in `sources.sha256`.
 From `gpu/`, rebuild each target after a kernel change.
 
 ```sh
 python3 ../tools/build_gpu_modules.py /path/to/slangc metal \
-  ../core/src/gpu/modules
+  ../core/modules
 python3 ../tools/build_gpu_modules.py /path/to/slangc ptx \
-  ../core/src/gpu/modules
+  ../core/modules
 python3 ../tools/build_gpu_modules.py /path/to/slangc spv \
-  ../core/src/gpu/modules
+  ../core/modules
 python3 ../tools/build_gpu_modules.py /path/to/slangc hip \
-  ../core/src/gpu/modules
+  ../core/modules
 python3 ../tools/build_gpu_modules.py --check
 ```
 

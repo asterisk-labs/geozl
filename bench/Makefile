@@ -143,7 +143,7 @@ check-vulkan: check-slang check-pfor-vulkan check-pivco-vulkan \
 	GEOZL_TEST_GPU=vulkan ./build/test_gpu_decode
 	GEOZL_TEST_GPU=vulkan ./build/test_gpu_export
 # slangc does not write HIP, so these run the modules the library ships.
-HIP_MODULES := $(CORE)/src/gpu/modules
+HIP_MODULES := $(CORE)/modules
 check-hip: build/test_pfor_decode_hip build/test_pfor_list_hip \
 		build/test_pivco_decode_hip build/test_pivco_e2e_hip build/test_gpu_decode
 	./build/test_pfor_decode_hip $(HIP_MODULES)/pfor1.hip $(HIP_MODULES)/pfor2.hip
