@@ -30,7 +30,7 @@ def _tile(dtype=np.uint16):
 
 def _frame(tile=None):
     tile = _tile() if tile is None else tile
-    return geozl.compress(tile, geozl.graph(tile, "planar>zigzag>pfor"))
+    return geozl.compress(tile, geozl.graph(tile, "planar_zigzag_pfor"))
 
 
 def _invalid(exc):
@@ -83,7 +83,7 @@ def test_a_lossy_tile_outside_the_grid_is_an_invalid_request():
 
 def test_a_tile_of_partial_rows_is_an_invalid_request():
     tile = _tile()
-    g = geozl.graph(tile, "planar>zigzag>pfor")
+    g = geozl.graph(tile, "planar_zigzag_pfor")
     with pytest.raises(ValueError, match="1535 samples do not divide into rows of 48") as caught:
         geozl.compress(tile.ravel()[:-1], g)
     assert caught.value.code == _PARAMETER_INVALID

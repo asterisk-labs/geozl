@@ -117,8 +117,8 @@ def test_lossy_and_nodata_frames_stay_inside_the_bound(dtype, error):
         tile = _noise(dtype, 64 * 64, seed=3).reshape(64, 64)
     nodata = tile.flat[0]
     written = 0
-    for name in ("planar>zigzag>entropy", "id>zstd", "planar>zigzag>pfor",
-                 "id>lanes", "delta_1d>sparse"):
+    for name in ("planar>zigzag>entropy", "id>zstd", "planar_zigzag_pfor",
+                 "lanes", "delta_1d>sparse"):
         if name == "planar>zigzag>entropy" and tile.itemsize > 2:
             continue  # entropy takes 1 or 2 bytes
         frame = _frame(tile, geozl.graph(tile, name, error=error, nodata=nodata))

@@ -16,7 +16,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-METHOD = "planar>zigzag>pfor"
+METHOD = "planar_zigzag_pfor"
 
 
 def _tile(dtype=np.uint16):
@@ -33,16 +33,16 @@ def test_compress_takes_the_graph_by_position_or_by_name():
     with pytest.raises(TypeError):
         geozl.compress(tile, g, [[1]])
     with pytest.raises(TypeError, match="must be a geozl.Graph"):
-        geozl.compress(tile, "planar>zigzag>pfor")
+        geozl.compress(tile, "planar_zigzag_pfor")
 
 
 def test_a_graph_prints_its_fields_in_order():
     tile = _tile()
     assert repr(geozl.graph(tile, METHOD)) == (
-        "<geozl.Graph planar>zigzag>pfor, uint16, row width 48, 1 plane, lossless>")
+        "<geozl.Graph planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless>")
     cube = np.stack([tile, tile + 1]).astype(np.float32)
     assert repr(geozl.graph(cube, METHOD, error=2.0)) == (
-        "<geozl.Graph planar>zigzag>pfor, float32, row width 48, 2 planes, "
+        "<geozl.Graph planar_zigzag_pfor, float32, row width 48, 2 planes, "
         "LINEAR:MAX_ERROR=2.0>")
 
 
@@ -83,7 +83,7 @@ def test_an_explicit_width_of_zero_is_refused():
     assert geozl.graph(empty, METHOD).width == 0
 
 
-@pytest.mark.parametrize("method", ["planar>zigzag>pfor\x00", "planar\x00>zigzag>pfor"])
+@pytest.mark.parametrize("method", ["planar_zigzag_pfor\x00", "planar\x00>zigzag>pfor"])
 def test_a_nul_in_the_method_is_refused_and_not_cut(method):
     with pytest.raises(ValueError, match="NUL"):
         geozl.graph(_tile(), method)

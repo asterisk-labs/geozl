@@ -78,9 +78,9 @@ def test_a_shared_graph_writes_what_a_fresh_one_would():
 
 @pytest.mark.parametrize("method, error, coeffs", [
     ("planar>zigzag>zstd", None, False),
-    ("planar>zigzag>pfor", None, False),
-    ("planar>zigzag>pfor", 2, False),
-    ("planar>zigzag>pfor", None, True),
+    ("planar_zigzag_pfor", None, False),
+    ("planar_zigzag_pfor", 2, False),
+    ("planar_zigzag_pfor", None, True),
 ], ids=["zstd", "pfor", "lossy", "coeffs"])
 def test_threads_sharing_a_graph_write_what_one_thread_would(method, error,
                                                               coeffs):

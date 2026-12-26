@@ -56,11 +56,11 @@ def _raster(dtype, shape=(3, 40, 72), seed=0):
 
 # GPU recipes first, then ones that decode on the host before the copy.
 CASES = [
-    ("id>pfor", np.uint8), ("id>pfor", np.uint16),
-    ("planar>zigzag>pfor", np.uint16), ("planar>zigzag>pfor", np.int16),
-    ("id>lanes", np.uint32), ("planar>zigzag>lanes", np.float32),
-    ("planar>zigzag>lanes", np.int32), ("planar>zigzag>zstd", np.uint16),
-    ("planar>zigzag>lanes", np.float64),
+    ("pfor", np.uint8), ("pfor", np.uint16),
+    ("planar_zigzag_pfor", np.uint16), ("planar_zigzag_pfor", np.int16),
+    ("lanes", np.uint32), ("planar_zigzag_lanes", np.float32),
+    ("planar_zigzag_lanes", np.int32), ("planar>zigzag>zstd", np.uint16),
+    ("planar_zigzag_lanes", np.float64),
 ]
 
 
@@ -85,30 +85,30 @@ def test_splits_requests_above_the_batch_limit():
     if device is None:
         pytest.skip("no GPU backend opens in this build")
     rasters = [_raster(np.uint16, seed=s) for s in range(5)]
-    frames = [_frame(r, "planar>zigzag>pfor") for r in rasters]
+    frames = [_frame(r, "planar_zigzag_pfor") for r in rasters]
     with geozl.GpuDecoder(device, max_batch_bytes=2 * rasters[0].nbytes) as gpu:
         got = gpu.decompress(frames, np.uint16)
         with pytest.raises(ValueError, match="max_batch_bytes"):
             gpu.decompress([_frame(_raster(np.uint16, (8, 40, 72)),
-                                   "planar>zigzag>pfor")], np.uint16)
+                                   "planar_zigzag_pfor")], np.uint16)
     for raster, out in zip(rasters, got, strict=True):
         np.testing.assert_array_equal(out.reshape(raster.shape), raster)
 
 
 def test_empty_requests(decoder):
     assert decoder.decompress([], np.uint16) == []
-    empty = _frame(np.zeros((1, 0), np.uint16), "id>pfor")
+    empty = _frame(np.zeros((1, 0), np.uint16), "pfor")
     (out,) = decoder.decompress([empty], np.uint16)
     assert out.size == 0 and out.dtype == np.uint16
     raster = _raster(np.uint16)
-    frame = _frame(raster, "planar>zigzag>pfor")
+    frame = _frame(raster, "planar_zigzag_pfor")
     first, middle, last = decoder.decompress([empty, frame, empty], np.uint16)
     assert first.size == last.size == 0
     np.testing.assert_array_equal(middle.reshape(raster.shape), raster)
 
 
 def test_checks_empty_frames(decoder):
-    empty = bytearray(_frame(np.zeros((1, 0), np.uint16), "id>pfor"))
+    empty = bytearray(_frame(np.zeros((1, 0), np.uint16), "pfor"))
     empty[-1] ^= 0x5A
     with pytest.raises(geozl.GeoZLError):
         decoder.decompress([bytes(empty)], np.uint16)
@@ -116,17 +116,17 @@ def test_checks_empty_frames(decoder):
 
 def test_refuses_a_frame_past_the_sample_limit(decoder, monkeypatch):
     monkeypatch.setattr(geozl._gpu, "_SAMPLES", 100)
-    frame = _frame(_raster(np.uint16), "planar>zigzag>pfor")
+    frame = _frame(_raster(np.uint16), "planar_zigzag_pfor")
     with pytest.raises(ValueError, match="samples"):
         decoder.decompress([frame], np.uint16)
 
 
 def test_refuses_bad_requests(decoder):
-    frame = _frame(_raster(np.uint16), "planar>zigzag>pfor")
+    frame = _frame(_raster(np.uint16), "planar_zigzag_pfor")
     with pytest.raises(ValueError, match="bytes per sample"):
         decoder.decompress([frame], np.dtype("V3"))
     with pytest.raises(ValueError, match="whole number"):
-        decoder.decompress([_frame(_raster(np.uint8, (1, 1, 3)), "id>pfor")],
+        decoder.decompress([_frame(_raster(np.uint8, (1, 1, 3)), "pfor")],
                            np.uint16)
     with pytest.raises(ValueError, match="native"):
         decoder.decompress([frame], np.dtype(np.uint16).newbyteorder())

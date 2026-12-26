@@ -197,7 +197,7 @@ _SCENE = (
     "mu = np.sort(rng.uniform(50, 4000, 256 * 256)).reshape(256, 256)\n"
     "scene = (mu + rng.normal(0, np.sqrt(100 + mu))).astype(np.float32)\n"
     "recipe = fit_noise(scene).recipe(1)\n"
-    "g = geozl.graph(scene, 'planar>zigzag>pfor', width=64, planes=1,\n"
+    "g = geozl.graph(scene, 'planar_zigzag_pfor', width=64, planes=1,\n"
     "                error=recipe)\n"
     "frame = geozl.compress(np.ascontiguousarray(scene[:64, :64]), g)\n"
     "print(recipe, frame.hex())\n"

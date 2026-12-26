@@ -101,8 +101,8 @@ def main(outdir):
             geozl.lossy.QuantLog("LOG:MAX_ERROR=1%", np.float32), tilesub,
             lossy=True),
         "planar_zigzag_lanes": _compress_recipe(
-            lane16, "planar>zigzag>lanes"),
-        "lanes": _compress_recipe(lane8, "id>lanes"),
+            lane16, "planar_zigzag_lanes"),
+        "lanes": _compress_recipe(lane8, "lanes"),
     }
 
     assert _varint(0x72D712) in seeds["planar_zigzag_lanes"][:64]

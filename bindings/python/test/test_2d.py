@@ -195,14 +195,14 @@ def test_frames_use_the_openzl_0_3_format():
 
 
 @pytest.mark.parametrize(("method", "dtype"), [
-    ("planar>zigzag>lanes", np.uint8),
-    ("planar>zigzag>lanes", np.int16),
-    ("planar>zigzag>lanes", np.uint32),
-    ("planar>zigzag>lanes", np.float64),
-    ("id>lanes", np.uint8),
-    ("id>lanes", np.int16),
-    ("id>lanes", np.uint32),
-    ("id>lanes", np.float64),
+    ("planar_zigzag_lanes", np.uint8),
+    ("planar_zigzag_lanes", np.int16),
+    ("planar_zigzag_lanes", np.uint32),
+    ("planar_zigzag_lanes", np.float64),
+    ("lanes", np.uint8),
+    ("lanes", np.int16),
+    ("lanes", np.uint32),
+    ("lanes", np.float64),
 ])
 def test_lanes_frames_use_the_openzl_0_3_format_and_round_trip(method, dtype):
     arr = _tile(dtype=dtype)
@@ -212,16 +212,16 @@ def test_lanes_frames_use_the_openzl_0_3_format_and_round_trip(method, dtype):
 
 
 @pytest.mark.parametrize(("method", "dtype", "ctid"), [
-    ("id>lanes", np.uint8, 0x72D713),
+    ("lanes", np.uint8, 0x72D713),
     ("delta_1d>lanes", np.uint8, 0x72D713),
     ("delta_w>zigzag>lanes", np.uint8, 0x72D713),
     ("delta_n>zigzag>lanes", np.uint8, 0x72D713),
     ("med>zigzag>lanes", np.uint8, 0x72D713),
     ("average>zigzag>lanes", np.uint8, 0x72D713),
     ("wp_static>zigzag>lanes", np.uint8, 0x72D713),
-    ("id>lanes", np.uint16, 0x72D713),
-    ("planar>zigzag>lanes", np.uint8, 0x72D712),
-    ("planar>zigzag>lanes", np.uint16, 0x72D712),
+    ("lanes", np.uint16, 0x72D713),
+    ("planar_zigzag_lanes", np.uint8, 0x72D712),
+    ("planar_zigzag_lanes", np.uint16, 0x72D712),
 ])
 def test_lanes_recipes_write_their_fixed_ctid(method, dtype, ctid):
     arr = np.zeros((256, 256), dtype=dtype)
@@ -236,7 +236,7 @@ def test_lanes_recipes_write_their_fixed_ctid(method, dtype, ctid):
 
 
 @pytest.mark.parametrize("dtype", [np.uint8, np.int16, np.uint32, np.float64])
-@pytest.mark.parametrize("method", ["med>zigzag>lanes", "planar>zigzag>lanes"])
+@pytest.mark.parametrize("method", ["med>zigzag>lanes", "planar_zigzag_lanes"])
 def test_lanes_takes_every_element_width(method, dtype):
     arr = _tile(dtype=dtype)
     assert np.array_equal(_roundtrip(arr, method=method), arr)
@@ -246,7 +246,7 @@ def test_a_dominated_lane_stays_in_the_gpu_codec():
     rng = np.random.default_rng(1)
     arr = np.where(rng.random((256, 256)) < 0.1, rng.integers(1, 9, (256, 256)),
                    0).astype(np.int16)
-    assert np.array_equal(_roundtrip(arr, method="id>lanes"), arr)
+    assert np.array_equal(_roundtrip(arr, method="lanes"), arr)
 
 
 @pytest.mark.parametrize(
@@ -501,7 +501,7 @@ def test_plain_entropy_drops_out_past_two_bytes(dtype):
         geozl.graph(_tile(dtype=dtype), "planar>zigzag>entropy")
 
 
-@pytest.mark.parametrize("method", ["id>lanes", "planar>zigzag>lanes"])
+@pytest.mark.parametrize("method", ["lanes", "planar_zigzag_lanes"])
 def test_lanes_names_its_size_limit(method):
     # zeros stay unmapped: the encoder refuses before it reads a sample
     tile = np.zeros(((256 << 20) // 4096 + 1, 4096), np.uint8)

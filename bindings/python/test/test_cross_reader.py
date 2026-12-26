@@ -166,7 +166,7 @@ _PFOR_DTYPES = ["int8", "uint8", "int16", "uint16", "int32", "uint32",
                          ids=["square", "tail", "ragged"])
 def test_a_c_pfor_frame_reads_in_the_python_decoders(dtype, shape):
     arr = _tile(dtype, shape)
-    frame = _frame_from_c(arr, "planar>zigzag>pfor", width=shape[1])
+    frame = _frame_from_c(arr, "planar_zigzag_pfor", width=shape[1])
     out = _read_with_python_decoders(frame).view(arr.dtype)
     assert np.array_equal(out.reshape(arr.shape), arr)
 
@@ -180,7 +180,7 @@ def test_the_high_level_planar_pfor_recipe_uses_the_fused_codec():
             super().decode(state)
 
     arr = _tile("uint16")
-    frame = _frame_from_c(arr, "planar>zigzag>pfor")
+    frame = _frame_from_c(arr, "planar_zigzag_pfor")
     d = zl.DCtx()
     d.register_custom_decoder(Spy())
     out = d.decompress(frame)[0].content.as_nparray().view(arr.dtype)
@@ -241,14 +241,14 @@ def test_pfor_can_regenerate_an_intermediate_larger_than_the_final_output():
 def test_pfor_decodes_a_tile_that_packs_to_the_minimum(n):
     """The allocation guard accepts the minimum two-byte block encoding."""
     arr = np.zeros(n, dtype="uint16")
-    frame = geozl.compress(arr, graph=geozl.graph(arr, "id>pfor", width=n))
+    frame = geozl.compress(arr, graph=geozl.graph(arr, "pfor", width=n))
     assert geozl.decompress(frame).view("uint16").tobytes() == arr.tobytes()
 
 
 def test_c_and_python_pfor_bindings_write_the_same_bytes():
     for dtype in ("uint8", "uint16", "uint32", "uint64"):
         arr = _tile(dtype).reshape(-1)
-        frame = _frame_from_c(arr, "id>pfor", width=arr.size)
+        frame = _frame_from_c(arr, "pfor", width=arr.size)
         assert geozl.lossless.pfor_encode(arr) in frame
 
 

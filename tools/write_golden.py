@@ -116,30 +116,30 @@ def build():
 
     # Packers.
     frame("planar-zigzag-pfor-uint16", "planar_zigzag_pfor", "fused header",
-          "planar>zigzag>pfor", u16, recipe(u16, "planar>zigzag>pfor"))
+          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor"))
     frame("planar-zigzag-pfor-uint16-3p", "planar_zigzag_pfor",
-          "fused header, three planes", "planar>zigzag>pfor", u16_3p,
-          recipe(u16_3p, "planar>zigzag>pfor"))
+          "fused header, three planes", "planar_zigzag_pfor", u16_3p,
+          recipe(u16_3p, "planar_zigzag_pfor"))
     for dt in (np.uint8, np.uint16, np.uint32, np.uint64):
         a = (u8 if dt == np.uint8 else u16).astype(dt)
         name = np.dtype(dt).name
         frame(f"pfor-{name}", "pfor", f"{a.itemsize}-byte elements",
-              "id>pfor", a, recipe(a, "id>pfor"))
+              "pfor", a, recipe(a, "pfor"))
 
     # Byte lanes, every width, both lane modes.
-    frame("lanes-pfor-uint8", "lanes", "1 byte, PFOR lane", "id>lanes",
-          u8_wide, recipe(u8_wide, "id>lanes"), check=("lanes", 0, [1]))
-    frame("lanes-huffman-uint8", "lanes", "1 byte, Huffman lane", "id>lanes",
-          u8_few, recipe(u8_few, "id>lanes"), check=("lanes", 0, [0]))
+    frame("lanes-pfor-uint8", "lanes", "1 byte, PFOR lane", "lanes",
+          u8_wide, recipe(u8_wide, "lanes"), check=("lanes", 0, [1]))
+    frame("lanes-huffman-uint8", "lanes", "1 byte, Huffman lane", "lanes",
+          u8_few, recipe(u8_few, "lanes"), check=("lanes", 0, [0]))
     for dt in (np.uint16, np.uint32, np.uint64):
         a = u16_wide.astype(dt)
         modes = [1, 0] + [0] * (a.itemsize - 2)
         frame(f"lanes-{np.dtype(dt).name}", "lanes",
-              f"{a.itemsize} bytes, PFOR and Huffman lanes", "id>lanes", a,
-              recipe(a, "id>lanes"), check=("lanes", 0, modes))
+              f"{a.itemsize} bytes, PFOR and Huffman lanes", "lanes", a,
+              recipe(a, "lanes"), check=("lanes", 0, modes))
     frame("planar-zigzag-lanes-uint16", "planar_zigzag_lanes",
-          "2 bytes, Huffman and PFOR lanes", "planar>zigzag>lanes", u16,
-          recipe(u16, "planar>zigzag>lanes"), check=("lanes", 8, [0, 1]))
+          "2 bytes, Huffman and PFOR lanes", "planar_zigzag_lanes", u16,
+          recipe(u16, "planar_zigzag_lanes"), check=("lanes", 8, [0, 1]))
 
     # Plain OpenZL backends behind the id branch.
     frame("id-uint8", "none", "OpenZL entropy only", "id>entropy", u8,
@@ -163,10 +163,10 @@ def build():
     # Quantizers, every storage and arithmetic form.
     lin = "LINEAR:MAX_ERROR=2"
     frame("quant-linear-uint16", "quant_linear", "integer index",
-          "planar>zigzag>pfor", u16, recipe(u16, "planar>zigzag>pfor", lin),
+          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", lin),
           error=lin, bound=2)
     frame("quant-linear-int16", "quant_linear", "signed integer index",
-          "planar>zigzag>pfor", u16.astype(np.int16) - 1500,
+          "planar_zigzag_pfor", u16.astype(np.int16) - 1500,
           None, error=lin, bound=2)
     for dt in (np.float16, np.float32, np.float64):
         a = f32.astype(dt)
@@ -176,7 +176,7 @@ def build():
               error="LINEAR:MAX_ERROR=0.5", bound=0.5)
     log = "LOG:MAX_ERROR=1%"
     frame("quant-log-uint16", "quant_log", "integer values",
-          "planar>zigzag>pfor", u16, recipe(u16, "planar>zigzag>pfor", log),
+          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", log),
           error=log, bound=0.01)
     for dt in (np.float16, np.float32, np.float64):
         a = f32.astype(dt)
@@ -186,7 +186,7 @@ def build():
               error=log, bound=0.01)
     sq = "SQRT:MAX_ERROR=2N,A=25,B=2"
     frame("quant-sqrt-uint16", "quant_sqrt", "integer index",
-          "planar>zigzag>pfor", u16, recipe(u16, "planar>zigzag>pfor", sq),
+          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", sq),
           error=sq, check=("sqrt", 12.5, 0b001))
     tight = "SQRT:MAX_ERROR=0.12N,A=1,B=1"
     frame("quant-sqrt-values-uint8", "quant_sqrt", "integer values fallback",

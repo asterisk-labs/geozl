@@ -19,7 +19,7 @@ def test_linear_graph_accepts_an_all_zero_raster(dtype, nodata):
     raster = np.zeros((32, 32), dtype=dtype)
     graph = geozl.graph(
         raster,
-        "planar>zigzag>pfor",
+        "planar_zigzag_pfor",
         error=10,
         nodata=nodata,
     )
@@ -31,4 +31,4 @@ def test_linear_graph_accepts_an_all_zero_raster(dtype, nodata):
 def test_linear_graph_still_rejects_a_raster_without_finite_samples():
     raster = np.full((32, 32), np.nan, dtype=np.float32)
     with pytest.raises(RuntimeError, match="no finite sample"):
-        geozl.graph(raster, "planar>zigzag>pfor", error=10)
+        geozl.graph(raster, "planar_zigzag_pfor", error=10)

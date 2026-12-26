@@ -26,7 +26,7 @@ def tile():
 
 @pytest.fixture(scope="module")
 def graph(tile):
-    return geozl.graph(tile, method="planar>zigzag>pfor")
+    return geozl.graph(tile, method="planar_zigzag_pfor")
 
 
 def test_absent(tile, graph):
@@ -252,7 +252,7 @@ def test_a_frame_older_than_the_header_comment_is_refused(tile):
     {"width": 32, "planes": 4},         # several planes
 ])
 def test_coeffs_are_orthogonal_to_the_graph(tile, kwargs):
-    g = geozl.graph(tile, method="planar>zigzag>pfor", **kwargs)
+    g = geozl.graph(tile, method="planar_zigzag_pfor", **kwargs)
     plain = geozl.compress(tile, graph=g)
     tagged = geozl.compress(tile, graph=g, coeffs=VECTORS)
     assert geozl.coeffs(plain) is None
