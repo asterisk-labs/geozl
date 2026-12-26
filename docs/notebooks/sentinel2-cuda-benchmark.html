@@ -98,7 +98,7 @@ plt.show()</code></pre><div class="nb-out"><img class="nb-figure" src="data:imag
 <h2 class="part">Write the files</h2>
 <p>The GeoTIFF is the usual choice for tiled rasters, with 512×512 blocks per band, ZSTD and a horizontal predictor. It decodes on the CPU.</p>
 <p>Rumi also cuts each band into 512×512 chunks, and GeoZL compresses each chunk. The scene is written twice, with the two codecs the GPU decodes:</p>
-<ul><li><a href="https://asterisk.coop/geozl/pfor.html" rel="noopener noreferrer">PFOR</a> packs the values into blocks of bits, and is the fastest to decode.</li><li><a href="https://asterisk.coop/geozl/pivco.html" rel="noopener noreferrer">PivCo</a> adds entropy coding, so the file is smaller. Its recipe, <code>planar&gt;zigzag&gt;lanes</code>, codes each byte lane with PivCo.</li></ul>
+<ul><li><a href="https://asterisk.coop/geozl/pfor.html" rel="noopener noreferrer">PFOR</a> packs the values into blocks of bits, and is the fastest to decode.</li><li><a href="https://asterisk.coop/geozl/pivco.html" rel="noopener noreferrer">PivCo</a> adds entropy coding, so the file is smaller. Its recipe, <code>planar_zigzag_lanes</code>, codes each byte lane with PivCo.</li></ul>
 <p><a href="https://asterisk.coop/geozl/gpu-codecs.html" rel="noopener noreferrer">What a GPU wants from a format</a> explains why these two suit a GPU.</p>
 <div class="nb-cell"><pre><code class="language-python">with rasterio.open(
     "rgb.tif",
@@ -121,7 +121,7 @@ plt.show()</code></pre><div class="nb-out"><img class="nb-figure" src="data:imag
     dst.write(rgb)
 
 headers = {}
-for name, recipe in (("pfor", "planar&gt;zigzag&gt;pfor"), ("pivco", "planar&gt;zigzag&gt;lanes")):
+for name, recipe in (("pfor", "planar_zigzag_pfor"), ("pivco", "planar_zigzag_lanes")):
     frames = rumi.frames(rgb, "b (row h) (col w) -&gt; row col b (h w)", tile_size=512)
     graphs = {}
     for frame in frames:

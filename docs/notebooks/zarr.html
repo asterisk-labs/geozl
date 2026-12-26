@@ -129,7 +129,7 @@ class GeoZL(Codec):
 
     codec_id = "geozl"
 
-    def __init__(self, method="planar&gt;zigzag&gt;lanes"):
+    def __init__(self, method="planar_zigzag_lanes"):
         self.method = method
 
     def encode(self, buf):
@@ -152,7 +152,7 @@ numcodecs.register_codec(GeoZL)
 class GeoZLSerializer(ArrayBytesCodec):
     """The numcodecs codec as a Zarr 3 array to bytes step."""
 
-    method: str = "planar&gt;zigzag&gt;lanes"
+    method: str = "planar_zigzag_lanes"
     is_fixed_size = False
 
     @classmethod
@@ -183,10 +183,10 @@ class GeoZLSerializer(ArrayBytesCodec):
 
 register_codec("geozl", GeoZLSerializer)</code></pre></div>
 <h2 class="part">The recipe</h2>
-<p>The codec takes one <a href="https://asterisk.coop/geozl/api-python.html#graph" rel="noopener noreferrer">recipe</a>, stored in the array's metadata. <code>profile</code> measures the candidates on one red-band chunk. The best ratio decodes slowly. <code>planar&gt;zigzag&gt;lanes</code> and <code>planar&gt;zigzag&gt;pfor</code> keep nearly all of it and decode several times faster, and the <a href="https://asterisk.coop/geozl/api-gpu.html" rel="noopener noreferrer">GPU decoder</a> reads both, so the same chunks could later go straight to a GPU. The notebook uses <code>lanes</code>, since <a href="https://asterisk.coop/geozl/pfor.html" rel="noopener noreferrer">PFOR</a> gives up more ratio on smoother rasters, such as a DEM.</p>
+<p>The codec takes one <a href="https://asterisk.coop/geozl/api-python.html#graph" rel="noopener noreferrer">recipe</a>, stored in the array's metadata. <code>profile</code> measures the candidates on one red-band chunk. The best ratio decodes slowly. <code>planar_zigzag_lanes</code> and <code>planar_zigzag_pfor</code> keep nearly all of it and decode several times faster, and the <a href="https://asterisk.coop/geozl/api-gpu.html" rel="noopener noreferrer">GPU decoder</a> reads both, so the same chunks could later go straight to a GPU. The notebook uses <code>planar_zigzag_lanes</code>, since <a href="https://asterisk.coop/geozl/pfor.html" rel="noopener noreferrer">PFOR</a> gives up more ratio on smoother rasters, such as a DEM.</p>
 <div class="nb-cell"><pre><code class="language-python">rows = geozl.profile(np.ascontiguousarray(cube.values[2, 512:1024, 512:1024]), reps=3)
 table = pd.DataFrame(rows).set_index("graph")[["ratio", "decode_mbps"]]
-table.loc[[table.index[0], "planar&gt;zigzag&gt;lanes", "planar&gt;zigzag&gt;pfor"]].round(2)</code></pre><div class="nb-out"><div class="nb-table"><div>
+table.loc[[table.index[0], "planar_zigzag_lanes", "planar_zigzag_pfor"]].round(2)</code></pre><div class="nb-out"><div class="nb-table"><div>
 
 <table class="dataframe">
   <thead>
@@ -208,12 +208,12 @@ table.loc[[table.index[0], "planar&gt;zigzag&gt;lanes", "planar&gt;zigzag&gt;pfo
       <td>1304.20</td>
     </tr>
     <tr>
-      <th>planar&gt;zigzag&gt;lanes</th>
+      <th>planar_zigzag_lanes</th>
       <td>1.74</td>
       <td>6808.93</td>
     </tr>
     <tr>
-      <th>planar&gt;zigzag&gt;pfor</th>
+      <th>planar_zigzag_pfor</th>
       <td>1.70</td>
       <td>7943.77</td>
     </tr>
@@ -256,7 +256,7 @@ print(json.dumps(meta["codecs"], indent=2))</code></pre><div class="nb-out"><pre
   {
     "name": "geozl",
     "configuration": {
-      "method": "planar&gt;zigzag&gt;lanes"
+      "method": "planar_zigzag_lanes"
     }
   }
 ]</pre></div></div>
@@ -269,7 +269,7 @@ cube.to_dataset().to_zarr(
     encoding={"reflectance": {"chunks": CHUNKS, "compressors": GeoZL()}},
 )
 meta = json.loads(Path("annecy_v2.zarr/reflectance/.zarray").read_text())
-print(meta["compressor"])</code></pre><div class="nb-out"><pre class="nb-text">{'id': 'geozl', 'method': 'planar&gt;zigzag&gt;lanes'}</pre></div></div>
+print(meta["compressor"])</code></pre><div class="nb-out"><pre class="nb-text">{'id': 'geozl', 'method': 'planar_zigzag_lanes'}</pre></div></div>
 <h2 class="part">Read</h2>
 <p>Opening a store is one line, as with any Zarr store. The codec must be registered in the session, which the codec cell did, and in a fresh session Zarr refuses the store and names the codec it is missing.</p>
 <p>xarray opens the store lazily with dask, one dask chunk per Zarr chunk, so a selection only decodes the chunks it touches. The window below covers the north end of the lake and the town.</p>
