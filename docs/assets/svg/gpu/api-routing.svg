@@ -78,7 +78,7 @@
   <text id="c2" class="cap" x="40" y="24"><tspan class="n">2</tspan><tspan dx="10">pfor and pivco frames, where cpu lays out and gpu expands</tspan></text>
   <text id="c3" class="cap" x="40" y="24"><tspan class="n">3</tspan><tspan dx="10">everything else decodes on the cpu, then uploads</tspan></text>
   <text id="c4" class="cap" x="40" y="24"><tspan class="n">4</tspan><tspan dx="10">both paths end in the same target, same copies</tspan></text>
-  <text id="cs" class="cap" x="40" y="24">per frame, pfor or pivco expand on the gpu, the rest on the cpu</text>
+  <text id="cs" class="cap" x="40" y="24">per frame, pfor, pivco or wavelet expand on the gpu, the rest on the cpu</text>
 
   <text class="lab" x="40" y="62">frames in one call</text>
 
@@ -86,12 +86,12 @@
 
   <g id="rule-d">
     <text class="ttl" x="240" y="50" fill="#492AE8">device path</text>
-    <text class="lab" x="240" y="64">one chunk; pfor 1-2 B, pivco 1-4 B</text>
+    <text class="lab" x="240" y="64">one chunk; pfor 1-2 B, pivco 1-4 B, wavelet 2 B</text>
   </g>
-  <rect id="bdc" class="box " x="240" y="76" width="120" height="56" rx="4"/>
+  <rect id="bdc" class="box " x="240" y="76" width="120" height="56"/>
   <text class="sm" x="250" y="90">cpu</text>
   <text class="ink" x="250" y="103">parse, lay out</text>
-  <rect id="bdg" class="box gbox" x="380" y="76" width="120" height="56" rx="4"/>
+  <rect id="bdg" class="box gbox" x="380" y="76" width="120" height="56"/>
   <text class="sm" x="390" y="90">gpu</text>
   <text class="ink" x="390" y="103">expand payload</text>
 
@@ -99,31 +99,31 @@
     <text class="ttl" x="500" y="152" fill="#7A5D00" text-anchor="end">host path</text>
     <text class="lab" x="500" y="166" text-anchor="end">everything else</text>
   </g>
-  <rect id="bhc" class="box " x="240" y="178" width="120" height="56" rx="4"/>
+  <rect id="bhc" class="box " x="240" y="178" width="120" height="56"/>
   <text class="sm" x="250" y="192">cpu</text>
   <text class="ink" x="250" y="205">openzl decodes</text>
-  <rect id="bhu" class="box ubox" x="380" y="178" width="120" height="56" rx="4"/>
+  <rect id="bhu" class="box ubox" x="380" y="178" width="120" height="56"/>
   <text class="sm" x="390" y="192">cpu to gpu</text>
   <text class="ink" x="390" y="205">upload samples</text>
 
-  <rect id="tgt" x="530" y="76" width="90" height="158" rx="4"/>
+  <rect id="tgt" x="530" y="76" width="90" height="158"/>
   <text class="ttl" x="542" y="96" fill="#1D7A3E">target</text>
   <g id="copies"><text class="lab" x="542" y="112">same copies</text></g>
 
-  <rect id="f0" class="card" x="40" y="76" width="160" height="26" rx="3"/>
+  <rect id="f0" class="card" x="40" y="76" width="160" height="26"/>
   <text class="ink" x="48" y="93"><tspan class="ttl">f0</tspan><tspan dx="7">planar_zigzag_pfor</tspan></text>
-  <rect id="f1" class="card" x="40" y="109" width="160" height="26" rx="3"/>
+  <rect id="f1" class="card" x="40" y="109" width="160" height="26"/>
   <text class="ink" x="48" y="126"><tspan class="ttl">f1</tspan><tspan dx="7">zstd</tspan></text>
-  <rect id="f2" class="card" x="40" y="142" width="160" height="26" rx="3"/>
+  <rect id="f2" class="card" x="40" y="142" width="160" height="26"/>
   <text class="ink" x="48" y="159"><tspan class="ttl">f2</tspan><tspan dx="7">lanes</tspan></text>
-  <rect id="f3" class="card" x="40" y="175" width="160" height="26" rx="3"/>
+  <rect id="f3" class="card" x="40" y="175" width="160" height="26"/>
   <text class="ink" x="48" y="192"><tspan class="ttl">f3</tspan><tspan dx="7">pfor, 2 chunks</tspan></text>
-  <rect id="f4" class="card" x="40" y="208" width="160" height="26" rx="3"/>
+  <rect id="f4" class="card" x="40" y="208" width="160" height="26"/>
   <text class="ink" x="48" y="225"><tspan class="ttl">f4</tspan><tspan dx="7">nodata</tspan></text>
 
-  <g id="tf0" class="tok pd" style="transform:translate(184px,27px)"><rect x="206" y="81" width="28" height="16" rx="3"/><text x="220.0" y="92.5" class="mid">f0</text></g>
-  <g id="tf1" class="tok ph" style="transform:translate(184px,96px)"><rect x="206" y="114" width="28" height="16" rx="3"/><text x="220.0" y="125.5" class="mid">f1</text></g>
-  <g id="tf2" class="tok pd" style="transform:translate(220px,-39px)"><rect x="206" y="147" width="28" height="16" rx="3"/><text x="220.0" y="158.5" class="mid">f2</text></g>
-  <g id="tf3" class="tok ph" style="transform:translate(220px,30px)"><rect x="206" y="180" width="28" height="16" rx="3"/><text x="220.0" y="191.5" class="mid">f3</text></g>
-  <g id="tf4" class="tok ph" style="transform:translate(256px,-3px)"><rect x="206" y="213" width="28" height="16" rx="3"/><text x="220.0" y="224.5" class="mid">f4</text></g>
+  <g id="tf0" class="tok pd" style="transform:translate(184px,27px)"><rect x="206" y="81" width="28" height="16"/><text x="220.0" y="92.5" class="mid">f0</text></g>
+  <g id="tf1" class="tok ph" style="transform:translate(184px,96px)"><rect x="206" y="114" width="28" height="16"/><text x="220.0" y="125.5" class="mid">f1</text></g>
+  <g id="tf2" class="tok pd" style="transform:translate(220px,-39px)"><rect x="206" y="147" width="28" height="16"/><text x="220.0" y="158.5" class="mid">f2</text></g>
+  <g id="tf3" class="tok ph" style="transform:translate(220px,30px)"><rect x="206" y="180" width="28" height="16"/><text x="220.0" y="191.5" class="mid">f3</text></g>
+  <g id="tf4" class="tok ph" style="transform:translate(256px,-3px)"><rect x="206" y="213" width="28" height="16"/><text x="220.0" y="224.5" class="mid">f4</text></g>
 </svg>
