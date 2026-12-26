@@ -41,10 +41,11 @@ bindings/python/
   pyproject.toml        hatchling, version from ../../VERSION
 bindings/r/ bindings/julia/  R and Julia packages
 tools/wasm/             wasm64 JavaScript package
+bench/                  GPU benchmarks and the Makefile that runs test/gpu
 gpu/                    Slang kernels for the GPU decoder
 contrib/blosc/          Blosc chunks with Zstd opened on the GPU, in no package
 test/*.c                standalone C kernel tests (no OpenZL)
-test/api/               C API tests that take an OpenZL compressor, built by gpu/proto
+test/api/               C API tests that take an OpenZL compressor, built by bench
 fuzz/                   libFuzzer harnesses, replay/ inputs kept in git
 docs/                   static site (no build step), compatibility.md, c-api.md, adding-a-codec.md, notebooks/
 extern/openzl           OpenZL submodule (commit `b7f498b`)
@@ -119,10 +120,10 @@ C tests (`test/`): per-kernel round trips (`test_pfor.c`, `test_planar_zigzag*.c
 `test_nodata.c`, `test_planes.c`), quantizer bound walks (`test_quant_*.c`), dtype table
 agreement, header endianness, coefficient blobs, multithreaded `wp_static` training.
 `test/api/test_c_api.c` links GeoZL and OpenZL statically and runs in
-`make -C gpu/proto check`. It checks `geozl_node_quant` against the 2d path, the
+`make -C bench check`. It checks `geozl_node_quant` against the 2d path, the
 frame size call, the compress bound and decompression contexts kept between calls.
 
-`make -C gpu/proto check-hip` runs the device tests on an AMD card.
+`make -C bench check-hip` runs the device tests on an AMD card.
 
 Test through the buffer or mask a kernel produces, not a value it returns, or the test
 only proves the function agrees with itself.

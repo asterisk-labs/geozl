@@ -1,6 +1,6 @@
 # GPU decode
 
-`gpu/` holds the Slang kernels and local benchmarks for GeoZL's GPU decoder.
+`gpu/` holds the Slang kernels for GeoZL's GPU decoder.
 The host code in `../core/src/gpu/` turns compressed OpenZL frames into work
 for CUDA, HIP, Metal or Vulkan and places decoded samples in device memory. The
 public batch API is in `../core/include/geozl/gpu.h`.
@@ -62,9 +62,7 @@ How each kernel splits its work is described in
 | `../core/src/gpu/decode.c` | Public batch decoder |
 | `../core/src/gpu/` | Capture, planning and backend runtimes |
 | `../test/gpu/` | Host and device tests |
-| `proto/gpu.c`, `proto/gpu.h` | Benchmark timing adapter |
-| `proto/pfor_bench.c`, `proto/pivco_bench.c` | CPU and GPU benchmarks |
-| `proto/run_all.sh` | Benchmark driver |
+| `../bench/` | Benchmarks and the Makefile of the GPU tests |
 
 ## Rebuilding kernels
 
@@ -88,38 +86,5 @@ python3 ../tools/build_gpu_modules.py --check
 The driver must support the NVRTC version used to generate PTX. The
 checked-in PTX uses NVRTC 12.2.
 
-## Running
-
-The `proto/` Makefile builds separate modules in `proto/build/` for its tests
-and benchmarks. From `gpu/`, choose the commands for your backend.
-
-```sh
-cd proto
-make check                            # host tests, no GPU required
-make metal SLANGC=/path/to/slangc     # macOS benchmark binaries
-make cuda SLANGC=/path/to/slangc      # Linux benchmark binaries
-make vulkan SLANGC=/path/to/slangc    # Linux benchmark binaries
-make hosts-cuda                       # CUDA hosts if PTX exists already
-make check-metal SLANGC=/path/to/slangc
-make check-cuda SLANGC=/path/to/slangc
-make check-vulkan SLANGC=/path/to/slangc
-make check-gpu-decode                 # public batch decoder
-REAL=/path/to/cells.u16 BACKEND=metal ./run_all.sh
-REAL=/path/to/cells.u16 BACKEND=cuda ./run_all.sh
-REAL=/path/to/cells.u16 BACKEND=vulkan ./run_all.sh
-```
-
-The benchmark driver runs synthetic data and the file named by `REAL`.
-That file holds raw little-endian `uint16` cells, each shaped
-`4 x 1056 x 1056`, and `run_all.sh` reads 24 of them. Set `GPU` to select a
-device for the prototype benchmarks. `GEOZL_TEST_GPU=vulkan` runs
-`test_gpu_decode` on Vulkan and fails if the build lacks it.
-`make check-hip` runs the device tests on an AMD card using the shipped modules.
-
-The `data` and `cpu` rows describe the input and CPU reference decode.
-Where present, `plan` reports host planning, `passes` lists kernel times,
-and `check` verifies the output. In the kernel benchmarks, `gpu kernel`
-sums dispatch time and `gpu + transfer` times the full batch run, including
-transfers. Host planning, batch creation and the final verification copy
-are outside both timings. The frame decoder benchmark instead reports
-`first`, `best` and `median` call times. Throughput uses the raw output size.
+[bench/README.md](../bench/README.md) has the commands that run the GPU tests and
+the benchmarks.

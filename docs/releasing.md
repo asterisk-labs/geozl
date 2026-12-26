@@ -25,7 +25,7 @@ Run these against the exact source that would be tagged:
 
 ```bash
 make test-san
-make -C gpu/proto check CMAKE_FLAGS=-DGEOZL_WERROR=ON
+make -C bench check CMAKE_FLAGS=-DGEOZL_WERROR=ON
 make fuzz-replay
 ruff check .
 mypy
@@ -38,9 +38,9 @@ cmake -S contrib/blosc -B build-blosc -DGEOZL_WERROR=ON
 cmake --build build-blosc && build-blosc/test_chunk
 ```
 
-Run `make -C gpu/proto check-metal` and `check-cuda` on machines with those
-devices and `make -C gpu/proto check-hip` on an AMD card. Run
-`make -C gpu/proto check-vulkan` on Linux with an Intel or AMD card, where
+Run `make -C bench check-metal` and `check-cuda` on machines with those
+devices and `make -C bench check-hip` on an AMD card. Run
+`make -C bench check-vulkan` on Linux with an Intel or AMD card, where
 `test_gpu_export` must print `exported and read back`. Run
 `build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its
 backend. Require `Status: OK` from `make r-check`. Run the CI platform matrix

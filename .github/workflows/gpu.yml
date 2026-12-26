@@ -5,10 +5,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'core/src/gpu/**'
+      - 'bench/**'
       - 'core/include/geozl/gpu.h'
+      - 'core/src/gpu/**'
       - 'gpu/kernels/**'
-      - 'gpu/proto/**'
       - 'test/gpu/**'
       # The codecs with a GPU decoder.
       - 'core/src/lanes/**'
@@ -85,5 +85,5 @@ jobs:
         with:
           submodules: true
       - run: |
-          make -C gpu/proto check-runtime-metal build/test_gpu_decode
-          gpu/proto/build/test_gpu_decode
+          make -C bench check-runtime-metal build/test_gpu_decode
+          bench/build/test_gpu_decode
