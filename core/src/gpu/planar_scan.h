@@ -1,6 +1,7 @@
 #ifndef GEOZL_GPU_PLANAR_SCAN_H
 #define GEOZL_GPU_PLANAR_SCAN_H
 
+#include "frame_batch.h"
 #include "host_alloc.h"
 
 #include <stddef.h>
@@ -12,13 +13,6 @@
 #define GEOZL_GPU_SCAN_SEGMENT 256
 #define GEOZL_GPU_SCAN_MAX_ROWS ((size_t)65535 * 4)
 #define GEOZL_GPU_SCAN_MAX_WIDTH ((size_t)65535 * 128)
-
-typedef struct {
-  size_t outOff;
-  size_t nbElts;
-  size_t width;
-  uint32_t planes;
-} GeozlGpuFrameShape;
 
 // Mirrors plane_task in gpu/kernels/programs/pfor.slang and pivco.slang.
 typedef struct {

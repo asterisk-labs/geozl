@@ -6,6 +6,14 @@
 
 #define GEOZL_GPU_PAYLOAD_PADDING 64
 
+// Where one decoded frame lands in the output, in elements.
+typedef struct {
+  size_t outOff;
+  size_t nbElts;
+  size_t width;
+  uint32_t planes;
+} GeozlGpuFrameShape;
+
 // Mirrors raw_copy in the pfor and pivco programs. Counts are elements.
 typedef struct {
   uint32_t source;
