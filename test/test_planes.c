@@ -3,15 +3,15 @@
 // row's residuals. This test exercises the kernels and the geometry helpers,
 // not the bindings.
 
-#include "average/decode_average_kernel.h"
-#include "average/encode_average_kernel.h"
+#include "codecs/average/decode_average_kernel.h"
+#include "codecs/average/encode_average_kernel.h"
+#include "codecs/delta_n/decode_delta_n_kernel.h"
+#include "codecs/delta_n/encode_delta_n_kernel.h"
+#include "codecs/med/decode_med_kernel.h"
+#include "codecs/med/encode_med_kernel.h"
+#include "codecs/planar/decode_planar_kernel.h"
+#include "codecs/planar/encode_planar_kernel.h"
 #include "common/raster.h"
-#include "delta_n/decode_delta_n_kernel.h"
-#include "delta_n/encode_delta_n_kernel.h"
-#include "med/decode_med_kernel.h"
-#include "med/encode_med_kernel.h"
-#include "planar/decode_planar_kernel.h"
-#include "planar/encode_planar_kernel.h"
 
 #include <stdint.h>
 #include <stdio.h>

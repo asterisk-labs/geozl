@@ -1,9 +1,9 @@
 # Adding a codec
 
-A codec is a self contained folder under `core/src/`, shaped like a standard codec
+A codec is a self contained folder under `core/src/codecs/`, shaped like a standard codec
 in OpenZL's own `codecs/`, so it copies out whole if it ever graduates upstream.
 The names are load bearing, `core/CMakeLists.txt` globs for
-`src/<name>/encode_<name>_binding.c` and takes the codec from there.
+`src/codecs/<name>/encode_<name>_binding.c` and takes the codec from there.
 
 ## The CTid
 
@@ -90,7 +90,7 @@ Then three edits, and one non-edit.
    whatever a caller can get wrong, since that is the one boundary a C caller
    crosses.
 4. `core/CMakeLists.txt`, nothing. A `CONFIGURE_DEPENDS` glob takes any
-   `src/<name>/` holding an `encode_<name>_binding.c` for a codec and re-globs on
+   `src/codecs/<name>/` holding an `encode_<name>_binding.c` for a codec and re-globs on
    build, so a new folder is picked up on its own and the four pairs come with it
    by the naming convention. A source outside that convention needs its own line
    after the loop, where the wp_static trainer, the spec parsers, the sqrt noise
@@ -125,7 +125,7 @@ submodule, so a fresh clone runs `make submodules` first.
 
 ```bash
 gcc -fsyntax-only -std=c11 -Icore/include -Icore/src -Iextern/openzl/include \
-    core/src/foo/decode_foo_binding.c
+    core/src/codecs/foo/decode_foo_binding.c
 ```
 
 Round trip the kernel in pure C across every element width and the edge tile

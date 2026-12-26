@@ -12,8 +12,8 @@ on:
       - 'gpu/kernels/**'
       - 'test/gpu/**'
       # The codecs with a GPU decoder.
-      - 'core/src/lanes/**'
-      - 'core/src/pfor/**'
+      - 'core/src/codecs/lanes/**'
+      - 'core/src/codecs/pfor/**'
       - 'core/CMakeLists.txt'
       - 'contrib/blosc/**'
       - 'extern/openzl'

@@ -1,30 +1,30 @@
 #include "geozl/geozl.h"
 
-#include "average/encode_average_binding.h"
-#include "deinterleave/encode_deinterleave_binding.h"
-#include "delta_n/encode_delta_n_binding.h"
-#include "delta_w/encode_delta_w_binding.h"
-#include "lanes/encode_lanes_binding.h"
-#include "lanes/encode_planar_zigzag_lanes_binding.h"
-#include "med/encode_med_binding.h"
-#include "nodata/encode_nodata_binding.h"
-#include "pfor/encode_pfor_binding.h"
-#include "pfor/encode_planar_zigzag_pfor_binding.h"
-#include "planar/encode_planar_binding.h"
-#include "quant_linear/encode_quant_linear_binding.h"
-#include "quant_log/encode_quant_log_binding.h"
-#include "quant_sqrt/encode_quant_sqrt_binding.h"
-#include "wp_static/encode_wp_static_binding.h"
+#include "codecs/average/encode_average_binding.h"
+#include "codecs/deinterleave/encode_deinterleave_binding.h"
+#include "codecs/delta_n/encode_delta_n_binding.h"
+#include "codecs/delta_w/encode_delta_w_binding.h"
+#include "codecs/lanes/encode_lanes_binding.h"
+#include "codecs/lanes/encode_planar_zigzag_lanes_binding.h"
+#include "codecs/med/encode_med_binding.h"
+#include "codecs/nodata/encode_nodata_binding.h"
+#include "codecs/pfor/encode_pfor_binding.h"
+#include "codecs/pfor/encode_planar_zigzag_pfor_binding.h"
+#include "codecs/planar/encode_planar_binding.h"
+#include "codecs/quant_linear/encode_quant_linear_binding.h"
+#include "codecs/quant_log/encode_quant_log_binding.h"
+#include "codecs/quant_sqrt/encode_quant_sqrt_binding.h"
+#include "codecs/wp_static/encode_wp_static_binding.h"
 
+#include "codecs/quant_linear/quant_linear_check.h" // quant_linear_params_ok
+#include "codecs/quant_log/graph_quant_log.h"       // QUANT_LOG_PARAM_*
+#include "codecs/quant_log/quant_log_check.h"       // quant_log_params_ok
+#include "codecs/quant_sqrt/graph_quant_sqrt.h"     // QUANT_SQRT_PARAM_*
+#include "codecs/quant_sqrt/quant_sqrt_check.h"     // quant_sqrt_params_ok
 #include "common/endian.h"                   // geozl_st_le64
 #include "common/graph_num1to1.h"            // GEOZL_PARAM_WIDTH
 #include "common/recipe_parse.h"             // geozl_recipe_fail
 #include "lossy/lossy_node.h"                // geozl_lossy_plan
-#include "quant_linear/quant_linear_check.h" // quant_linear_params_ok
-#include "quant_log/graph_quant_log.h"       // QUANT_LOG_PARAM_*
-#include "quant_log/quant_log_check.h"       // quant_log_params_ok
-#include "quant_sqrt/graph_quant_sqrt.h"     // QUANT_SQRT_PARAM_*
-#include "quant_sqrt/quant_sqrt_check.h"     // quant_sqrt_params_ok
 
 #include "openzl/zl_compressor.h"
 #include "openzl/zl_ctransform.h"

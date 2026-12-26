@@ -1,9 +1,9 @@
-#include "quant_log/decode_quant_log_kernel.h"
-#include "quant_log/encode_quant_log_kernel.h"
-#include "quant_log/quant_log_dtype.h"
-#include "quant_log/quant_log_half.h"
-#include "quant_log/quant_log_math.h"
-#include "quant_log/quant_log_spec.h"
+#include "codecs/quant_log/decode_quant_log_kernel.h"
+#include "codecs/quant_log/encode_quant_log_kernel.h"
+#include "codecs/quant_log/quant_log_dtype.h"
+#include "codecs/quant_log/quant_log_half.h"
+#include "codecs/quant_log/quant_log_math.h"
+#include "codecs/quant_log/quant_log_spec.h"
 
 #include "quant_log_tiles.h"
 

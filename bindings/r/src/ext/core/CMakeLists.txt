@@ -145,9 +145,9 @@ endif()
 # A codec is discovered by its bindings, encoder and decoder independently. Each
 # binding has its kernel beside it.
 file(GLOB GEOZL_BINDINGS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
-    src/*/encode_*_binding.c src/*/decode_*_binding.c)
+    src/codecs/*/encode_*_binding.c src/codecs/*/decode_*_binding.c)
 string(REPLACE _binding.c _kernel.c GEOZL_KERNELS "${GEOZL_BINDINGS}")
-list(APPEND GEOZL_BINDINGS src/lanes/pivco_lanes.c)
+list(APPEND GEOZL_BINDINGS src/codecs/lanes/pivco_lanes.c)
 # The rest of the kernels library, which the glob above cannot find because none
 # of it is a codec. It is here so a Python caller reaches it without OpenZL: the
 # coefficient blob's serializer, the wp_static trainer, the recipe parsers that
@@ -155,12 +155,12 @@ list(APPEND GEOZL_BINDINGS src/lanes/pivco_lanes.c)
 # the report of which vector paths this build carries.
 list(APPEND GEOZL_KERNELS
     src/coeffs/coeffs.c
-    src/wp_static/train_wp_static.c
+    src/codecs/wp_static/train_wp_static.c
     src/lossy/lossy_recipe.c
-    src/quant_linear/quant_linear_spec.c
-    src/quant_log/quant_log_spec.c
-    src/quant_sqrt/quant_sqrt_spec.c
-    src/quant_sqrt/quant_sqrt_fit.c
+    src/codecs/quant_linear/quant_linear_spec.c
+    src/codecs/quant_log/quant_log_spec.c
+    src/codecs/quant_sqrt/quant_sqrt_spec.c
+    src/codecs/quant_sqrt/quant_sqrt_fit.c
     src/common/simd.c
     src/common/version.c)
 

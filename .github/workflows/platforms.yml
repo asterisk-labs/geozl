@@ -124,11 +124,11 @@ jobs:
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           mkdir -p core/build-wasm/ctest
-          kernels="$(ls core/src/*/encode_*_kernel.c core/src/*/decode_*_kernel.c) \
-            core/src/coeffs/coeffs.c core/src/wp_static/train_wp_static.c \
-            core/src/lossy/lossy_recipe.c core/src/quant_linear/quant_linear_spec.c \
-            core/src/quant_sqrt/quant_sqrt_spec.c core/src/quant_sqrt/quant_sqrt_fit.c \
-            core/src/quant_log/quant_log_spec.c core/src/common/simd.c"
+          kernels="$(ls core/src/codecs/*/encode_*_kernel.c core/src/codecs/*/decode_*_kernel.c) \
+            core/src/coeffs/coeffs.c core/src/codecs/wp_static/train_wp_static.c \
+            core/src/lossy/lossy_recipe.c core/src/codecs/quant_linear/quant_linear_spec.c \
+            core/src/codecs/quant_sqrt/quant_sqrt_spec.c core/src/codecs/quant_sqrt/quant_sqrt_fit.c \
+            core/src/codecs/quant_log/quant_log_spec.c core/src/common/simd.c"
           for t in test/test_*.c; do
             n=$(basename "$t" .c)
             emcc -O1 -std=c11 -ffp-contract=off -pthread -sPTHREAD_POOL_SIZE=16 \

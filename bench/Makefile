@@ -24,10 +24,10 @@ PIVCO_ENTRIES := $(call entries,decode_symbols unpack_lane_blocks join_lanes sca
 PFOR_SRCS := pfor_bench.c bench.c \
 	$(CORE)/src/gpu/pfor_plan.c \
 	$(CORE)/src/gpu/pfor_plan_parallel.c \
-	$(CORE)/src/pfor/encode_pfor_kernel.c \
-	$(CORE)/src/pfor/decode_pfor_kernel.c \
-	$(CORE)/src/pfor/encode_planar_zigzag_pfor_kernel.c \
-	$(CORE)/src/pfor/decode_planar_zigzag_pfor_kernel.c \
+	$(CORE)/src/codecs/pfor/encode_pfor_kernel.c \
+	$(CORE)/src/codecs/pfor/decode_pfor_kernel.c \
+	$(CORE)/src/codecs/pfor/encode_planar_zigzag_pfor_kernel.c \
+	$(CORE)/src/codecs/pfor/decode_planar_zigzag_pfor_kernel.c \
 	$(CORE)/src/common/simd.c
 CFLAGS := -O3 -std=c11 -Wall -I$(CORE)/src
 ifeq ($(UNAME),Linux)

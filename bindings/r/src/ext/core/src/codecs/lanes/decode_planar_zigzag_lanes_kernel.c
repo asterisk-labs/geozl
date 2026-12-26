@@ -1,7 +1,7 @@
 #include "decode_planar_zigzag_lanes_kernel.h"
 
+#include "codecs/planar/decode_planar_kernel.h"
 #include "common/raster.h"
-#include "planar/decode_planar_kernel.h"
 
 #include <stdint.h>
 

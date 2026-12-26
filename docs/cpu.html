@@ -208,7 +208,7 @@ carry = geozl_vlast16_neon(x);   // copy the last lane of the output</code></pre
       <pre><code class="language-c">W  = (c &gt; 0)          ? d[i - 1]     : 0;
 N  = (r &gt; 0)          ? d[i - w]     : 0;
 NW = (r &gt; 0 &amp;&amp; c &gt; 0) ? d[i - w - 1] : 0;</code></pre>
-      <p><b>Separate edge loops.</b> The current kernels decode <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/average/decode_average_kernel.c#L25-L39" rel="noopener noreferrer">the first row and the first column in loops of their own</a>, so the interior loop reads its three neighbours with no test at all.</p>
+      <p><b>Separate edge loops.</b> The current kernels decode <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/average/decode_average_kernel.c#L25-L39" rel="noopener noreferrer">the first row and the first column in loops of their own</a>, so the interior loop reads its three neighbours with no test at all.</p>
       <figure class="diagram wide">
         <img src="assets/svg/cpu/edges-before-after.svg?v=1" alt="Before, every sample of the tile runs the edge tests c greater than 0 and r greater than 0, even far from any edge. After, the first row and the first column are decoded by their own loops with the tests, and the interior loop reads W, N and NW with no tests at all." loading="lazy">
         <figcaption>Only the first row and column still test where they are.</figcaption>
@@ -218,7 +218,7 @@ NW = (r &gt; 0 &amp;&amp; c &gt; 0) ? d[i - w - 1] : 0;</code></pre>
       <h3 id="serial-average">average</h3>
       <p>average guesses each sample as the mean of W and N. In integers that is <code>(W &gt;&gt; 1) + (N &gt;&gt; 1) + (W &amp; N &amp; 1)</code>, half of each plus the low bit they share, so the mean never overflows.</p>
       <p><b>One serial expression.</b> Computing the whole mean per sample keeps half of N in the serial loop, even though it does not depend on W.</p>
-      <p><b>Split expression.</b> The N half is known before the row starts. A <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/average/decode_average_kernel.c#L57-L66" rel="noopener noreferrer">vectorized pass</a> computes it ahead of the row, and the serial loop keeps only what depends on W.</p>
+      <p><b>Split expression.</b> The N half is known before the row starts. A <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/average/decode_average_kernel.c#L57-L66" rel="noopener noreferrer">vectorized pass</a> computes it ahead of the row, and the serial loop keeps only what depends on W.</p>
       <figure class="diagram wide">
         <img src="assets/svg/cpu/average-before-after.svg?v=1" alt="Before, the serial loop of average computes the whole mean for each sample, half of N, half of W, the shared low bit W and N and 1, and the residual, one sample at a time, although half of N does not need W. After, half of N plus the residual, B, and the low bit of N, L, are computed for every column at once in lanes before the row starts, and the serial loop keeps only the three steps that need W, half of W, W and L, and plus B." loading="lazy">
         <figcaption>Everything that needs only N runs for the whole row at once. The loop keeps what needs W.</figcaption>
@@ -238,7 +238,7 @@ for (c = 1; c &lt; w; ++c)          // the chain through W
   : (NW &lt;= min(W, N)) ? max(W, N)
   : W + N - NW;</code></pre>
       <p>Each sample waits for the previous one, and the core has nothing else to work on while it waits.</p>
-      <p><b>Four-row wavefront.</b> The current kernel keeps <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/med/decode_med_kernel.c#L62-L93" rel="noopener noreferrer"><b>four rows in flight</b></a>, each one column behind the row above. Each row is still serial, but four independent chains keep the core busy, and the rows below read N and NW from registers just written by the row above. The median uses <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/med/decode_med_kernel.c#L18-L26" rel="noopener noreferrer">masks instead of branches</a>.</p>
+      <p><b>Four-row wavefront.</b> The current kernel keeps <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/med/decode_med_kernel.c#L62-L93" rel="noopener noreferrer"><b>four rows in flight</b></a>, each one column behind the row above. Each row is still serial, but four independent chains keep the core busy, and the rows below read N and NW from registers just written by the row above. The median uses <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/med/decode_med_kernel.c#L18-L26" rel="noopener noreferrer">masks instead of branches</a>.</p>
       <figure class="diagram wide">
         <img src="assets/svg/cpu/med-wavefront.svg?v=2" alt="Before, med decodes one row at a time, a single serial chain through the west neighbour, and the next row starts only when this one ends. After, med decodes four rows at once, row 2 one column behind row 1, row 3 behind row 2 and row 4 behind row 3, so the four chains are independent and the lower rows read N and NW from registers." loading="lazy">
         <figcaption>Four chains a column apart. The pixel above each <b>?</b> is already done.</figcaption>

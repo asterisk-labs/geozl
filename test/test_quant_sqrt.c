@@ -1,8 +1,8 @@
-#include "quant_sqrt/decode_quant_sqrt_kernel.h"
-#include "quant_sqrt/encode_quant_sqrt_kernel.h"
-#include "quant_sqrt/quant_sqrt_dtype.h"
-#include "quant_sqrt/quant_sqrt_half.h"
-#include "quant_sqrt/quant_sqrt_spec.h"
+#include "codecs/quant_sqrt/decode_quant_sqrt_kernel.h"
+#include "codecs/quant_sqrt/encode_quant_sqrt_kernel.h"
+#include "codecs/quant_sqrt/quant_sqrt_dtype.h"
+#include "codecs/quant_sqrt/quant_sqrt_half.h"
+#include "codecs/quant_sqrt/quant_sqrt_spec.h"
 
 #include <float.h>
 #include <locale.h>

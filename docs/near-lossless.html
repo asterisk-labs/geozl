@@ -137,7 +137,7 @@ back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert maximum(diff) &lt;= 5</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/quant_linear" rel="noopener noreferrer">Source in core/src/quant_linear</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/quant_linear" rel="noopener noreferrer">Source in core/src/codecs/quant_linear</a></p>
       </section>
       <section class="codec" id="quant_log" data-no="14" data-ctid="0x72D782" data-fam="orange" data-page="codecs/quant-log.html" style="--fam:var(--orange)">
         <h3><span class="num">14</span>quant_log</h3>
@@ -178,7 +178,7 @@ back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert all(diff .&lt;= 0.01 .* tile)</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/quant_log" rel="noopener noreferrer">Source in core/src/quant_log</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/quant_log" rel="noopener noreferrer">Source in core/src/codecs/quant_log</a></p>
       </section>
       <section class="codec" id="quant_sqrt" data-no="15" data-ctid="0x72D783" data-fam="orange" data-page="codecs/quant-sqrt.html" style="--fam:var(--orange)">
         <h3><span class="num">15</span>quant_sqrt</h3>
@@ -220,7 +220,7 @@ back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert all(diff .&lt;= 0.5 .* sqrt.(4 .+ 1 .* tile))</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/quant_sqrt" rel="noopener noreferrer">Source in core/src/quant_sqrt</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/quant_sqrt" rel="noopener noreferrer">Source in core/src/codecs/quant_sqrt</a></p>
       </section>
 
       <nav class="pager" aria-label="Pages">

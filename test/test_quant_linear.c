@@ -1,8 +1,8 @@
-#include "quant_linear/decode_quant_linear_kernel.h"
-#include "quant_linear/encode_quant_linear_kernel.h"
-#include "quant_linear/quant_linear_dtype.h"
-#include "quant_linear/quant_linear_half.h"
-#include "quant_linear/quant_linear_spec.h"
+#include "codecs/quant_linear/decode_quant_linear_kernel.h"
+#include "codecs/quant_linear/encode_quant_linear_kernel.h"
+#include "codecs/quant_linear/quant_linear_dtype.h"
+#include "codecs/quant_linear/quant_linear_half.h"
+#include "codecs/quant_linear/quant_linear_spec.h"
 
 #include "quant_walk.h"
 

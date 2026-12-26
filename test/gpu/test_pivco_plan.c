@@ -1,9 +1,9 @@
 #include "gpu/pfor_plan.h"
 #include "gpu/pivco_plan.h"
 
+#include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"
 #include "openzl/codecs/pivco_huffman/encode_pivco_kernel.h"
-#include "pfor/pfor_check.h"
 
 #include <stdio.h>
 #include <stdlib.h>

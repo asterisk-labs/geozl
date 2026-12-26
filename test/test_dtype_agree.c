@@ -3,9 +3,9 @@
 
 #include "geozl/dtype.h"
 
-#include "quant_linear/quant_linear_dtype.h"
-#include "quant_log/quant_log_dtype.h"
-#include "quant_sqrt/quant_sqrt_dtype.h"
+#include "codecs/quant_linear/quant_linear_dtype.h"
+#include "codecs/quant_log/quant_log_dtype.h"
+#include "codecs/quant_sqrt/quant_sqrt_dtype.h"
 
 #include <limits.h>
 #include <stdio.h>

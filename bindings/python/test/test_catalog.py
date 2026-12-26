@@ -190,6 +190,6 @@ def test_code_button_points_at_the_codec_source():
                           _read(page))
         assert found is not None, f"{card['name']} has no Code button"
         folder = ROOT / found.group(1)
-        assert folder.parent == ROOT / "core" / "src"
+        assert folder.parent == ROOT / "core" / "src" / "codecs"
         assert (folder / f"encode_{card['name']}_binding.c").exists(), \
             f"{card['name']} is not in {found.group(1)}"

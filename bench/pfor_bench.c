@@ -4,8 +4,8 @@
 #include "gpu.h"
 #include "gpu/pfor_plan.h"
 
-#include "pfor/decode_planar_zigzag_pfor_kernel.h"
-#include "pfor/encode_planar_zigzag_pfor_kernel.h"
+#include "codecs/pfor/decode_planar_zigzag_pfor_kernel.h"
+#include "codecs/pfor/encode_planar_zigzag_pfor_kernel.h"
 
 #include <stdio.h>
 #include <stdlib.h>

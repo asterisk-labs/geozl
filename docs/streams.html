@@ -119,7 +119,7 @@ odd[k]  = s[2 * k + 1];
 o[2 * k]     = even[k];
 o[2 * k + 1] = odd[k];</code></pre>
         <pre data-lang="Python"><code class="language-python">node = geozl.lossless.Deinterleave()</code></pre>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/deinterleave" rel="noopener noreferrer">Source in core/src/deinterleave</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/deinterleave" rel="noopener noreferrer">Source in core/src/codecs/deinterleave</a></p>
       </section>
       <section class="codec" id="nodata" data-no="08" data-ctid="0x72D70C" data-fam="green" data-page="codecs/nodata.html" style="--fam:var(--green)">
         <h3><span class="num">08</span>nodata</h3>
@@ -171,7 +171,7 @@ g = GeoZL.graph(holes, "planar&gt;zigzag&gt;zstd"; nodata = -32768)
 frame = GeoZL.compress(holes, g)
 @assert GeoZL.decompress(Int16, frame, size(holes)...) == holes</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/nodata" rel="noopener noreferrer">Source in core/src/nodata</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/nodata" rel="noopener noreferrer">Source in core/src/codecs/nodata</a></p>
       </section>
       <section class="codec" id="pfor" data-no="09" data-ctid="0x72D70D" data-fam="green" data-page="codecs/pfor.html" style="--fam:var(--green)">
         <h3><span class="num">09</span>pfor</h3>
@@ -212,7 +212,7 @@ stopifnot(identical(back, tile))</code></pre>
 frame = GeoZL.compress(tile, g)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/pfor" rel="noopener noreferrer">Source in core/src/pfor</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/pfor" rel="noopener noreferrer">Source in core/src/codecs/pfor</a></p>
       </section>
       <section class="codec" id="lanes" data-no="10" data-ctid="0x72D713" data-fam="green" data-page="codecs/lanes.html" style="--fam:var(--green)">
         <h3><span class="num">10</span>lanes</h3>
@@ -252,7 +252,7 @@ stopifnot(identical(back, tile))</code></pre>
 frame = GeoZL.compress(tile, g)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/lanes" rel="noopener noreferrer">Source in core/src/lanes</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/lanes" rel="noopener noreferrer">Source in core/src/codecs/lanes</a></p>
       </section>
 
       <nav class="pager" aria-label="Pages">

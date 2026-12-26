@@ -2,9 +2,9 @@
 
 #include "fuzzer.h"
 
-#include "pfor/decode_pfor_kernel.h"
-#include "pfor/encode_pfor_kernel.h"
-#include "pfor/pfor_check.h"
+#include "codecs/pfor/decode_pfor_kernel.h"
+#include "codecs/pfor/encode_pfor_kernel.h"
+#include "codecs/pfor/pfor_check.h"
 
 #include <stdint.h>
 #include <stdlib.h>

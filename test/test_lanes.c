@@ -1,5 +1,5 @@
-#include "lanes/decode_lanes_kernel.h"
-#include "lanes/encode_lanes_kernel.h"
+#include "codecs/lanes/decode_lanes_kernel.h"
+#include "codecs/lanes/encode_lanes_kernel.h"
 
 #include <stdint.h>
 #include <stdio.h>

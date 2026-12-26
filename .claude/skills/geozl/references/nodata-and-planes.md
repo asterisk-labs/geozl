@@ -1,6 +1,6 @@
 # NoData, NaN, sentinels, planes and cubes
 
-Sources: `core/src/nodata/` (codec and `spec.md`), `bindings/python/geozl/_2d.py`
+Sources: `core/src/codecs/nodata/` (codec and `spec.md`), `bindings/python/geozl/_2d.py`
 (`_nodata_args`, `_prepare`), `_dtype.py` (`nodata_bits`), `core/src/common/raster.h`.
 
 ## Contents

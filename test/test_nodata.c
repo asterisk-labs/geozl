@@ -1,6 +1,6 @@
-#include "nodata/decode_nodata_kernel.h"
-#include "nodata/encode_nodata_kernel.h"
-#include "planar/encode_planar_kernel.h"
+#include "codecs/nodata/decode_nodata_kernel.h"
+#include "codecs/nodata/encode_nodata_kernel.h"
+#include "codecs/planar/encode_planar_kernel.h"
 
 #include "common/half.h"
 #include "geozl/dtype.h"

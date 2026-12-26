@@ -5,8 +5,8 @@
 #ifndef GEOZL_TEST_QUANT_LOG_TILES_H
 #define GEOZL_TEST_QUANT_LOG_TILES_H
 
-#include "quant_log/quant_log_dtype.h"
-#include "quant_log/quant_log_half.h"
+#include "codecs/quant_log/quant_log_dtype.h"
+#include "codecs/quant_log/quant_log_half.h"
 
 #include <math.h>
 #include <stdint.h>

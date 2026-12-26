@@ -1,7 +1,7 @@
 # Codec catalog and wire layouts
 
 The CTid is a codec's only identity on the wire; names never travel. Every CTid is in
-`core/include/geozl/ctids.h`; each codec folder under `core/src/<name>/` has a
+`core/include/geozl/ctids.h`; each codec folder under `core/src/codecs/<name>/` has a
 `spec.md` with the full decoder contract. All header integers are little endian.
 
 ## Contents
@@ -95,7 +95,7 @@ Arithmetic wraps at the element width unless stated.
 PFOR body layout: 256 values per block interleaved over 16-byte groups
 (`L = 16 / W` lanes per group), `b` bits per value LSB first; exceptions listed as a
 32-byte bitmap or an ascending position list, whichever the encoder chose. The layout is
-fixed across machines. See `core/src/pfor/spec_pfor.md` for the full block grammar.
+fixed across machines. See `core/src/codecs/pfor/spec_pfor.md` for the full block grammar.
 
 ## 5. dtype codes
 

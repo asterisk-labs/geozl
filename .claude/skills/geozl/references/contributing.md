@@ -21,7 +21,7 @@ the test suites.
 ```text
 core/
   include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h
-  src/<codec>/          encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
+  src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
                         (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
   src/2d/2d.c           recipe grammar, graph builder, geozl_2d_* entry points, bench
   src/gpu/              GPU decode runtime (GEOZL_BUILD_GPU)
@@ -132,9 +132,9 @@ only proves the function agrees with itself.
 
 ## 4. Adding a codec
 
-A codec is a self-contained folder `core/src/<name>/`, shaped like an OpenZL codec so it
+A codec is a self-contained folder `core/src/codecs/<name>/`, shaped like an OpenZL codec so it
 could move upstream. File names are load bearing: CMake globs
-`src/<name>/encode_<name>_binding.c` and derives the rest.
+`src/codecs/<name>/encode_<name>_binding.c` and derives the rest.
 
 Checklist (from `docs/adding-a-codec.md`):
 
@@ -175,7 +175,7 @@ Syntax-check a binding against the real OpenZL headers:
 
 ```bash
 gcc -fsyntax-only -std=c11 -Icore/include -Icore/src -Iextern/openzl/include \
-    core/src/<name>/decode_<name>_binding.c
+    core/src/codecs/<name>/decode_<name>_binding.c
 ```
 
 To add the codec to the recipe grid instead of (or besides) exposing a node, edit

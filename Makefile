@@ -104,20 +104,21 @@ CTEST_BINS    := $(patsubst test/%.c,$(CTEST_DIR)/%,$(CTEST_SRCS))
 # scan.h dispatches through geozl_simd_now, so anything including it needs
 # simd.c at link time. Listed by hand, like train_wp_static.c, because neither
 # matches the kernel glob.
-CTEST_KERNELS := $(wildcard $(CORE)/src/*/encode_*_kernel.c) \
-                 $(wildcard $(CORE)/src/*/decode_*_kernel.c) \
+CTEST_KERNELS := $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
+                 $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c) \
                  $(CORE)/src/coeffs/coeffs.c \
-                 $(CORE)/src/wp_static/train_wp_static.c \
+                 $(CORE)/src/codecs/wp_static/train_wp_static.c \
                  $(CORE)/src/lossy/lossy_recipe.c \
-                 $(CORE)/src/quant_linear/quant_linear_spec.c \
-                 $(CORE)/src/quant_sqrt/quant_sqrt_spec.c \
-                 $(CORE)/src/quant_sqrt/quant_sqrt_fit.c \
-                 $(CORE)/src/quant_log/quant_log_spec.c \
+                 $(CORE)/src/codecs/quant_linear/quant_linear_spec.c \
+                 $(CORE)/src/codecs/quant_sqrt/quant_sqrt_spec.c \
+                 $(CORE)/src/codecs/quant_sqrt/quant_sqrt_fit.c \
+                 $(CORE)/src/codecs/quant_log/quant_log_spec.c \
                  $(CORE)/src/common/simd.c
 # Headers are prerequisites too. Without them a change to endian.h or a codec
 # header leaves every test binary stale, and they pass against the old code.
 CTEST_HEADERS := $(wildcard $(CORE)/include/geozl/*.h) \
-                 $(wildcard $(CORE)/src/*/*.h)
+                 $(wildcard $(CORE)/src/*/*.h) \
+                 $(wildcard $(CORE)/src/codecs/*/*.h)
 # include/ too: the quant kernels take their parameter blocks from
 # geozl/quant_*_params.h, public because the node builders over them are.
 # -ffp-contract=off for the same reason core/CMakeLists.txt sets it, the

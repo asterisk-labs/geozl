@@ -3,8 +3,8 @@
 #include "geozl/ctids.h"
 #include "geozl/geozl.h"
 
+#include "codecs/pfor/pfor_check.h"
 #include "modules.h"
-#include "pfor/pfor_check.h"
 #include "pfor_decode.h"
 #include "pivco_decode.h"
 #include "platform.h"

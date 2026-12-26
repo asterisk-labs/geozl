@@ -4,11 +4,11 @@
 
 #include "geozl/ctids.h"
 
-#include "lanes/decode_lanes_binding.h"
-#include "lanes/decode_planar_zigzag_lanes_binding.h"
+#include "codecs/lanes/decode_lanes_binding.h"
+#include "codecs/lanes/decode_planar_zigzag_lanes_binding.h"
 
+#include "codecs/lanes/pivco_lanes.h"
 #include "common/endian.h"
-#include "lanes/pivco_lanes.h"
 
 #include "openzl/zl_errors.h"
 #include "openzl/zl_input.h"

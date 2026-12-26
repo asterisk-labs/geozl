@@ -1,5 +1,5 @@
+#include "codecs/quant_sqrt/quant_sqrt_fit.h"
 #include "geozl/dtype.h"
-#include "quant_sqrt/quant_sqrt_fit.h"
 
 #include <math.h>
 #include <stdio.h>

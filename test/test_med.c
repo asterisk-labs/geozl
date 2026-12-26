@@ -1,5 +1,5 @@
-#include "med/decode_med_kernel.h"
-#include "med/encode_med_kernel.h"
+#include "codecs/med/decode_med_kernel.h"
+#include "codecs/med/encode_med_kernel.h"
 
 #include <stdint.h>
 #include <stdio.h>

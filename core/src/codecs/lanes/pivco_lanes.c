@@ -1,9 +1,9 @@
 #include "pivco_lanes.h"
 
+#include "codecs/pfor/decode_pfor_kernel.h"
+#include "codecs/pfor/encode_pfor_kernel.h"
+#include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"
-#include "pfor/decode_pfor_kernel.h"
-#include "pfor/encode_pfor_kernel.h"
-#include "pfor/pfor_check.h"
 
 #include "openzl/zl_errors.h"
 #include "openzl/zl_input.h"

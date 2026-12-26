@@ -2,10 +2,10 @@
 
 #include "capture_frame_builder.h"
 
+#include "codecs/pfor/graph_pfor.h"
 #include "common/endian.h"
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
-#include "pfor/graph_pfor.h"
 
 #include "openzl/zl_compress.h"
 

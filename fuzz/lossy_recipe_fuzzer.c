@@ -3,9 +3,9 @@
 #include "geozl/dtype.h"
 #include "lossy/lossy_recipe.h"
 
-#include "quant_linear/quant_linear_spec.h"
-#include "quant_log/quant_log_spec.h"
-#include "quant_sqrt/quant_sqrt_spec.h"
+#include "codecs/quant_linear/quant_linear_spec.h"
+#include "codecs/quant_log/quant_log_spec.h"
+#include "codecs/quant_sqrt/quant_sqrt_spec.h"
 
 #include <math.h>
 #include <stdint.h>

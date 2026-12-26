@@ -1,7 +1,7 @@
 #include "gpu/pfor_plan.h"
 #include "gpu/runtime.h"
 
-#include "pfor/pfor_check.h"
+#include "codecs/pfor/pfor_check.h"
 
 #include <stdio.h>
 #include <stdlib.h>

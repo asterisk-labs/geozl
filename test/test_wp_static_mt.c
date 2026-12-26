@@ -1,6 +1,6 @@
-#include "wp_static/decode_wp_static_kernel.h"
-#include "wp_static/encode_wp_static_kernel.h"
-#include "wp_static/train_wp_static.h"
+#include "codecs/wp_static/decode_wp_static_kernel.h"
+#include "codecs/wp_static/encode_wp_static_kernel.h"
+#include "codecs/wp_static/train_wp_static.h"
 
 #include <pthread.h>
 #include <stdio.h>

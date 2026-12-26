@@ -7,15 +7,15 @@
 
 #include "capture_frame_builder.h"
 
+#include "codecs/lanes/graph_lanes.h"
+#include "codecs/lanes/graph_planar_zigzag_lanes.h"
+#include "codecs/lanes/pivco_lanes.h"
+#include "codecs/pfor/encode_planar_zigzag_pfor_kernel.h"
+#include "codecs/pfor/graph_pfor.h"
+#include "codecs/pfor/graph_planar_zigzag_pfor.h"
 #include "common/endian.h"
 #include "gpu/platform.h"
 #include "gpu/runtime.h"
-#include "lanes/graph_lanes.h"
-#include "lanes/graph_planar_zigzag_lanes.h"
-#include "lanes/pivco_lanes.h"
-#include "pfor/encode_planar_zigzag_pfor_kernel.h"
-#include "pfor/graph_pfor.h"
-#include "pfor/graph_planar_zigzag_pfor.h"
 
 #include "openzl/zl_compress.h"
 #include "openzl/zl_input.h"
