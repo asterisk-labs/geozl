@@ -271,6 +271,25 @@ GeozlGpuMemory *geozl_gpu_memory_create(GeozlGpuProgram *program, size_t bytes,
       program, bytes);
 }
 
+GeozlGpuMemory *geozl_gpu_memory_create_export(GeozlGpuProgram *program,
+                                               size_t bytes, int *fd,
+                                               size_t *allocated,
+                                               uint8_t uuid[16], char *error,
+                                               size_t errorCapacity) {
+  if (program == NULL || bytes == 0) {
+    geozl_gpu_error(error, errorCapacity, "invalid GPU memory");
+    return NULL;
+  }
+  if (program->ops->memory_create_export == NULL) {
+    geozl_gpu_error(error, errorCapacity, GEOZL_GPU_NO_EXPORT);
+    return NULL;
+  }
+  return memory_init(program->ops->memory_create_export(program, bytes, fd,
+                                                        allocated, uuid, error,
+                                                        errorCapacity),
+                     program, bytes);
+}
+
 GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
                                       size_t bytes, char *error,
                                       size_t errorCapacity) {

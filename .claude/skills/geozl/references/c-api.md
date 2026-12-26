@@ -314,7 +314,7 @@ if (failed || synced)
   `geozl_gpu_destroy` must not overlap any call.
 - `geozl_gpu_download(gpu, memory, dst, bytes, error, errorCapacity)` waits
   for this decoder's queued work, then copies `bytes` bytes from the start of
-  `memory` into host `dst`. The allocation must come from `geozl_gpu_alloc` on
+  `memory` into host `dst`. GeoZL must have allocated it on
   the same device, and the copy must fit it. Finish writes queued by another
   decoder first. Invalid arguments fail before the wait. The call returns 0
   on success and writes a failure reason to `error`.
@@ -327,7 +327,11 @@ if (failed || synced)
 - The GPU finds and checks the blocks of `planar>zigzag>pfor` frames, so a malformed
   one fails the same call on Metal and Vulkan and, on CUDA and HIP, a later call or
   `geozl_gpu_synchronize`.
+- `geozl_gpu_alloc_export` allocates a Vulkan target with a Linux `dma_buf` for
+  another API such as Level Zero. The caller closes `out->fd` unless an import
+  takes ownership. It fails with `GPU memory cannot be exported as a dma_buf` where
+  the backend or driver cannot do it; use `geozl_gpu_alloc` then.
 - Vulkan (`GEOZL_GPU_DEVICE_VULKAN`) opens its own `VkDevice`, so its targets
-  must come from `geozl_gpu_alloc` on that device. Align `target->offset` for
+  must come from `geozl_gpu_alloc` or `geozl_gpu_alloc_export` on that device. Align `target->offset` for
   storage buffers. Device indices put non-CPU devices before CPU
   implementations, and devices without full 32-lane subgroups are rejected.

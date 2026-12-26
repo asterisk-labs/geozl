@@ -85,7 +85,7 @@ GPU_COMMON := gpu.c gpu.h $(CORE)/src/gpu/runtime.h \
 # Backend checks need a device; check runs without one.
 CHECKS := build/test_bench build/test_pfor_capture build/test_pivco_capture \
 	build/test_pivco_plan build/test_planar_scan build/test_runtime_validation \
-	build/test_c_api build/test_gpu_decode_mock
+	build/test_vulkan_memory build/test_c_api build/test_gpu_decode_mock
 ifeq ($(SAN),ON)
 # Every rule compiles and links in one command, so the flags reach the link.
 SAN_FLAGS := -fsanitize=address,undefined,float-cast-overflow \
@@ -112,6 +112,7 @@ check: $(CHECKS)
 	./build/test_pivco_plan
 	./build/test_planar_scan
 	./build/test_runtime_validation
+	./build/test_vulkan_memory
 	./build/test_c_api
 	./build/test_gpu_decode_mock
 check-pfor-metal: build/test_pfor_decode_metal build/test_pfor_list_metal build/pzp1.metal build/pzp2.metal
@@ -137,8 +138,10 @@ check-pivco-vulkan: build/test_pivco_decode_vulkan build/test_pivco_e2e_vulkan b
 	./build/test_pivco_decode_vulkan build/pzv1.spv
 	./build/test_pivco_e2e_vulkan build/pzv1.spv build/pzv2.spv build/pzv4.spv
 check-cuda: check-slang check-pfor-cuda check-pivco-cuda check-gpu-decode
-check-vulkan: check-slang check-pfor-vulkan check-pivco-vulkan build/test_gpu_decode
+check-vulkan: check-slang check-pfor-vulkan check-pivco-vulkan \
+		build/test_gpu_decode build/test_gpu_export
 	GEOZL_TEST_GPU=vulkan ./build/test_gpu_decode
+	GEOZL_TEST_GPU=vulkan ./build/test_gpu_export
 # slangc does not write HIP, so these run the modules the library ships.
 HIP_MODULES := $(CORE)/src/gpu/modules
 check-hip: build/test_pfor_decode_hip build/test_pfor_list_hip \
@@ -268,6 +271,13 @@ build/test_planar_scan: ../../test/gpu/test_planar_scan.c \
 build/test_runtime_validation: ../../test/gpu/test_runtime_validation.c \
 		$(CORE)/src/gpu/runtime.h $(CORE)/src/gpu/runtime_internal.h | build
 	cc $(CFLAGS) ../../test/gpu/test_runtime_validation.c -o $@
+
+build/test_vulkan_memory: ../../test/gpu/test_vulkan_memory.c \
+		$(VULKAN_RUNTIME_SRCS) $(CORE)/src/gpu/vulkan_api.h \
+		$(CORE)/src/gpu/runtime.h $(CORE)/src/gpu/runtime_internal.h | build
+	cc $(CFLAGS) -D_GNU_SOURCE -DGEOZL_GPU_VULKAN \
+		../../test/gpu/test_vulkan_memory.c $(CORE)/src/gpu/runtime.c \
+		-ldl -lpthread -lm -o $@
 
 build/test_runtime_metal: ../../test/gpu/test_runtime_metal.m \
 		$(METAL_RUNTIME_SRCS) $(CORE)/src/gpu/runtime.h \
@@ -440,15 +450,15 @@ else
 endif
 
 # The public decoder, with its kernels inside the static library.
-build/test_gpu_decode: ../../test/gpu/test_gpu_decode.c \
+build/test_gpu_decode build/test_gpu_export: build/%: ../../test/gpu/%.c \
 		../../test/gpu/capture_frame_builder.c \
 		../../test/gpu/capture_frame_builder.h geozl-static | build
 ifeq ($(UNAME),Darwin)
-	clang $(PIVCO_CFLAGS) ../../test/gpu/test_gpu_decode.c \
+	clang $(PIVCO_CFLAGS) $< \
 		../../test/gpu/capture_frame_builder.c $(PIVCO_LIBS) -lpthread -lm \
 		-framework Metal -framework Foundation -o $@
 else
-	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE ../../test/gpu/test_gpu_decode.c \
+	cc $(PIVCO_CFLAGS) -D_GNU_SOURCE $< \
 		../../test/gpu/capture_frame_builder.c $(PIVCO_LIBS) \
 		-ldl -lpthread -lm -o $@
 endif

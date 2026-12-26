@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GPU decoding builds on Windows with CUDA and Vulkan.
 - `contrib/blosc` decodes Blosc 1 chunks compressed with Zstd into GPU memory
   through CUDA, HIP, Metal and Vulkan. No package ships it.
+- `geozl_gpu_alloc_export` allocates a Vulkan target on Linux with a `dma_buf`
+  that another API, such as Level Zero, can import without a copy.
 
 ### Changed
 

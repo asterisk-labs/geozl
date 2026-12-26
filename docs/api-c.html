@@ -241,7 +241,13 @@ typedef struct {
   size_t offset;
   size_t bytes;
   void *stream;
-} GeozlGpuTarget;</code></pre>
+} GeozlGpuTarget;
+
+typedef struct {
+  int fd;
+  size_t bytes;
+  uint8_t uuid[16];
+} GeozlGpuExport;</code></pre>
       <p>A <code>GeozlGpuFrame</code> is the compressed bytes and the exact size they decode to. A <code>GeozlGpuCopy</code> moves a window of <code>rows</code> × <code>width</code> samples from one decoded frame into the target, with offsets and strides in bytes. A <code>GeozlGpuTarget</code> names the device memory, the byte offset and writable bytes after it, and the stream the work joins, which on CUDA belongs to the device's primary context. On HIP, the memory is a HIP device pointer and the stream is a <code>hipStream_t</code>.</p>
 <pre><code class="proto language-c">int geozl_gpu_available(int deviceType);</code></pre>
       <p>Returns nonzero when this build drives the device type.</p>
@@ -267,6 +273,10 @@ int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
                        void *dst, size_t bytes, char *error,
                        size_t errorCapacity);</code></pre>
       <p><code>geozl_gpu_alloc</code> makes caller-owned device memory for a target. Pass the handle from <code>geozl_gpu_pointer</code> as <code>GeozlGpuTarget.memory</code>, then free the allocation with <code>geozl_gpu_free</code> after its work finishes. Allocation, pointer access and free may run while another thread decodes. <code>geozl_gpu_download</code> waits for work queued on this decoder and copies <code>bytes</code> bytes from the start of an allocation on the same device into host <code>dst</code>. Finish any writes from another decoder first. Invalid arguments fail before the wait. The call returns 0 on success and writes the reason for a failure to <code>error</code>.</p>
+<pre><code class="proto language-c">GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
+                                       GeozlGpuExport *out, char *error,
+                                       size_t errorCapacity);</code></pre>
+      <p>Allocates a target like <code>geozl_gpu_alloc</code> that another API, such as Level Zero, can use without a copy. Only some Vulkan drivers on Linux can do it, and decoding into this memory may be slower. <code>fd</code> is a <code>dma_buf</code> that starts at the first byte of the target, <code>bytes</code> is the size to import, which may exceed the size asked for, and <code>uuid</code> is Vulkan's <code>deviceUUID</code>, which finds the same GPU in the other API. The caller closes <code>fd</code> unless an import takes ownership of it. The <code>fd</code> and the imported memory stay valid after <code>geozl_gpu_free</code> and <code>geozl_gpu_destroy</code>. Finish every other use of the memory before decoding into it again. GeoZL does not transfer Vulkan queue family ownership. Mesa's Intel and AMD drivers do not need it, but other drivers may. On failure the call returns <code>NULL</code> and <code>fd</code> is -1. Use <code>geozl_gpu_alloc</code> then, and copy the samples.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="api-python.html"><span>Previous</span>Python</a>

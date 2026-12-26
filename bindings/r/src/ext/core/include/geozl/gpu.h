@@ -47,7 +47,7 @@ typedef struct {
 } GeozlGpuCopy;
 
 // On CUDA, memory is a CUdeviceptr; on HIP, a device pointer; on Metal, it is
-// an id<MTLBuffer>. Vulkan uses a VkBuffer from geozl_gpu_alloc on the same
+// an id<MTLBuffer>. Vulkan uses a VkBuffer from geozl_gpu_pointer on the same
 // device. offset and bytes bound the writable region and must fit the
 // allocation. Copies use only whole samples. A CUDA stream belongs to the
 // device's primary context and a HIP stream to the device, with NULL selecting
@@ -63,9 +63,9 @@ typedef struct {
 // geozl_gpu_create checks that a device exists.
 GEOZL_API int geozl_gpu_available(int deviceType);
 
-// Vulkan lists non-CPU devices before CPU implementations and keeps loader
-// order within each group. A device needs full 32-lane subgroups, either
-// at a fixed size or through subgroup size control.
+// Vulkan lists up to 16 devices, non-CPU devices before CPU implementations,
+// and keeps loader order within each group. A device needs full 32-lane
+// subgroups, either at a fixed size or through subgroup size control.
 //
 // threads limits host threads per decode; 0 uses one thread.
 // maxDecodedBytes limits the sum of GeozlGpuFrame.decodedBytes in one call and
@@ -125,7 +125,7 @@ GEOZL_API int geozl_gpu_synchronize(GeozlGpu *gpu, char *error,
 // Device memory for a target, owned by the caller. geozl_gpu_pointer returns
 // the CUdeviceptr, HIP device pointer, id<MTLBuffer> or VkBuffer for
 // GeozlGpuTarget.memory.
-// Vulkan targets must be allocated with geozl_gpu_alloc on the same device.
+// Vulkan targets must be allocated by GeoZL on the same device.
 // Allocation, pointer access and free may run during a decode. Do not free a
 // target until queued work using it has finished.
 GEOZL_API GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes,
@@ -134,13 +134,39 @@ GEOZL_API void *geozl_gpu_pointer(const GeozlGpuMemory *memory);
 GEOZL_API void geozl_gpu_free(GeozlGpuMemory *memory);
 
 // Waits for this decoder's queued work, then copies bytes from the start of
-// memory into host dst. The allocation must come from geozl_gpu_alloc on the
-// same device, and bytes must fit. The caller must finish any writes queued
-// by another decoder first. Invalid arguments fail before the wait. A
-// concurrent decode, synchronize or download on this decoder also fails.
+// memory into host dst. GeoZL must have allocated it on the same device, and
+// bytes must fit. The caller must finish any writes queued by another decoder
+// first. Invalid arguments fail before the wait. A concurrent decode,
+// synchronize or download on this decoder also fails.
 GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
                                  void *dst, size_t bytes, char *error,
                                  size_t errorCapacity);
+
+// fd is a Linux dma_buf that starts at the first byte of the target. bytes is
+// the size to import and may exceed the size asked for. uuid is Vulkan's
+// deviceUUID, which finds the same GPU in another API.
+typedef struct {
+  int fd;
+  size_t bytes;
+  uint8_t uuid[16];
+} GeozlGpuExport;
+
+// Allocates a target like geozl_gpu_alloc, for another API such as Level Zero
+// to use without a copy. Only some Vulkan drivers on Linux can do it, and
+// decoding into this memory may be slower. On failure out->fd is -1. Use
+// geozl_gpu_alloc then, and copy the samples.
+//
+// The caller closes out->fd unless an import takes ownership of it. The fd and
+// the imported memory stay valid after geozl_gpu_free and geozl_gpu_destroy.
+//
+// Vulkan has finished writing when geozl_gpu_decode returns. Finish every other
+// use of the memory before decoding into it again. GeoZL does not transfer
+// Vulkan queue family ownership. Mesa's Intel and AMD drivers do not need it,
+// but other drivers may.
+GEOZL_API GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
+                                                 GeozlGpuExport *out,
+                                                 char *error,
+                                                 size_t errorCapacity);
 
 #if defined(__cplusplus)
 }

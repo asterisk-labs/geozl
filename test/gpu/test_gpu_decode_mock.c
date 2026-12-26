@@ -45,6 +45,8 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 #define WAIT_ERROR "mock wait failed"
 #define BUSY "GPU decoder is serving another call"
 #define OUTSIDE "a copy reaches outside its frame or the target"
+#define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
+#define INVALID_EXPORT "invalid GPU export"
 
 enum { PLACE, PFOR, PIVCO };
 
@@ -521,6 +523,33 @@ static void check_lanes(const Run *run) {
   }
 }
 
+// The mock backends cannot export.
+static void check_export(const Run *run) {
+  GeozlGpuExport out;
+  const struct {
+    GeozlGpu *gpu;
+    GeozlGpuExport *out;
+    const char *want;
+  } calls[] = {{run->gpu, &out, NO_EXPORT},
+               {NULL, &out, INVALID_EXPORT},
+               {run->gpu, NULL, INVALID_EXPORT}};
+  for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
+    char error[256] = "";
+    out.fd = 0;
+    GeozlGpuMemory *memory = geozl_gpu_alloc_export(
+        calls[i].gpu, FRAME_BYTES, calls[i].out, error, sizeof(error));
+    if (memory != NULL || strcmp(error, calls[i].want) != 0 ||
+        (calls[i].out != NULL && out.fd != -1)) {
+      fprintf(stderr,
+              "test_gpu_decode_mock: %s, export %zu: memory %p, fd %d, "
+              "\"%s\"\n",
+              run->device, i, (void *)memory, out.fd, error);
+      ++failures;
+    }
+    geozl_gpu_free(memory);
+  }
+}
+
 int main(void) {
   uint16_t source[ROWS * WIDTH];
   for (size_t i = 0; i < ROWS * WIDTH; ++i)
@@ -589,6 +618,7 @@ int main(void) {
     check_wide_target(&run);
     check_overlap(&run);
     check_lanes(&run);
+    check_export(&run);
     geozl_gpu_free(memory);
     geozl_gpu_destroy(run.gpu);
   }

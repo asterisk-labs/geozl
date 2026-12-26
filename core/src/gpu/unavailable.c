@@ -69,6 +69,17 @@ GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes, char *error,
   return NULL;
 }
 
+GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
+                                       GeozlGpuExport *out, char *error,
+                                       size_t errorCapacity) {
+  (void)gpu;
+  (void)bytes;
+  if (out != NULL)
+    *out = (GeozlGpuExport){.fd = -1};
+  unavailable(error, errorCapacity);
+  return NULL;
+}
+
 void *geozl_gpu_pointer(const GeozlGpuMemory *memory) {
   (void)memory;
   return NULL;

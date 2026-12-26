@@ -12,6 +12,9 @@ _Static_assert(sizeof(void *) == 8, "the Vulkan runtime needs a 64-bit host");
 #define VULKAN_SPARES 16
 #define VULKAN_WAVE 32u
 #define SPIRV_MAGIC 0x07230203u
+#define VULKAN_BUFFER_USAGE                                                    \
+  (VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |       \
+   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)
 
 #define VK_DECLARE(name, result, args) result(*name) args;
 
@@ -25,7 +28,7 @@ typedef struct {
   VK_DEVICE_API(VK_DECLARE)
 } DeviceApi;
 
-enum { MEMORY_DEVICE, MEMORY_HOST };
+enum { MEMORY_DEVICE, MEMORY_EXPORT, MEMORY_HOST };
 
 typedef struct {
   VkBuffer buffer;
@@ -63,6 +66,9 @@ typedef struct {
   uint32_t maxSubgroups;
   int requireSize;
   int unified;
+  uint8_t uuid[16];
+  // NULL when the device cannot export a dma_buf.
+  PFN_vkGetMemoryFdKHR vkGetMemoryFdKHR;
   pthread_mutex_t lock;
   VulkanAlloc spares[VULKAN_SPARES];
   VulkanMemory *owned;
@@ -330,7 +336,31 @@ missing:;
   return 1;
 }
 
+// Mesa lists a compressed type first on Intel Xe2, and Level Zero imports a
+// dma_buf as uncompressed. Memory the host can map is never compressed, so
+// integrated devices use it. Discrete ones may have little of it and use the
+// last type that is only local.
+static int pick_exportable(const VulkanDevice *device, uint32_t bits) {
+  const VkFlags local = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+  const VkFlags host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                       VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+  const VkFlags want = device->unified ? local | host : local;
+  int found = -1;
+  for (uint32_t i = 0; i < device->memory.memoryTypeCount; ++i) {
+    const VkFlags flags = device->memory.memoryTypes[i].propertyFlags &
+                          ~VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    if ((bits & (1u << i)) == 0 || flags != want)
+      continue;
+    found = (int)i;
+    if (device->unified)
+      break;
+  }
+  return found;
+}
+
 static int pick_memory(const VulkanDevice *device, uint32_t bits, int use) {
+  if (use == MEMORY_EXPORT)
+    return pick_exportable(device, bits);
   const VkFlags local = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
   const VkFlags host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
@@ -380,12 +410,15 @@ static int alloc_create(const VulkanDevice *device, size_t bytes, int use,
   // Sharing with the copy queue avoids ownership transfers.
   const uint32_t families[2] = {device->family, device->copyFamily};
   const int shared = device->copyFamily != UINT32_MAX;
+  const VkExternalMemoryBufferCreateInfo external = {
+      .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO,
+      .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+  };
   const VkBufferCreateInfo info = {
       .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+      .pNext = use == MEMORY_EXPORT ? &external : NULL,
       .size = bytes,
-      .usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-               VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-               VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+      .usage = VULKAN_BUFFER_USAGE,
       .sharingMode =
           shared ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
       .queueFamilyIndexCount = shared ? 2u : 0u,
@@ -402,10 +435,22 @@ static int alloc_create(const VulkanDevice *device, size_t bytes, int use,
   if (type < 0) {
     alloc_destroy(device, alloc);
     return geozl_gpu_error(error, errorCapacity,
-                           "no Vulkan memory type fits a buffer");
+                           use == MEMORY_EXPORT
+                               ? GEOZL_GPU_NO_EXPORT
+                               : "no Vulkan memory type fits a buffer");
   }
+  const VkMemoryDedicatedAllocateInfo dedicated = {
+      .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO,
+      .buffer = alloc->buffer,
+  };
+  const VkExportMemoryAllocateInfo export = {
+      .sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
+      .pNext = &dedicated,
+      .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+  };
   const VkMemoryAllocateInfo allocate = {
       .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+      .pNext = use == MEMORY_EXPORT ? &export : NULL,
       .allocationSize = requirements.size,
       .memoryTypeIndex = (uint32_t)type,
   };
@@ -415,7 +460,7 @@ static int alloc_create(const VulkanDevice *device, size_t bytes, int use,
       !vk_ok(device->vk.vkBindBufferMemory(device->device, alloc->buffer,
                                            alloc->memory, 0),
              "vkBindBufferMemory", error, errorCapacity) ||
-      (use != MEMORY_DEVICE &&
+      (use == MEMORY_HOST &&
        !vk_ok(device->vk.vkMapMemory(device->device, alloc->memory, 0,
                                      VK_WHOLE_SIZE, 0, &alloc->mapped),
               "vkMapMemory", error, errorCapacity))) {
@@ -560,6 +605,20 @@ static int pick_family(VulkanDevice *device, char *error,
   return 0;
 }
 
+// The extensions can support import without export.
+static int exports_dma_buf(VkPhysicalDevice physical) {
+  const VkPhysicalDeviceExternalBufferInfo info = {
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO,
+      .usage = VULKAN_BUFFER_USAGE,
+      .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+  };
+  VkExternalBufferProperties properties = {
+      .sType = VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+  vki.vkGetPhysicalDeviceExternalBufferProperties(physical, &info, &properties);
+  return (properties.externalMemoryProperties.externalMemoryFeatures &
+          VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) != 0;
+}
+
 static int device_open(VulkanDevice *device, char *error,
                        size_t errorCapacity) {
   VkPhysicalDevice physical = device->physical;
@@ -584,19 +643,27 @@ static int device_open(VulkanDevice *device, char *error,
       has_extension(extensions, extensionCount, "VK_KHR_portability_subset");
   const int sizeControlExtension =
       has_extension(extensions, extensionCount, "VK_EXT_subgroup_size_control");
+  const int exportExtensions =
+      has_extension(extensions, extensionCount, "VK_KHR_external_memory_fd") &&
+      has_extension(extensions, extensionCount,
+                    "VK_EXT_external_memory_dma_buf");
   free(extensions);
 
   VkPhysicalDeviceSubgroupSizeControlProperties sizeProperties = {
       .sType =
           VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
+  VkPhysicalDeviceIDProperties identity = {
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
   VkPhysicalDeviceSubgroupProperties subgroup = {
-      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+      .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES,
+      .pNext = &identity};
   VkPhysicalDeviceProperties2 properties = {
       .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
       .pNext = &subgroup};
   vki.vkGetPhysicalDeviceProperties2(physical, &properties);
   const VkPhysicalDeviceProperties *core = &properties.properties;
   snprintf(device->name, sizeof(device->name), "%s", core->deviceName);
+  memcpy(device->uuid, identity.deviceUUID, sizeof(device->uuid));
   if (core->apiVersion < VK_API_VERSION(1, 2))
     return geozl_gpu_error(error, errorCapacity,
                            "%s supports Vulkan %u.%u, GeoZL needs 1.2",
@@ -727,12 +794,17 @@ static int device_open(VulkanDevice *device, char *error,
       .pNext = &enable16};
   enable.features.shaderInt64 = VK_TRUE;
   enable.features.shaderInt16 = VK_TRUE;
-  const char *enabled[2];
+  const int exports = exportExtensions && exports_dma_buf(physical);
+  const char *enabled[4];
   uint32_t enabledCount = 0;
   if (!core13)
     enabled[enabledCount++] = "VK_EXT_subgroup_size_control";
   if (portabilitySubset)
     enabled[enabledCount++] = "VK_KHR_portability_subset";
+  if (exports) {
+    enabled[enabledCount++] = "VK_KHR_external_memory_fd";
+    enabled[enabledCount++] = "VK_EXT_external_memory_dma_buf";
+  }
   const float priority = 1.0f;
   const VkDeviceQueueCreateInfo queues[2] = {
       {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
@@ -766,6 +838,11 @@ static int device_open(VulkanDevice *device, char *error,
       destroy(device->device, NULL);
     device->device = NULL;
     return 1;
+  }
+  if (exports) {
+    PFN_vkVoidFunction function =
+        vki.vkGetDeviceProcAddr(device->device, "vkGetMemoryFdKHR");
+    memcpy(&device->vkGetMemoryFdKHR, &function, sizeof(function));
   }
   device->vk.vkGetDeviceQueue(device->device, device->family, 0,
                               &device->queue);
@@ -1714,13 +1791,14 @@ static GeozlGpuMemory *vulkan_batch_take(GeozlGpuBatch *base,
   return &memory->base;
 }
 
-static GeozlGpuMemory *vulkan_memory_create(GeozlGpuProgram *base, size_t bytes,
-                                            char *error, size_t errorCapacity) {
+static GeozlGpuMemory *create_memory(GeozlGpuProgram *base, size_t bytes,
+                                     int use, char *error,
+                                     size_t errorCapacity) {
   VulkanMemory *memory =
       new_memory(((VulkanProgram *)base)->device, error, errorCapacity);
   if (memory == NULL)
     return NULL;
-  if (alloc_fresh(memory->device, bytes, MEMORY_DEVICE, &memory->alloc, error,
+  if (alloc_fresh(memory->device, bytes, use, &memory->alloc, error,
                   errorCapacity) != 0) {
     device_release(memory->device);
     free(memory);
@@ -1729,6 +1807,11 @@ static GeozlGpuMemory *vulkan_memory_create(GeozlGpuProgram *base, size_t bytes,
   memory->owned = 1;
   remember(memory);
   return &memory->base;
+}
+
+static GeozlGpuMemory *vulkan_memory_create(GeozlGpuProgram *base, size_t bytes,
+                                            char *error, size_t errorCapacity) {
+  return create_memory(base, bytes, MEMORY_DEVICE, error, errorCapacity);
 }
 
 // VkBuffer carries no device or size. Accept only buffers allocated by GeoZL
@@ -1776,6 +1859,42 @@ static void vulkan_memory_destroy(GeozlGpuMemory *base) {
 
 static void *vulkan_memory_data(const GeozlGpuMemory *memory) {
   return (void *)((const VulkanMemory *)memory)->alloc.buffer;
+}
+
+// Vulkan asks for an ownership release before another API uses the buffer.
+// Mesa's Intel and AMD drivers ignore buffer ownership, and this runtime relies
+// on that.
+static GeozlGpuMemory *
+vulkan_memory_create_export(GeozlGpuProgram *base, size_t bytes, int *fd,
+                            size_t *allocated, uint8_t uuid[16], char *error,
+                            size_t errorCapacity) {
+  const VulkanDevice *device = ((VulkanProgram *)base)->device;
+  if (device->vkGetMemoryFdKHR == NULL) {
+    geozl_gpu_error(error, errorCapacity, GEOZL_GPU_NO_EXPORT);
+    return NULL;
+  }
+  GeozlGpuMemory *memory =
+      create_memory(base, bytes, MEMORY_EXPORT, error, errorCapacity);
+  if (memory == NULL)
+    return NULL;
+  const VulkanAlloc *alloc = &((VulkanMemory *)memory)->alloc;
+  const VkMemoryGetFdInfoKHR info = {
+      .sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR,
+      .memory = alloc->memory,
+      .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+  };
+  if (!vk_ok(device->vkGetMemoryFdKHR(device->device, &info, fd),
+             "vkGetMemoryFdKHR", error, errorCapacity)) {
+    *fd = -1;
+    vulkan_memory_destroy(memory);
+    return NULL;
+  }
+  VkMemoryRequirements requirements;
+  device->vk.vkGetBufferMemoryRequirements(device->device, alloc->buffer,
+                                           &requirements);
+  *allocated = (size_t)requirements.size;
+  memcpy(uuid, device->uuid, sizeof(device->uuid));
+  return memory;
 }
 
 static int vulkan_memory_download(const GeozlGpuMemory *base, void *dst,
@@ -1868,6 +1987,7 @@ const GeozlGpuBackendOps geozl_gpu_vulkan_ops = {
     .batch_download = vulkan_batch_download,
     .batch_take = vulkan_batch_take,
     .memory_create = vulkan_memory_create,
+    .memory_create_export = vulkan_memory_create_export,
     .memory_wrap = vulkan_memory_wrap,
     .memory_destroy = vulkan_memory_destroy,
     .memory_data = vulkan_memory_data,

@@ -195,7 +195,9 @@ jobs:
 
       # No usable GPU here, so only the tests that need no device run.
       - name: Build the GPU runtime and run the host tests
-        run: make -C gpu/proto check build/test_gpu_decode CMAKE_FLAGS=-DGEOZL_WERROR=ON
+        run: >-
+          make -C gpu/proto check build/test_gpu_decode build/test_gpu_export
+          CMAKE_FLAGS=-DGEOZL_WERROR=ON
 
       # The host code parses untrusted frame headers, so run it under ASan and UBSan.
       - name: Run the host tests under ASan and UBSan

@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define GEOZL_GPU_NO_EXPORT "GPU memory cannot be exported as a dma_buf"
+
 // Backends extend these headers by embedding them as their first member.
 // runtime.c validates every call and keeps the shared state before it reaches
 // a backend, so a backend checks only what is specific to its device.
@@ -81,6 +83,11 @@ struct GeozlGpuBackendOps {
                                 char *error, size_t errorCapacity);
   GeozlGpuMemory *(*memory_create)(GeozlGpuProgram *program, size_t bytes,
                                    char *error, size_t errorCapacity);
+  // Optional. Device memory with a dma_buf over it.
+  GeozlGpuMemory *(*memory_create_export)(GeozlGpuProgram *program,
+                                          size_t bytes, int *fd,
+                                          size_t *allocated, uint8_t uuid[16],
+                                          char *error, size_t errorCapacity);
   GeozlGpuMemory *(*memory_wrap)(GeozlGpuProgram *program, void *data,
                                  size_t bytes, char *error,
                                  size_t errorCapacity);

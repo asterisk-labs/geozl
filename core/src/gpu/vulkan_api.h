@@ -20,6 +20,7 @@ typedef struct VkQueue_T *VkQueue;
 typedef struct VkCommandBuffer_T *VkCommandBuffer;
 // Vulkan uses pointers for non-dispatchable handles on 64-bit hosts.
 typedef struct VkBuffer_T *VkBuffer;
+typedef struct VkImage_T *VkImage;
 typedef struct VkDeviceMemory_T *VkDeviceMemory;
 typedef struct VkShaderModule_T *VkShaderModule;
 typedef struct VkDescriptorSetLayout_T *VkDescriptorSetLayout;
@@ -92,6 +93,13 @@ enum {
       1000225001,
   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES = 1000225002,
   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES = 1000261000,
+  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO = 1000071002,
+  VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES = 1000071003,
+  VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES = 1000071004,
+  VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO = 1000072000,
+  VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO = 1000072002,
+  VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR = 1000074002,
+  VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO = 1000127001,
 };
 
 enum {
@@ -112,6 +120,8 @@ enum {
   VK_BUFFER_USAGE_TRANSFER_SRC_BIT = 0x1,
   VK_BUFFER_USAGE_TRANSFER_DST_BIT = 0x2,
   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT = 0x20,
+  VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT = 0x2,
+  VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT = 0x200,
   VK_SHARING_MODE_EXCLUSIVE = 0,
   VK_SHARING_MODE_CONCURRENT = 1,
   VK_DESCRIPTOR_TYPE_STORAGE_BUFFER = 7,
@@ -325,6 +335,16 @@ typedef struct {
 } VkPhysicalDeviceSubgroupSizeControlProperties;
 
 typedef struct {
+  VkStructureType sType;
+  void *pNext;
+  uint8_t deviceUUID[16];
+  uint8_t driverUUID[16];
+  uint8_t deviceLUID[8];
+  uint32_t deviceNodeMask;
+  VkBool32 deviceLUIDValid;
+} VkPhysicalDeviceIDProperties;
+
+typedef struct {
   VkBool32 robustBufferAccess;
   VkBool32 fullDrawIndexUint32;
   VkBool32 imageCubeArray;
@@ -453,6 +473,26 @@ typedef struct {
   VkStructureType sType;
   const void *pNext;
   VkFlags flags;
+  VkFlags usage;
+  int32_t handleType;
+} VkPhysicalDeviceExternalBufferInfo;
+
+typedef struct {
+  VkFlags externalMemoryFeatures;
+  VkFlags exportFromImportedHandleTypes;
+  VkFlags compatibleHandleTypes;
+} VkExternalMemoryProperties;
+
+typedef struct {
+  VkStructureType sType;
+  void *pNext;
+  VkExternalMemoryProperties externalMemoryProperties;
+} VkExternalBufferProperties;
+
+typedef struct {
+  VkStructureType sType;
+  const void *pNext;
+  VkFlags flags;
   uint32_t queueFamilyIndex;
   uint32_t queueCount;
   const float *pQueuePriorities;
@@ -483,6 +523,12 @@ typedef struct {
 } VkBufferCreateInfo;
 
 typedef struct {
+  VkStructureType sType;
+  const void *pNext;
+  VkFlags handleTypes;
+} VkExternalMemoryBufferCreateInfo;
+
+typedef struct {
   VkDeviceSize size;
   VkDeviceSize alignment;
   uint32_t memoryTypeBits;
@@ -494,6 +540,26 @@ typedef struct {
   VkDeviceSize allocationSize;
   uint32_t memoryTypeIndex;
 } VkMemoryAllocateInfo;
+
+typedef struct {
+  VkStructureType sType;
+  const void *pNext;
+  VkFlags handleTypes;
+} VkExportMemoryAllocateInfo;
+
+typedef struct {
+  VkStructureType sType;
+  const void *pNext;
+  VkImage image;
+  VkBuffer buffer;
+} VkMemoryDedicatedAllocateInfo;
+
+typedef struct {
+  VkStructureType sType;
+  const void *pNext;
+  VkDeviceMemory memory;
+  int32_t handleType;
+} VkMemoryGetFdInfoKHR;
 
 typedef struct {
   VkStructureType sType;
@@ -677,6 +743,9 @@ typedef struct {
 } VkQueryPoolCreateInfo;
 
 typedef void (*PFN_vkVoidFunction)(void);
+// Optional, unlike the functions in VK_DEVICE_API.
+typedef VkResult (*PFN_vkGetMemoryFdKHR)(VkDevice, const VkMemoryGetFdInfoKHR *,
+                                         int *);
 
 // Resolve global and instance functions with vkGetInstanceProcAddr and device
 // functions with vkGetDeviceProcAddr.
@@ -692,6 +761,9 @@ typedef void (*PFN_vkVoidFunction)(void);
     (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *))                 \
   X(vkGetPhysicalDeviceMemoryProperties, void,                                 \
     (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *))                    \
+  X(vkGetPhysicalDeviceExternalBufferProperties, void,                         \
+    (VkPhysicalDevice, const VkPhysicalDeviceExternalBufferInfo *,             \
+     VkExternalBufferProperties *))                                            \
   X(vkEnumerateDeviceExtensionProperties, VkResult,                            \
     (VkPhysicalDevice, const char *, uint32_t *, VkExtensionProperties *))     \
   X(vkCreateDevice, VkResult,                                                  \
