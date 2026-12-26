@@ -66,7 +66,7 @@ static int compress_frame(Frame *frame, const void *input, size_t elements,
                           char *error, size_t errorCapacity) {
   geozl_2d_graph *graph = NULL;
   const int dtype = dtype_of(elementBytes);
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>lanes", width,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_lanes", width,
                             planes, NULL, dtype, GEOZL_NODATA_NONE, 0, input,
                             elements, elementBytes, error, errorCapacity) != 0)
     return 1;
@@ -126,7 +126,7 @@ static int check_id_pivco(GeozlPivcoGpuDecoder *decoder, size_t elementBytes,
     put_value(input + i * elementBytes, value, elementBytes);
   }
 
-  const char *recipe = "id>lanes";
+  const char *recipe = "lanes";
   const int dtype = dtype_of(elementBytes);
   char error[512] = {0};
   geozl_2d_graph *graph = NULL;

@@ -259,8 +259,8 @@ int main(void) {
 #ifdef __linux__
   if (exports(gpu)) {
     static Tile tiles[2];
-    int failed = tile_open(&tiles[0], "planar>zigzag>pfor") ||
-                 tile_open(&tiles[1], "planar>zigzag>lanes") ||
+    int failed = tile_open(&tiles[0], "planar_zigzag_pfor") ||
+                 tile_open(&tiles[1], "planar_zigzag_lanes") ||
                  check_rounds(gpu);
     if (failed)
       geozl_gpu_destroy(gpu);

@@ -301,7 +301,7 @@ static GeozlGpuCopy copies[2];
 static uint8_t lanesData[2 * FRAME_BYTES];
 static GeozlGpuFrame lanesFrame;
 
-// A stored id>pfor frame, or id>lanes for 4-byte samples, which routes to the
+// A stored pfor frame, or lanes for 4-byte samples, which routes to the
 // device.
 static size_t device_frame(uint8_t *dst, size_t capacity, const void *src,
                            size_t bytes, size_t count) {

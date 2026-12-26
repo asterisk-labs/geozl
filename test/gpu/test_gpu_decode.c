@@ -252,10 +252,10 @@ static void clear(Batch *batch) {
 
 static int check_mixed(GeozlGpu *gpu, size_t bytes) {
   static const char *const recipes[] = {
-      "planar>zigzag>pfor",
-      "id>pfor",
-      "planar>zigzag>lanes",
-      "id>lanes",
+      "planar_zigzag_pfor",
+      "pfor",
+      "planar_zigzag_lanes",
+      "lanes",
       "planar>zigzag>zstd",
       "delta_1d>pfor",
   };
@@ -284,7 +284,7 @@ static int check_host_widths(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {2, 9, 40};
   int failed = add_frame(&batch, "planar>zigzag>zstd", &shape, 4) ||
-               add_frame(&batch, "planar>zigzag>pfor", &shape, 4);
+               add_frame(&batch, "planar_zigzag_pfor", &shape, 4);
   for (size_t i = 0; !failed && i < batch.count; ++i)
     add_copies(&batch, i, &shape, 4);
   if (!failed)
@@ -292,7 +292,7 @@ static int check_host_widths(GeozlGpu *gpu) {
   clear(&batch);
 
   if (!failed)
-    failed = add_frame(&batch, "planar>zigzag>pfor", &shape, 2);
+    failed = add_frame(&batch, "planar_zigzag_pfor", &shape, 2);
   if (!failed) {
     const Shape pairs = {2, 9, 20};
     add_copies(&batch, 0, &pairs, 4);
@@ -338,7 +338,7 @@ static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
 static int check_refusals(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 16, 32};
-  if (add_frame(&batch, "planar>zigzag>pfor", &shape, 2) != 0)
+  if (add_frame(&batch, "planar_zigzag_pfor", &shape, 2) != 0)
     return 1;
   const size_t bytes = batch.frames[0].decodedBytes;
   GeozlGpuCopy copy = {0, 0, 64, 2, 0, 64, 2, 32, 16};
@@ -406,8 +406,8 @@ static int check_kernel_refusals(void) {
   Batch batch = {0};
   const Shape shape = {1, 40, 300};
   const size_t count = (size_t)shape.rows * shape.width;
-  int failed = add_frame(&batch, "id>pfor", &shape, 2) ||
-               add_frame(&batch, "planar>zigzag>pfor", &shape, 2);
+  int failed = add_frame(&batch, "pfor", &shape, 2) ||
+               add_frame(&batch, "planar_zigzag_pfor", &shape, 2);
   size_t at = SIZE_MAX;
   if (!failed) {
     add_whole_copy(&batch, 0, 2);
@@ -624,8 +624,8 @@ static int check_segmented_frames(GeozlGpu *gpu, size_t bytes) {
 static int check_forced_host(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 64, 64};
-  int failed = add_frame(&batch, "id>pfor", &shape, 1) ||
-               add_frame(&batch, "planar>zigzag>pfor", &shape, 1);
+  int failed = add_frame(&batch, "pfor", &shape, 1) ||
+               add_frame(&batch, "planar_zigzag_pfor", &shape, 1);
   for (size_t i = 0; i < batch.count; ++i)
     add_whole_copy(&batch, i, 1);
   const uint8_t forceHost[] = {1, 0};
@@ -646,8 +646,8 @@ static int check_plane_limits(void) {
     fprintf(stderr, "plane limits: %s\n", error);
     return 1;
   }
-  static const char *const recipes[] = {"planar>zigzag>pfor",
-                                        "planar>zigzag>lanes"};
+  static const char *const recipes[] = {"planar_zigzag_pfor",
+                                        "planar_zigzag_lanes"};
   const Shape limits[] = {{65536, 1, 1}, {1, 1, 8388481}};
   Batch batch = {0};
   int failed = 0;
@@ -668,7 +668,7 @@ static int check_plane_limits(void) {
 static int check_batch_limit(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 16, 32};
-  if (add_frame(&batch, "planar>zigzag>pfor", &shape, 2) != 0)
+  if (add_frame(&batch, "planar_zigzag_pfor", &shape, 2) != 0)
     return 1;
   GeozlGpuFrame frames[2] = {batch.frames[0], batch.frames[0]};
   frames[0].decodedBytes = 600 * 1024;
@@ -696,8 +696,8 @@ static int check_batch_limit(GeozlGpu *gpu) {
 // their samples keep what an earlier call wrote and the others decode.
 static int check_frame_status(GeozlGpu *gpu, size_t bytes) {
   static const char *const recipes[] = {
-      "planar>zigzag>pfor", "id>pfor", "planar>zigzag>lanes", "id>lanes",
-      "planar>zigzag>zstd", "planar>zigzag>lanes"};
+      "planar_zigzag_pfor", "pfor", "planar_zigzag_lanes", "lanes",
+      "planar>zigzag>zstd", "planar_zigzag_lanes"};
   static const Shape kinds[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513},
                                 {1, 64, 64},  {1, 64, 64}, {4, 8, 8}};
   enum { KINDS = sizeof(kinds) / sizeof(kinds[0]), FRAMES = 4 * KINDS };
@@ -781,7 +781,7 @@ done:
 // byte either decodes or marks its frame, and never fails a call with status.
 // status may also be the forceHost array.
 static int check_planner_status(void) {
-  static const char *const recipes[] = {"id>lanes", "planar>zigzag>lanes"};
+  static const char *const recipes[] = {"lanes", "planar_zigzag_lanes"};
   const Shape shape = {2, 16, 64};
   char error[512];
   GeozlGpu *gpu =
@@ -845,7 +845,7 @@ static int check_planner_status(void) {
 // Check direct output, PivCo scratch, misaligned targets and overlapping copies.
 static int check_direct(GeozlGpu *gpu, size_t bytes) {
   static const char *const recipes[] = {
-      "planar>zigzag>pfor", "id>pfor", "planar>zigzag>lanes"};
+      "planar_zigzag_pfor", "pfor", "planar_zigzag_lanes"};
   const Shape shape = {2, 64, 64};
   for (size_t mix = 0; mix < 3; ++mix) {
     Batch batch = {0};
@@ -993,8 +993,8 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
   static const Shape growing[WAVES] = {{1, 16, 32},  {2, 7, 513},
                                        {1, 64, 64},  {3, 20, 300},
                                        {1, 256, 512}, {2, 64, 513}};
-  static const char *const recipes[] = {"planar>zigzag>pfor",
-                                        "planar>zigzag>lanes"};
+  static const char *const recipes[] = {"planar_zigzag_pfor",
+                                        "planar_zigzag_lanes"};
   Batch batches[WAVES];
   memset(batches, 0, sizeof(batches));
   size_t offsets[WAVES + 1] = {0};

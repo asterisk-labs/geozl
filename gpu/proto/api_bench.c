@@ -141,7 +141,7 @@ static size_t parse_sizes(const char *text, size_t *sizes, size_t cap) {
 
 int main(int argc, char **argv) {
   const char *input = arg(argc, argv, "--input", "synthetic");
-  const char *recipe = arg(argc, argv, "--recipe", "planar>zigzag>pfor");
+  const char *recipe = arg(argc, argv, "--recipe", "planar_zigzag_pfor");
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "24"));
   const size_t bands = (size_t)atol(arg(argc, argv, "--bands", "4"));
   const size_t side = (size_t)atol(arg(argc, argv, "--side", "1056"));

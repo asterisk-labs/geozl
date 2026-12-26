@@ -385,7 +385,7 @@ static void nodata_modes_need_their_dtype(void) {
     for (int k = 0; k < 2; ++k) {
       geozl_2d_graph *g = (geozl_2d_graph *)any;
       const int rc = geozl_2d_graph_open_c(
-          &g, "planar>zigzag>pfor", W, 1, recipes[k], d, GEOZL_NODATA_NAN, 0,
+          &g, "planar_zigzag_pfor", W, 1, recipes[k], d, GEOZL_NODATA_NAN, 0,
           any, N, geozl_dtype_width(d), err, sizeof err);
       REFUSED(rc, err, "NaN nodata needs a float dtype");
       CHECK(g == NULL);
@@ -505,11 +505,11 @@ static void an_empty_tile_needs_no_pointer(void) {
   const char *recipes[2] = {NULL, "LOG:MAX_ERROR=1%"};
   for (int k = 0; k < 2; ++k) {
     size_t na = 99, nb = 99;
-    const int ra = geozl_2d_compress_c("planar>zigzag>pfor", 4, 1, recipes[k],
+    const int ra = geozl_2d_compress_c("planar_zigzag_pfor", 4, 1, recipes[k],
                                        GEOZL_DT_U16, GEOZL_NODATA_NONE, 0,
                                        NULL, 0, 2, a, sizeof a, &na, err,
                                        sizeof err);
-    const int rb = geozl_2d_compress_c("planar>zigzag>pfor", 4, 1, recipes[k],
+    const int rb = geozl_2d_compress_c("planar_zigzag_pfor", 4, 1, recipes[k],
                                        GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, any,
                                        0, 2, b, sizeof b, &nb, err, sizeof err);
     CHECK(ra == 0 && rb == 0);
@@ -521,7 +521,7 @@ static void an_empty_tile_needs_no_pointer(void) {
   }
 
   geozl_2d_graph *g = NULL;
-  CHECK(geozl_2d_graph_open_c(&g, "planar>zigzag>pfor", 4, 1, NULL,
+  CHECK(geozl_2d_graph_open_c(&g, "planar_zigzag_pfor", 4, 1, NULL,
                               GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, NULL, 0, 2,
                               err, sizeof err) == 0);
   size_t n = 99;
@@ -580,7 +580,7 @@ static void a_partial_row_is_refused(void) {
   const uint32_t widths[3] = {0, 1000, 10};
   for (int k = 0; k < 3; ++k) {
     size_t n = 0;
-    CHECK(geozl_2d_compress_c("planar>zigzag>pfor", widths[k], 1, NULL,
+    CHECK(geozl_2d_compress_c("planar_zigzag_pfor", widths[k], 1, NULL,
                               GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, src, 100, 2,
                               frame, sizeof frame, &n, err, sizeof err) == 0);
   }
@@ -603,7 +603,7 @@ static void openzl_messages_are_one_line(void) {
   static unsigned char frame[1 << 15], bad[1 << 15];
   char err[256];
   size_t n = 0;
-  CHECK(geozl_2d_compress_c("planar>zigzag>pfor", 64, 1, NULL, GEOZL_DT_U16,
+  CHECK(geozl_2d_compress_c("planar_zigzag_pfor", 64, 1, NULL, GEOZL_DT_U16,
                             GEOZL_NODATA_NONE, 0, src, 64 * 64, 2, frame,
                             sizeof frame, &n, err, sizeof err) == 0);
   size_t got = 99;
@@ -719,7 +719,7 @@ static void kept_contexts_read_empty_streams(void) {
 
 // Exercise buffer reuse across separate and fused codecs.
 static const char *const KEPT[3] = {
-    "planar>zigzag>entropy", "planar>zigzag>pfor", "planar>zigzag>lanes"};
+    "planar>zigzag>entropy", "planar_zigzag_pfor", "planar_zigzag_lanes"};
 static unsigned char keptFrame[3][3 * sizeof src];
 static size_t keptSize[3];
 

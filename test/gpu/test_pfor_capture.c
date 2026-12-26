@@ -169,7 +169,7 @@ int main(void) {
 
   char error[512];
   geozl_2d_graph *graph = NULL;
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>pfor", width, planes, NULL,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes, NULL,
                             GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, input, count,
                             sizeof(input[0]), error, sizeof(error)) != 0) {
     fprintf(stderr, "test_pfor_capture: %s\n", error);
@@ -216,21 +216,21 @@ int main(void) {
     return fail("captured inputs are incomplete");
 
   geozl_2d_graph *idGraph = NULL;
-  if (geozl_2d_graph_open_c(&idGraph, "id>pfor", width, planes, NULL,
+  if (geozl_2d_graph_open_c(&idGraph, "pfor", width, planes, NULL,
                             GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, input, count,
                             sizeof(input[0]), error, sizeof(error)) != 0)
-    return fail("could not build id>pfor");
+    return fail("could not build pfor");
   if (geozl_2d_compress_graph_c(idGraph, input, count, frame, frameCapacity,
                                 &frameSize, error, sizeof(error)) != 0) {
     geozl_2d_graph_close_c(idGraph);
-    return fail("could not compress id>pfor");
+    return fail("could not compress pfor");
   }
   geozl_2d_graph_close_c(idGraph);
   if (pfor_capture_frame(&capture, &captured, output, sizeof(output), frame,
                          frameSize) != PFOR_CAPTURE_CODEC ||
       captured.kind != PFOR_CAPTURE_KIND_ID ||
       captured.headerSize != PFOR_HEADER_SIZE)
-    return fail("id>pfor was not captured");
+    return fail("pfor was not captured");
 
   PforCapture small;
   if (pfor_capture_init(&small, payload, 16) != 0)
@@ -244,15 +244,15 @@ int main(void) {
 
   geozl_2d_graph *lanesGraph = NULL;
   size_t lanesSize = 0;
-  if (geozl_2d_graph_open_c(&lanesGraph, "planar>zigzag>lanes", width, planes,
+  if (geozl_2d_graph_open_c(&lanesGraph, "planar_zigzag_lanes", width, planes,
                             NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, input,
                             count, sizeof(input[0]), error, sizeof(error)) != 0)
-    return fail("could not build planar>zigzag>lanes");
+    return fail("could not build planar_zigzag_lanes");
   if (geozl_2d_compress_graph_c(lanesGraph, input, count, inconsistentFrame,
                                 frameCapacity, &lanesSize, error,
                                 sizeof(error)) != 0) {
     geozl_2d_graph_close_c(lanesGraph);
-    return fail("could not compress planar>zigzag>lanes");
+    return fail("could not compress planar_zigzag_lanes");
   }
   geozl_2d_graph_close_c(lanesGraph);
   if (pfor_capture_frame(&capture, &captured, output, sizeof(output),

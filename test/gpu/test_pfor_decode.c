@@ -38,7 +38,7 @@ static int check_wrapped_frame(GeozlPforGpuDecoder *decoder, const void *input,
   char error[512];
   geozl_2d_graph *graph = NULL;
   const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>pfor", width, planes,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes,
                             "LINEAR:MAX_ERROR=2", dtype, GEOZL_NODATA_NONE, 0,
                             input, elements, elementBytes, error,
                             sizeof(error)) != 0)
@@ -105,7 +105,7 @@ check_raw_fallback(GeozlPforGpuDecoder *decoder, const void *compressedFrame,
   char error[512] = {0};
   geozl_2d_graph *graph = NULL;
   const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>pfor", rawElements, 1, NULL,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", rawElements, 1, NULL,
                             dtype, GEOZL_NODATA_NONE, 0, raw, rawElements,
                             elementBytes, error, sizeof(error)) != 0)
     return 1;
@@ -181,7 +181,7 @@ static int check_id_pfor(GeozlPforGpuDecoder *decoder, size_t elementBytes,
   char error[512] = {0};
   geozl_2d_graph *graph = NULL;
   const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "id>pfor", count, 1, NULL, dtype,
+  if (geozl_2d_graph_open_c(&graph, "pfor", count, 1, NULL, dtype,
                             GEOZL_NODATA_NONE, 0, input, count, elementBytes,
                             error, sizeof(error)) != 0) {
     free(input);
@@ -217,7 +217,7 @@ static int check_id_pfor(GeozlPforGpuDecoder *decoder, size_t elementBytes,
       memcmp(output + bytes, planarOutput, planarOutputSize) != 0 ||
       memcmp(output + bytes + planarOutputSize, input, bytes) != 0;
   if (failed)
-    fprintf(stderr, "test_pfor_decode: id>pfor: %s\n",
+    fprintf(stderr, "test_pfor_decode: pfor: %s\n",
             error[0] ? error : "GPU output mismatch");
   geozl_gpu_memory_destroy(memory);
   free(output);
@@ -250,7 +250,7 @@ static int run_case(const char *modulePath, size_t elementBytes, size_t width,
   char error[512];
   geozl_2d_graph *graph = NULL;
   const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>pfor", width, planes, NULL,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes, NULL,
                             dtype, GEOZL_NODATA_NONE, 0, input, elements,
                             elementBytes, error, sizeof(error)) != 0) {
     fprintf(stderr, "test_pfor_decode: %s\n", error);
@@ -336,7 +336,7 @@ static int run_case(const char *modulePath, size_t elementBytes, size_t width,
             acceptedWrapped   ? "accepted a wrapped PFOR frame"
             : corruptAccepted ? "a corrupt frame was not reported as one"
             : rawFailed       ? "raw frame fallback failed"
-            : idFailed        ? "id>pfor failed"
+            : idFailed        ? "pfor failed"
                               : error);
     geozl_gpu_memory_destroy(memory);
     free(storage);

@@ -213,7 +213,7 @@ int main(void) {
 
   char error[512];
   geozl_2d_graph *graph = NULL;
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>lanes", width,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_lanes", width,
                             planes, NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, 0,
                             input, count, sizeof(input[0]), error,
                             sizeof(error)) != 0) {
@@ -271,7 +271,7 @@ int main(void) {
 
   pivco_capture_destroy(&capture);
 
-  if (geozl_2d_graph_open_c(&graph, "planar>zigzag>lanes", width,
+  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_lanes", width,
                             planes, "LINEAR:MAX_ERROR=2", GEOZL_DT_U16,
                             GEOZL_NODATA_NONE, 0, input, count,
                             sizeof(input[0]), error, sizeof(error)) != 0) {
@@ -292,7 +292,7 @@ int main(void) {
     return fail("wrapped frame did not fall back");
   pivco_capture_destroy(&capture);
 
-  if (check_lanes_codec("id>lanes", PIVCO_CAPTURE_CODEC) != 0 ||
+  if (check_lanes_codec("lanes", PIVCO_CAPTURE_CODEC) != 0 ||
       check_lanes_codec("delta_w>zigzag>lanes", PIVCO_CAPTURE_FALLBACK) != 0)
     return 1;
 

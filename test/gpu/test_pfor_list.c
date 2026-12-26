@@ -235,7 +235,7 @@ static int check_chunks(GeozlGpuProgram *program, size_t elementBytes,
   return 0;
 }
 
-// Each forged id>pfor block follows a valid frame. The planner rejects it
+// Each forged pfor block follows a valid frame. The planner rejects it
 // before a kernel reads it and names frame 1.
 static int check_host_rejection(size_t elementBytes) {
   enum { valid = 2 + 32 };
