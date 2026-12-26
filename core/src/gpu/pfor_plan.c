@@ -1,5 +1,5 @@
+#include "common/popcount.h"
 #include "pfor_plan.h"
-#include "popcount.h"
 
 #include "codecs/pfor/pfor_check.h"
 #include "codecs/pfor/planar_zigzag_pfor_layout.h"
