@@ -3,7 +3,7 @@
 #ifndef GEOZL_COMMON_RECIPE_PARSE_H
 #define GEOZL_COMMON_RECIPE_PARSE_H
 
-#include "common/printf_attr.h"
+#include "printf_attr.h"
 
 #include <errno.h>
 #include <float.h>

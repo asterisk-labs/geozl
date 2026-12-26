@@ -6,9 +6,9 @@
 // is the whole binding of delta_n, planar, average and med, whose codec header
 // is a uint32 width and, above one plane, a uint32 plane count.
 
-#include "common/endian.h"
-#include "common/graph_num1to1.h"
-#include "common/raster.h"
+#include "endian.h"
+#include "graph_num1to1.h"
+#include "raster.h"
 
 #include "openzl/zl_ctransform.h"
 #include "openzl/zl_data.h"
