@@ -96,7 +96,7 @@ const bytes = new Uint8Array(tile.buffer);
 
 const geozl = await createGeoZL();
 const frame = geozl.compress(bytes, {
-  method: 'planar&gt;zigzag&gt;pfor', width: 256, dtype: DType.U16,
+  method: 'planar_zigzag_pfor', width: 256, dtype: DType.U16,
 });
 const back = new Uint16Array(
   geozl.decompress(frame, {maxOutputSize: bytes.length}).buffer);</code></pre>
@@ -117,7 +117,7 @@ const back = new Uint16Array(
 <pre><code class="sig language-ts">geozl.compress(data: Uint8Array, options: CompressOptions): Uint8Array</code></pre>
       <p>Builds the graph for a recipe and compresses <code>data</code> with it in one call, as <a href="api-c.html#c-2d"><code>geozl_2d_compress_c</code></a> does. <code>data</code> holds little-endian samples of <code>dtype</code>, and its length must be a nonzero multiple of the sample width that splits into whole rows.</p>
       <table class="spec">
-        <tr><th>method</th><td>A recipe such as <code>"planar&gt;zigzag&gt;pfor"</code>. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
+        <tr><th>method</th><td>A recipe such as <code>"planar_zigzag_pfor"</code>. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
         <tr><th>width</th><td>Row length in samples.</td></tr>
         <tr><th>planes</th><td>Stacked images predicted independently. Defaults to 1.</td></tr>
         <tr><th>dtype</th><td>A <a href="#constants"><code>DType</code></a> value.</td></tr>
@@ -126,7 +126,7 @@ const back = new Uint16Array(
         <tr><th>nodataBits</th><td>The sentinel's bit pattern at the sample width, a number or bigint, read in <code>VALUE</code> mode. For an int16 sentinel of -9999 pass <code>0xD8F1</code>.</td></tr>
       </table>
 <pre><code class="language-ts">const lossy = geozl.compress(bytes, {
-  method: 'planar&gt;zigzag&gt;pfor', width: 256, dtype: DType.U16,
+  method: 'planar_zigzag_pfor', width: 256, dtype: DType.U16,
   error: 'LINEAR:MAX_ERROR=2',
 });</code></pre>
 

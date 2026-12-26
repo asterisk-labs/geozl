@@ -15,7 +15,7 @@ decode with OpenZL into host staging.
 
 The host then checks the captured metadata and makes a plan for the kernels.
 It prepares block tasks for plain PFOR and lane and tree tasks for PivCo. For
-`planar>zigzag>pfor`, it lays out strips and leaves block checks to the GPU.
+`planar_zigzag_pfor`, it lays out strips and leaves block checks to the GPU.
 After the runtime uploads payloads and task data as needed, the decoder
 kernels produce samples in device memory. The `place` kernel then copies the
 requested rectangles from device output or staged host output into the

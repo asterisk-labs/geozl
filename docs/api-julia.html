@@ -99,7 +99,7 @@ back = GeoZL.decompress(UInt16, frame, size(tile)...)
 back == tile                                 # true</code></pre>
 
       <h2 class="part" id="functions">Functions</h2>
-      <p>The module exports only <code>GeoZLError</code>, so call the functions as <code>GeoZL.graph</code> and so on. Bad arguments throw <code>ArgumentError</code>. So does a request the library refuses as invalid, with ZL error code 21 or 30, such as an unknown recipe or a lossy tile outside its graph's domain. Any other refusal, such as a corrupt frame, throws <a href="#types"><code>GeoZLError</code></a>. A library message starts with the call, as in <code>GeoZL.compress failed (method = "planar&gt;zigzag&gt;pfor")</code>, and ends with the ZL error code.</p>
+      <p>The module exports only <code>GeoZLError</code>, so call the functions as <code>GeoZL.graph</code> and so on. Bad arguments throw <code>ArgumentError</code>. So does a request the library refuses as invalid, with ZL error code 21 or 30, such as an unknown recipe or a lossy tile outside its graph's domain. Any other refusal, such as a corrupt frame, throws <a href="#types"><code>GeoZLError</code></a>. A library message starts with the call, as in <code>GeoZL.compress failed (method = "planar_zigzag_pfor")</code>, and ends with the ZL error code.</p>
 
       <h3 id="profile">profile</h3>
 <pre><code class="sig language-julia">GeoZL.profile(x; prior="planar", width=nothing, planes=nothing,
@@ -121,14 +121,14 @@ rows[1].graph                                # "med&gt;zigzag&gt;zstd"</code></p
       <p>Builds a reusable graph for one recipe. The graph fixes the element type and the geometry of every tile compressed with it.</p>
       <table class="spec">
         <tr><th>x</th><td>An array of <code>UInt8</code> to <code>UInt64</code>, <code>Int8</code> to <code>Int64</code>, <code>Float16</code>, <code>Float32</code> or <code>Float64</code>, possibly with <code>missing</code>. A lossless graph also takes any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such as <code>Bool</code> or <code>Char</code>, and a <code>Complex</code> of one. A struct is refused, since it may hold padding. For a lossy graph it fixes the domain later tiles are checked against.</td></tr>
-        <tr><th>method</th><td>A recipe as <code>profile</code> spells it, such as <code>"planar&gt;zigzag&gt;pfor"</code>, without a NUL character. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
+        <tr><th>method</th><td>A recipe as <code>profile</code> spells it, such as <code>"planar_zigzag_pfor"</code>, without a NUL character. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
         <tr><th>width</th><td>Row length in samples, an integer from 1 to 4294967295. Defaults to <code>size(x, 1)</code> and is required for a vector.</td></tr>
         <tr><th>planes</th><td>Stacked images predicted independently, an integer from 1 to 4294967295. Defaults to the last dimension of an array with three or more, otherwise 1.</td></tr>
         <tr><th>error</th><td><code>nothing</code> or <code>0</code> for lossless, a number for an absolute bound, <code>"1%"</code> for a relative bound, or a full <code>LINEAR</code>, <code>LOG</code> or <code>SQRT</code> recipe, as in <a href="api-python.html#error">Python</a>. A float is written as Python writes it, so <code>2.0</code> gives <code>"LINEAR:MAX_ERROR=2.0"</code> and <code>1e20</code> gives <code>"LINEAR:MAX_ERROR=1e+20"</code>. A lossy graph needs one of the eleven <code>Sample</code> types.</td></tr>
         <tr><th>nodata</th><td>A sentinel, one real number or NaN but not a <code>Bool</code>. <code>missing</code> values in <code>x</code> are stored as it. NaN holes in a float raster are found without it. An integer raster cannot use NaN, a <code>Float16</code> raster takes only NaN, and other elements than the eleven <code>Sample</code> types take none.</td></tr>
       </table>
       <p>Returns a <a href="#types"><code>Graph{T}</code></a> for the element type <code>T</code> of <code>x</code>.</p>
-<pre><code class="language-julia">g = GeoZL.graph(tile, "planar&gt;zigzag&gt;pfor"; error = 2)
+<pre><code class="language-julia">g = GeoZL.graph(tile, "planar_zigzag_pfor"; error = 2)
 g.error                                      # "LINEAR:MAX_ERROR=2"
 g.dtype, eltype(g)                           # ("uint16", UInt16)</code></pre>
 
@@ -158,7 +158,7 @@ GeoZL.decompress(T, frame, dims...; nodata=nothing, verify=true,
 
       <h3 id="types">Types</h3>
       <table class="spec">
-        <tr><th>Graph</th><td>What <code>graph</code> returns, a <code>Graph{T}</code> for samples of type <code>T</code>, which <code>eltype(g)</code> returns. Its fields are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, the name of <code>T</code> such as <code>"uint16"</code>, <code>itemsize</code>, its bytes per sample, <code>error</code> and <code>nodata</code>. It prints as <code>GeoZL.Graph(planar&gt;zigzag&gt;pfor, uint16, row width 256, 1 plane, lossless)</code>. It holds native state and is not thread safe, so build one per task.</td></tr>
+        <tr><th>Graph</th><td>What <code>graph</code> returns, a <code>Graph{T}</code> for samples of type <code>T</code>, which <code>eltype(g)</code> returns. Its fields are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, the name of <code>T</code> such as <code>"uint16"</code>, <code>itemsize</code>, its bytes per sample, <code>error</code> and <code>nodata</code>. It prints as <code>GeoZL.Graph(planar_zigzag_pfor, uint16, row width 256, 1 plane, lossless)</code>. It holds native state and is not thread safe, so build one per task.</td></tr>
         <tr><th>Profile</th><td>What <code>profile</code> returns, a vector of named tuples with the fields <code>graph</code>, <code>bytes</code>, <code>ratio</code>, <code>encode_mbps</code>, <code>decode_mbps</code> and <code>shannon_pct</code>. It also keeps <code>dims</code>, <code>dtype</code>, the element type's name, <code>raw_bytes</code>, <code>width</code>, <code>planes</code>, <code>prior</code>, <code>reps</code> and <code>error</code>.</td></tr>
         <tr><th>Sample</th><td>The union of the eleven element types lossy graphs and sentinels take.</td></tr>
         <tr><th>GeoZLError</th><td><code>GeoZLError(code, message)</code>, thrown when the library refuses a tile or a frame other than as an invalid request. <code>code</code> is the ZL error code as an <code>Int</code>, or <code>nothing</code> when the refusal has none, and <code>message</code> carries the library's text.</td></tr>

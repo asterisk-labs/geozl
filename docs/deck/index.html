@@ -358,12 +358,12 @@
         </svg>
         <div class="ln-code">
           <div class="ln-tabs" role="tablist" aria-label="Language"><button type="button" role="tab" data-lang="C" aria-selected="false">C</button><button type="button" role="tab" data-lang="Python" aria-selected="true">Python</button><button type="button" role="tab" data-lang="R" aria-selected="false">R</button><button type="button" role="tab" data-lang="Julia" aria-selected="false">Julia</button><button type="button" role="tab" data-lang="JavaScript" aria-selected="false">JavaScript</button></div>
-          <pre data-lang="C" hidden><code><span class="tok-fn">geozl_2d_compress_c</span>(<span class="tok-str">"planar&gt;zigzag&gt;pfor"</span>, width, planes, NULL, GEOZL_DT_U16,
-                    GEOZL_NODATA_NONE, <span class="tok-num">0</span>, src, n, <span class="tok-num">2</span>, dst, capacity, &amp;size, err, <span class="tok-kw">sizeof</span> err);</code></pre><pre data-lang="Python"><code>g = geozl.<span class="tok-fn">graph</span>(tile, <span class="tok-str">"planar&gt;zigzag&gt;pfor"</span>)
-frame = geozl.<span class="tok-fn">compress</span>(tile, graph=g)</code></pre><pre data-lang="R" hidden><code>g &lt;- <span class="tok-fn">geozl_graph</span>(tile, <span class="tok-str">"planar&gt;zigzag&gt;pfor"</span>, dtype = <span class="tok-str">"uint16"</span>)
-frame &lt;- <span class="tok-fn">geozl_compress</span>(tile, g)</code></pre><pre data-lang="Julia" hidden><code>g = GeoZL.<span class="tok-fn">graph</span>(tile, <span class="tok-str">"planar&gt;zigzag&gt;pfor"</span>)
+          <pre data-lang="C" hidden><code><span class="tok-fn">geozl_2d_compress_c</span>(<span class="tok-str">"planar_zigzag_pfor"</span>, width, planes, NULL, GEOZL_DT_U16,
+                    GEOZL_NODATA_NONE, <span class="tok-num">0</span>, src, n, <span class="tok-num">2</span>, dst, capacity, &amp;size, err, <span class="tok-kw">sizeof</span> err);</code></pre><pre data-lang="Python"><code>g = geozl.<span class="tok-fn">graph</span>(tile, <span class="tok-str">"planar_zigzag_pfor"</span>)
+frame = geozl.<span class="tok-fn">compress</span>(tile, graph=g)</code></pre><pre data-lang="R" hidden><code>g &lt;- <span class="tok-fn">geozl_graph</span>(tile, <span class="tok-str">"planar_zigzag_pfor"</span>, dtype = <span class="tok-str">"uint16"</span>)
+frame &lt;- <span class="tok-fn">geozl_compress</span>(tile, g)</code></pre><pre data-lang="Julia" hidden><code>g = GeoZL.<span class="tok-fn">graph</span>(tile, <span class="tok-str">"planar_zigzag_pfor"</span>)
 frame = GeoZL.<span class="tok-fn">compress</span>(tile, g)</code></pre><pre data-lang="JavaScript" hidden><code>const geozl = <span class="tok-kw">await</span> <span class="tok-fn">createGeoZL</span>();
-frame = geozl.<span class="tok-fn">compress</span>(bytes, {method: <span class="tok-str">'planar&gt;zigzag&gt;pfor'</span>, width: <span class="tok-num">256</span>, dtype: DType.U16});</code></pre>
+frame = geozl.<span class="tok-fn">compress</span>(bytes, {method: <span class="tok-str">'planar_zigzag_pfor'</span>, width: <span class="tok-num">256</span>, dtype: DType.U16});</code></pre>
         </div>
       </div>
     </section>
@@ -584,7 +584,7 @@ frame = geozl.<span class="tok-fn">compress</span>(bytes, {method: <span class="
       };
       var LOOP = kw('for') + ' frame ' + kw('in') + ' frames:\n' +
         '    recipe = ' + str('"med&gt;zigzag&gt;entropy"') + ' ' + kw('if') + ' frame.row == ' + num('0') + ' \\\n' +
-        '        ' + kw('else') + ' ' + str('"planar&gt;zigzag&gt;pfor"') + '\n' +
+        '        ' + kw('else') + ' ' + str('"planar_zigzag_pfor"') + '\n' +
         '    graph = rumi.geozl.' + fn('graph') + '(frame.data, recipe)\n' +
         '    frame.compressed = rumi.geozl.' + fn('compress') + '(frame.data, graph)';
       var LOOP_SHORT = kw('for') + ' frame ' + kw('in') + ' frames:\n    ...  ' + com('# compressed as above, each with its recipe');

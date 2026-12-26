@@ -180,7 +180,7 @@ frame = GeoZL.compress(holes, g)
           <img src="assets/svg/codecs-light/pfor.svg?v=3" alt="pfor packs a block of 256 values at the bit width the block needs and patches the values that overflow it" loading="lazy">
           <figcaption>each block packed at its own width, with the values that overflow it patched</figcaption>
         </figure>
-        <p>Use it after any predictor, as in <code>med&gt;zigzag&gt;pfor</code>. After planar, the recipe <code>planar&gt;zigzag&gt;pfor</code> runs the <a href="fused.html#planar_zigzag_pfor">fused codec</a> instead. On skewed data, an entropy coder or PivCo does better. It also decodes on the GPU. <a href="pfor.html">How PFOR works</a> walks through the format.</p>
+        <p>The <code>pfor</code> recipe writes this codec alone. A graph such as <code>med&gt;zigzag&gt;pfor</code> uses it after other codecs and decodes on the CPU. <code>planar_zigzag_pfor</code> writes the <a href="fused.html#planar_zigzag_pfor">fused codec</a> instead. Both single-codec forms can decode on the GPU. On skewed data, an entropy coder or PivCo does better. <a href="pfor.html">How PFOR works</a> walks through the format.</p>
         <table class="spec">
           <tr><th>ctid</th><td>0x72D70D</td></tr>
           <tr><th>header</th><td>uint64 count &middot; uint8 element width</td></tr>
@@ -221,7 +221,7 @@ frame = GeoZL.compress(tile, g)
           <img src="assets/svg/codecs-light/lanes.svg" alt="Numeric values split into byte lanes, each sent to PivCo Huffman or PFOR" loading="lazy">
           <figcaption>one lane per byte of the element, each with its own coder</figcaption>
         </figure>
-        <p>Use <code>id&gt;lanes</code> on skewed data that is not smooth, such as class maps or quality flags. Frames that use PivCo need a reader built on OpenZL 0.3 or later. It also decodes on the GPU. <a href="pivco.html">How PivCo works</a> follows a lane to the GPU kernel.</p>
+        <p>Use <code>lanes</code> on skewed data that is not smooth, such as class maps or quality flags. Frames that use PivCo need a reader built on OpenZL 0.3 or later. It also decodes on the GPU. <a href="pivco.html">How PivCo works</a> follows a lane to the GPU kernel.</p>
         <table class="spec">
           <tr><th>ctid</th><td>0x72D713</td></tr>
           <tr><th>header</th><td>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; PivCo block size<br>+ per lane uint8 mode, uint16 weights, uint32 payload</td></tr>
@@ -240,15 +240,15 @@ for (i = 0; i &lt; n; i++) {
   for (k = 0; k &lt; sizeof(T); k++) o[i] |= (T)lane[k][i] &lt;&lt; (8 * k);
 }</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "id&gt;lanes")
+<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "lanes")
 frame = geozl.compress(tile, graph=g)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "id&gt;lanes", dtype = "int16")
+<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "lanes", dtype = "int16")
 frame &lt;- geozl_compress(tile, g)
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "id&gt;lanes")
+<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "lanes")
 frame = GeoZL.compress(tile, g)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>

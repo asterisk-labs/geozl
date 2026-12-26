@@ -109,7 +109,7 @@
       <p>Builds a reusable compression graph for one recipe. The graph owns one compression context, so threads that share a graph take turns on it. Build one per thread to compress in parallel. Fork only while no thread is compressing with it, since the child inherits the lock as it was.</p>
       <table class="spec">
         <tr><th>raster</th><td>A representative tile. It fixes the dtype and, for a lossy budget, the domain later tiles must stay inside. Build it from data spanning the product.</td></tr>
-        <tr><th>method</th><td>A recipe as <code>profile</code> spells it, <code>&lt;predictor&gt;&gt;zigzag&gt;&lt;terminal&gt;</code>, <code>delta_1d&gt;&lt;terminal&gt;</code> or <code>id&gt;&lt;terminal&gt;</code>. The predictors are <code>delta_w</code>, <code>delta_n</code>, <code>planar</code>, <code>med</code>, <code>average</code> and <code>wp_static</code>. The terminals are <code>entropy</code>, <code>field_lz</code>, <code>zstd</code>, <code>categorical</code>, <code>transpose&gt;entropy</code>, <code>transpose&gt;zstd</code>, <code>pfor</code>, <code>lanes</code> and <code>sparse</code>. A <code>tokenize&gt;</code> prefix runs the recipe on indices into a table sorted by unsigned bit pattern. It suits lossless data with few distinct values. <code>graph</code> refuses the <code>transpose</code> terminals and, on 4- or 8-byte data, <code>entropy</code> and <code>categorical</code>. <code>profile</code> does not try it.</td></tr>
+        <tr><th>method</th><td>A recipe as <code>profile</code> spells it. The four single-codec names are <code>pfor</code>, <code>lanes</code>, <code>planar_zigzag_pfor</code> and <code>planar_zigzag_lanes</code>. Graph recipes read <code>&lt;predictor&gt;&gt;zigzag&gt;&lt;terminal&gt;</code>, <code>delta_1d&gt;&lt;terminal&gt;</code> or <code>id&gt;&lt;terminal&gt;</code>. The predictors are <code>delta_w</code>, <code>delta_n</code>, <code>planar</code>, <code>med</code>, <code>average</code> and <code>wp_static</code>. The terminals are <code>entropy</code>, <code>field_lz</code>, <code>zstd</code>, <code>categorical</code>, <code>transpose&gt;entropy</code>, <code>transpose&gt;zstd</code>, <code>pfor</code>, <code>lanes</code> and <code>sparse</code>. With <code>id</code> or <code>planar</code>, the <code>pfor</code> and <code>lanes</code> terminals are the four single codecs. An arrow marks a graph, which decodes on the CPU. A <code>tokenize&gt;</code> prefix runs the recipe on indices into a table sorted by unsigned bit pattern. It suits lossless data with few distinct values. <code>graph</code> refuses the <code>transpose</code> terminals and, on 4- or 8-byte data, <code>entropy</code> and <code>categorical</code>. <code>profile</code> does not try it.</td></tr>
         <tr><th>width, planes</th><td>As in <code>profile</code>. Row predictors reset at each plane. Pass <code>width=Y*X, planes=1</code> to predict across bands.</td></tr>
         <tr><th>error</th><td>See <a href="#error">error budgets</a>.</td></tr>
         <tr><th>nodata</th><td>A sentinel to mask, one number read at the raster dtype. NaN marks every NaN of a float raster. Without it a float raster that holds NaNs gets a NaN mask.</td></tr>
@@ -122,7 +122,7 @@ import geozl
 y, x = np.mgrid[0:256, 0:256]
 tile = (1000 + 3 * x + 2 * y).astype(np.uint16)
 
-g = geozl.graph(tile, "planar&gt;zigzag&gt;pfor", error=2)
+g = geozl.graph(tile, "planar_zigzag_pfor", error=2)
 g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
 
       <h3 id="compress">compress</h3>
@@ -185,8 +185,8 @@ geozl.coeffs(frame)                         # ((1, 2, 3), (4,))</code></pre>
       <p>The type <code>geozl.graph</code> returns. It is exported for <code>isinstance</code> checks and annotations, and calling it raises <code>TypeError</code>.</p>
       <p>Its attributes are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, <code>itemsize</code>, <code>error</code>, the normalized recipe or <code>None</code>, and <code>nodata</code>. Its repr shows the method, the dtype, the row width, the planes and the recipe.</p>
       <p>A graph holds native state. Pickling or copying one raises <code>TypeError</code>, so a process pool builds one graph per worker from the same raster and recipe.</p>
-<pre><code class="language-python">geozl.graph(tile, "planar&gt;zigzag&gt;pfor")
-# &lt;geozl.Graph planar&gt;zigzag&gt;pfor, uint16, row width 256, 1 plane, lossless&gt;</code></pre>
+<pre><code class="language-python">geozl.graph(tile, "planar_zigzag_pfor")
+# &lt;geozl.Graph planar_zigzag_pfor, uint16, row width 256, 1 plane, lossless&gt;</code></pre>
 
       <h3 id="profileresults">ProfileResults</h3>
       <p>The type <code>geozl.profile</code> returns. It is exported for <code>isinstance</code> checks and annotations, and calling it raises <code>TypeError</code>.</p>
@@ -277,7 +277,7 @@ geozl.lossy.Noise.recipe(max_error) -&gt; str</code></pre>
 <pre><code class="language-python">rng = np.random.default_rng(0)
 counts = rng.poisson(100, (256, 256)).astype(np.uint16)
 noise = geozl.lossy.fit_noise(counts)
-g = geozl.graph(counts, "planar&gt;zigzag&gt;pfor", error=noise.recipe(2))</code></pre>
+g = geozl.graph(counts, "planar_zigzag_pfor", error=noise.recipe(2))</code></pre>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="api.html"><span>Previous</span>Overview</a>

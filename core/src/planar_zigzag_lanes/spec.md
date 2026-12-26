@@ -7,8 +7,8 @@ fixed-width or bitmap layout, so a GPU can decode the whole codec.
 
 ## Selection
 
-`planar>zigzag>lanes` selects this codec for one-, two-, four- and eight-byte
-elements. The lanes' weights go to OpenZL's `entropy`
+`geozl.graph(tile, "planar_zigzag_lanes")` writes this codec for one-, two-,
+four- and eight-byte elements. The lanes' weights go to OpenZL's `entropy`
 graph and the payloads to `store`.
 
 ## Inputs
@@ -71,9 +71,3 @@ a decoder reads whichever mode the header names.
 ## Output
 
 One numeric stream of `n` elements of width `W`.
-
-## Relation to the other codecs
-
-Both recipe spellings above use this codec. The one-byte spelling omits
-`transpose` because splitting a byte into one lane changes nothing. Both lane
-modes have GPU decoders.

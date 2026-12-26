@@ -125,7 +125,7 @@ rows$graph[[1]]                              # "med&gt;zigzag&gt;zstd"</code></p
       <p>Builds a reusable graph for one recipe. The graph fixes the recipe, the storage type and the geometry of every tile compressed with it.</p>
       <table class="spec">
         <tr><th>x</th><td>A double, integer or raw vector or array. For a bounded-error graph it fixes the domain later tiles are checked against, so use data spanning the product.</td></tr>
-        <tr><th>method</th><td>A recipe as <code>geozl_profile</code> spells it, such as <code>"planar&gt;zigzag&gt;pfor"</code>. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
+        <tr><th>method</th><td>A recipe as <code>geozl_profile</code> spells it, such as <code>"planar_zigzag_pfor"</code>. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
         <tr><th>width</th><td>Row length in samples, at least 1. Defaults to <code>dim(x)[1]</code>, which is 0 for an empty raster as in Python, and is required for a vector without <code>dim</code>.</td></tr>
         <tr><th>planes</th><td>Stacked images predicted independently. Defaults to the last dimension of an array with three or more, otherwise 1.</td></tr>
         <tr><th>error</th><td><code>NULL</code> or <code>0</code> for lossless, a number for an absolute bound, <code>"1%"</code> for a relative bound, or a full <code>LINEAR</code>, <code>LOG</code> or <code>SQRT</code> recipe, as in <a href="api-python.html#error">Python</a>.</td></tr>
@@ -134,7 +134,7 @@ rows$graph[[1]]                              # "med&gt;zigzag&gt;zstd"</code></p
       </table>
       <p>Returns a <code>geozl_graph</code> with the fields <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, <code>itemsize</code>, <code>error</code> and <code>nodata</code>. It prints them in that order and wraps native state, so it is not thread safe and does not survive saving and reloading.</p>
       <p>Samples are converted to <code>dtype</code> first. Integer types refuse values that are not whole or do not fit, and float types round to nearest. A raw vector is taken as native samples of <code>dtype</code> already.</p>
-<pre><code class="language-r">g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;pfor", error = 2, dtype = "uint16")
+<pre><code class="language-r">g &lt;- geozl_graph(tile, "planar_zigzag_pfor", error = 2, dtype = "uint16")
 g$error                                      # "LINEAR:MAX_ERROR=2"
 g$itemsize                                   # 2</code></pre>
 

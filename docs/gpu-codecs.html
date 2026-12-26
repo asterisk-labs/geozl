@@ -151,9 +151,9 @@
       </figure>
 
       <h2 class="part" id="together">One idea, two shapes</h2>
-      <p>PFOR and PivCo both work in independent blocks, 256 values for PFOR and 32&nbsp;768 symbols of one byte lane for PivCo, so a batch splits into thousands of blocks that all decode at once. In <code>planar&gt;zigzag&gt;pfor</code> the independent piece is a strip of a band of rows, since its prediction restarts at the edges of every strip, and one wave walks the blocks of each strip.</p>
-      <figure class="diagram wide stepper" data-steps="3" data-src="assets/svg/gpu/gwants-blocks-#.svg?v=3">
-        <img class="stepper-view" tabindex="0" src="assets/svg/gpu/gwants-blocks-1.svg?v=3" alt="A batch of three frames, two ending in pfor and one in lanes. The planar&gt;zigzag&gt;pfor frame splits into strips, each up to 16 rows by 1024 columns of blocks, the id&gt;pfor frame into 256-value PFOR blocks, and the lanes frame into a low byte lane of 32 768-symbol PivCo blocks and a high byte lane of byte PFOR blocks. Every strip and every PFOR block gets one wave and every PivCo block a group of four waves, and all of them decode at once.">
+      <p>PFOR and PivCo both work in independent blocks, 256 values for PFOR and 32&nbsp;768 symbols of one byte lane for PivCo, so a batch splits into thousands of blocks that all decode at once. In <code>planar_zigzag_pfor</code> the independent piece is a strip of a band of rows, since its prediction restarts at the edges of every strip, and one wave walks the blocks of each strip.</p>
+      <figure class="diagram wide stepper" data-steps="3" data-src="assets/svg/gpu/gwants-blocks-#.svg?v=4">
+        <img class="stepper-view" tabindex="0" src="assets/svg/gpu/gwants-blocks-1.svg?v=4" alt="A batch of three frames, two ending in pfor and one in lanes. The planar_zigzag_pfor frame splits into strips, each up to 16 rows by 1024 columns of blocks, the pfor frame into 256-value PFOR blocks, and the lanes frame into a low byte lane of 32 768-symbol PivCo blocks and a high byte lane of byte PFOR blocks. Every strip and every PFOR block gets one wave and every PivCo block a group of four waves, and all of them decode at once.">
         <div class="stepper-bar">
           <button type="button" class="stepper-prev" aria-label="Previous step"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
           <ol class="stepper-dots"><li><button type="button" data-go="1" aria-label="Step 1, a batch of three frames"></button></li><li><button type="button" data-go="2" aria-label="Step 2, every frame splits into blocks or strips"></button></li><li><button type="button" data-go="3" aria-label="Step 3, every block or strip gets its waves"></button></li></ol>
@@ -167,7 +167,7 @@
         <tr><th>position</th><td><code>slot × b</code></td><td>count of 1s before you</td></tr>
         <tr><th>block</th><td>256 values</td><td>32 768 symbols per byte lane</td></tr>
         <tr><th>best for</th><td>small residuals that do not repeat</td><td>bytes with a skewed distribution</td></tr>
-        <tr><th>recipes</th><td><code>planar&gt;zigzag&gt;pfor</code>, <code>id&gt;pfor</code></td><td><code>planar&gt;zigzag&gt;lanes</code>, <code>id&gt;lanes</code></td></tr>
+        <tr><th>recipes</th><td><code>planar_zigzag_pfor</code>, <code>pfor</code></td><td><code>planar_zigzag_lanes</code>, <code>lanes</code></td></tr>
       </table>
 
       <h2 class="part" id="cost">Why the lane format is fixed</h2>
