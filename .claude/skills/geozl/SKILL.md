@@ -27,6 +27,9 @@ If it differs, trust the installed source and `CHANGELOG.md` over this file.
 - A recipe string names the pipeline, for example `planar>zigzag>transpose>entropy`.
   The full graph is `[nodata] -> [quantizer] -> [predictor > zigzag] -> terminal`;
   `nodata=` and `error=` add the first two stages, they are never spelled in the string.
+- An arrow means a graph, and its frame decodes on the CPU. `pfor`, `lanes`,
+  `planar_zigzag_pfor` and `planar_zigzag_lanes` are one codec each, and a GPU can
+  decode them unless `nodata=` or `error=` adds another.
 - `profile` measures recipes on a sample, `graph` builds one recipe once (and
   freezes lossy parameters), `compress` runs it per tile, `decompress` returns flat `uint8`.
 
@@ -59,7 +62,7 @@ recipes that fail. Treat these as starting points, not fixed recommendations.
 | Data | Start with |
 | --- | --- |
 | Smooth 1 or 2 byte rasters (DEM, reflectance) | `planar>zigzag>transpose>entropy` (2 bytes) or `planar>zigzag>entropy` |
-| Decode speed matters most | `planar>zigzag>pfor` (fused codec), `delta_1d>pfor` |
+| Decode speed matters most | `planar_zigzag_pfor` (fused codec), `delta_1d>pfor` |
 | 4 or 8 byte ints and floats | `...>transpose>entropy`, `...>transpose>zstd`, `...>zstd`, `...>field_lz`, `...>pfor`, never plain `>entropy` |
 | Masks, classes, land cover (1 or 2 bytes) | `id>categorical` or a predictor plus `categorical` |
 | blosc style baseline to beat | `id>transpose>zstd` |

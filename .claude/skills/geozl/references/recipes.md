@@ -19,11 +19,14 @@ The recipe grammar lives in `core/src/2d/2d.c` (`candidate_name`, `build_candida
 <predictor>>zigzag><terminal>     predictor in delta_w, delta_n, planar, med, average, wp_static
 delta_1d><terminal>               OpenZL integer delta, no zigzag
 id><terminal>                     no predictor
+pfor | lanes | planar_zigzag_pfor | planar_zigzag_lanes    one GeoZL codec
 tokenize><any of the above>       sorted value table first, then the recipe on the indices
 ```
 
 `<terminal>` is one of `entropy`, `field_lz`, `zstd`, `categorical`,
 `transpose>entropy`, `transpose>zstd`, `pfor`, `lanes`, `sparse`.
+With `id` or `planar`, the `pfor` and `lanes` terminals are the four
+single-codec names. An arrow means a graph, which decodes on the CPU.
 
 That gives 72 candidates before width filtering. A 1-byte grid offers 56, a
 2-byte grid 72, and 4- and 8-byte grids 56. Anything else, such as
@@ -79,7 +82,7 @@ bit for bit through their integer representation.
 | `categorical` | one pass counts the dominant value's share: all equal goes to `constant`, above 0.95 to `field_lz`, else `entropy`; the frame records the arm | 1, 2 (refused above at build) | cloud masks sit near 0.97, land cover near 0.50 |
 | `transpose>entropy` | split elements into byte lanes (low byte first), entropy per lane | 2, 4, 8 (refused at 1) | the byte shuffle of blosc |
 | `transpose>zstd` | byte lanes, Zstandard per lane | 2, 4, 8 (refused at 1) | `id>transpose>zstd` is the blosc-style baseline |
-| `lanes` | split elements into byte lanes and code each lane with PivCo Huffman or byte PFOR, whichever is smaller | 1, 2, 4, 8 | writes CTid `0x72D713`, except the fused planar recipe; the layout does not depend on OpenZL selecting FSE, bit-pack or store; writes OpenZL format 27 |
+| `lanes` | split elements into byte lanes and code each lane with PivCo Huffman or byte PFOR, whichever is smaller | 1, 2, 4, 8 | writes CTid `0x72D713`; the layout does not depend on OpenZL selecting FSE, bit-pack or store; writes OpenZL format 27 |
 | `sparse` | `sparse_num` when one value has a strict majority; otherwise `entropy`, or the numeric graph above 2 bytes | 1, 2, 4, 8 | useful for class maps; writes OpenZL format 27 |
 | `pfor` | blocks of 256 packed at the bit width with the smallest estimated size, overflowing values patched as exceptions | 1, 2, 4, 8 | very fast decode; cost grows with residual magnitude, so it pairs well with integer quantizer indices |
 
@@ -95,18 +98,27 @@ bit for bit through their integer representation.
 With the default `prior="planar"` the sweep has 14, 18, 14 and 14 names
 respectively.
 
-## 5. Fused codecs behind recipe names
+The counts include the four single-codec recipes. For GPU decoding, the pfor
+recipes take 1- or 2-byte samples and the lanes recipes take up to 4 bytes.
+Wider samples decode on the CPU.
 
-Two planar recipes write fused codecs that GPUs decode.
+## 5. Single-codec recipes and graphs
 
-| Recipe | Codec actually written |
+Each single-codec recipe writes the codec with the same name. The two planar
+codecs fuse prediction, Zigzag and the terminal.
+
+| Recipe and codec | CTid |
 | --- | --- |
-| `planar>zigzag>pfor` | `planar_zigzag_pfor` (CTid `0x72D710`) into `store`; its own layout of 16-row bands cut into strips |
-| `planar>zigzag>lanes` | `planar_zigzag_lanes` (CTid `0x72D712`) |
-| any non-planar recipe ending in `lanes` | its predictor nodes, then `lanes` (CTid `0x72D713`) |
-| other predictor and Zigzag recipes | predictor node, then OpenZL `zigzag`, then the terminal |
+| `pfor` | `0x72D70D` |
+| `lanes` | `0x72D713` |
+| `planar_zigzag_pfor` | `0x72D710` |
+| `planar_zigzag_lanes` | `0x72D712` |
 
-A reader needs the decoder for each of these CTids (`compatibility.md`).
+`planar_zigzag_pfor` has its own layout of 16-row bands cut into strips. Other
+predictor and Zigzag recipes write separate nodes. A `tokenize>` prefix,
+`nodata=` or `error=` adds a codec, so the frame decodes on the CPU. A GPU also
+needs the frame to be one chunk. A reader needs the decoder for each CTid
+(`compatibility.md`).
 
 ## 6. Reading a profile and picking a row
 
@@ -143,7 +155,7 @@ These explain rankings; they do not replace `profile`.
 - Continuous physical fields (elevation, temperature, reflectance) reward
   `planar`, `med`, `average` or `wp_static`. Noisy data narrows the gap to `id`.
 - After a quantizer, integer indices are small, so `pfor` and transpose terminals gain
-  a lot (on the project benchmark `planar>zigzag>pfor` went from 4.08x to 9.37x at
+  a lot (on the project benchmark `planar_zigzag_pfor` went from 4.08x to 9.37x at
   `MAX_ERROR=100` when integer frames started storing indices).
 - Categorical rasters (masks, classes) prefer `categorical`, `entropy` or `field_lz`
   over spatial prediction.

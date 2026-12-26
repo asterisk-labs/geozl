@@ -134,7 +134,7 @@ int main(void) {
 
   char err[256];
   geozl_2d_graph *g = NULL;
-  int rc = geozl_2d_graph_open_c(&g, "planar>zigzag>pfor", W, 1,
+  int rc = geozl_2d_graph_open_c(&g, "planar_zigzag_pfor", W, 1,
                                  "LINEAR:MAX_ERROR=2", GEOZL_DT_U16,
                                  GEOZL_NODATA_NONE, 0, tile, H * W,
                                  sizeof(uint16_t), err, sizeof(err));
@@ -324,7 +324,7 @@ if (failed || synced)
   call, so bound them by the batch size.
 - On CUDA, HIP and Vulkan, whole-frame copies can decode straight into the target.
   Other copies use `place`.
-- The GPU finds and checks the blocks of `planar>zigzag>pfor` frames, so a malformed
+- The GPU finds and checks the blocks of `planar_zigzag_pfor` frames, so a malformed
   one fails the same call on Metal and Vulkan and, on CUDA and HIP, a later call or
   `geozl_gpu_synchronize`.
 - `geozl_gpu_alloc_export` allocates a Vulkan target with a Linux `dma_buf` for
