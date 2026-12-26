@@ -6,8 +6,9 @@ test_that("profile ranks the recipes a prior allows", {
                     "shannon_pct"))
   expect_gt(nrow(p), 5)
   expect_true(all(diff(p$ratio) <= 0))
-  expect_true(all(startsWith(p$graph, "planar>") | startsWith(p$graph, "id>")))
-  expect_true("planar>zigzag>pfor" %in% p$graph)
+  expect_true(all(grepl("^(planar>|id>)", p$graph[grepl(">", p$graph)])))
+  expect_setequal(p$graph[!grepl(">", p$graph)],
+                  c("pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"))
   best <- geozl_graph(x, p$graph[[1]], dtype = "uint16")
   expect_identical(length(geozl_compress(x, best)), as.integer(p$bytes[[1]]))
   expect_output(print(p), "dec MB/s")

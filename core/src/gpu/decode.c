@@ -504,7 +504,7 @@ static int pivco_needs_host(const uint8_t *header, size_t size, int planar,
   return !geozl_gpu_plane_shape_fits(&shape, gridLimited);
 }
 
-// Sets planar for planar>zigzag>pfor frames, whose blocks the GPU plans. The
+// Sets planar for planar_zigzag_pfor frames, whose blocks the GPU plans. The
 // caller passes the same header for every frame.
 static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
                     size_t sampleBytes, int gridLimited, uint8_t *planar) {

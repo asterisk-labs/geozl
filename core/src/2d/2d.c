@@ -46,7 +46,10 @@
 #define GEOZL_FORMAT_VERSION 27
 
 // A method combines an optional predictor with a terminal, for example
-// "planar>zigzag>entropy", and may start with "tokenize>". The full graph is:
+// "planar>zigzag>entropy", and may start with "tokenize>". Four pairs are a
+// single codec that a GPU decodes. They take its name and have no arrows, as
+// "pfor", "lanes", "planar_zigzag_pfor" and "planar_zigzag_lanes". The full
+// graph is:
 //
 //   [nodata] -> [quantizer] -> [tokenize] -> [predictor -> zigzag] -> terminal
 //
@@ -117,10 +120,24 @@ static const char *term_name(geozl_terminal t) {
   }
 }
 
-// Format a candidate recipe.
+// The name of a pair that is one codec, or NULL for a graph.
+static const char *single_codec(geozl_predictor p, geozl_terminal t) {
+  if (t != GEOZL_TERM_PFOR && t != GEOZL_TERM_LANES)
+    return NULL;
+  if (p == GEOZL_PRED_ID)
+    return term_name(t);
+  if (p == GEOZL_PRED_PLANAR)
+    return t == GEOZL_TERM_PFOR ? "planar_zigzag_pfor" : "planar_zigzag_lanes";
+  return NULL;
+}
+
+// Format a candidate recipe. Only a graph has arrows.
 static void candidate_name(geozl_predictor p, geozl_terminal t, char *out,
                            size_t cap) {
-  if (p == GEOZL_PRED_ID)
+  const char *codec = single_codec(p, t);
+  if (codec != NULL)
+    snprintf(out, cap, "%s", codec);
+  else if (p == GEOZL_PRED_ID)
     snprintf(out, cap, "id>%s", term_name(t));
   else if (p == GEOZL_PRED_DELTA_1D)
     snprintf(out, cap, "delta_1d>%s", term_name(t));
@@ -145,6 +162,21 @@ static int parse_candidate(const char *name, geozl_predictor *outP,
     }
   }
   return -1;
+}
+
+// Single codecs had arrows before 0.39, and those names still work. NULL for
+// any other name.
+static const char *renamed(const char *name) {
+  static const char *const names[][2] = {
+      {"id>pfor", "pfor"},
+      {"id>lanes", "lanes"},
+      {"planar>zigzag>pfor", "planar_zigzag_pfor"},
+      {"planar>zigzag>lanes", "planar_zigzag_lanes"},
+  };
+  for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+    if (strcmp(name, names[i][0]) == 0)
+      return names[i][1];
+  return NULL;
 }
 
 static ZL_NodeID predictor_node(ZL_Compressor *c, geozl_predictor p,
@@ -719,13 +751,14 @@ static ZL_Report graph_open(geozl_2d_graph **out, const char *method,
   const size_t tokenizeLen = sizeof(tokenizePrefix) - 1;
   const int tokenize =
       method != NULL && strncmp(method, tokenizePrefix, tokenizeLen) == 0;
+  if (method == NULL)
+    method = "(null)";
+  const char *recipeName = tokenize ? method + tokenizeLen : method;
+  const char *name = renamed(recipeName);
   geozl_predictor pred;
   geozl_terminal term;
-  if (parse_candidate(tokenize ? method + tokenizeLen : method, &pred,
-                      &term) != 0) {
-    if (has_err)
-      snprintf(errCtx, errCtxSize, "unknown method \"%s\"",
-               method != NULL ? method : "(null)");
+  if (parse_candidate(name != NULL ? name : recipeName, &pred, &term) != 0) {
+    geozl_recipe_fail(errCtx, errCtxSize, "unknown method \"%s\"", method);
     return ZL_returnError(ZL_ErrorCode_parameter_invalid);
   }
 

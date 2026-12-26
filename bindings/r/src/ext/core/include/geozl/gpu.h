@@ -88,7 +88,7 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // Vulkan also needs storage buffer offset alignment, which is at most 256.
 // Each frame must decode to numeric elements of elementBytes bytes or
 // whole samples. elementBytes must divide sampleBytes. When widths match,
-// single-chunk id>pfor and planar>zigzag>pfor frames with 1- or 2-byte
+// single-chunk pfor and planar_zigzag_pfor frames with 1- or 2-byte
 // elements can decode on the device. So can single-chunk lanes frames
 // with 1-, 2- or 4-byte elements. Others decode into host staging. Copies
 // may address at most 2^32 samples in each frame and the target. An earlier

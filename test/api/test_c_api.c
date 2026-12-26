@@ -557,7 +557,8 @@ static void a_partial_row_is_refused(void) {
   for (size_t i = 0; i < count && i < 128; ++i) {
     const char *name = names + i * GEOZL_2D_NAME_MAX;
     const int rows = strncmp(name, "id>", 3) != 0 &&
-                     strncmp(name, "delta_1d>", 9) != 0;
+                     strncmp(name, "delta_1d>", 9) != 0 &&
+                     strcmp(name, "pfor") != 0 && strcmp(name, "lanes") != 0;
     geozl_2d_graph *g = NULL;
     CHECK(geozl_2d_graph_open_c(&g, name, 7, 1, NULL, GEOZL_DT_U16,
                                 GEOZL_NODATA_NONE, 0, src, 98, 2, err,

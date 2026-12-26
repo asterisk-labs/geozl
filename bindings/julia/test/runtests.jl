@@ -405,7 +405,10 @@ end
     @test p isa GeoZL.Profile
     @test length(p) > 5
     @test issorted([r.ratio for r in p]; rev = true)
-    @test all(r -> startswith(r.graph, "planar>") || startswith(r.graph, "id>"), p)
+    arrows = [r.graph for r in p if '>' in r.graph]
+    @test all(name -> startswith(name, "planar>") || startswith(name, "id>"), arrows)
+    @test Set(r.graph for r in p if !('>' in r.graph)) ==
+          Set(["pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"])
     @test length(GeoZL.compress(x, GeoZL.graph(x, p[1].graph))) == p[1].bytes
     @test p isa GeoZL.Profile{UInt16}
     @test (p.dims, p.dtype, p.raw_bytes, p.width, p.planes, p.prior, p.reps, p.error) ==

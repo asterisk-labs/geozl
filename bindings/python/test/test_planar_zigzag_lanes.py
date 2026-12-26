@@ -15,7 +15,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-METHOD = "planar>zigzag>lanes"
+METHOD = "planar_zigzag_lanes"
 
 
 def _tile(shape=(48, 37), dtype=np.uint16, seed=0):

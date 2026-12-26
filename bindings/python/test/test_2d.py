@@ -438,8 +438,14 @@ def test_unbiased_prior_is_the_whole_grid():
 @pytest.mark.parametrize("elt_width", [1, 2, 4, 8])
 def test_every_grid_width_has_one_lanes_recipe_per_predictor(elt_width):
     names = _2d._grid_names(None, elt_width)
-    assert "planar>zigzag>lanes" in names
-    assert sum(name.endswith(">lanes") for name in names) == 8
+    assert sum(name.endswith("lanes") for name in names) == 8
+
+
+@pytest.mark.parametrize("elt_width", [1, 2, 4, 8])
+def test_only_the_single_codecs_have_no_arrow(elt_width):
+    names = _2d._grid_names(None, elt_width)
+    assert {name for name in names if ">" not in name} == {
+        "pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"}
 
 
 def test_a_grid_longer_than_the_first_buffer_is_read_whole(monkeypatch):
