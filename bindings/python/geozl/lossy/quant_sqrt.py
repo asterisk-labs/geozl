@@ -1,27 +1,27 @@
 from typing import Any
 
+from numpy.typing import DTypeLike
+
+from .._chain import plain_number
 from .._codec import quantizer
-from .._ffi import ffi
-from ._noise import Noise, fit_noise  # their import path before _noise
 
-
-def _needs_curve(spec: Any) -> str | None:
-    if spec.have_ab:
-        return None
-    return "has no A and B, which a node cannot fit, so use Noise.recipe"
-
-
-# NULL curve. resolve reads A and B off the recipe first, so one passed here
-# alongside them would be dropped. Noise.recipe is the way in.
-QuantSqrt, QuantSqrtDecoder = quantizer(
+_Node: Any
+_Node, QuantSqrtDecoder = quantizer(
     0x72D783, "geozl.lossy.quant_sqrt", "quant_sqrt", ("step", "offset"),
-    "the stream holds no finite sample",
+    "the stream holds no finite sample")
+
+
+class QuantSqrt(_Node):
     """Quantize on a square root grid with an error bound in noise sigmas.
 
-    ``recipe`` is a ``SQRT:MAX_ERROR=kN,A=a,B=b`` string, as
-    ``Noise.recipe`` writes it, and ``dtype`` the sample type. A recipe
-    without ``A`` and ``B`` raises ``ValueError``.
-    """,
-    extra=(ffi.NULL,), check=_needs_curve)
+    A sample ``x`` stays within ``max_error * sqrt(a + b*x)``. ``fit_noise``
+    measures ``a`` and ``b``, and ``dtype`` is the sample type.
+    """
 
-__all__ = ["Noise", "QuantSqrt", "QuantSqrtDecoder", "fit_noise"]
+    def __init__(self, max_error: float, a: float, b: float, dtype: DTypeLike) -> None:
+        super().__init__({"k": plain_number(max_error, "max_error"),
+                          "a": plain_number(a, "a"), "b": plain_number(b, "b")},
+                         dtype)
+
+
+__all__ = ["QuantSqrt", "QuantSqrtDecoder"]

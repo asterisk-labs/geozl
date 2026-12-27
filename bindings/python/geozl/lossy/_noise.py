@@ -1,4 +1,3 @@
-import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -16,7 +15,10 @@ _MIN_SIDE = 10  # the block side plus the border its 3x3 mask needs
 
 @dataclass(frozen=True)
 class Noise:
-    """Fitted ``variance = a + b*x`` model and diagnostics."""
+    """Fitted ``variance = a + b*x`` model and diagnostics.
+
+    Pass ``a`` and ``b`` to ``geozl.QuantSqrt``.
+    """
 
     a: float
     b: float
@@ -25,17 +27,6 @@ class Noise:
     range: float
     colin: float
     resid: float
-
-    def recipe(self, max_error: int | float | np.integer | np.floating) -> str:
-        """Return a SQRT recipe using this fitted curve."""
-        # True would print as 1 and pass for a bound
-        if isinstance(max_error, (bool, np.bool_)):
-            raise ValueError("max_error must not be a boolean")
-        if not math.isfinite(max_error):
-            raise ValueError(f"max_error must be finite, got {max_error!r}")
-        if not max_error > 0:
-            raise ValueError(f"max_error must be positive, got {max_error!r}")
-        return f"SQRT:MAX_ERROR={max_error:.17g}N,A={self.a:.17g},B={self.b:.17g}"
 
     def __str__(self) -> str:
         return (f"sigma^2 = {self.a:.4g} + {self.b:.4g}*x  "

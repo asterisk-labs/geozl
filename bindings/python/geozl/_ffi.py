@@ -49,7 +49,7 @@ int nodata_restore_guarded(void* dst, const void* values, const uint8_t* mask, s
 typedef struct { double max_error; } quant_linear_spec;
 typedef struct { double maxAbs; int anyNegative; } quant_linear_stats;
 typedef struct { unsigned char flags; double step; } quant_linear_params;
-int quant_linear_parse(const char* s, quant_linear_spec* out, char* err, size_t err_size);
+int quant_linear_spec_refused(const quant_linear_spec* sp, char* err, size_t err_size);
 int quant_linear_scan(const void* src, int dtype, size_t nb_elts, quant_linear_stats* out);
 int quant_linear_resolve(const quant_linear_spec* sp, int dtype, const quant_linear_stats* sc, quant_linear_params* out, char* err, size_t err_size);
 int quant_linear_encode(void* dst, const void* src, const quant_linear_params* p, int dtype, size_t nb_elts);
@@ -58,19 +58,19 @@ int quant_linear_decode(void* dst, const void* src, const quant_linear_params* p
 typedef struct { double rel_err; } quant_log_spec;
 typedef struct { unsigned char flags; double step; } quant_log_params;
 typedef struct { double minAbs; double maxAbs; int anyNegative; int anySubnormal; } quant_log_stats;
-int quant_log_parse(const char* s, quant_log_spec* out, char* err, size_t err_size);
+int quant_log_spec_refused(const quant_log_spec* sp, char* err, size_t err_size);
 int quant_log_scan(const void* src, int dtype, size_t nb_elts, quant_log_stats* out);
 int quant_log_resolve(const quant_log_spec* sp, int dtype, const quant_log_stats* sc, quant_log_params* out, char* err, size_t err_size);
 int quant_log_encode(void* dst, const void* src, const quant_log_params* p, int dtype, size_t nb_elts);
 int quant_log_decode(void* dst, const void* src, const quant_log_params* p, int dtype, size_t nb_elts);
 
-typedef struct { double k; double a; double b; unsigned char have_ab; } quant_sqrt_spec;
+typedef struct { double k; double a; double b; } quant_sqrt_spec;
 typedef struct { unsigned char flags; double step; double offset; } quant_sqrt_params;
 typedef struct { double lo; double hi; int anyNegative; int anyNonFinite; } quant_sqrt_stats;
 typedef struct { double a; double b; int ok; int blocks; int bins; double range; double colin; double resid; } quant_sqrt_noise;
-int quant_sqrt_parse(const char* s, quant_sqrt_spec* out, char* err, size_t err_size);
+int quant_sqrt_spec_refused(const quant_sqrt_spec* sp, char* err, size_t err_size);
 int quant_sqrt_scan(const void* src, int dtype, size_t nb_elts, quant_sqrt_stats* out);
-int quant_sqrt_resolve(const quant_sqrt_spec* sp, int dtype, const quant_sqrt_stats* sc, const quant_sqrt_noise* ft, quant_sqrt_params* out, char* err, size_t err_size);
+int quant_sqrt_resolve(const quant_sqrt_spec* sp, int dtype, const quant_sqrt_stats* sc, quant_sqrt_params* out, char* err, size_t err_size);
 int quant_sqrt_encode(void* dst, const void* src, const quant_sqrt_params* p, int dtype, size_t nb_elts);
 int quant_sqrt_decode(void* dst, const void* src, const quant_sqrt_params* p, int dtype, size_t nb_elts);
 
@@ -97,14 +97,15 @@ int geozl_2d_frame_dsize_c(const void* frame, size_t frame_size, size_t* out_siz
 size_t geozl_2d_compress_bound_c(size_t src_size, size_t coeffs_size);
 const char* geozl_legacy_notice(void);
 int geozl_2d_decompress_c(const void* frame, size_t frame_size, void* dst, size_t dst_capacity, size_t* out_size, int verify, char* err_ctx, size_t err_ctx_size);
-int geozl_2d_bench_c(const char* method, uint32_t width, uint32_t planes, const char* error, int dtype, int nodata_mode, uint64_t nodata_bits, const void* src, size_t num_elts, size_t elt_width, size_t reps, int checksum, int verify, size_t* comp_size, double* enc_sec, double* dec_sec, char* err_ctx, size_t err_ctx_size);
-typedef struct geozl_2d_graph_s geozl_2d_graph;
-int geozl_2d_graph_open_c(geozl_2d_graph** out, const char* method, uint32_t width, uint32_t planes, const char* error, int dtype, int nodata_mode, uint64_t nodata_bits, const void* src, size_t num_elts, size_t elt_width, char* err_ctx, size_t err_ctx_size);
-int geozl_2d_compress_graph_c(geozl_2d_graph* g, const void* src, size_t num_elts, void* dst, size_t dst_capacity, size_t* out_size, char* err_ctx, size_t err_ctx_size);
-int geozl_2d_compress_coeffs_c(geozl_2d_graph* g, const void* src, size_t num_elts, const void* coeffs, size_t coeffs_size, void* dst, size_t dst_capacity, size_t* out_size, char* err_ctx, size_t err_ctx_size);
 int geozl_2d_frame_coeffs_c(const void* frame, size_t frame_size, void* dst, size_t dst_capacity, size_t* out_size);
-void geozl_2d_graph_close_c(geozl_2d_graph* g);
-int geozl_2d_grid_c(const char* prior, size_t elt_width, char* names, size_t stride, size_t max_names, size_t* out_count);
+
+#define GEOZL_CHAIN_MAX 64
+typedef struct { int kind; int axis; double error; double a; double b; uint64_t nodata; } geozl_codec;
+int geozl_2d_chain_check_c(const geozl_codec* chain, size_t length, char* err_ctx, size_t err_ctx_size);
+int geozl_2d_chain_on_gpu_c(const geozl_codec* chain, size_t length, int dtype);
+size_t geozl_2d_candidate_c(size_t index, int full, int dtype, const size_t* shape, size_t ndim, geozl_codec* chain, size_t capacity);
+int geozl_2d_compress_c(const geozl_codec* chain, size_t length, int dtype, const size_t* shape, size_t ndim, const void* src, const void* coeffs, size_t coeffs_size, void* dst, size_t dst_capacity, size_t* out_size, char* err_ctx, size_t err_ctx_size);
+int geozl_2d_bench_c(const geozl_codec* chain, size_t length, int dtype, const size_t* shape, size_t ndim, const void* src, size_t reps, int checksum, int verify, size_t* comp_size, double* enc_sec, double* dec_sec, char* err_ctx, size_t err_ctx_size);
 
 typedef struct GeozlGpu GeozlGpu;
 typedef struct GeozlGpuMemory GeozlGpuMemory;

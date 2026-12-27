@@ -58,7 +58,7 @@ def refuse_padding(dtype: DTypeLike) -> None:
         raise ValueError("a structured dtype must have no padding bytes")
 
 
-def refuse_non_number(value: Any) -> None:
+def refuse_non_number(value: Any, name: str = "nodata") -> None:
     """Raise unless ``value`` is one real number, NaN included."""
     if isinstance(value, np.ndarray):
         number = value.ndim == 0 and value.dtype.kind in "iuf"
@@ -66,7 +66,7 @@ def refuse_non_number(value: Any) -> None:
         number = (isinstance(value, (numbers.Real, Decimal)) and
                   not isinstance(value, (bool, np.bool_)))
     if not number:
-        raise TypeError("nodata must be a number")
+        raise TypeError(f"{name} must be a number, got {value!r}")
 
 
 def is_nan(value: Any) -> bool:
@@ -85,7 +85,7 @@ def nodata_bits(value: Any, dtype: DTypeLike) -> int:
     dt: np.dtype[Any] = np.dtype(dtype)
     if dtype_code(dt) is None:
         raise ValueError(f"geozl has no code for dtype {dt}")
-    if dt == np.dtype("float16"):
+    if dt == np.dtype("float16") and not is_nan(value):
         raise ValueError("a half float carries no sentinel, NaN still works "
                          "on one")
     # NumPy casts its own values unchecked. At the same dtype there is no cast,
@@ -96,7 +96,7 @@ def nodata_bits(value: Any, dtype: DTypeLike) -> int:
         # Compare before casting so Fraction and Decimal values are not truncated.
         x = value.item() if isinstance(value, (np.generic, np.ndarray)) else value
         if x != x:
-            raise ValueError(f"a {dt} raster cannot use NaN as nodata")
+            raise ValueError(f"a {dt} tile has no NaN, so nodata needs a value")
         if abs(x) != math.inf and x != int(x):
             raise ValueError(f"nodata {value} is not a whole number, it cannot "
                              f"be a sentinel on {dt}")

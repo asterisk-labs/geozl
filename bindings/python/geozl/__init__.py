@@ -2,7 +2,34 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from . import lossy
-from ._2d import Graph, ProfileResults, compress, decompress, graph, profile
+from ._2d import ProfileResults, compress, decompress, profile
+from ._chain import (
+    Average,
+    Categorical,
+    Chain,
+    Delta,
+    EcL1C,
+    EcL2A,
+    EcLandsatL1,
+    EcLandsatL2,
+    Entropy,
+    FieldLz,
+    Lanes,
+    Med,
+    Nodata,
+    Pfor,
+    Planar,
+    QuantLinear,
+    QuantLog,
+    QuantSqrt,
+    Sparse,
+    Tokenize,
+    Transpose,
+    WpStatic,
+    Zigzag,
+    Zstd,
+    chain,
+)
 from ._coeffs import coeffs
 from ._error import GeoZLError
 from ._gpu import GpuDecoder
@@ -40,6 +67,15 @@ def register_decoders(dctx: Any) -> None:
         dctx.register_custom_decoder(decoder)
 
 
-__all__ = ["GeoZLError", "GpuDecoder", "Graph", "ProfileResults", *_LOW_LEVEL, "lossy",
-           "coeffs", "compress", "decompress", "graph", "profile",
-           "register_decoders", "simd_info", "__version__"]
+__all__ = [
+    # the four functions, and what they return
+    "profile", "chain", "compress", "decompress", "Chain", "ProfileResults",
+    # the codecs of a chain
+    "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Tokenize", "Delta",
+    "Planar", "Med", "Average", "WpStatic", "Zigzag", "Transpose", "Entropy",
+    "Zstd", "FieldLz", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
+    "EcL2A", "EcLandsatL1", "EcLandsatL2",
+    # everything else
+    "GeoZLError", "GpuDecoder", *_LOW_LEVEL, "lossy", "coeffs",
+    "register_decoders", "simd_info", "__version__",
+]

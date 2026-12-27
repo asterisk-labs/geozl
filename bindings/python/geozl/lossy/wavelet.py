@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from openzl import ext as _ext
 
-from .._2d import _integer
+from .._chain import whole_number
 from .._codec import _CHECKSUM_DISABLE
 from .._ffi import _ptr, ffi, lib
 
@@ -172,8 +172,8 @@ class Wavelet:
     """
 
     def __init__(self, width: int, planes: int, groups: Sequence[Group]):
-        self._width = _integer(width, "width")
-        self._planes = _integer(planes, "planes")
+        self._width = whole_number(width, "width")
+        self._planes = whole_number(planes, "planes")
         if not 1 <= self._width <= 1 << 20:
             raise ValueError(f"{_NAME}: a row has 1 to {1 << 20} samples, not "
                              f"{width}")

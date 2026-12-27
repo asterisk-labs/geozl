@@ -5,7 +5,7 @@ from ._noise import Noise, fit_noise
 __all__ = ["Noise", "fit_noise"]
 
 # The quantizer nodes subclass openzl.ext types. Without openzl only the noise
-# fit is here, which a tiled SQRT graph still needs for its A and B.
+# fit is here, which a chain still needs for the a and b of QuantSqrt.
 try:
     from .quant_linear import QuantLinear, QuantLinearDecoder
     from .quant_log import QuantLog, QuantLogDecoder

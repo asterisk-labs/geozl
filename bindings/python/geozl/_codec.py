@@ -149,14 +149,13 @@ def spatial_predictor(ctid, name, encode, decode, doc, supports_planes=True):
     return Node, Decoder
 
 
-def quantizer(ctid, name, prefix, doubles, no_grid, doc, extra=(),
-              check=None):
+def quantizer(ctid, name, prefix, doubles, no_grid):
     """Create OpenZL bindings for a lossy quantizer.
 
-    ``doc`` is the node's docstring. ``check`` takes the parsed spec and returns
-    a reason to refuse it at construction, or ``None``.
+    The node takes a dict with the fields of its spec in C, and the module of each
+    quantizer gives it a constructor.
     """
-    parse = getattr(lib, f"{prefix}_parse")
+    refused = getattr(lib, f"{prefix}_spec_refused")
     scan = getattr(lib, f"{prefix}_scan")
     resolve = getattr(lib, f"{prefix}_resolve")
     enc = getattr(lib, f"{prefix}_encode")
@@ -201,7 +200,7 @@ def quantizer(ctid, name, prefix, doubles, no_grid, doc, extra=(),
                     f"{name}: {no_grid.format(dtype=self._dtype)}")
             p = ffi.new(params)
             err = ffi.new("char[]", 256)
-            if resolve(self._spec, self._dtype, sc, *extra, p, err, len(err)):
+            if resolve(self._spec, self._dtype, sc, p, err, len(err)):
                 raise ValueError(
                     f"{name}: {ffi.string(err).decode('utf-8', 'replace')}")
             out = state.create_output(0, n, elt)
@@ -240,22 +239,15 @@ def quantizer(ctid, name, prefix, doubles, no_grid, doc, extra=(),
             out.commit(n)
 
     class Node:
-        def __init__(self, recipe, dtype):
-            if not isinstance(recipe, str) or not recipe:
-                raise ValueError(
-                    f"{name} takes a recipe string, got {recipe!r}")
+        def __init__(self, spec, dtype):
             code = dtype_code(dtype)
             if code is None:
                 raise ValueError(f"{name} has no kernel for dtype {dtype}")
-            spec = ffi.new(f"{prefix}_spec*")
-            err = ffi.new("char[]", 256)
-            if parse(recipe.encode("utf-8"), spec, err, len(err)):
-                raise ValueError(ffi.string(err).decode("utf-8", "replace"))
-            reason = None if check is None else check(spec)
-            if reason is not None:
-                raise ValueError(f"{name}: recipe {recipe!r} {reason}")
-            self._spec = spec
+            self._spec = ffi.new(f"{prefix}_spec*", spec)
             self._dtype = code
+            err = ffi.new("char[]", 256)
+            if refused(self._spec, err, len(err)):
+                raise ValueError(f"{name}: {ffi.string(err).decode('utf-8', 'replace')}")
 
         def __call__(self, compressor, successor):
             if not isinstance(successor, _ext.GraphID):
@@ -266,7 +258,5 @@ def quantizer(ctid, name, prefix, doubles, no_grid, doc, extra=(),
 
     Encoder.__name__ = Encoder.__qualname__ = f"_{short}_encoder"
     Decoder.__name__ = Decoder.__qualname__ = f"_{short}_decoder"
-    Node.__name__ = Node.__qualname__ = f"_{short}_node"
-    Node.__doc__ = doc
     Decoder.__doc__ = f"Decoder for ``{name}`` frames."
     return Node, Decoder

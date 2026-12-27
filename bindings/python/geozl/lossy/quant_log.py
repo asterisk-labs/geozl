@@ -1,12 +1,25 @@
+from typing import Any
+
+from numpy.typing import DTypeLike
+
+from .._chain import percent
 from .._codec import quantizer
 
-QuantLog, QuantLogDecoder = quantizer(
+_Node: Any
+_Node, QuantLogDecoder = quantizer(
     0x72D782, "geozl.lossy.quant_log", "quant_log", ("step",),
-    "dtype {dtype} is not a type quant_log knows",
+    "QuantLog does not support dtype {dtype}")
+
+
+class QuantLog(_Node):
     """Quantize on a logarithmic grid with a relative error bound.
 
-    ``recipe`` is a ``LOG:MAX_ERROR=P%`` string and ``dtype`` the sample type.
+    ``max_error`` is a percentage such as ``"1%"`` and ``dtype`` the sample type.
     The grid is resolved from each stream the node encodes.
-    """)
+    """
+
+    def __init__(self, max_error: str, dtype: DTypeLike) -> None:
+        super().__init__({"rel_err": percent(max_error)}, dtype)
+
 
 __all__ = ["QuantLog", "QuantLogDecoder"]
