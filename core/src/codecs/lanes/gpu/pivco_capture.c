@@ -5,7 +5,7 @@
 #include "geozl/ctids.h"
 
 #include "codecs/lanes/decode_lanes_binding.h"
-#include "codecs/lanes/decode_planar_zigzag_lanes_binding.h"
+#include "codecs/planar_zigzag_lanes/decode_planar_zigzag_lanes_binding.h"
 
 #include "codecs/lanes/pivco_lanes.h"
 #include "common/endian.h"

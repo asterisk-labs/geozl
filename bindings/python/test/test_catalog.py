@@ -195,13 +195,24 @@ def test_code_button_points_at_the_codec_source():
             f"{card['name']} is not in {found.group(1)}"
 
 
+def codec_list(macro: str) -> list[str]:
+    """The codecs a macro of codec_list.h lists, in lower case."""
+    text = _read(ROOT / "core" / "src" / "api" / "codec_list.h")
+    found = re.search(rf"#define {macro}\(X\)(.*?)\n\n", text, re.S)
+    assert found is not None
+    return [name.lower() for name in re.findall(r"X\((\w+)", found.group(1))]
+
+
+def test_every_codec_has_its_own_folder():
+    """A CTid is one codec, and its folder holds that codec alone."""
+    bindings = (ROOT / "core" / "src" / "codecs").glob("*/encode_*_binding.c")
+    assert sorted((path.parent.name, path.name) for path in bindings) == sorted(
+        (name, f"encode_{name}_binding.c") for name in codec_list("GEOZL_CODECS"))
+
+
 def test_gpu_codecs_are_listed():
     """A codec with a gpu folder that the list misses would decode on the CPU,
     and nothing else would notice."""
-    source = ROOT / "core" / "src"
-    found = re.search(r"#define GEOZL_GPU_CODECS\(X\)(.*?)\n\n",
-                      _read(source / "api" / "codec_list.h"), re.S)
-    assert found is not None
-    listed = re.findall(r"X\((\w+)\)", found.group(1))
-    assert sorted(listed) == sorted(
-        folder.parent.name for folder in (source / "codecs").glob("*/gpu"))
+    folders = (ROOT / "core" / "src" / "codecs").glob("*/gpu")
+    assert sorted(codec_list("GEOZL_GPU_CODECS")) == sorted(
+        folder.parent.name for folder in folders)

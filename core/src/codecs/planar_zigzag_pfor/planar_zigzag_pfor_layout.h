@@ -1,7 +1,7 @@
 #ifndef GEOZL_CODECS_PLANAR_ZIGZAG_PFOR_LAYOUT_H
 #define GEOZL_CODECS_PLANAR_ZIGZAG_PFOR_LAYOUT_H
 
-#include "pfor_check.h"
+#include "codecs/pfor/pfor_check.h"
 
 #include <stddef.h>
 #include <stdint.h>

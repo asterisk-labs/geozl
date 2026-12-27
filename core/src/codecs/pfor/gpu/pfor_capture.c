@@ -5,7 +5,7 @@
 #include "geozl/ctids.h"
 
 #include "codecs/pfor/decode_pfor_binding.h"
-#include "codecs/pfor/decode_planar_zigzag_pfor_binding.h"
+#include "codecs/planar_zigzag_pfor/decode_planar_zigzag_pfor_binding.h"
 
 #include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"

@@ -1,10 +1,10 @@
 #include "decode_planar_zigzag_pfor_kernel.h"
 #include "planar_zigzag_pfor_layout.h"
 
+#include "codecs/pfor/decode_pfor_kernel.h"
+#include "codecs/pfor/pfor_check.h"
 #include "common/raster.h"
 #include "common/simd.h"
-#include "decode_pfor_kernel.h"
-#include "pfor_check.h"
 
 #include <stdint.h>
 #include <string.h>

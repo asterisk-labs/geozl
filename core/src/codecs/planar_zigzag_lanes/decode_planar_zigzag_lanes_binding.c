@@ -7,8 +7,8 @@
 #include "openzl/zl_input.h"
 #include "openzl/zl_output.h"
 
+#include "codecs/lanes/pivco_lanes.h"
 #include "common/endian.h"
-#include "pivco_lanes.h"
 
 #include <assert.h>
 #include <stdint.h>

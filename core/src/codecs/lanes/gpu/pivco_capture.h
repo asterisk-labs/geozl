@@ -2,7 +2,7 @@
 #define GEOZL_GPU_PIVCO_CAPTURE_H
 
 #include "codecs/lanes/graph_lanes.h"
-#include "codecs/lanes/graph_planar_zigzag_lanes.h"
+#include "codecs/planar_zigzag_lanes/graph_planar_zigzag_lanes.h"
 
 #include "openzl/codecs/pivco_huffman/common_pivco_kernel.h"
 #include "openzl/zl_decompress.h"

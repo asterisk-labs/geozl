@@ -1,9 +1,9 @@
 #include "encode_planar_zigzag_pfor_kernel.h"
 #include "planar_zigzag_pfor_layout.h"
 
+#include "codecs/pfor/encode_pfor_kernel.h"
+#include "codecs/pfor/pfor_check.h"
 #include "common/raster.h"
-#include "encode_pfor_kernel.h"
-#include "pfor_check.h"
 
 #include <stdint.h>
 #include <string.h>

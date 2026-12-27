@@ -43,7 +43,7 @@ keeps its CTid, its name, the `planar>zigzag>pfor` recipe and its 17-byte codec
 header. Each plane is now cut into bands of 16 rows and each band into strips
 of 1024 columns, the prediction restarts at every band and strip, each
 PFOR block is a two-dimensional tile of a band, and the three header bytes of
-every block come first, as `core/src/codecs/pfor/spec_planar_zigzag_pfor.md` describes.
+every block come first, as `core/src/codecs/planar_zigzag_pfor/spec.md` describes.
 The earlier layout packed Zigzag planar residuals in raster order into
 256-sample blocks. Frames written with it no longer decode, apart from the
 small case below, and no reader keeps a decoder for them.

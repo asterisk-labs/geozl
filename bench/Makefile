@@ -29,8 +29,8 @@ PFOR_SRCS := pfor_bench.c bench.c \
 	$(PFOR_GPU)/pfor_plan_parallel.c \
 	$(CORE)/src/codecs/pfor/encode_pfor_kernel.c \
 	$(CORE)/src/codecs/pfor/decode_pfor_kernel.c \
-	$(CORE)/src/codecs/pfor/encode_planar_zigzag_pfor_kernel.c \
-	$(CORE)/src/codecs/pfor/decode_planar_zigzag_pfor_kernel.c \
+	$(CORE)/src/codecs/planar_zigzag_pfor/encode_planar_zigzag_pfor_kernel.c \
+	$(CORE)/src/codecs/planar_zigzag_pfor/decode_planar_zigzag_pfor_kernel.c \
 	$(CORE)/src/common/simd.c
 CFLAGS := -O3 -std=c11 -Wall -I$(CORE)/src
 ifeq ($(UNAME),Linux)

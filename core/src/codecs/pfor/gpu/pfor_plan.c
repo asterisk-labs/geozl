@@ -1,7 +1,7 @@
 #include "pfor_plan.h"
 
 #include "codecs/pfor/pfor_check.h"
-#include "codecs/pfor/planar_zigzag_pfor_layout.h"
+#include "codecs/planar_zigzag_pfor/planar_zigzag_pfor_layout.h"
 #include "common/popcount.h"
 
 #include <limits.h>

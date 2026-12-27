@@ -1,7 +1,7 @@
 #include "codecs/pfor/decode_pfor_kernel.h"
-#include "codecs/pfor/decode_planar_zigzag_pfor_kernel.h"
 #include "codecs/pfor/encode_pfor_kernel.h"
-#include "codecs/pfor/encode_planar_zigzag_pfor_kernel.h"
+#include "codecs/planar_zigzag_pfor/decode_planar_zigzag_pfor_kernel.h"
+#include "codecs/planar_zigzag_pfor/encode_planar_zigzag_pfor_kernel.h"
 
 #include <stdint.h>
 #include <stdio.h>

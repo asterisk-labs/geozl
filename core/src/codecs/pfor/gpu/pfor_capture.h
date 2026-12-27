@@ -2,7 +2,7 @@
 #define GEOZL_GPU_PFOR_CAPTURE_H
 
 #include "codecs/pfor/graph_pfor.h"
-#include "codecs/pfor/graph_planar_zigzag_pfor.h"
+#include "codecs/planar_zigzag_pfor/graph_planar_zigzag_pfor.h"
 
 #include "openzl/zl_decompress.h"
 

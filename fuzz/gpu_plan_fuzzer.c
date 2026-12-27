@@ -9,7 +9,7 @@
 #include "codecs/pfor/decode_pfor_kernel.h"
 #include "codecs/pfor/encode_pfor_kernel.h"
 #include "codecs/pfor/pfor_check.h"
-#include "codecs/pfor/planar_zigzag_pfor_layout.h"
+#include "codecs/planar_zigzag_pfor/planar_zigzag_pfor_layout.h"
 #include "common/endian.h"
 #include "openzl/codecs/pivco_huffman/decode_pivco_kernel.h"
 #include "openzl/codecs/pivco_huffman/encode_pivco_kernel.h"

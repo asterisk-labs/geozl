@@ -7,9 +7,9 @@
 #include "openzl/zl_errors_types.h"
 #include "openzl/zl_input.h"
 
+#include "codecs/lanes/pivco_lanes.h"
 #include "common/endian.h"
 #include "common/predictor_binding.h"
-#include "pivco_lanes.h"
 
 #include <assert.h>
 #include <stdint.h>

@@ -108,7 +108,7 @@ tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code>
           <figcaption>planar, Zigzag and PFOR in one node, one 256-value block at a time</figcaption>
         </figure>
         <p>Its PFOR blocks suit small residuals that do not repeat. <a href="pfor.html">How PFOR works</a> covers the blocks.</p>
-        <p>Each plane is divided into independent bands and strips, with prediction restarting at their boundaries. Block headers precede their bodies, so a decoder can locate blocks without scanning the payload. The table below gives the main dimensions. The <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/pfor/spec_planar_zigzag_pfor.md" rel="noopener noreferrer">specification</a> defines the exact band decomposition and payload order.</p>
+        <p>Each plane is divided into independent bands and strips, with prediction restarting at their boundaries. Block headers precede their bodies, so a decoder can locate blocks without scanning the payload. The table below gives the main dimensions. The <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/planar_zigzag_pfor/spec.md" rel="noopener noreferrer">specification</a> defines the exact band decomposition and payload order.</p>
         <table class="spec">
           <tr><th>ctid</th><td>0x72D710</td></tr>
           <tr><th>header</th><td>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; row width<br>+ uint32 &middot; plane count</td></tr>
@@ -141,7 +141,7 @@ frame = GeoZL.compress(tile, g)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 @assert back == tile</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/pfor" rel="noopener noreferrer">Source in core/src/codecs/pfor</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/planar_zigzag_pfor" rel="noopener noreferrer">Source in core/src/codecs/planar_zigzag_pfor</a></p>
       </section>
       <section class="codec" id="planar_zigzag_lanes" data-no="12" data-ctid="0x72D712" data-fam="gold" data-page="codecs/planar-zigzag-lanes.html" style="--fam:var(--gold)">
         <h3><span class="num">12</span>planar_zigzag_lanes</h3>
@@ -180,7 +180,7 @@ frame = GeoZL.compress(tile, g)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 @assert back == tile</code></pre>
         </div>
-        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/lanes" rel="noopener noreferrer">Source in core/src/codecs/lanes</a></p>
+        <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/planar_zigzag_lanes" rel="noopener noreferrer">Source in core/src/codecs/planar_zigzag_lanes</a></p>
       </section>
 
       <nav class="pager" aria-label="Pages">
