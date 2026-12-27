@@ -1,9 +1,9 @@
 #' geozl: Geospatial Codec Extensions for 'OpenZL'
 #'
 #' R bindings to libgeozl, the geospatial codec extensions for OpenZL.
-#' Build a graph once with [geozl_graph()], compress tiles with
-#' [geozl_compress()], and read them back with [geozl_decompress()].
-#' [geozl_profile()] ranks recipes on a sample.
+#' [geozl_chain()] lists the codecs that a tile goes through,
+#' [geozl_compress()] runs them and [geozl_decompress()] reads the tile back.
+#' [geozl_profile()] tries the usual chains on a tile.
 #'
 #' @author Cesar Aybar \email{cesar@asterisk.coop}
 #' @keywords internal

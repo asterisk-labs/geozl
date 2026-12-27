@@ -1,45 +1,27 @@
-test_that("error expands like the Python API", {
-  normalize <- geozl:::.normalize_error
-  expect_null(normalize(NULL))
-  expect_null(normalize(0))
-  expect_null(normalize("0%"))
-  expect_null(normalize("LINEAR:MAX_ERROR=0"))
-  expect_null(normalize("LOG:MAX_ERROR=0.0%"))
-  expect_identical(normalize(2), "LINEAR:MAX_ERROR=2")
-  expect_identical(normalize(0.5), "LINEAR:MAX_ERROR=0.5")
-  expect_identical(normalize(1/3), "LINEAR:MAX_ERROR=0.3333333333333333")
-  expect_identical(normalize(1e-5), "LINEAR:MAX_ERROR=1e-05")
-  expect_identical(normalize("1%"), "LOG:MAX_ERROR=1%")
-  expect_identical(normalize("SQRT:MAX_ERROR=2N"), "SQRT:MAX_ERROR=2N")
-  expect_error(normalize(-1), "negative")
-  expect_error(normalize(Inf), "finite")
-  expect_error(normalize(TRUE), "logical")
-  expect_error(normalize("100%"), "between")
-  expect_error(normalize("abc"), "LINEAR, LOG, SQRT or WAVELET")
-})
-
 x <- smooth_raster(64, 48, 200, 3000) +
   matrix(sin(seq_len(64 * 48)) * 3, 64, 48)
 
 test_that("an absolute bound holds on every sample", {
-  g <- geozl_graph(x, "planar>zigzag>transpose>entropy", error = 0.5,
-                   dtype = "float32")
-  expect_identical(g$error, "LINEAR:MAX_ERROR=0.5")
-  back <- geozl_decompress(geozl_compress(x, g), "float32", dim = dim(x))
-  ref <- geozl_decompress(geozl_compress(x, geozl_graph(x, "id>zstd",
-                          dtype = "float32")), "float32", dim = dim(x))
+  read <- function(...)
+    geozl_decompress(geozl_compress(x, geozl_chain(...), "float32"), "float32")
+  back <- read(QuantLinear(0.5), Planar(), Zigzag(), Transpose(), Entropy())
+  ref <- read(Zstd())
   expect_lte(max(abs(back - ref)), 0.5)
 })
 
 test_that("a relative bound holds on every sample", {
-  g <- geozl_graph(x, "planar>zigzag>transpose>entropy", error = "1%",
-                   dtype = "float64")
-  back <- geozl_decompress(geozl_compress(x, g), "float64", dim = dim(x))
+  chain <- geozl_chain(QuantLog("1%"), Planar(), Zigzag(), Transpose(),
+                       Entropy())
+  back <- geozl_decompress(geozl_compress(x, chain), "float64", dim = dim(x))
   expect_true(all(abs(back - x) <= 0.01 * abs(x)))
 })
 
-test_that("tiles outside the graph's domain are refused", {
-  g <- geozl_graph(x, "planar>zigzag>transpose>entropy", error = 0.5,
-                   dtype = "float32")
-  expect_error(geozl_compress(x * 1e6, g), "geozl_compress failed")
+test_that("a quantizer refuses an infinity that Nodata does not mark", {
+  x[7] <- Inf
+  expect_error(geozl_compress(x, geozl_chain(QuantLinear(0.5), Zstd())),
+               "infinity")
+  frame <- geozl_compress(x, geozl_chain(Nodata(Inf), QuantLinear(0.5), Zstd()))
+  back <- geozl_decompress(frame, "float64", dim = dim(x))
+  expect_identical(back[7], Inf)
+  expect_lte(max(abs(back - x)[-7]), 0.5)
 })

@@ -1,7 +1,4 @@
-.priors <- c("planar", "med", "delta_w", "delta_n", "average", "wp_static",
-             "delta_1d", "none")
-
-.mbps <- function(bytes, seconds) if (seconds <= 0) Inf else bytes / seconds / 1e6
+.mbps <- function(bytes, seconds) ifelse(seconds <= 0, Inf, bytes / seconds / 1e6)
 
 # Order-0 entropy of the bytes, in bits per byte.
 .order0_bits <- function(bytes) {
@@ -12,81 +9,83 @@
   -sum(p * log2(p))
 }
 
-#' Benchmark candidate recipes on a tile
+# The quantizer that `error` asks for, or nothing for a lossless profile.
+.quantizer <- function(error) {
+  if (inherits(error, "geozl_codec") && startsWith(error$name, "Quant"))
+    return(list(error))
+  if (is.character(error))
+    return(list(QuantLog(error)))
+  if (is.null(error) || identical(.number(error, "error"), 0))
+    return(NULL)
+  list(QuantLinear(error))
+}
+
+#' Try the chains that suit a tile
 #'
-#' Compresses and decompresses `x` with every recipe the prior allows and
-#' ranks them by compression ratio. Recipes that do not apply to the input are
-#' left out. When every recipe fails, the first reason stops with
-#' `geozl_profile failed`, a plain error or a `geozl_error` as in
-#' [geozl_graph()].
+#' Compresses and decompresses `x` with each chain and sorts them by compression
+#' ratio. By default it tries [Planar()] with each ending, from the row above and
+#' from the previous band, and the endings alone. A vector gets [Delta()] in its
+#' place. A chain that cannot take the tile is left out. When none can, the first
+#' reason stops with `geozl_profile failed`, as [geozl_compress()] would.
 #'
-#' @inheritParams geozl_graph
-#' @param prior One predictor plus the identity path, `"planar"`, `"med"`,
-#'   `"delta_w"`, `"delta_n"`, `"average"`, `"wp_static"` or `"delta_1d"`.
-#'   `NULL` tries every predictor and `"none"` only the no-predictor path.
-#' @param reps Round trips per recipe, from 1 to 2147483647; the best time is kept.
+#' @inheritParams geozl_compress
+#' @param full `TRUE` tries the other predictors too.
+#' @param error Puts a quantizer in front of every chain. A number is
+#'   [QuantLinear()], a text such as `"1%"` is [QuantLog()], and any of the three
+#'   quantizers can be given as it is. `NULL` and 0 are lossless.
+#' @param nodata Puts [Nodata()] with this value before that.
+#' @param reps Round trips per chain, from 1 to 2147483647; the best time is
+#'   kept.
 #' @param verify Whether to check checksums while timing decode. The frames
 #'   carry checksums either way.
-#' @return A data frame with one row per recipe and the columns `graph`,
-#'   `bytes`, `ratio`, `encode_mbps`, `decode_mbps` and `shannon_pct`, the
-#'   order-0 entropy bound as a percentage of the frame size. The attributes
-#'   `dims`, `dtype`, `raw_bytes`, `width`, `planes`, `prior`, `reps` and
-#'   `error` keep the input and settings.
+#' @return A data frame with a row for each chain and the columns `chain`,
+#'   `bytes`, `ratio`, `encode_mbps`, `decode_mbps`, `shannon_pct` and `gpu`.
+#'   `chain` is a list, so the best one is `rows$chain[[1]]`, ready for
+#'   [geozl_compress()]. `shannon_pct` is the order-0 entropy bound as a
+#'   percentage of the frame size, and `gpu` says whether GeoZL can decode the
+#'   frame on a GPU. The attributes `dims`, `dtype`, `raw_bytes`, `reps` and
+#'   `front`, the codecs of `nodata` and `error`, keep the input and settings.
+#' @examples
+#' tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)
+#' rows <- geozl_profile(tile, dtype = "uint16", reps = 1)
+#' rows
+#' frame <- geozl_compress(tile, rows$chain[[1]], "uint16")
 #' @export
-geozl_profile <- function(x, prior = "planar", width = NULL, planes = NULL,
-                          error = NULL, reps = 5L, nodata = NULL,
-                          dtype = NULL, verify = FALSE) {
-  reps <- .whole(reps, "reps")
-  if (reps > .Machine$integer.max)
-    stop(sprintf("`reps` must be at most %s", format(.Machine$integer.max)),
-         call. = FALSE)
+geozl_profile <- function(x, full = FALSE, error = NULL, nodata = NULL,
+                          reps = 5L, verify = FALSE, dtype = NULL) {
+  if (!isTRUE(full) && !isFALSE(full))
+    stop("`full` must be TRUE or FALSE", call. = FALSE)
   if (!isTRUE(verify) && !isFALSE(verify))
     stop("`verify` must be TRUE or FALSE", call. = FALSE)
-  if (!is.null(prior) && (!is.character(prior) || length(prior) != 1L ||
-                          is.na(prior) || !nzchar(prior)))
-    stop("`prior` must be a non-empty string or NULL", call. = FALSE)
-  recipe <- .normalize_error(error)
+  reps <- .whole(reps, "reps")
+  front <- c(if (!is.null(nodata)) list(Nodata(nodata)), .quantizer(error))
   dt <- .dtype(dtype, x)
-  input <- .prepare(x, dt, nodata)
-  geometry <- .geometry(x, input$n, width, planes)
-  names <- .Call(geozl_r_grid, if (is.null(prior)) "" else prior, dt$itemsize)
-  if (is.null(names))
-    stop(sprintf("prior \"%s\" is not one of %s or NULL", prior,
-                 paste(.priors, collapse = ", ")), call. = FALSE)
+  tile <- .tile(x, dt, front)
+  raw_bytes <- length(tile$bytes)
+  ideal <- raw_bytes * .order0_bits(tile$bytes) / 8
 
-  raw_bytes <- length(input$bytes)
-  ideal <- raw_bytes * .order0_bits(input$bytes) / 8
-  rows <- lapply(names, function(name) {
-    r <- .Call(geozl_r_bench, input$bytes, name, geometry$width,
-               geometry$planes, recipe, dt$code, input$nodata$mode,
-               input$nodata$value, reps, verify)
-    if (inherits(r, "condition"))
-      return(r)
-    data.frame(graph = name, bytes = r[[1]], ratio = raw_bytes / r[[1]],
-               encode_mbps = .mbps(raw_bytes, r[[2]]),
-               decode_mbps = .mbps(raw_bytes, r[[3]]),
-               shannon_pct = 100 * ideal / r[[1]])
-  })
-  failed <- vapply(rows, inherits, NA, what = "condition")
-  if (length(rows) && all(failed)) {
-    failure <- rows[[1L]]
+  chains <- lapply(.candidates(full, dt, tile$dims), function(candidate)
+    do.call(geozl_chain, c(front, candidate)))
+  runs <- lapply(chains, function(chain)
+    .Call(geozl_r_bench, tile$bytes, tile$dims, dt$code, .fields(chain), reps,
+          verify))
+  failed <- vapply(runs, inherits, NA, what = "condition")
+  if (all(failed)) {
+    failure <- runs[[1L]]
     failure$message <- paste("geozl_profile failed:", conditionMessage(failure))
     stop(failure)
   }
-  rows <- rows[!failed]
-  out <- if (length(rows)) do.call(rbind, rows) else
-    data.frame(graph = character(), bytes = numeric(), ratio = numeric(),
-               encode_mbps = numeric(), decode_mbps = numeric(),
-               shannon_pct = numeric())
-  out <- out[order(-out$ratio), , drop = FALSE]
+  runs <- do.call(rbind, runs[!failed])
+  bytes <- runs[, 1L]
+  out <- data.frame(chain = I(chains[!failed]), bytes = bytes,
+                    ratio = raw_bytes / bytes,
+                    encode_mbps = .mbps(raw_bytes, runs[, 2L]),
+                    decode_mbps = .mbps(raw_bytes, runs[, 3L]),
+                    shannon_pct = 100 * ideal / bytes, gpu = runs[, 4L] != 0)
+  out <- out[order(-out$ratio), ]
   rownames(out) <- NULL
-  structure(out, dims = if (is.null(dim(x))) length(x) else dim(x),
-            dtype = dt$name, raw_bytes = raw_bytes, width = geometry$width,
-            planes = geometry$planes,
-            # "id" names the no-predictor path, which Python reports as "none".
-            prior = if (identical(prior, "id")) "none" else prior, reps = reps,
-            error = recipe,
-            added = .added_codecs(input$nodata$mode, recipe),
+  structure(out, dims = tile$dims, dtype = dt$name, raw_bytes = raw_bytes,
+            reps = reps, front = front,
             class = c("geozl_profile", "data.frame"))
 }
 
@@ -96,31 +95,31 @@ print.geozl_profile <- function(x, ...) {
   axes <- switch(as.character(length(d)), "1" = "samples",
                  "2" = "columns, rows", "3" = "columns, rows, planes",
                  "columns, rows, ..., planes")
-  planes <- attr(x, "planes")
   reps <- attr(x, "reps")
-  prior <- attr(x, "prior")
-  predictors <- if (is.null(prior)) "all predictors" else
-    if (prior == "none") "no predictor" else paste(prior, "+ id")
-  mode <- if (is.null(attr(x, "error"))) "lossless" else attr(x, "error")
-  settings <- c(paste(format(planes), if (planes == 1) "plane" else "planes"),
-                paste("row width", format(attr(x, "width"))), predictors,
-                paste(format(reps), if (reps == 1) "rep" else "reps"), mode)
   cat("input\n")
   cat(sprintf("  dim      c(%s)  [%s]\n", paste(d, collapse = ", "), axes))
   cat(sprintf("  dtype    %s  [%d bytes/sample]\n", attr(x, "dtype"),
               .dtype(attr(x, "dtype"))$itemsize))
   cat(sprintf("  raw      %.2f MB\n", attr(x, "raw_bytes") / 1e6))
-  cat(sprintf("  profile  %s\n\n", paste(settings, collapse = " \u00b7 ")))
+  cat(sprintf("  profile  %s\n\n",
+              paste(format(reps), if (reps == 1) "rep" else "reps")))
   if (nrow(x) == 0L) {
-    cat("no compatible graphs\n")
+    cat("no compatible chains\n")
     return(invisible(x))
   }
-  added <- attr(x, "added")
-  title <- if (nzchar(added)) paste0("graph  ", added, "...") else "graph"
-  cat(sprintf("%-32s %6s %9s %9s %6s\n", title, "ratio", "enc MB/s",
-              "dec MB/s", "shan%"))
-  for (i in seq_len(nrow(x)))
-    cat(sprintf("%-32s %6.2f %9.1f %9.1f %6.0f\n", x$graph[[i]], x$ratio[[i]],
-                x$encode_mbps[[i]], x$decode_mbps[[i]], x$shannon_pct[[i]]))
+  # Every chain starts with the same codecs, so only the title has them.
+  front <- vapply(attr(x, "front"), format, "")
+  names <- vapply(x$chain, function(chain) paste(
+    vapply(chain[seq_along(chain) > length(front)], format, ""),
+    collapse = ", "), "")
+  title <- if (length(front))
+    sprintf("chain  %s, ...", paste(front, collapse = ", ")) else "chain"
+  width <- max(nchar(c(title, names)))
+  cat(sprintf("%-*s %6s %9s %9s %6s %4s\n", width, title, "ratio", "enc MB/s",
+              "dec MB/s", "shan%", "gpu"))
+  cat(sub(" +$", "", sprintf("%-*s %6.2f %9.1f %9.1f %6.0f %4s", width, names,
+                             x$ratio, x$encode_mbps, x$decode_mbps,
+                             x$shannon_pct, ifelse(x$gpu, "yes", ""))),
+      sep = "\n")
   invisible(x)
 }

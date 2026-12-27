@@ -2,63 +2,61 @@
 % Please edit documentation in R/profile.R
 \name{geozl_profile}
 \alias{geozl_profile}
-\title{Benchmark candidate recipes on a tile}
+\title{Try the chains that suit a tile}
 \usage{
 geozl_profile(
   x,
-  prior = "planar",
-  width = NULL,
-  planes = NULL,
+  full = FALSE,
   error = NULL,
-  reps = 5L,
   nodata = NULL,
-  dtype = NULL,
-  verify = FALSE
+  reps = 5L,
+  verify = FALSE,
+  dtype = NULL
 )
 }
 \arguments{
-\item{x}{Raster samples, a double, integer or raw vector or array. For a
-bounded-error graph it fixes the domain later tiles are checked against,
-so use data spanning the product. NaN and infinity are not checked. A
-later tile holding them may be accepted, and they then decode to finite
-values. Only a graph with NaN nodata, set or found in \code{x}, keeps NaN.}
+\item{x}{Tile samples, a double, integer or raw vector or array. A raw one
+holds native samples of \code{dtype} already. When a sample has more than one
+byte they are its first dimension, as in \code{c(2, columns, rows)} for uint16.}
 
-\item{prior}{One predictor plus the identity path, \code{"planar"}, \code{"med"},
-\code{"delta_w"}, \code{"delta_n"}, \code{"average"}, \code{"wp_static"} or \code{"delta_1d"}.
-\code{NULL} tries every predictor and \code{"none"} only the no-predictor path.}
+\item{full}{\code{TRUE} tries the other predictors too.}
 
-\item{width, planes}{Row width in samples and number of stacked images.}
+\item{error}{Puts a quantizer in front of every chain. A number is
+\code{\link[=QuantLinear]{QuantLinear()}}, a text such as \code{"1\%"} is \code{\link[=QuantLog]{QuantLog()}}, and any of the three
+quantizers can be given as it is. \code{NULL} and 0 are lossless.}
 
-\item{error}{\code{NULL} or \code{0} for lossless, a positive number for an absolute
-bound (LINEAR), a percentage such as \code{"1\%"} (LOG), or a full \code{LINEAR},
-\code{LOG} or \code{SQRT} recipe.}
+\item{nodata}{Puts \code{\link[=Nodata]{Nodata()}} with this value before that.}
 
-\item{reps}{Round trips per recipe, from 1 to 2147483647; the best time is kept.}
+\item{reps}{Round trips per chain, from 1 to 2147483647; the best time is
+kept.}
 
-\item{nodata}{A sentinel value marking missing samples. \code{NA} and \code{NaN} in \code{x}
-are stored as this value, where Python leaves \code{NaN} in the samples. Passing
-\code{NaN} selects NaN handling, which float rasters with missing values get
-without asking.}
+\item{verify}{Whether to check checksums while timing decode. The frames
+carry checksums either way.}
 
 \item{dtype}{Storage type, such as \code{"uint16"}, terra's \code{"INT2U"} or GDAL's
 \code{"UInt16"}, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
 floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double and
 \code{"uint8"} for raw input.}
-
-\item{verify}{Whether to check checksums while timing decode. The frames
-carry checksums either way.}
 }
 \value{
-A data frame with one row per recipe and the columns \code{graph},
-\code{bytes}, \code{ratio}, \code{encode_mbps}, \code{decode_mbps} and \code{shannon_pct}, the
-order-0 entropy bound as a percentage of the frame size. The attributes
-\code{dims}, \code{dtype}, \code{raw_bytes}, \code{width}, \code{planes}, \code{prior}, \code{reps} and
-\code{error} keep the input and settings.
+A data frame with a row for each chain and the columns \code{chain},
+\code{bytes}, \code{ratio}, \code{encode_mbps}, \code{decode_mbps}, \code{shannon_pct} and \code{gpu}.
+\code{chain} is a list, so the best one is \code{rows$chain[[1]]}, ready for
+\code{\link[=geozl_compress]{geozl_compress()}}. \code{shannon_pct} is the order-0 entropy bound as a
+percentage of the frame size, and \code{gpu} says whether GeoZL can decode the
+frame on a GPU. The attributes \code{dims}, \code{dtype}, \code{raw_bytes}, \code{reps} and
+\code{front}, the codecs of \code{nodata} and \code{error}, keep the input and settings.
 }
 \description{
-Compresses and decompresses \code{x} with every recipe the prior allows and
-ranks them by compression ratio. Recipes that do not apply to the input are
-left out. When every recipe fails, the first reason stops with
-\verb{geozl_profile failed}, a plain error or a \code{geozl_error} as in
-\code{\link[=geozl_graph]{geozl_graph()}}.
+Compresses and decompresses \code{x} with each chain and sorts them by compression
+ratio. By default it tries \code{\link[=Planar]{Planar()}} with each ending, from the row above and
+from the previous band, and the endings alone. A vector gets \code{\link[=Delta]{Delta()}} in its
+place. A chain that cannot take the tile is left out. When none can, the first
+reason stops with \verb{geozl_profile failed}, as \code{\link[=geozl_compress]{geozl_compress()}} would.
+}
+\examples{
+tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)
+rows <- geozl_profile(tile, dtype = "uint16", reps = 1)
+rows
+frame <- geozl_compress(tile, rows$chain[[1]], "uint16")
 }

@@ -7,9 +7,9 @@
 \title{geozl: Geospatial Codec Extensions for 'OpenZL'}
 \description{
 R bindings to libgeozl, the geospatial codec extensions for OpenZL.
-Build a graph once with \code{\link[=geozl_graph]{geozl_graph()}}, compress tiles with
-\code{\link[=geozl_compress]{geozl_compress()}}, and read them back with \code{\link[=geozl_decompress]{geozl_decompress()}}.
-\code{\link[=geozl_profile]{geozl_profile()}} ranks recipes on a sample.
+\code{\link[=geozl_chain]{geozl_chain()}} lists the codecs that a tile goes through,
+\code{\link[=geozl_compress]{geozl_compress()}} runs them and \code{\link[=geozl_decompress]{geozl_decompress()}} reads the tile back.
+\code{\link[=geozl_profile]{geozl_profile()}} tries the usual chains on a tile.
 }
 \seealso{
 Useful links:

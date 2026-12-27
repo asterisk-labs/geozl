@@ -50,12 +50,9 @@ python_json <- function(script) {
   jsonlite::fromJSON(output[[length(output)]], simplifyVector = FALSE)
 }
 
-# Python text for an R value. With `float`, a number goes as a Python float.
-py_arg <- function(v, float = FALSE) {
-  if (is.null(v)) "None" else if (is.character(v)) sprintf("'%s'", v) else
-    if (is.na(v)) "float('nan')" else if (float)
-      sprintf("float('%s')", format(v, digits = 17)) else format(v, digits = 17)
-}
+# The chain as Python writes it, where an axis counts back from the last one.
+py_chain <- function(chain)
+  gsub("axis = ", "axis=-", sub("geozl_", "", format(chain)))
 
 # Write native samples of x to a file and return the Python that loads them
 # as `name`, shaped as Python holds the same samples.
@@ -87,26 +84,16 @@ py_caught <- paste(
   "                'code': getattr(e, 'code', None), 'message': str(e)}",
   "    return None", sep = "\n")
 
-# The graph Python builds for the same samples and settings, its fields and
-# the frame it writes for them, or NULL without GEOZL_PYTHON.
-python_graph <- function(x, method, dtype, error = NULL, nodata = NULL,
-                         width = NULL, planes = NULL) {
-  if (!nzchar(Sys.getenv("GEOZL_PYTHON")))
-    return(NULL)
+# The frame Python writes for the same samples.
+python_frame <- function(x, chain, dtype) {
   frame <- tempfile(fileext = ".zl")
   on.exit(unlink(frame))
-  fields <- python_json(paste(
-    "import json, numpy as np, geozl",
-    py_samples(x, dtype, nodata = nodata),
-    sprintf(paste("g = geozl.graph(a, '%s', error=%s, nodata=%s, width=%s,",
-                  "planes=%s)"), method, py_arg(error), py_arg(nodata),
-            py_arg(width), py_arg(planes)),
-    sprintf("open('%s', 'wb').write(geozl.compress(a, graph=g))", frame),
-    paste("print(json.dumps({'method': g.method, 'width': g.width,",
-          "'planes': g.planes, 'dtype': str(g.dtype), 'itemsize': g.itemsize,",
-          "'error': g.error, 'nodata': g.nodata}))"),
-    sep = "\n"))
-  list(fields = fields, frame = readBin(frame, "raw", file.size(frame)))
+  python_run(paste(
+    "import numpy as np, geozl", "from geozl import *",
+    py_samples(x, dtype, nodata = chain[[1]]$value),
+    sprintf("open('%s', 'wb').write(geozl.compress(a, %s))", frame,
+            py_chain(chain)), sep = "\n"))
+  readBin(frame, "raw", file.size(frame))
 }
 
 # An R error as the fields py_caught writes.
@@ -122,10 +109,10 @@ caught <- function(expr) {
        message = conditionMessage(e), call = conditionCall(e))
 }
 
-# A message without the call prefix, `geozl_graph failed (method = "m"): ` in
-# R and `geozl.graph failed (method='m'): ` in Python.
+# A message without the call prefix, `geozl_compress failed: ` in R and
+# `geozl.compress failed: ` in Python.
 reason <- function(message)
-  sub("^geozl[._][a-z]+( failed)?( \\(method ?= ?[^)]*\\))?: ", "", message)
+  sub("^geozl[._][a-z]+( failed)?: ", "", message)
 
 # The ZL error code an error message ends with, or NA.
 message_code <- function(message) {

@@ -1,178 +1,68 @@
-.whole <- function(value, name) {
-  if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
-      !is.finite(value) || value < 1 || value != floor(value))
-    stop(sprintf("`%s` must be a whole number of at least 1", name), call. = FALSE)
-  as.double(value)
-}
-
-# Row width and plane count. The fastest-varying dimension is the row, so an
-# array shaped (x, y) or (x, y, band), as stars lays out a raster, holds the
-# same samples in the same order as Python's (y, x) or (band, y, x).
-.geometry <- function(x, n, width, planes) {
-  d <- dim(x)
-  if (!is.null(d) && prod(d) != n)
-    d <- NULL
-  if (is.null(planes))
-    planes <- if (length(d) >= 3L) d[[length(d)]] else 1L
-  planes <- .whole(planes, "planes")
-  if (is.null(width)) {
-    if (length(d) < 2L)
-      stop("give `width` for a vector without dim", call. = FALSE)
-    # An empty first dimension gives 0, one row of nothing, as in Python.
-    width <- if (d[[1L]] == 0) 0 else .whole(d[[1L]], "width")
-  } else {
-    width <- .whole(width, "width")
-  }
-  if (planes > 1 && (width == 0 || n %% planes != 0 ||
-                     (n %/% planes) %% width != 0))
-    stop(sprintf("%s planes do not split %s samples into whole rows of %s",
-                 format(planes), format(n), format(width)), call. = FALSE)
-  list(width = width, planes = planes)
-}
-
-# nodata as the C API takes it: mode 0 none, 1 NaN, 2 a sentinel value.
-.nodata <- function(nodata, dt) {
-  if (is.null(nodata))
-    return(list(mode = 0L, value = NULL))
-  if (length(nodata) != 1L || !is.numeric(nodata) && !identical(nodata, NA))
-    stop("`nodata` must be a single number or NA", call. = FALSE)
-  if (is.na(nodata)) {
-    if (dt$integer)
-      stop(sprintf("a %s raster cannot use NaN as nodata", dt$name),
+# A tile as C takes it, its samples as bytes and the dimensions that they fill.
+.tile <- function(x, dt, codecs) {
+  # Only Nodata has a value. When it is NaN, NA and NaN stay as they are.
+  nodata <- if (length(codecs)) codecs[[1L]]$value
+  bytes <- .Call(geozl_r_pack, x, dt$code, if (!isTRUE(is.nan(nodata))) nodata)
+  # Not dim(), which a class can define as it likes and C would believe.
+  dims <- attr(x, "dim", exact = TRUE)
+  if (length(dims) < 2L) {
+    dims <- length(bytes) / dt$itemsize
+  } else if (is.raw(x) && dt$itemsize > 1L) {
+    if (dims[[1L]] != dt$itemsize)
+      stop(sprintf(paste("a raw array of %s needs %d as its first dimension,",
+                         "the bytes of a sample"), dt$name, dt$itemsize),
            call. = FALSE)
-    return(list(mode = 1L, value = NULL))
+    dims <- dims[-1L]
   }
-  list(mode = 2L, value = as.double(nodata))
-}
-
-# Native samples of x, and the nodata mode a NaN in a float raster selects.
-.prepare <- function(x, dt, nodata) {
-  nd <- .nodata(nodata, dt)
-  bytes <- .Call(geozl_r_pack, x, dt$code, nd$value)
-  if (is.null(nodata) && !dt$integer && .Call(geozl_r_has_nan, bytes, dt$code))
-    nd$mode <- 1L
-  list(bytes = bytes, nodata = nd, n = length(bytes) %/% dt$itemsize)
-}
-
-#' Build a reusable compression graph
-#'
-#' A graph fixes the recipe, the storage type and the predictor geometry for
-#' every tile compressed with it.
-#'
-#' The fastest-varying dimension of `x` is the row. `width` defaults to
-#' `dim(x)[1]` and `planes` to the last dimension of an array with three or
-#' more. An array shaped `(x, y, band)`, as `stars` holds a raster, therefore
-#' produces the same frames as Python does for `(band, y, x)`. The matrix from
-#' `terra::values(r)` is shaped `(ncell, nlyr)`, so pass
-#' `width = terra::ncol(r), planes = terra::nlyr(r)`. Row-based predictors
-#' reset at each plane; use `width = nx * ny, planes = 1` to predict across
-#' bands.
-#'
-#' Samples are converted to `dtype` before compression. Integer types refuse
-#' values that are not whole or do not fit, and float types round to nearest.
-#' A raw vector is taken as native samples of `dtype` already.
-#'
-#' A bad argument stops with a plain error. So does a request the library
-#' refuses as invalid, with ZL error code 21 (invalid parameter) or 30
-#' (invalid graph), such as an unknown recipe; that error also has class
-#' `geozl_invalid` and the code in its `code` field. Any other refusal signals
-#' a condition of class `geozl_error` whose `code` field holds the ZL error
-#' code, or `NA` when there is none. Every error has a `NULL` call.
-#'
-#' @param x Raster samples, a double, integer or raw vector or array. For a
-#'   bounded-error graph it fixes the domain later tiles are checked against,
-#'   so use data spanning the product. NaN and infinity are not checked. A
-#'   later tile holding them may be accepted, and they then decode to finite
-#'   values. Only a graph with NaN nodata, set or found in `x`, keeps NaN.
-#' @param method A recipe such as `"planar_zigzag_pfor"` or
-#'   `"planar>zigzag>transpose>entropy"`; see [geozl_profile()]. The methods
-#'   `"ec-l1c"`, `"ec-l2a"`, `"ec-landsat-l1"` and `"ec-landsat-l2"` take a
-#'   uint16 raster with one plane for each band of a satellite image and need
-#'   `error = "WAVELET:RMSE=V"`, a root mean square error. Their graph takes no
-#'   domain from `x`.
-#' @param width,planes Row width in samples and number of stacked images.
-#' @param error `NULL` or `0` for lossless, a positive number for an absolute
-#'   bound (LINEAR), a percentage such as `"1%"` (LOG), or a full `LINEAR`,
-#'   `LOG` or `SQRT` recipe.
-#' @param nodata A sentinel value marking missing samples. `NA` and `NaN` in `x`
-#'   are stored as this value, where Python leaves `NaN` in the samples. Passing
-#'   `NaN` selects NaN handling, which float rasters with missing values get
-#'   without asking.
-#' @param dtype Storage type, such as `"uint16"`, terra's `"INT2U"` or GDAL's
-#'   `"UInt16"`, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
-#'   floats. Defaults to `"int32"` for integer, `"float64"` for double and
-#'   `"uint8"` for raw input.
-#' @return A `geozl_graph` with the fields `method`, `width`, `planes`,
-#'   `dtype`, `itemsize`, `error` and `nodata`. It wraps native state, so it is
-#'   not thread-safe and does not survive saving and reloading.
-#' @examples
-#' tile <- matrix(1000L + 1:(64 * 64) %% 97L, 64, 64)
-#' g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-#' frame <- geozl_compress(tile, g)
-#' back <- geozl_decompress(frame, "uint16", dim = dim(tile), as = "integer")
-#' identical(back, tile)
-#' @export
-geozl_graph <- function(x, method, width = NULL, planes = NULL, error = NULL,
-                        nodata = NULL, dtype = NULL) {
-  if (!is.character(method) || length(method) != 1L || is.na(method) ||
-      !nzchar(method))
-    stop("`method` must be a recipe such as \"planar_zigzag_pfor\"",
-         call. = FALSE)
-  recipe <- .normalize_error(error)
-  dt <- .dtype(dtype, x)
-  input <- .prepare(x, dt, nodata)
-  geometry <- .geometry(x, input$n, width, planes)
-  ptr <- .Call(geozl_r_graph_open, input$bytes, method, geometry$width,
-               geometry$planes, recipe, dt$code, input$nodata$mode,
-               input$nodata$value)
-  structure(list(ptr = ptr, method = method, width = geometry$width,
-                 planes = geometry$planes, dtype = dt$name,
-                 itemsize = as.double(dt$itemsize), error = recipe,
-                 nodata = nodata),
-            added = .added_codecs(input$nodata$mode, recipe),
-            class = "geozl_graph")
-}
-
-# The codecs that nodata and error put in front of a recipe, as print shows them.
-.added_codecs <- function(nodata_mode, error) {
-  quantizer <- if (!is.null(error) && !startsWith(error, "WAVELET:"))
-    paste0("quant_", tolower(sub(":.*", "", error)), ">")
-  paste0(if (nodata_mode == 0L) "" else "nodata>", quantizer)
-}
-
-#' @export
-print.geozl_graph <- function(x, ...) {
-  plane_word <- if (x$planes == 1) "plane" else "planes"
-  parts <- c(paste0(attr(x, "added"), x$method), x$dtype,
-             paste("row width", format(x$width)),
-             paste(format(x$planes), plane_word),
-             if (is.null(x$error)) "lossless" else x$error)
-  cat("<geozl_graph> ", paste(parts, collapse = ", "), "\n", sep = "")
-  invisible(x)
+  list(bytes = bytes, dims = as.double(dims))
 }
 
 #' Compress a tile
 #'
-#' A tile the graph refuses, such as a lossy tile outside the graph's domain,
-#' stops with `geozl_compress failed (method = "...")` and the reason.
+#' The first dimension of `x` runs along a row. An array shaped `(columns, rows)` or
+#' `(columns, rows, bands)`, as `stars` holds a raster, gives the same frame as
+#' Python does for `(rows, columns)` or `(bands, rows, columns)`. A vector
+#' without dimensions is a single row, so it has no row above for [Planar()].
 #'
-#' @param x Tile samples, converted to the graph's dtype. Its shape is not
-#'   checked against the graph, but a row predictor refuses a tile longer than
-#'   one row that is not whole rows of the graph's width.
-#' @param graph A graph from [geozl_graph()]. Its `dtype` field must still name
-#'   the type it was built with.
+#' Samples are converted to `dtype` first. Integer types refuse values that are
+#' not whole or do not fit, and float types round to nearest. `NA` and `NaN` are
+#' stored as the value of the [Nodata()] in the chain. Without one a float type
+#' stores them as NaN, and an integer type refuses them.
+#'
+#' A quantizer cuts its grid for each tile. It keeps NaN as NaN, and refuses an
+#' infinity that [Nodata()] does not mark.
+#'
+#' A bad argument stops with a plain error, and so does a tile that the chain
+#' cannot take. The second one also has class `geozl_invalid` and the ZL error
+#' code in its `code` field. Any other refusal signals a condition of class
+#' `geozl_error`, whose `code` is `NA` when there is none. Every error has a
+#' `NULL` call.
+#'
+#' @param x Tile samples, a double, integer or raw vector or array. A raw one
+#'   holds native samples of `dtype` already. When a sample has more than one
+#'   byte they are its first dimension, as in `c(2, columns, rows)` for uint16.
+#' @param chain A chain from [geozl_chain()].
+#' @param dtype Storage type, such as `"uint16"`, terra's `"INT2U"` or GDAL's
+#'   `"UInt16"`, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
+#'   floats. Defaults to `"int32"` for integer, `"float64"` for double and
+#'   `"uint8"` for raw input.
 #' @param coeffs Optional list of integer vectors to attach to this frame. Read
 #'   them back with [geozl_coeffs()]; geozl assigns them no meaning.
 #' @return The frame, as a raw vector.
+#' @examples
+#' tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)
+#' chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+#' frame <- geozl_compress(tile, chain, "uint16")
+#' back <- geozl_decompress(frame, "uint16", dim = dim(tile))
+#' identical(back, tile)
 #' @export
-geozl_compress <- function(x, graph, coeffs = NULL) {
-  if (!inherits(graph, "geozl_graph"))
-    stop("`graph` must come from geozl_graph()", call. = FALSE)
-  dt <- .dtype(graph$dtype)
-  value <- if (!is.null(graph$nodata) && !is.na(graph$nodata))
-    as.double(graph$nodata)
-  bytes <- .Call(geozl_r_pack, x, dt$code, value)
-  .Call(geozl_r_compress, graph$ptr, bytes, coeffs, dt$code, graph$method)
+geozl_compress <- function(x, chain, dtype = NULL, coeffs = NULL) {
+  if (!inherits(chain, "geozl_chain"))
+    stop("`chain` must come from geozl_chain()", call. = FALSE)
+  dt <- .dtype(dtype, x)
+  tile <- .tile(x, dt, chain)
+  .Call(geozl_r_compress, tile$bytes, tile$dims, dt$code, .fields(chain),
+        coeffs)
 }
 
 #' Decompress a frame
@@ -196,8 +86,8 @@ geozl_compress <- function(x, graph, coeffs = NULL) {
 #'   hold rasters), `"integer"`, or `"raw"` for the native bytes, which torch
 #'   reads without a copy through `torch_tensor_from_buffer()`.
 #' @param nodata Samples equal to this value become `NA`, and `NaN` or `NA`
-#'   turns every NaN of a float dtype into `NA`. It is checked as in
-#'   [geozl_graph()], and needs a `dtype` with `as` other than `"raw"`.
+#'   turns every NaN of a float dtype into `NA`. It needs a `dtype` with `as`
+#'   other than `"raw"`.
 #' @param verify Whether to check the frame's checksums.
 #' @param max_output_size Refuse frames that declare more output bytes than
 #'   this, a finite number of at least 0. Set it when reading untrusted frames.
@@ -239,7 +129,8 @@ geozl_decompress <- function(frame, dtype = NULL, dim = NULL, as = NULL,
     if (!is.null(nodata) && as == "raw")
       stop("`nodata` marks samples as NA, and as = \"raw\" returns bytes",
            call. = FALSE)
-    nd <- .nodata(nodata, dt)
+    if (!is.null(nodata))
+      nodata <- .nodata(nodata)
   }
   bytes <- .Call(geozl_r_decompress, frame, verify, max_output_size)
   if (is.null(dtype)) {
@@ -247,8 +138,7 @@ geozl_decompress <- function(frame, dtype = NULL, dim = NULL, as = NULL,
     n <- length(bytes)
   } else {
     out <- .Call(geozl_r_unpack, bytes, dt$code,
-                 c(raw = 0L, double = 1L, integer = 2L)[[as]],
-                 if (nd$mode == 1L) NaN else nd$value)
+                 c(raw = 0L, double = 1L, integer = 2L)[[as]], nodata)
     n <- length(bytes) %/% dt$itemsize
   }
   if (!is.null(dim)) {

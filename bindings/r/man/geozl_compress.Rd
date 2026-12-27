@@ -4,15 +4,19 @@
 \alias{geozl_compress}
 \title{Compress a tile}
 \usage{
-geozl_compress(x, graph, coeffs = NULL)
+geozl_compress(x, chain, dtype = NULL, coeffs = NULL)
 }
 \arguments{
-\item{x}{Tile samples, converted to the graph's dtype. Its shape is not
-checked against the graph, but a row predictor refuses a tile longer than
-one row that is not whole rows of the graph's width.}
+\item{x}{Tile samples, a double, integer or raw vector or array. A raw one
+holds native samples of \code{dtype} already. When a sample has more than one
+byte they are its first dimension, as in \code{c(2, columns, rows)} for uint16.}
 
-\item{graph}{A graph from \code{\link[=geozl_graph]{geozl_graph()}}. Its \code{dtype} field must still name
-the type it was built with.}
+\item{chain}{A chain from \code{\link[=geozl_chain]{geozl_chain()}}.}
+
+\item{dtype}{Storage type, such as \code{"uint16"}, terra's \code{"INT2U"} or GDAL's
+\code{"UInt16"}, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
+floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double and
+\code{"uint8"} for raw input.}
 
 \item{coeffs}{Optional list of integer vectors to attach to this frame. Read
 them back with \code{\link[=geozl_coeffs]{geozl_coeffs()}}; geozl assigns them no meaning.}
@@ -21,6 +25,30 @@ them back with \code{\link[=geozl_coeffs]{geozl_coeffs()}}; geozl assigns them n
 The frame, as a raw vector.
 }
 \description{
-A tile the graph refuses, such as a lossy tile outside the graph's domain,
-stops with \verb{geozl_compress failed (method = "...")} and the reason.
+The first dimension of \code{x} runs along a row. An array shaped \verb{(columns, rows)} or
+\verb{(columns, rows, bands)}, as \code{stars} holds a raster, gives the same frame as
+Python does for \verb{(rows, columns)} or \verb{(bands, rows, columns)}. A vector
+without dimensions is a single row, so it has no row above for \code{\link[=Planar]{Planar()}}.
+}
+\details{
+Samples are converted to \code{dtype} first. Integer types refuse values that are
+not whole or do not fit, and float types round to nearest. \code{NA} and \code{NaN} are
+stored as the value of the \code{\link[=Nodata]{Nodata()}} in the chain. Without one a float type
+stores them as NaN, and an integer type refuses them.
+
+A quantizer cuts its grid for each tile. It keeps NaN as NaN, and refuses an
+infinity that \code{\link[=Nodata]{Nodata()}} does not mark.
+
+A bad argument stops with a plain error, and so does a tile that the chain
+cannot take. The second one also has class \code{geozl_invalid} and the ZL error
+code in its \code{code} field. Any other refusal signals a condition of class
+\code{geozl_error}, whose \code{code} is \code{NA} when there is none. Every error has a
+\code{NULL} call.
+}
+\examples{
+tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)
+chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+frame <- geozl_compress(tile, chain, "uint16")
+back <- geozl_decompress(frame, "uint16", dim = dim(tile))
+identical(back, tile)
 }

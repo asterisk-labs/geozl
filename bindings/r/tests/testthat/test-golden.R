@@ -10,10 +10,10 @@ test_that("every golden frame decodes", {
     path <- file.path(dir, "frames", entry$file)
     frame <- readBin(path, "raw", file.size(path))
     expect_identical(digest::digest(frame, "sha256", serialize = FALSE),
-                     entry$sha256_frame, label = entry$name)
+                     entry$sha256_frame, label = entry$file)
     decoded <- geozl_decompress(frame)
     expect_identical(digest::digest(decoded, "sha256", serialize = FALSE),
-                     entry$sha256_decoded, label = entry$name)
+                     entry$sha256_decoded, label = entry$file)
   })
   # Four frames use retired codecs, and a session warns once.
   expect_length(notices, 1)

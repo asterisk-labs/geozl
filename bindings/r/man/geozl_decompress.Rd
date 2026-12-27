@@ -28,8 +28,8 @@ hold rasters), \code{"integer"}, or \code{"raw"} for the native bytes, which tor
 reads without a copy through \code{torch_tensor_from_buffer()}.}
 
 \item{nodata}{Samples equal to this value become \code{NA}, and \code{NaN} or \code{NA}
-turns every NaN of a float dtype into \code{NA}. It is checked as in
-\code{\link[=geozl_graph]{geozl_graph()}}, and needs a \code{dtype} with \code{as} other than \code{"raw"}.}
+turns every NaN of a float dtype into \code{NA}. It needs a \code{dtype} with \code{as}
+other than \code{"raw"}.}
 
 \item{verify}{Whether to check the frame's checksums.}
 

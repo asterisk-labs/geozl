@@ -1,111 +1,73 @@
-# R and Python build the same graphs, write the same frames, refuse the same
-# requests and read the same values. Runs when GEOZL_PYTHON names a Python
-# with geozl, as `make r` sets it.
+# R and Python write the same frames, refuse the same requests and read the same
+# values. Runs when GEOZL_PYTHON names a Python with geozl, as `make r` sets it.
 skip_without_python <- function() {
   skip_if(!nzchar(Sys.getenv("GEOZL_PYTHON")), "GEOZL_PYTHON not set")
   skip_if_not_installed("jsonlite")
 }
 
+cube <- array(round(smooth_raster(32, 24 * 3, 0, 900)), c(32, 24, 3))
+holes <- replace(smooth_raster(40, 30, 0, 1), c(2, 300, 400), c(NaN, NA, NaN))
+marked <- replace(round(smooth_raster(30, 30, -100, 100)), c(4, 9), NA)
+
 cases <- list(
-  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar_zigzag_pfor",
-       dtype = "uint16"),
-  list(x = array(round(smooth_raster(32, 24 * 3, 0, 900)), c(32, 24, 3)),
-       method = "planar_zigzag_lanes", dtype = "uint16"),
-  list(x = round(smooth_raster(40, 40, 0, 255)), method = "med>zigzag>entropy",
-       dtype = "uint8"),
-  list(x = smooth_raster(48, 40, 0, 500), method = "planar>zigzag>transpose>entropy",
-       dtype = "float32", error = 0.5),
-  list(x = smooth_raster(48, 40, 1, 500), method = "planar>zigzag>transpose>entropy",
-       dtype = "float64", error = "1%"),
-  list(x = round(smooth_raster(30, 30, -100, 100)), method = "planar_zigzag_pfor",
-       dtype = "int16", nodata = -9999),
-  list(x = smooth_raster(16, 16, -3, 3), method = "id>zstd", dtype = "float16"),
-  list(x = smooth_raster(40, 30, 0, 1), method = "planar>zigzag>transpose>entropy",
-       dtype = "float64", holes = TRUE),
-  list(x = round(smooth_raster(64, 48, 0, 4000)), method = "planar_zigzag_pfor",
-       dtype = "uint16", width = 32, planes = 2),
-  list(x = array(round(smooth_raster(16, 12 * 3, 0, 900)), c(16, 12, 3)),
-       method = "planar_zigzag_pfor", dtype = "uint16", width = 16 * 12,
-       planes = 1),
-  list(x = as.vector(round(smooth_raster(30, 20, 0, 255))),
-       method = "med>zigzag>entropy", dtype = "uint8", width = 30),
-  list(x = matrix(integer(), 0, 8), method = "id>zstd", dtype = "int16")
+  list(round(smooth_raster(64, 48, 0, 4000)), "uint16",
+       geozl_chain(Planar(), Zigzag(), Pfor())),
+  list(cube, "uint16", geozl_chain(Planar(), Zigzag(), Lanes())),
+  list(cube, "uint16", geozl_chain(Planar(axis = 3), Zigzag(), Pfor())),
+  list(cube, "uint16", geozl_chain(Delta(), Zigzag(), Entropy())),
+  list(cube, "uint16", geozl_chain(Delta(axis = 3), Med(), Zigzag(), Zstd())),
+  list(as.vector(cube), "uint16", geozl_chain(Delta(), Zigzag(), FieldLz())),
+  list(round(smooth_raster(40, 40, 0, 255)), "uint8",
+       geozl_chain(Tokenize(), Categorical())),
+  list(smooth_raster(48, 40, 0, 500), "float32",
+       geozl_chain(QuantLinear(0.1), Average(), Zigzag(), Transpose(),
+                   Entropy())),
+  list(smooth_raster(48, 40, 1, 500), "float64",
+       geozl_chain(QuantLog("1%"), WpStatic(), Zigzag(), Transpose(), Zstd())),
+  list(smooth_raster(48, 40, 1, 500), "float32",
+       geozl_chain(QuantSqrt(1, a = 4, b = 1), Planar(), Zigzag(), Sparse())),
+  list(marked, "int16",
+       geozl_chain(Nodata(-9999), Planar(), Zigzag(), Pfor())),
+  list(holes, "float64",
+       geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())),
+  list(holes, "float32",
+       geozl_chain(Nodata(), QuantLinear(0.01), Planar(), Zigzag(), Zstd())),
+  list(smooth_raster(16, 16, -3, 3), "float16", geozl_chain(Zstd())),
+  list(matrix(integer(), 0, 8), "int16", geozl_chain(Zstd()))
 )
 
-test_that("R and Python build the same graphs and write identical frames", {
+test_that("R and Python write identical frames", {
   skip_without_python()
   for (case in cases) {
-    x <- case$x
-    if (!is.null(case$nodata))
-      x[c(4, 9)] <- NA
-    if (isTRUE(case$holes))
-      x[c(2, 300, 400)] <- c(NaN, NA, NaN)
-    label <- paste(case$method, case$dtype, format(case$width),
-                   format(case$planes))
-    g <- geozl_graph(x, case$method, width = case$width, planes = case$planes,
-                     error = case$error, nodata = case$nodata,
-                     dtype = case$dtype)
-    py <- python_graph(x, case$method, case$dtype, case$error, case$nodata,
-                       case$width, case$planes)
-    expect_identical(geozl_compress(x, g), py$frame, label = label)
-    f <- py$fields
-    expect_identical(g$method, f$method, label = label)
-    expect_equal(c(g$width, g$planes, g$itemsize),
-                 c(f$width, f$planes, f$itemsize), label = label)
-    expect_identical(g$dtype, f$dtype, label = label)
-    expect_identical(g$error, f$error, label = label)
-    expect_equal(g$nodata, f$nodata, label = label)
-  }
-})
-
-test_that("the error recipe normalizes as in Python", {
-  skip_without_python()
-  x <- smooth_raster(48, 40, 1, 500)
-  errors <- list(0.5, 2, 1 / 3, 1e-5, 0, "1%", "0.5%", "0%",
-                 "LINEAR:MAX_ERROR=0.25")
-  calls <- vapply(errors, function(e) sprintf(paste(
-    "out.append(geozl.graph(a, 'planar>zigzag>transpose>entropy',",
-    "error=%s).error)"), py_arg(e, float = TRUE)), "")
-  py <- python_json(paste(c("import json, numpy as np, geozl",
-                            py_samples(x, "float64"), "out = []", calls,
-                            "print(json.dumps(out))"), collapse = "\n"))
-  for (i in seq_along(errors)) {
-    r <- geozl_graph(x, "planar>zigzag>transpose>entropy",
-                     error = errors[[i]])$error
-    # R writes 2 where Python writes 2.0 for a whole bound.
-    if (!identical(r, py[[i]]))
-      r <- paste0(r, ".0")
-    expect_identical(r, py[[i]], label = format(errors[[i]]))
+    x <- case[[1]]
+    chain <- case[[3]]
+    expect_identical(geozl_compress(x, chain, case[[2]]),
+                     python_frame(x, chain, case[[2]]), label = format(chain))
   }
 })
 
 test_that("R and Python refuse the same requests the same way", {
   skip_without_python()
   tile <- round(smooth_raster(32, 32, 0, 4000))
-  x <- smooth_raster(48, 40, 0, 500)
-  frame <- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_pfor",
-                                            dtype = "uint16"))
+  frame <- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Pfor()),
+                          "uint16")
   flipped <- frame
   flipped[length(flipped) - 4] <- xor(flipped[length(flipped) - 4], as.raw(1))
   garbage <- as.raw(0:63)
   py <- python_json(paste(
-    "import json, numpy as np, geozl", py_caught,
-    py_samples(tile, "uint16", "t"), py_samples(x, "float32", "x"),
-    py_samples(x * 1e6, "float32", "far"), py_bytes(frame, "frame"),
+    "import json, numpy as np, geozl", "from geozl import *", py_caught,
+    py_samples(tile, "float32"), py_bytes(frame, "frame"),
     py_bytes(flipped, "flipped"), py_bytes(garbage, "garbage"),
-    "g = geozl.graph(x, 'planar>zigzag>transpose>entropy', error=0.5)",
     "print(json.dumps({",
-    "    'recipe': caught(lambda: geozl.graph(t, 'planar>nothing')),",
-    "    'domain': caught(lambda: geozl.compress(far, graph=g)),",
+    "    'chain': caught(lambda: geozl.chain(Planar(), Zigzag())),",
+    "    'tile': caught(lambda: geozl.compress(a, geozl.chain(Entropy()))),",
     "    'limit': caught(lambda: geozl.decompress(frame,",
     "                                             max_output_size=100)),",
     "    'flipped': caught(lambda: geozl.decompress(flipped)),",
     "    'garbage': caught(lambda: geozl.decompress(garbage))}))", sep = "\n"))
-  g <- geozl_graph(x, "planar>zigzag>transpose>entropy", error = 0.5,
-                   dtype = "float32")
   r <- list(
-    recipe = caught(geozl_graph(tile, "planar>nothing", dtype = "uint16")),
-    domain = caught(geozl_compress(x * 1e6, g)),
+    chain = caught(geozl_chain(Planar(), Zigzag())),
+    tile = caught(geozl_compress(tile, geozl_chain(Entropy()), "float32")),
     limit = caught(geozl_decompress(frame, max_output_size = 100)),
     flipped = caught(geozl_decompress(flipped)),
     garbage = caught(geozl_decompress(garbage)))
@@ -131,32 +93,25 @@ test_that("R and Python profile alike and fail alike", {
   t <- outer(1:48, 1:32, function(x, y) 1000 + 3 * (x - 1) + 2 * (y - 1))
   py <- python_json(paste(
     "import json, numpy as np, geozl", py_caught, py_samples(t, "uint16"),
-    "def rows(prior):",
-    "    r = geozl.profile(a, prior=prior, reps=1)",
-    "    return {'graph': [row['graph'] for row in r],",
-    "            'bytes': [row['bytes'] for row in r], 'shape': list(r.shape),",
-    "            'dtype': str(r.dtype), 'raw_bytes': r.raw_bytes,",
-    "            'width': r.width, 'planes': r.planes, 'prior': r.prior,",
-    "            'reps': r.reps, 'error': r.error}",
-    "print(json.dumps({'planar': rows('planar'), 'all': rows(None),",
-    "    'failure': caught(lambda: geozl.profile(a, error='NOPE:1',",
-    "                                            reps=1))}))",
+    "def rows(**options):",
+    "    r = geozl.profile(a, reps=1, **options)",
+    "    return {'chain': [repr(row['chain']) for row in r],",
+    "            'bytes': [row['bytes'] for row in r],",
+    "            'gpu': [row['gpu'] for row in r]}",
+    "print(json.dumps({'usual': rows(error=2, nodata=0), 'full': rows(full=True),",
+    "    'failure': caught(lambda: geozl.profile(np.full((8, 8), np.inf),",
+    "                                            error=1, reps=1))}))",
     sep = "\n"))
-  for (prior in c("planar", "all")) {
-    p <- geozl_profile(t, prior = if (prior == "planar") prior, reps = 1,
-                       dtype = "uint16")
-    f <- py[[prior]]
-    expect_identical(p$graph, unlist(f$graph), label = prior)
-    expect_equal(p$bytes, unlist(f$bytes), label = prior)
-    expect_equal(attr(p, "dims"), rev(unlist(f$shape)), label = prior)
-    expect_identical(attr(p, "dtype"), f$dtype, label = prior)
-    expect_equal(c(attr(p, "raw_bytes"), attr(p, "width"), attr(p, "planes"),
-                   attr(p, "reps")),
-                 c(f$raw_bytes, f$width, f$planes, f$reps), label = prior)
-    expect_identical(attr(p, "prior"), f$prior, label = prior)
-    expect_identical(attr(p, "error"), f$error, label = prior)
+  r <- list(usual = geozl_profile(t, error = 2, nodata = 0, reps = 1,
+                                  dtype = "uint16"),
+            full = geozl_profile(t, full = TRUE, reps = 1, dtype = "uint16"))
+  for (name in names(r)) {
+    expect_identical(vapply(r[[name]]$chain, py_chain, ""),
+                     unlist(py[[name]]$chain), label = name)
+    expect_equal(r[[name]]$bytes, unlist(py[[name]]$bytes), label = name)
+    expect_identical(r[[name]]$gpu, unlist(py[[name]]$gpu), label = name)
   }
-  e <- caught(geozl_profile(t, error = "NOPE:1", reps = 1, dtype = "uint16"))
+  e <- caught(geozl_profile(matrix(Inf, 8, 8), error = 1, reps = 1))
   expect_null(e$call)
   expect_identical(e$geozl_error,
                    py$failure$geozl_error && !py$failure$value_error)
@@ -181,7 +136,7 @@ test_that("R reads 64-bit extremes as Python does and warns on lost digits", {
       "import json, numpy as np, geozl",
       sprintf("a = np.array([%s], '%s')",
               paste(values[[dtype]], collapse = ", "), dtype),
-      "f = geozl.compress(a, graph=geozl.graph(a, 'id>zstd', width=a.size))",
+      "f = geozl.compress(a, geozl.chain(geozl.Zstd()))",
       sprintf("open('%s', 'wb').write(f)", path),
       sprintf("v = [int(x) for x in geozl.decompress(f).view('%s')]", dtype),
       "d = np.array([float(x) for x in v], np.float64)",

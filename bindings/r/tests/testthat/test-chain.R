@@ -1,0 +1,61 @@
+test_that("codecs and chains print as the code that builds them", {
+  codecs <- c("Nodata()", "Nodata(-9999)", "QuantLinear(2)", "QuantLinear(0.1)",
+              "QuantLog(\"1%\")", "QuantSqrt(1)", "QuantSqrt(1, a = 4, b = 1)",
+              "Tokenize()", "Delta()", "Delta(axis = 2)", "Planar()",
+              "Planar(axis = 3)", "Med()", "Average()", "WpStatic()", "Zigzag()",
+              "Transpose()", "Entropy()", "Zstd()", "FieldLz()",
+              "Categorical()", "Sparse()", "Pfor()", "Lanes()",
+              "EcL1C(rmse = 20)", "EcL2A(rmse = 20)", "EcLandsatL1(rmse = 20)",
+              "EcLandsatL2(rmse = 20)")
+  for (code in codecs)
+    expect_output(print(eval(parse(text = code))), paste0("^\\Q", code, "\\E$"),
+                  perl = TRUE)
+  third <- QuantLinear(1 / 3)
+  expect_identical(eval(parse(text = format(third))), third)
+  chain <- geozl_chain(Nodata(NA), Planar(axis = 2), Zigzag(), Pfor())
+  expect_output(print(chain),
+                "geozl_chain(Nodata(), Planar(), Zigzag(), Pfor())",
+                fixed = TRUE)
+})
+
+test_that("a chain that no tile can use is refused", {
+  expect_error(geozl_chain(), "no codecs")
+  expect_error(geozl_chain(Planar(), Zigzag()), "cannot end with Zigzag")
+  expect_error(geozl_chain(Zstd(), Pfor()), "Zstd ends a chain")
+  expect_error(geozl_chain(Planar(), QuantLinear(2), Zstd()), "goes first")
+  expect_error(geozl_chain(QuantLinear(-1), Zstd()), "positive number")
+  expect_error(geozl_chain(Planar, Zigzag(), Pfor()), "such as Planar\\(\\)")
+})
+
+test_that("a codec checks its arguments", {
+  for (axis in list(0, -2, 1.5, NA, "row"))
+    expect_error(Planar(axis = axis), "`axis` must be a whole number")
+  expect_error(QuantLinear("1%"), "single number")
+  for (max_error in list(1, "1", "x%"))
+    expect_error(QuantLog(max_error), "such as \"1%\"", fixed = TRUE)
+  expect_error(QuantSqrt(1, a = 4), "both")
+  expect_error(QuantSqrt(1, a = 4, b = 0), "positive")
+  expect_error(Nodata("none"), "single number")
+})
+
+test_that("axis counts the dimensions of the tile", {
+  cube <- array(round(smooth_raster(16, 12 * 3, 0, 4000)), c(16, 12, 3))
+  frame <- function(x, first)
+    geozl_compress(x, geozl_chain(first, Zigzag(), Zstd()), "uint16")
+  # A row that holds a whole band has the previous band above it.
+  bands <- matrix(cube, 16 * 12)
+  expect_identical(frame(cube, Planar(axis = 3)), frame(bands, Planar()))
+  expect_identical(frame(cube, Delta()), frame(matrix(cube, 16), Delta(axis = 1)))
+  expect_false(identical(frame(cube, Planar()), frame(cube, Planar(axis = 3))))
+  expect_error(frame(bands, Planar(axis = 3)), "axis")
+  expect_error(frame(as.vector(cube), Planar()), "Reshape the tile")
+})
+
+test_that("one chain serves tiles of different shapes and dtypes", {
+  chain <- geozl_chain(Planar(), Zigzag(), Transpose(), Zstd())
+  for (dim in list(c(48, 32), c(16, 12, 8))) for (dtype in c("uint16", "int32")) {
+    x <- array(round(smooth_raster(48, 32, 0, 4000)), dim)
+    frame <- geozl_compress(x, chain, dtype)
+    expect_identical(geozl_decompress(frame, dtype, dim = dim), x)
+  }
+})

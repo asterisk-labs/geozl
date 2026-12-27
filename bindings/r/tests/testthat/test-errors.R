@@ -1,80 +1,42 @@
 tile <- round(smooth_raster(32, 32, 0, 4000))
+store <- geozl_chain(Zstd())
+frame <- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Pfor()), "uint16")
 
 test_that("values that do not fit the dtype are refused", {
-  expect_error(geozl_graph(tile + 70000, "id>zstd", dtype = "uint16"),
+  expect_error(geozl_compress(tile + 70000, store, "uint16"),
                "does not fit uint16")
-  expect_error(geozl_graph(tile + 0.5, "id>zstd", dtype = "int32"),
+  expect_error(geozl_compress(tile + 0.5, store, "int32"),
                "does not fit int32")
-  expect_error(geozl_graph(tile * 1e40, "id>zstd", dtype = "float32"),
-               "float32 range")
-  expect_error(geozl_graph(tile * 100, "id>zstd", dtype = "float16"),
-               "float16 range")
-  expect_error(geozl_graph(tile, "id>zstd", dtype = "uint12"),
-               "unknown dtype")
-  expect_error(geozl_graph(matrix(TRUE, 8, 8), "id>zstd"), "logical")
+  expect_error(geozl_compress(tile * 1e40, store, "float32"), "float32 range")
+  expect_error(geozl_compress(tile * 100, store, "float16"), "float16 range")
+  expect_error(geozl_compress(tile, store, "uint12"), "unknown dtype")
+  expect_error(geozl_compress(matrix(TRUE, 8, 8), store), "logical")
 })
 
-test_that("NA in an integer raster needs nodata", {
-  x <- tile
-  x[3] <- NA
-  expect_error(geozl_graph(x, "id>zstd", dtype = "uint16"),
-               "needs `nodata`")
-  expect_error(geozl_graph(tile, "id>zstd", nodata = NaN, dtype = "uint16"),
-               "a uint16 raster cannot use NaN as nodata", fixed = TRUE)
-  expect_error(geozl_graph(tile, "id>zstd", nodata = 70000, dtype = "uint16"),
-               "nodata 70000 does not fit")
-  expect_error(geozl_graph(tile, "id>zstd", nodata = c(1, 2)), "single number")
+test_that("NA in an integer raster needs a Nodata that fits", {
+  x <- replace(tile, 3, NA)
+  expect_error(geozl_compress(x, store, "uint16"),
+               "Put Nodata(value) in the chain", fixed = TRUE)
+  expect_error(geozl_compress(tile, geozl_chain(Nodata(), Zstd()), "uint16"),
+               "a uint16 tile has no NaN, so nodata needs a value", fixed = TRUE)
+  expect_error(geozl_compress(tile, geozl_chain(Nodata(70000), Zstd()),
+                              "uint16"), "nodata 70000 does not fit")
 })
 
-test_that("bad recipes and graphs fail with a reason", {
-  e <- caught(geozl_graph(tile, "planar>nothing", dtype = "uint16"))
+test_that("a tile that the chain cannot take keeps the plain error classes", {
+  bad <- function() geozl_compress(tile, geozl_chain(Entropy()), "float32")
+  e <- caught(bad())
   expect_false(e$geozl_error)
-  expect_true(e$invalid)
-  expect_true(startsWith(e$message,
-                         'geozl_graph failed (method = "planar>nothing"): '))
-  expect_identical(message_code(e$message), 21)
-  expect_identical(e$code, 21)
-  expect_error(geozl_graph(tile, "", dtype = "uint16"), "recipe")
-  expect_error(geozl_compress(tile, list()), "geozl_graph\\(\\)")
-  g <- geozl_graph(tile, "id>zstd", dtype = "uint16")
-  restored <- unserialize(serialize(g, NULL))
-  expect_error(geozl_compress(tile, restored), "no longer open")
-})
-
-test_that("an invalid request keeps the plain error classes", {
-  bad <- function() geozl_graph(tile, "planar>nothing", dtype = "uint16")
+  expect_true(startsWith(e$message, "geozl_compress failed: Entropy takes"))
+  expect_identical(message_code(e$message), 30)
+  expect_identical(e$code, 30)
+  expect_null(e$call)
   e <- tryCatch(bad(), error = identity)
   expect_s3_class(e, c("geozl_invalid", "simpleError", "error", "condition"),
                   exact = TRUE)
   expect_identical(tryCatch(bad(), simpleError = function(e) "plain"), "plain")
   expect_error(tryCatch(bad(), geozl_error = function(e) "frame"),
                class = "geozl_invalid")
-})
-
-test_that("compress refuses a graph whose dtype field was edited", {
-  g <- geozl_graph(tile, "id>zstd", dtype = "uint16")
-  g$dtype <- "uint8"
-  e <- caught(geozl_compress(matrix(7L, 32, 32), g))
-  expect_identical(e$message, paste(
-    "this graph was built for uint16 samples, but its `dtype` field names",
-    "uint8; build it again with geozl_graph()"))
-  expect_false(e$geozl_error)
-  expect_null(e$call)
-  # A wider field would have C read fewer samples than were packed.
-  narrow <- geozl_graph(as.raw(1:64), "id>zstd", width = 64)
-  narrow$dtype <- "float64"
-  expect_error(geozl_compress(rep(1, 64), narrow),
-               "built for uint8 samples, but its `dtype` field names float64",
-               fixed = TRUE)
-  # The dtype travels with the native graph, not with the list around it.
-  g <- geozl_graph(tile, "id>zstd", dtype = "uint16")
-  g$ptr <- narrow$ptr
-  expect_error(geozl_compress(tile, g), "built for uint8 samples")
-  g <- geozl_graph(tile, "id>zstd", dtype = "uint16")
-  expect_error(.Call(geozl:::geozl_r_compress, g$ptr, as.raw(1:3), NULL, 1L,
-                     g$method),
-               "3 bytes do not hold whole uint16 samples", fixed = TRUE)
-  expect_length(geozl_decompress(geozl_compress(tile, g)), 2 * length(tile))
 })
 
 # The varint of v, a whole number a double holds exactly. %% would warn past
@@ -94,9 +56,7 @@ varint <- function(v) {
 # plus one, in place of 301. The header checksum after it is found by trying
 # every byte until the size reads back.
 declaring <- function(stored) {
-  x <- rep(1L, 300)
-  frame <- geozl_compress(x, geozl_graph(x, "id>zstd", width = 300,
-                                         dtype = "uint8"))
+  frame <- geozl_compress(rep(1L, 300), store, "uint8")
   # Bytes 7 and 8 are the varint of 301, and byte 9 the header checksum.
   stopifnot(identical(frame[7:8], varint(301)))
   for (check in 0:255) {
@@ -128,8 +88,6 @@ test_that("a frame declaring more than an R vector holds is a frame error", {
 })
 
 test_that("damaged and oversized frames are refused", {
-  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-  frame <- geozl_compress(tile, g)
   expect_error(geozl_decompress(frame[seq_len(length(frame) %/% 2)]),
                class = "geozl_error")
   expect_error(geozl_decompress(as.raw(0:63)), "unreadable frame",
@@ -157,11 +115,10 @@ test_that("damaged and oversized frames are refused", {
   expect_null(e$call)
   expect_identical(dim(geozl_decompress(frame, "uint16", dim = c(32, 32))),
                    c(32L, 32L))
+  expect_error(geozl_decompress(frame, "uint16", dim = c(5, 5)), "holds 25")
 })
 
 test_that("a frame that decodes to an invalid graph is a geozl_error", {
-  frame <- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_pfor",
-                                            dtype = "uint16"))
   # Flip one bit at a time until decoding reports ZL error code 30.
   graph_invalid <- function() {
     for (i in seq_along(frame)) for (bit in 0:7) {
@@ -182,8 +139,6 @@ test_that("a frame that decodes to an invalid graph is a geozl_error", {
 })
 
 test_that("max_output_size must be a finite, non-negative number", {
-  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-  frame <- geozl_compress(tile, g)
   for (limit in list(-1, Inf, NaN, NA, "100", c(1, 2), TRUE))
     expect_error(geozl_decompress(frame, max_output_size = limit),
                  "`max_output_size` must be a finite, non-negative number",
@@ -191,12 +146,10 @@ test_that("max_output_size must be a finite, non-negative number", {
   expect_length(geozl_decompress(frame, max_output_size = 2048), 2048)
 })
 
-test_that("decompress checks nodata as geozl_graph does", {
-  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-  frame <- geozl_compress(tile, g)
+test_that("decompress checks nodata as Nodata does", {
   for (nodata in list(NaN, NA))
     expect_error(geozl_decompress(frame, "uint16", nodata = nodata),
-                 "a uint16 raster cannot use NaN as nodata", fixed = TRUE)
+                 "a uint16 tile has no NaN, so nodata needs a value", fixed = TRUE)
   expect_error(geozl_decompress(frame, "uint16", nodata = "1"),
                "single number")
   expect_error(geozl_decompress(frame, "uint16", nodata = c(1, 2)),
@@ -210,7 +163,6 @@ test_that("decompress checks nodata as geozl_graph does", {
 })
 
 test_that("nodata needs a dtype and samples to mark", {
-  frame <- geozl_compress(tile, geozl_graph(tile, "id>zstd", dtype = "uint16"))
   e <- caught(geozl_decompress(frame, nodata = tile[[1]]))
   expect_identical(e$message, "`dtype` is needed to find `nodata` samples")
   expect_false(e$geozl_error)
@@ -223,56 +175,35 @@ test_that("nodata needs a dtype and samples to mark", {
 })
 
 test_that("bad arguments are plain errors without a call", {
-  g <- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-  frame <- geozl_compress(tile, g)
-  dt <- geozl:::.dtype("uint16")
-  bytes <- .Call(geozl:::geozl_r_pack, tile, dt$code, NULL)
   errors <- list(
-    caught(geozl_graph(tile, "id>zstd", width = 3.7)),
-    caught(geozl_graph(tile + 70000, "id>zstd", dtype = "uint16")),
-    caught(geozl_graph(tile, "id>zstd", nodata = 70000, dtype = "uint16")),
-    caught(geozl_compress(tile, g, coeffs = list(1.5))),
-    caught(geozl_decompress(frame, "uint16", as = "raw", dim = 4)),
-    caught(.Call(geozl:::geozl_r_bench, bytes, "id>zstd", 0, 1, NULL, dt$code,
-                 0L, NULL, 1, FALSE)),
-    caught(.Call(geozl:::geozl_r_bench, bytes, "id>zstd", 8, 0, NULL, dt$code,
-                 0L, NULL, 1, FALSE)))
+    caught(Planar(axis = 3.7)),
+    caught(geozl_chain(Planar(), Zigzag())),
+    caught(geozl_compress(tile, "zstd")),
+    caught(geozl_compress(tile + 70000, store, "uint16")),
+    caught(geozl_compress(tile, geozl_chain(Nodata(70000), Zstd()), "uint16")),
+    caught(geozl_compress(tile, store, coeffs = list(1.5))),
+    caught(geozl_decompress(frame, "uint16", as = "raw", dim = 4)))
   for (e in errors) {
     expect_false(e$geozl_error, label = e$message)
+    expect_false(e$invalid, label = e$message)
     expect_null(e$call, label = e$message)
   }
 })
 
-test_that("a refused lossy tile names the method", {
-  x <- smooth_raster(48, 40, 0, 500)
-  g <- geozl_graph(x, "planar>zigzag>transpose>entropy", error = 0.5,
-                   dtype = "float32")
-  e <- caught(geozl_compress(x * 1e6, g))
-  expect_false(e$geozl_error)
-  expect_true(e$invalid)
-  expect_identical(e$code, 21)
-  expect_true(startsWith(e$message, paste(
-    'geozl_compress failed (method =',
-    '"planar>zigzag>transpose>entropy"): ')))
-  expect_null(e$call)
-})
-
 test_that("integer output needs values R can hold", {
   x <- matrix(4294967295, 4, 4)
-  frame <- geozl_compress(x, geozl_graph(x, "id>zstd", dtype = "uint32"))
+  frame <- geozl_compress(x, store, "uint32")
   expect_error(geozl_decompress(frame, "uint32", as = "integer"),
                "does not fit an R integer")
   expect_identical(geozl_decompress(frame, "uint32"), rep(4294967295, 16))
-  f32 <- geozl_compress(tile, geozl_graph(tile, "id>zstd", dtype = "float32"))
+  f32 <- geozl_compress(tile, store, "float32")
   expect_error(geozl_decompress(f32, "float32", as = "integer"),
                "as = \"double\"")
   expect_error(geozl_decompress(f32, as = "double"), "`dtype` is needed")
 })
 
 test_that("64-bit values warn exactly when they lose digits as double", {
-  frame_of <- function(bytes, dtype)
-    geozl_compress(bytes, geozl_graph(bytes, "id>zstd",
-                                      width = length(bytes) / 8, dtype = dtype))
+  frame_of <- function(bytes, dtype) geozl_compress(bytes, store, dtype)
   # 2^53 + 1 rounds to 2^53, while 2^53 + 2 and 2^60 are exact.
   expect_warning(back <- geozl_decompress(frame_of(le64(2^21, 1), "uint64"),
                                           "uint64"),

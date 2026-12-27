@@ -1,86 +1,63 @@
-test_that("profile ranks the recipes a prior allows", {
-  x <- round(smooth_raster(64, 64, 0, 4000))
+x <- round(smooth_raster(64, 48, 0, 4000))
+
+test_that("profile ranks the chains that suit a tile", {
   p <- geozl_profile(x, dtype = "uint16", reps = 1)
   expect_s3_class(p, "geozl_profile")
-  expect_named(p, c("graph", "bytes", "ratio", "encode_mbps", "decode_mbps",
-                    "shannon_pct"))
-  expect_gt(nrow(p), 5)
+  expect_named(p, c("chain", "bytes", "ratio", "encode_mbps", "decode_mbps",
+                    "shannon_pct", "gpu"))
   expect_true(all(diff(p$ratio) <= 0))
-  expect_true(all(grepl("^(planar>|id>)", p$graph[grepl(">", p$graph)])))
-  expect_setequal(p$graph[!grepl(">", p$graph)],
-                  c("pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"))
-  best <- geozl_graph(x, p$graph[[1]], dtype = "uint16")
-  expect_identical(length(geozl_compress(x, best)), as.integer(p$bytes[[1]]))
-  expect_output(print(p), "dec MB/s")
-  expect_identical(attr(p, "dims"), c(64L, 64L))
+  expect_setequal(vapply(p$chain[p$gpu], format, ""), c(
+    "geozl_chain(Pfor())", "geozl_chain(Lanes())",
+    "geozl_chain(Planar(), Zigzag(), Pfor())",
+    "geozl_chain(Planar(), Zigzag(), Lanes())"))
+  expect_length(geozl_compress(x, p$chain[[1]], "uint16"), p$bytes[[1]])
+  expect_identical(attr(p, "dims"), c(64, 48))
   expect_identical(attr(p, "dtype"), "uint16")
-  expect_identical(attr(p, "raw_bytes"), 64L * 64L * 2L)
-  expect_null(attr(p, "itemsize"))
-  expect_error(geozl_profile(x, prior = "bogus", dtype = "uint16"),
-               "not one of")
-  expect_error(geozl_profile(x, prior = "", dtype = "uint16"),
-               "non-empty")
-  expect_error(geozl_profile(x, reps = 0), "whole number")
-  expect_error(geozl_profile(x, reps = Inf), "whole number")
-  expect_error(geozl_profile(x, reps = .Machine$integer.max + 1), "at most")
+  expect_identical(attr(p, "raw_bytes"), 64L * 48L * 2L)
+  expect_gt(nrow(geozl_profile(x, full = TRUE, dtype = "uint16", reps = 1)),
+            nrow(p))
 })
 
-test_that("a prior of NULL tries every predictor", {
-  x <- round(smooth_raster(32, 32, 0, 255))
-  p <- geozl_profile(x, prior = NULL, dtype = "uint8", reps = 1)
-  expect_true(any(startsWith(p$graph, "med>")))
-  expect_true(any(startsWith(p$graph, "delta_w>")))
+test_that("profile checks its options", {
+  for (reps in list(0, Inf, .Machine$integer.max + 1))
+    expect_error(geozl_profile(x, reps = reps), "whole number")
+  expect_error(geozl_profile(x, full = NA), "TRUE or FALSE")
+  expect_error(geozl_profile(x, error = Planar()), "single number")
+  expect_error(geozl_profile(x, error = "abc"), "percentage")
 })
 
-test_that("a prior of id is the no-predictor path, as Python reports it", {
-  x <- round(smooth_raster(16, 16, 0, 255))
-  p <- geozl_profile(x, prior = "id", dtype = "uint8", reps = 1)
-  expect_identical(attr(p, "prior"), "none")
-  expect_true(any(grepl("no predictor", capture.output(print(p)), fixed = TRUE)))
-})
-
-test_that("the native benchmark validates reps too", {
-  dt <- geozl:::.dtype("uint8")
-  bytes <- .Call(geozl:::geozl_r_pack, matrix(0:63, 8, 8), dt$code, NULL)
-  bench <- function(reps) .Call(
-    geozl:::geozl_r_bench, bytes, "id>zstd", 8, 1, NULL, dt$code,
-    0L, NULL, reps, FALSE
-  )
-  expect_error(bench(Inf), "whole number")
-  expect_error(bench(.Machine$integer.max + 1), "whole number")
-})
-
-test_that("profile prints its settings as Python does", {
-  x <- round(smooth_raster(64, 64, 0, 4000))
-  out <- capture.output(print(geozl_profile(x, dtype = "uint16", reps = 1)))
-  # A locale without the middle dot escapes it.
-  out <- gsub("<U+00B7>", "\u00b7", out, fixed = TRUE)
-  expect_identical(out[1:5], c(
-    "input", "  dim      c(64, 64)  [columns, rows]",
-    "  dtype    uint16  [2 bytes/sample]", "  raw      0.01 MB",
-    paste("  profile  1 plane \u00b7 row width 64 \u00b7 planar + id \u00b7",
-          "1 rep \u00b7 lossless")))
-})
-
-test_that("profile prints the codecs error and nodata add", {
-  x <- round(smooth_raster(64, 64, 0, 4000))
-  table <- function(...) {
-    p <- geozl_profile(x, dtype = "uint16", reps = 1, ...)
-    out <- capture.output(print(p))[-(1:6)]
-    expect_identical(sub(" .*", "", out[-1]), p$graph)
-    trimws(substr(out[[1]], 1, 33))
+test_that("profile puts nodata and error in front of every chain", {
+  x[5] <- NA
+  front <- function(...) {
+    p <- geozl_profile(x, nodata = 0, reps = 1, dtype = "uint16", ...)
+    lapply(p$chain[[1]], format)[1:2]
   }
-  expect_identical(table(), "graph")
-  expect_identical(table(error = 2, nodata = 0), "graph  nodata>quant_linear>...")
+  expect_identical(front(error = 2), list("Nodata(0)", "QuantLinear(2)"))
+  expect_identical(front(error = "1%"), list("Nodata(0)", "QuantLog(\"1%\")"))
+  expect_identical(front(error = QuantSqrt(1, a = 4, b = 1)),
+                   list("Nodata(0)", "QuantSqrt(1, a = 4, b = 1)"))
 })
 
-test_that("a profile where every recipe fails stops with the first reason", {
-  x <- round(smooth_raster(32, 32, 0, 4000))
-  e <- caught(geozl_profile(x, error = "NOPE:1", dtype = "uint16", reps = 1))
+test_that("profile prints a table with the chains", {
+  out <- capture.output(print(geozl_profile(x, dtype = "uint16", reps = 1)))
+  expect_identical(out[1:6], c(
+    "input", "  dim      c(64, 48)  [columns, rows]",
+    "  dtype    uint16  [2 bytes/sample]", "  raw      0.01 MB",
+    "  profile  1 rep", ""))
+  expect_match(out[7], "^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$")
+  expect_match(out, "^Planar\\(\\), Zigzag\\(\\), Pfor\\(\\) .* yes$", all = FALSE)
+
+  p <- geozl_profile(x, error = 2, nodata = 0, dtype = "uint16", reps = 1)
+  out <- capture.output(print(p))
+  expect_match(out[7], "chain  Nodata(0), QuantLinear(2), ... ", fixed = TRUE)
+  expect_match(out, "^Planar\\(\\), Zigzag\\(\\), Zstd\\(\\) ", all = FALSE)
+})
+
+test_that("a profile where every chain fails stops with the first reason", {
+  e <- caught(geozl_profile(replace(x, 5, Inf), error = 1, reps = 1))
   expect_false(e$geozl_error)
   expect_true(e$invalid)
   expect_null(e$call)
-  expect_true(startsWith(e$message, "geozl_profile failed: error \"NOPE:1\""))
-  expect_identical(message_code(e$message), 21)
-  expect_identical(e$code, 21)
+  expect_match(e$message, "^geozl_profile failed: .*infinity")
+  expect_identical(e$code, message_code(e$message))
 })

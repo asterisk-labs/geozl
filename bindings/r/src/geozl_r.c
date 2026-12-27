@@ -11,7 +11,6 @@
 #include "geozl/geozl.h"
 
 #include <float.h>
-#include <limits.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -60,17 +59,12 @@ static SEXP refusal(int what, int code, const char *msg) {
   return cond;
 }
 
-// Size the message for method names of arbitrary length.
 GEOZL_PRINTF(3, 4)
 static void refuse(int what, int code, const char *fmt, ...) {
+  char msg[ERR_SIZE + 64];
   va_list ap;
   va_start(ap, fmt);
-  int n = vsnprintf(NULL, 0, fmt, ap);
-  va_end(ap);
-  size_t size = (size_t)(n > 0 ? n : 0) + 1;
-  char *msg = R_alloc(size, 1);
-  va_start(ap, fmt);
-  vsnprintf(msg, size, fmt, ap);
+  vsnprintf(msg, sizeof msg, fmt, ap);
   va_end(ap);
   SEXP cond = PROTECT(refusal(what, code, msg));
   SEXP call = PROTECT(Rf_lang2(Rf_install("stop"), cond));
@@ -94,32 +88,6 @@ static int dtype_arg(SEXP s) {
   if (!GEOZL_DT_OK(d))
     fail("unknown dtype code %d", d);
   return d;
-}
-
-static const char *string_arg(SEXP s, const char *name) {
-  if (!Rf_isString(s) || XLENGTH(s) != 1 || STRING_ELT(s, 0) == NA_STRING)
-    fail("`%s` must be a single string", name);
-  return Rf_translateCharUTF8(STRING_ELT(s, 0));
-}
-
-// NULL for lossless.
-static const char *error_arg(SEXP s) {
-  return Rf_isNull(s) ? NULL : string_arg(s, "error");
-}
-
-// Empty rasters may use width 0; other counts start at 1.
-static uint32_t u32_arg(SEXP s, const char *name, double lo) {
-  double v = Rf_asReal(s);
-  if (!R_FINITE(v) || v < lo || v > 4294967295.0 || v != floor(v))
-    fail("`%s` must be a whole number from %.0f to 4294967295", name, lo);
-  return (uint32_t)v;
-}
-
-static size_t reps_arg(SEXP s) {
-  double v = Rf_asReal(s);
-  if (!R_FINITE(v) || v < 1 || v > INT_MAX || v != floor(v))
-    fail("`reps` must be a whole number from 1 to %d", INT_MAX);
-  return (size_t)v;
 }
 
 static const uint8_t *raw_arg(SEXP s, const char *name) {
@@ -252,9 +220,11 @@ static uint64_t sample_bits(const uint8_t *src, R_xlen_t i, int d) {
   return bits;
 }
 
-// The sentinel's bit pattern at type d, in its low bytes.
+// The bit pattern of a sentinel or a NaN at type d, in its low bytes.
 static uint64_t nodata_bits(int d, double v) {
-  if (d == GEOZL_DT_F16)
+  if (ISNAN(v) && is_int_type(d))
+    fail("a %s tile has no NaN, so nodata needs a value", kName[d]);
+  if (!ISNAN(v) && d == GEOZL_DT_F16)
     fail("a half float carries no sentinel, NaN still works on one");
   if (is_int_type(d) ? !int_fits(d, v) : (R_FINITE(v) && fabs(v) > FLT_MAX && d == GEOZL_DT_F32))
     fail("nodata %.17g does not fit %s", v, kName[d]);
@@ -319,9 +289,9 @@ SEXP geozl_r_pack(SEXP x, SEXP dtype_s, SEXP nodata_s) {
       if (hasNodata)
         v = nodata;
       else if (is_int_type(d))
-        fail("`x` has NA at position %.0f; an integer dtype needs `nodata` "
-             "to mark it",
-             (double)i + 1);
+        fail("`x` has NA at position %.0f, which %s cannot hold. Put "
+             "Nodata(value) in the chain, or give `nodata` to geozl_profile()",
+             (double)i + 1, kName[d]);
     }
     check_value(d, v, i, "value");
     store(dst, i, d, v);
@@ -345,7 +315,7 @@ SEXP geozl_r_unpack(SEXP bytes, SEXP dtype_s, SEXP as_s, SEXP nodata_s) {
   int hasNodata = !Rf_isNull(nodata_s);
   double nodata = hasNodata ? Rf_asReal(nodata_s) : 0.0;
   int nanMode = hasNodata && ISNAN(nodata);
-  uint64_t sentinel = hasNodata && !nanMode ? nodata_bits(d, nodata) : 0;
+  uint64_t sentinel = hasNodata ? nodata_bits(d, nodata) : 0;
   if (as == 1) {
     SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
     double *o = REAL(out);
@@ -386,75 +356,40 @@ SEXP geozl_r_unpack(SEXP bytes, SEXP dtype_s, SEXP as_s, SEXP nodata_s) {
   return out;
 }
 
-// Whether float samples hold a NaN, which selects NaN nodata.
-SEXP geozl_r_has_nan(SEXP bytes, SEXP dtype_s) {
-  int d = dtype_arg(dtype_s);
-  const uint8_t *src = raw_arg(bytes, "x");
-  if (is_int_type(d))
-    return Rf_ScalarLogical(0);
-  R_xlen_t n = XLENGTH(bytes) / (R_xlen_t)kWidth[d];
-  for (R_xlen_t i = 0; i < n; ++i)
-    if (ISNAN(load(src, i, d)))
-      return Rf_ScalarLogical(1);
-  return Rf_ScalarLogical(0);
+// A chain from the columns that .fields() writes, six numbers for each codec.
+static const geozl_codec *chain_arg(SEXP s, int d, size_t *codecs) {
+  const double *f = REAL(s);
+  *codecs = (size_t)XLENGTH(s) / 6;
+  geozl_codec *chain = (geozl_codec *)R_alloc(*codecs, sizeof(geozl_codec));
+  for (size_t i = 0; i < *codecs; ++i, f += 6)
+    chain[i] = (geozl_codec){
+        .kind = (int)f[0],
+        .axis = (int)f[1],
+        .error = f[2],
+        .a = f[3],
+        .b = f[4],
+        .nodata = f[0] == GEOZL_CODEC_NODATA ? nodata_bits(d, f[5]) : 0,
+    };
+  return chain;
 }
 
-static void graph_finalizer(SEXP ptr) {
-  geozl_2d_graph *g = R_ExternalPtrAddr(ptr);
-  if (g != NULL) {
-    geozl_2d_graph_close_c(g);
-    R_ClearExternalPtr(ptr);
-  }
+// The dimensions of a tile in C order, the reverse of R's.
+static const size_t *shape_arg(SEXP s, size_t *ndim) {
+  *ndim = (size_t)XLENGTH(s);
+  size_t *shape = (size_t *)R_alloc(*ndim, sizeof(size_t));
+  for (size_t i = 0; i < *ndim; ++i)
+    shape[i] = (size_t)REAL(s)[*ndim - 1 - i];
+  return shape;
 }
 
-static geozl_2d_graph *graph_of(SEXP ptr) {
-  if (TYPEOF(ptr) != EXTPTRSXP || R_ExternalPtrTag(ptr) != Rf_install("geozl_graph"))
-    fail("`graph` must come from geozl_graph()");
-  geozl_2d_graph *g = R_ExternalPtrAddr(ptr);
-  if (g == NULL)
-    fail("this graph is no longer open; a saved graph does not survive a "
-         "new session, build it again with geozl_graph()");
-  return g;
-}
-
-// The dtype the graph was opened with, kept in the pointer's protected slot.
-// The list field beside it can be edited, while C reads samples at the
-// graph's own width.
-static int graph_dtype(SEXP ptr) {
-  SEXP d = R_ExternalPtrProtected(ptr);
-  if (TYPEOF(d) != INTSXP || XLENGTH(d) != 1 || !GEOZL_DT_OK(INTEGER(d)[0]))
-    fail("`graph` must come from geozl_graph()");
-  return INTEGER(d)[0];
-}
-
-SEXP geozl_r_graph_open(SEXP bytes, SEXP method_s, SEXP width_s, SEXP planes_s,
-                        SEXP error_s, SEXP dtype_s, SEXP mode_s,
-                        SEXP nodata_s) {
-  int d = dtype_arg(dtype_s);
-  const char *method = string_arg(method_s, "method");
-  const char *recipe = error_arg(error_s);
-  const uint8_t *src = raw_arg(bytes, "x");
-  uint32_t width = u32_arg(width_s, "width", XLENGTH(bytes) ? 1 : 0);
-  uint32_t planes = u32_arg(planes_s, "planes", 1);
-  int mode = Rf_asInteger(mode_s);
-  uint64_t bits = mode == GEOZL_NODATA_VALUE ? nodata_bits(d, Rf_asReal(nodata_s)) : 0;
-  size_t w = kWidth[d];
-  // R allocates before the graph opens, so no R error can strand it.
-  SEXP code = PROTECT(Rf_ScalarInteger(d));
-  SEXP ptr = PROTECT(R_MakeExternalPtr(NULL, Rf_install("geozl_graph"), code));
-  R_RegisterCFinalizerEx(ptr, graph_finalizer, TRUE);
+SEXP geozl_r_chain_check(SEXP chain_s) {
+  size_t codecs;
+  // The check does not look at the nodata, and a float64 holds any.
+  const geozl_codec *chain = chain_arg(chain_s, GEOZL_DT_F64, &codecs);
   char err[ERR_SIZE] = {0};
-  geozl_2d_graph *g = NULL;
-  int rc = geozl_2d_graph_open_c(&g, method, width, planes, recipe, d, mode,
-                                 bits, src, (size_t)XLENGTH(bytes) / w, w, err,
-                                 sizeof err);
-  if (rc != 0)
-    refuse(REQUEST, rc,
-           "geozl_graph failed (method = \"%s\"): %s (ZL error code %d)",
-           method, err, rc);
-  R_SetExternalPtrAddr(ptr, g);
-  UNPROTECT(2);
-  return ptr;
+  if (geozl_2d_chain_check_c(chain, codecs, err, sizeof err) != 0)
+    fail("%s", err);
+  return R_NilValue;
 }
 
 // A list of whole numbers in int32 range to a coefficient blob. Memory comes
@@ -515,21 +450,13 @@ static SEXP shrink(SEXP raw, size_t size) {
   return out;
 }
 
-// bytes were packed at dtype_s, which must be the graph's own dtype.
-SEXP geozl_r_compress(SEXP ptr, SEXP bytes, SEXP coeffs_s, SEXP dtype_s,
-                      SEXP method_s) {
-  geozl_2d_graph *g = graph_of(ptr);
-  int d = graph_dtype(ptr), given = dtype_arg(dtype_s);
-  if (given != d)
-    fail("this graph was built for %s samples, but its `dtype` field names "
-         "%s; build it again with geozl_graph()",
-         kName[d], kName[given]);
-  const char *method = string_arg(method_s, "method");
+SEXP geozl_r_compress(SEXP bytes, SEXP dims_s, SEXP dtype_s, SEXP chain_s,
+                      SEXP coeffs_s) {
+  int d = dtype_arg(dtype_s);
   const uint8_t *src = raw_arg(bytes, "x");
-  size_t w = kWidth[d];
-  size_t len = (size_t)XLENGTH(bytes), n = len / w;
-  if (len % w != 0)
-    fail("%.0f bytes do not hold whole %s samples", (double)len, kName[d]);
+  size_t len = (size_t)XLENGTH(bytes), ndim, codecs;
+  const size_t *shape = shape_arg(dims_s, &ndim);
+  const geozl_codec *chain = chain_arg(chain_s, d, &codecs);
   size_t blobSize = 0;
   const uint8_t *blob = Rf_isNull(coeffs_s) ? NULL : pack_coeffs(coeffs_s, &blobSize);
   size_t cap = geozl_2d_compress_bound_c(len, blobSize);
@@ -539,15 +466,12 @@ SEXP geozl_r_compress(SEXP ptr, SEXP bytes, SEXP coeffs_s, SEXP dtype_s,
   SEXP dst = PROTECT(Rf_allocVector(RAWSXP, (R_xlen_t)cap));
   char err[ERR_SIZE] = {0};
   size_t outSize = 0;
-  int rc = blob == NULL
-               ? geozl_2d_compress_graph_c(g, src, n, RAW(dst), cap, &outSize,
-                                           err, sizeof err)
-               : geozl_2d_compress_coeffs_c(g, src, n, blob, blobSize, RAW(dst),
-                                            cap, &outSize, err, sizeof err);
+  int rc = geozl_2d_compress_c(chain, codecs, d, shape, ndim, src, blob,
+                               blobSize, RAW(dst), cap, &outSize, err,
+                               sizeof err);
   if (rc != 0)
-    refuse(REQUEST, rc,
-           "geozl_compress failed (method = \"%s\"): %s (ZL error code %d)",
-           method, err, rc);
+    refuse(REQUEST, rc, "geozl_compress failed: %s (ZL error code %d)", err,
+           rc);
   SEXP out = shrink(dst, outSize);
   UNPROTECT(1);
   return out;
@@ -601,47 +525,42 @@ SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
   return result;
 }
 
-SEXP geozl_r_grid(SEXP prior_s, SEXP width_s) {
-  const char *prior = string_arg(prior_s, "prior");
-  const size_t width = (size_t)Rf_asInteger(width_s);
-  // Count first, so no grid is cut to a fixed number of slots.
-  size_t count = 0;
-  if (geozl_2d_grid_c(prior, width, NULL, GEOZL_2D_NAME_MAX, 0, &count) != 0)
+// The kind and the axis of each codec of a candidate, or NULL past the last one.
+SEXP geozl_r_candidate(SEXP index_s, SEXP full_s, SEXP dtype_s, SEXP dims_s) {
+  geozl_codec chain[GEOZL_CHAIN_MAX];
+  size_t ndim;
+  const size_t *shape = shape_arg(dims_s, &ndim);
+  size_t codecs = geozl_2d_candidate_c(
+      (size_t)Rf_asInteger(index_s), Rf_asLogical(full_s), dtype_arg(dtype_s),
+      shape, ndim, chain, GEOZL_CHAIN_MAX);
+  if (codecs == 0)
     return R_NilValue;
-  char *names = R_alloc(count ? count : 1, GEOZL_2D_NAME_MAX);
-  size_t written = 0;
-  if (count != 0 && geozl_2d_grid_c(prior, width, names, GEOZL_2D_NAME_MAX,
-                                    count, &written) != 0)
-    return R_NilValue;
-  SEXP out = PROTECT(Rf_allocVector(STRSXP, (R_xlen_t)count));
-  for (size_t i = 0; i < count; ++i)
-    SET_STRING_ELT(out, (R_xlen_t)i,
-                   Rf_mkCharCE(names + i * GEOZL_2D_NAME_MAX, CE_UTF8));
+  SEXP out = PROTECT(Rf_allocMatrix(INTSXP, 2, (int)codecs));
+  for (size_t i = 0; i < codecs; ++i) {
+    INTEGER(out)[2 * i] = chain[i].kind;
+    INTEGER(out)[2 * i + 1] = chain[i].axis;
+  }
   UNPROTECT(1);
   return out;
 }
 
-// Return a refusal for the caller to report if every recipe fails.
-SEXP geozl_r_bench(SEXP bytes, SEXP method_s, SEXP width_s, SEXP planes_s,
-                   SEXP error_s, SEXP dtype_s, SEXP mode_s, SEXP nodata_s,
+// The frame size, the seconds to encode and to decode, and whether a GPU opens
+// the frame. A refusal is returned, for the caller to report if every chain
+// fails.
+SEXP geozl_r_bench(SEXP bytes, SEXP dims_s, SEXP dtype_s, SEXP chain_s,
                    SEXP reps_s, SEXP verify_s) {
   int d = dtype_arg(dtype_s);
-  const char *method = string_arg(method_s, "method");
-  const char *recipe = error_arg(error_s);
   const uint8_t *src = raw_arg(bytes, "x");
-  uint32_t width = u32_arg(width_s, "width", XLENGTH(bytes) ? 1 : 0);
-  uint32_t planes = u32_arg(planes_s, "planes", 1);
-  int mode = Rf_asInteger(mode_s);
-  uint64_t bits = mode == GEOZL_NODATA_VALUE ? nodata_bits(d, Rf_asReal(nodata_s)) : 0;
-  size_t w = kWidth[d];
-  size_t reps = reps_arg(reps_s);
+  size_t ndim, codecs;
+  const size_t *shape = shape_arg(dims_s, &ndim);
+  const geozl_codec *chain = chain_arg(chain_s, d, &codecs);
   size_t comp = 0;
   double enc = 0, dec = 0;
   char err[ERR_SIZE] = {0};
   // Checksums on, so the size is the frame geozl_compress writes.
   R_CheckUserInterrupt();
-  int rc = geozl_2d_bench_c(method, width, planes, recipe, d, mode, bits, src,
-                            (size_t)XLENGTH(bytes) / w, w, reps, 1,
+  int rc = geozl_2d_bench_c(chain, codecs, d, shape, ndim, src,
+                            (size_t)Rf_asReal(reps_s), 1,
                             Rf_asLogical(verify_s), &comp, &enc, &dec, err,
                             sizeof err);
   R_CheckUserInterrupt();
@@ -650,10 +569,11 @@ SEXP geozl_r_bench(SEXP bytes, SEXP method_s, SEXP width_s, SEXP planes_s,
     snprintf(msg, sizeof msg, "%s (ZL error code %d)", err, rc);
     return refusal(REQUEST, rc, msg);
   }
-  SEXP out = PROTECT(Rf_allocVector(REALSXP, 3));
+  SEXP out = PROTECT(Rf_allocVector(REALSXP, 4));
   REAL(out)[0] = (double)comp;
   REAL(out)[1] = enc;
   REAL(out)[2] = dec;
+  REAL(out)[3] = geozl_2d_chain_on_gpu_c(chain, codecs, d);
   UNPROTECT(1);
   return out;
 }
@@ -700,12 +620,11 @@ SEXP geozl_r_coeffs(SEXP frame) {
 static const R_CallMethodDef methods[] = {
     {"geozl_r_pack", (DL_FUNC)&geozl_r_pack, 3},
     {"geozl_r_unpack", (DL_FUNC)&geozl_r_unpack, 4},
-    {"geozl_r_has_nan", (DL_FUNC)&geozl_r_has_nan, 2},
-    {"geozl_r_graph_open", (DL_FUNC)&geozl_r_graph_open, 8},
+    {"geozl_r_chain_check", (DL_FUNC)&geozl_r_chain_check, 1},
     {"geozl_r_compress", (DL_FUNC)&geozl_r_compress, 5},
     {"geozl_r_decompress", (DL_FUNC)&geozl_r_decompress, 3},
-    {"geozl_r_grid", (DL_FUNC)&geozl_r_grid, 2},
-    {"geozl_r_bench", (DL_FUNC)&geozl_r_bench, 10},
+    {"geozl_r_candidate", (DL_FUNC)&geozl_r_candidate, 4},
+    {"geozl_r_bench", (DL_FUNC)&geozl_r_bench, 6},
     {"geozl_r_coeffs", (DL_FUNC)&geozl_r_coeffs, 1},
     {NULL, NULL, 0}};
 
