@@ -83,12 +83,14 @@
         </ol>
       </aside>
       <p>A <b>quantizer</b> snaps each sample to a grid, so the error never passes the bound you set. Every stage after it is lossless. <b>quant_linear</b> bounds the absolute error, <b>quant_log</b> the relative error, and <b>quant_sqrt</b> an error that grows with the signal, like sensor noise.</p>
-      <p>The bound covers every finite sample. NaN and infinities are outside it and belong to the <a href="streams.html#nodata">nodata</a> codec. On floats, quant_log and quant_sqrt guarantee their bound only from the smallest normal value up, because subnormals sit a fixed gap apart that no bound shrinking with the signal can cover.</p>
+      <p>The bound covers every finite sample. NaN goes to a <a href="streams.html#nodata">mask</a> and comes back as NaN, and a tile with an infinity is refused unless <code>Nodata</code> marks it. On floats, quant_log and quant_sqrt guarantee their bound only from the smallest normal value up, because subnormals sit a fixed gap apart that no bound shrinking with the signal can cover.</p>
       <p><b>wavelet</b> is a different kind of codec. It takes all the bands of a satellite image at once and holds a root mean square error over many samples instead of a bound on each one, which makes a much smaller frame.</p>
       <p>The examples on this page compress one 256 by 256 <code>uint16</code> tile, made the same way in each language, and check the bound on the way back. The one of wavelet makes an image of twelve bands from it.</p>
       <div class="code-tabs">
       <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
+from geozl import EcL2A, Entropy, Planar, Zigzag
+from geozl import QuantLinear, QuantLog, QuantSqrt
 
 y, x = np.mgrid[0:256, 0:256]
 tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)</code></pre>
@@ -96,44 +98,43 @@ tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)</code></pre>
 
 tile &lt;- outer(0:255, 0:255, function(x, y) 1000 + 3 * x + 2 * y + (x * y) %% 17)</code></pre>
       <pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: EcL2A, Entropy, Planar, Zigzag
+using GeoZL: QuantLinear, QuantLog, QuantSqrt
 
 tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code></pre>
       </div>
       <section class="codec" id="quant_linear" data-no="13" data-ctid="0x72D781" data-fam="orange" data-page="codecs/quant-linear.html" style="--fam:var(--orange)">
         <h3><span class="num">13</span>quant_linear</h3>
-        <p><b>quant_linear</b> snaps samples to <b>one uniform grid</b>, so every sample comes back within MAX_ERROR of where it started, in the data&#8217;s own units.</p>
+        <p><b>quant_linear</b> snaps samples to <b>one uniform grid</b>, so every sample comes back within <code>max_error</code> of where it started, in the data&#8217;s own units.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,9">
-          <img src="assets/svg/codecs-light/quant-linear.svg" alt="quant_linear snaps a continuous value to the nearest step of a uniform grid, staying within plus or minus MAX_ERROR, and stores the small integer index" loading="lazy">
+          <img src="assets/svg/codecs-light/quant-linear.svg?v=2" alt="quant_linear snaps a continuous value to the nearest step of a uniform grid, staying within plus or minus max_error, and stores the small integer index" loading="lazy">
           <figcaption>each sample snaps to the nearest step of one uniform grid</figcaption>
         </figure>
-        <p>Use it when precision does not depend on size, such as elevation in metres. In the GeoZL API a plain number selects it, so <code>geozl.graph(tile, recipe, error=2)</code> keeps every sample within 2 units of the original. Use <code>quant_log</code> for values spanning orders of magnitude.</p>
+        <p>Use it when precision does not depend on size, such as elevation in metres. <code>QuantLinear(2)</code> keeps every sample within 2 units of the original. Use <code>quant_log</code> for values spanning orders of magnitude.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>QuantLinear(max_error)</code></td></tr>
           <tr><th>ctid</th><td>0x72D781</td></tr>
           <tr><th>header</th><td>dtype + flags + step &middot; 10 bytes</td></tr>
-          <tr><th>recipe</th><td>LINEAR:MAX_ERROR=V</td></tr>
           <tr><th>types</th><td>integers 8 to 64-bit &middot; floats 16 to 64-bit</td></tr>
           <tr><th>decode</th><td>x = q &middot; step, or a copy when the stream holds the reconstruction</td></tr>
         </table>
         <pre class="algo"><code class="language-pseudo">// integer input
-step = max(1, floor(2 * MAX_ERROR));
+step = max(1, floor(2 * max_error));
 
 q = sign(s) * ((abs(s) + step / 2) / step);   // encode
 o = clamp(q * step);                           // decode</code></pre>
         <div class="code-tabs">
-        <pre data-lang="Python"><code class="language-python"># error = 5 gives the same recipe.
-g = geozl.graph(tile, "planar&gt;zigzag&gt;entropy", error="LINEAR:MAX_ERROR=5")
-frame = geozl.compress(tile, graph=g)
+        <pre data-lang="Python"><code class="language-python">chain = geozl.chain(QuantLinear(5), Planar(), Zigzag(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 diff = np.abs(back.astype(np.int64) - tile)
 assert diff.max() &lt;= 5</code></pre>
-        <pre data-lang="R"><code class="language-r"># error = 5 gives the same recipe.
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;entropy", error = "LINEAR:MAX_ERROR=5", dtype = "uint16")
-frame &lt;- geozl_compress(tile, g)
+        <pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(QuantLinear(5), Planar(), Zigzag(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(tile))
 stopifnot(max(abs(back - tile)) &lt;= 5)</code></pre>
-        <pre data-lang="Julia"><code class="language-julia"># error = 5 gives the same recipe.
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;entropy"; error = "LINEAR:MAX_ERROR=5")
-frame = GeoZL.compress(tile, g)
+        <pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(QuantLinear(5), Planar(), Zigzag(), Entropy())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert maximum(diff) &lt;= 5</code></pre>
@@ -144,14 +145,14 @@ diff = abs.(Int.(back) .- Int.(tile))
         <h3><span class="num">14</span>quant_log</h3>
         <p><b>quant_log</b> bounds the error <b>relative to the value</b>. Its grid is uniform in log2. Values near 8 and 8,000 have the same percentage error bound.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,6.8,9">
-          <img src="assets/svg/codecs-light/quant-log.svg" alt="quant_log holds a relative bound. The grid of levels around 8 and the grid around 8000 have the same shape, so a sample at either end comes back within the same one per cent, and in log2 the two grids share one uniform step" loading="lazy">
+          <img src="assets/svg/codecs-light/quant-log.svg?v=2" alt="quant_log holds a relative bound. The grid of levels around 8 and the grid around 8000 have the same shape, so a sample at either end comes back within the same one per cent, and in log2 the two grids share one uniform step" loading="lazy">
           <figcaption>around 8 and around 8,000 the grid has the same shape, one uniform step in log2</figcaption>
         </figure>
-        <p>Use it on proportional data such as precipitation, radiance or concentrations. A percentage such as <code>error="1%"</code> means LOG. Zero stays exact, and retiling a raster does not change a single value.</p>
+        <p>Use it on proportional data such as precipitation, radiance or concentrations. The bound is a text such as <code>"1%"</code>. Zero stays exact, and retiling a raster does not change a single value.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>QuantLog(max_error)</code></td></tr>
           <tr><th>ctid</th><td>0x72D782</td></tr>
           <tr><th>header</th><td>dtype + flags + step &middot; 10 bytes</td></tr>
-          <tr><th>recipe</th><td>LOG:MAX_ERROR=P%</td></tr>
           <tr><th>types</th><td>integers 8 to 64-bit &middot; floats 16 to 64-bit</td></tr>
           <tr><th>decode</th><td>one table lookup, or a copy when the stream holds the reconstruction</td></tr>
         </table>
@@ -161,20 +162,17 @@ q = index of the nearest level in log2 space;   // encode
 o = q == 0 ? 0                                  // decode
            : sign(q) * exp2(A + (abs(q) - 1) * step);</code></pre>
         <div class="code-tabs">
-        <pre data-lang="Python"><code class="language-python"># error = "1%" gives the same recipe.
-g = geozl.graph(tile, "planar&gt;zigzag&gt;entropy", error="LOG:MAX_ERROR=1%")
-frame = geozl.compress(tile, graph=g)
+        <pre data-lang="Python"><code class="language-python">chain = geozl.chain(QuantLog("1%"), Planar(), Zigzag(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 diff = np.abs(back.astype(np.int64) - tile)
 assert np.all(diff &lt;= 0.01 * tile)</code></pre>
-        <pre data-lang="R"><code class="language-r"># error = "1%" gives the same recipe.
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;entropy", error = "LOG:MAX_ERROR=1%", dtype = "uint16")
-frame &lt;- geozl_compress(tile, g)
+        <pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(QuantLog("1%"), Planar(), Zigzag(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(tile))
 stopifnot(all(abs(back - tile) &lt;= 0.01 * tile))</code></pre>
-        <pre data-lang="Julia"><code class="language-julia"># error = "1%" gives the same recipe.
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;entropy"; error = "LOG:MAX_ERROR=1%")
-frame = GeoZL.compress(tile, g)
+        <pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(QuantLog("1%"), Planar(), Zigzag(), Entropy())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert all(diff .&lt;= 0.01 .* tile)</code></pre>
@@ -183,16 +181,16 @@ diff = abs.(Int.(back) .- Int.(tile))
       </section>
       <section class="codec" id="quant_sqrt" data-no="15" data-ctid="0x72D783" data-fam="orange" data-page="codecs/quant-sqrt.html" style="--fam:var(--orange)">
         <h3><span class="num">15</span>quant_sqrt</h3>
-        <p><b>quant_sqrt</b> bounds the error at <b>K standard deviations of the sensor noise</b>, whose variance grows as a + b&middot;x. Its levels spread out as the signal rises.</p>
+        <p><b>quant_sqrt</b> bounds the error at <b>so many standard deviations of the sensor noise</b>, whose variance grows as a + b&middot;x. Its levels spread out as the signal rises.</p>
         <figure class="diagram stepper" data-beats="2.2,4.5,6.8,9">
-          <img src="assets/svg/codecs-light/quant-sqrt.svg" alt="quant_sqrt holds a bound that grows with the square root of the value. The levels sit further apart the higher the value goes, so the slack at 81 is three times the slack at 9, and the index behind them still steps by one throughout" loading="lazy">
+          <img src="assets/svg/codecs-light/quant-sqrt.svg?v=2" alt="quant_sqrt holds a bound that grows with the square root of the value. The levels sit further apart the higher the value goes, so the slack at 81 is three times the slack at 9, and the index behind them still steps by one throughout" loading="lazy">
           <figcaption>the levels spread out as the value grows. The slack at 81 is three times the slack at 9</figcaption>
         </figure>
-        <p>Use it on data from photon-counting sensors. Fit a and b once per product with <code>geozl.lossy.fit_noise()</code> and reuse its <code>recipe()</code>. Per-tile fitting gives tiles different grids.</p>
+        <p>Use it on data from photon-counting sensors. Fit a and b once per product with <a href="api-python.html#lossy"><code>geozl.lossy.fit_noise</code></a> and give them to <code>QuantSqrt</code>. Otherwise each tile gets its own fit and grid.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>QuantSqrt(max_error, a, b)</code>, or without <code>a</code> and <code>b</code></td></tr>
           <tr><th>ctid</th><td>0x72D783</td></tr>
           <tr><th>header</th><td>dtype + flags + step + offset &middot; 18 bytes</td></tr>
-          <tr><th>recipe</th><td>SQRT:MAX_ERROR=KN, optionally ,A=a,B=b</td></tr>
           <tr><th>types</th><td>integers 8 to 64-bit &middot; floats 16 to 64-bit</td></tr>
           <tr><th>decode</th><td>x = (q &middot; step)&#178; &minus; offset, or a copy when the stream holds the reconstruction</td></tr>
         </table>
@@ -203,20 +201,22 @@ q = t &lt;= 0.25 ? 0 : floor(0.5 + sqrt(t - 0.25));
 // decode
 o = (q * step) * (q * step) - offset;</code></pre>
         <div class="code-tabs">
-        <pre data-lang="Python"><code class="language-python"># Fix A and B here; this synthetic tile has no shot-noise variance to fit.
-g = geozl.graph(tile, "planar&gt;zigzag&gt;entropy", error="SQRT:MAX_ERROR=0.5N,A=4,B=1")
-frame = geozl.compress(tile, graph=g)
+        <pre data-lang="Python"><code class="language-python"># This made-up tile has no noise to fit, so a and b are given.
+chain = geozl.chain(QuantSqrt(0.5, a=4, b=1), Planar(), Zigzag(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 diff = np.abs(back.astype(np.int64) - tile)
 assert np.all(diff &lt;= 0.5 * np.sqrt(4 + 1 * tile))</code></pre>
-        <pre data-lang="R"><code class="language-r"># Fix A and B here; this synthetic tile has no shot-noise variance to fit.
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;entropy", error = "SQRT:MAX_ERROR=0.5N,A=4,B=1", dtype = "uint16")
-frame &lt;- geozl_compress(tile, g)
+        <pre data-lang="R"><code class="language-r"># This made-up tile has no noise to fit, so a and b are given.
+chain &lt;- geozl_chain(
+  QuantSqrt(0.5, a = 4, b = 1), Planar(), Zigzag(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(tile))
 stopifnot(all(abs(back - tile) &lt;= 0.5 * sqrt(4 + 1 * tile)))</code></pre>
-        <pre data-lang="Julia"><code class="language-julia"># Fix A and B here; this synthetic tile has no shot-noise variance to fit.
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;entropy"; error = "SQRT:MAX_ERROR=0.5N,A=4,B=1")
-frame = GeoZL.compress(tile, g)
+        <pre data-lang="Julia"><code class="language-julia"># This made-up tile has no noise to fit, so a and b are given.
+chain = GeoZL.chain(
+    QuantSqrt(0.5, a = 4, b = 1), Planar(), Zigzag(), Entropy())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 diff = abs.(Int.(back) .- Int.(tile))
 @assert all(diff .&lt;= 0.5 .* sqrt.(4 .+ 1 .* tile))</code></pre>
@@ -233,18 +233,18 @@ diff = abs.(Int.(back) .- Int.(tile))
         <p>The raster has every band on the grid of the finest one, with the pixels of the coarser bands repeated. The codec finds the repeats and codes each band in its own pixels, so repeating them costs nothing. In NumPy <code>band.repeat(2, 0).repeat(2, 1)</code> repeats a 20 m band of Sentinel-2, and a 60 m one takes 6. In Landsat Level-1 every band but B8 takes 2. That gives one row and one column more than B8 has, so the last ones go. Landsat Level-2 has one grid and needs nothing.</p>
         <p>A sample of 0 means no data. It comes back as 0, and every other sample comes back as 1 or more.</p>
         <p>The codec cuts each group into tiles, and the error that you give is the most that any tile has. It is measured over all the pixels of the group that have data, before they are repeated, so a pixel of a coarse band counts once however many samples it fills.</p>
-        <p>Four recipes name the groups of a product. The raster needs one plane for each band, in the order of their numbers with B8A after B08. The error is in units of the samples. An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in Landsat Level-2. The graph does not look at the samples, so one built from any raster serves all those of the same shape.</p>
+        <p>A chain gets the groups from the product. The raster needs one plane for each band, in the order of their numbers with B8A after B08. The error is in units of the samples. An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in Landsat Level-2.</p>
         <table class="spec">
-          <tr><th>ec-l1c</th><td>Sentinel-2 L1C, 13 planes. B02 B03 B04 B08 predict B05 B06 B07 B8A B11 B12, and the ten of them predict B01 B09. B10 goes alone with 0.2 of the error</td></tr>
-          <tr><th>ec-l2a</th><td>Sentinel-2 L2A, 12 planes. The same without B10</td></tr>
-          <tr><th>ec-landsat-l1</th><td>Landsat 8 and 9 Level-1, 11 planes. B8 predicts B1 to B7. B9 goes alone with 0.2 of the error, and B10 with B11 with 0.78</td></tr>
-          <tr><th>ec-landsat-l2</th><td>Landsat 8 and 9 Level-2, 8 planes. SR_B1 to SR_B7 go together, and ST_B10 alone with 0.806 of the error</td></tr>
+          <tr><th>EcL1C</th><td>Sentinel-2 L1C, 13 planes. B02 B03 B04 B08 predict B05 B06 B07 B8A B11 B12, and the ten of them predict B01 B09. B10 goes alone with 0.2 of the error</td></tr>
+          <tr><th>EcL2A</th><td>Sentinel-2 L2A, 12 planes. The same without B10</td></tr>
+          <tr><th>EcLandsatL1</th><td>Landsat 8 and 9 Level-1, 11 planes. B8 predicts B1 to B7. B9 goes alone with 0.2 of the error, and B10 with B11 with 0.78</td></tr>
+          <tr><th>EcLandsatL2</th><td>Landsat 8 and 9 Level-2, 8 planes. SR_B1 to SR_B7 go together, and ST_B10 alone with 0.806 of the error</td></tr>
         </table>
         <p>For any other set of bands, build the groups yourself with <a href="api-python.html#lossy"><code>geozl.lossy.Wavelet</code></a> or <a href="api-c.html"><code>geozl_node_wavelet</code></a>. Frames of this codec also decode on the GPU, where <a href="gpu-internals.html#wavelet">the finer bands go first</a>.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>EcL1C(rmse)</code>, <code>EcL2A</code>, <code>EcLandsatL1</code> or <code>EcLandsatL2</code></td></tr>
           <tr><th>ctid</th><td>0x72D784</td></tr>
           <tr><th>header</th><td>shape + planes and grid of every group &middot; at most 114 bytes</td></tr>
-          <tr><th>recipe</th><td>WAVELET:RMSE=V, with one of the ec methods</td></tr>
           <tr><th>types</th><td>uint16</td></tr>
           <tr><th>decode</th><td>rANS, an inverse wavelet, a small matrix that unmixes the bands and the prediction from the groups before</td></tr>
         </table>
@@ -261,21 +261,21 @@ o = no_data ? 0 : o;</code></pre>
         <div class="code-tabs">
         <pre data-lang="Python"><code class="language-python"># A made-up L2A raster, one plane for each band.
 bands = np.stack([tile + 40 * b for b in range(12)])
-g = geozl.graph(bands, "ec-l2a", error="WAVELET:RMSE=20")
-frame = geozl.compress(bands, graph=g)
+chain = geozl.chain(EcL2A(rmse=20))
+frame = geozl.compress(bands, chain)
 back = geozl.decompress(frame).view(bands.dtype).reshape(bands.shape)
 diff = back.astype(np.int64) - bands
 assert np.sqrt(np.mean(diff**2)) &lt;= 20</code></pre>
         <pre data-lang="R"><code class="language-r"># A made-up L2A raster, one plane for each band.
 bands &lt;- sapply(0:11, function(b) tile + 40 * b, simplify = "array")
-g &lt;- geozl_graph(bands, "ec-l2a", error = "WAVELET:RMSE=20", dtype = "uint16")
-frame &lt;- geozl_compress(bands, g)
+chain &lt;- geozl_chain(EcL2A(rmse = 20))
+frame &lt;- geozl_compress(bands, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(bands))
 stopifnot(sqrt(mean((back - bands)^2)) &lt;= 20)</code></pre>
         <pre data-lang="Julia"><code class="language-julia"># A made-up L2A raster, one plane for each band.
 bands = [tile[x, y] + UInt16(40b) for x in 1:256, y in 1:256, b in 0:11]
-g = GeoZL.graph(bands, "ec-l2a"; error = "WAVELET:RMSE=20")
-frame = GeoZL.compress(bands, g)
+chain = GeoZL.chain(EcL2A(rmse = 20))
+frame = GeoZL.compress(bands, chain)
 back = GeoZL.decompress(UInt16, frame, size(bands))
 diff = Int.(back) .- Int.(bands)
 @assert sqrt(sum(abs2, diff) / length(diff)) &lt;= 20</code></pre>

@@ -72,7 +72,7 @@
     <article class="content">
       <h1>Compress and decompress</h1>
       <ul class="facts">
-        <li>One tile through GeoZL in Python, R and Julia, from a recipe to a checked round trip.</li>
+        <li>One tile through GeoZL in Python, R and Julia, from a chain of codecs to a checked round trip.</li>
       </ul>
       <aside class="series" aria-label="Section">
         <p class="series-title">Codecs, in six pages</p>
@@ -85,7 +85,7 @@
           <li><a href="near-lossless.html">Near-lossless</a></li>
         </ol>
       </aside>
-      <p>These examples compress one tile, pick a recipe for it, mask missing samples, bound the error, stack bands and limit the size of untrusted frames. Each example comes in Python, R and Julia. The three packages write the same frames, so a tile compressed in one language decodes in the others.</p>
+      <p>These examples compress a tile, choose its codecs, set missing samples apart, bound the error, stack bands and limit the size of untrusted frames. Each one comes in Python, R and Julia, and a frame written in one language decodes in the others.</p>
 
       <h2 class="part" id="setup">Installation</h2>
 <div class="code-tabs">
@@ -97,77 +97,120 @@ Pkg.add("GeoZL")</code></pre>
 </div>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">import numpy as np
-import geozl</code></pre>
+import geozl
+from geozl import Entropy, Lanes, Nodata, Pfor, Planar
+from geozl import QuantLinear, QuantLog, Transpose, Zigzag</code></pre>
 <pre data-lang="R"><code class="language-r">library(geozl)</code></pre>
-<pre data-lang="Julia"><code class="language-julia">using GeoZL</code></pre>
+<pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: Entropy, Lanes, Nodata, Pfor, Planar
+using GeoZL: QuantLinear, QuantLog, Transpose, Zigzag</code></pre>
 </div>
       <div class="note"><p><b>Shapes.</b> These examples use <code>(Y, X)</code> and <code>(B, Y, X)</code> in Python, and <code>(X, Y)</code> and <code>(X, Y, B)</code> in R and Julia. The samples are laid out in the same order, so they give the same frame. Arrays from raster packages may need rearranging first; see <a href="api-r.html#rasters">R</a> and <a href="api-julia.html#rasters">Julia</a>.</p></div>
 
       <h2 class="part" id="tile">One tile</h2>
-      <p>The tile is a synthetic 256 by 256 <code>int16</code> elevation model, a gentle slope with a little noise. A graph fixes the recipe, the dtype and the row width, so build it once and reuse it for every tile of the same kind.</p>
+      <p>This 256 by 256 <code>int16</code> elevation tile is a gentle slope with a little noise. It goes through a chain of codecs, one after another.</p>
+      <p><code>Planar()</code> predicts each pixel from the ones on its left and above and keeps the difference, so a slope becomes small numbers. <code>Zigzag()</code> writes the signed differences as small unsigned numbers, 0, −1, 1 and −2 as 0, 1, 2 and 3. <code>Transpose()</code> puts the first byte of every number together and then the second, as Blosc's shuffle does. It does not swap the axes of the tile. <code>Entropy()</code> gives the most frequent bytes the shortest codes.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">y, x = np.mgrid[0:256, 0:256]
-tile = (1200 + 2 * x + 3 * y + (7919 * x + 104729 * y) ** 2 % 13).astype(np.int16)
+noise = (x + 1) ** 3 * (y + 7) ** 2 % 10007 % 13
+tile = (1200 + 2 * x + 3 * y + noise).astype(np.int16)
 
-g = geozl.graph(tile, "planar&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g)
+chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 
 assert np.array_equal(back, tile)
-print(len(frame))                           # 204</code></pre>
+print(len(frame))                           # 41002</code></pre>
 <pre data-lang="R"><code class="language-r">tile &lt;- outer(0:255, 0:255, function(x, y) {
-  1200 + 2 * x + 3 * y + (7919 * x + 104729 * y)^2 %% 13
+  noise &lt;- ((x + 1)^3 * (y + 7)^2) %% 10007 %% 13
+  1200 + 2 * x + 3 * y + noise
 })
 
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+chain &lt;- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 
 stopifnot(identical(back, tile))
-length(frame)                               # 204</code></pre>
-<pre data-lang="Julia"><code class="language-julia">tile = [Int16(1200 + 2x + 3y + (7919x + 104729y)^2 % 13) for x in 0:255, y in 0:255]
+length(frame)                               # 41002</code></pre>
+<pre data-lang="Julia"><code class="language-julia">noise(x, y) = (x + 1)^3 * (y + 7)^2 % 10007 % 13
+tile = [Int16(1200 + 2x + 3y + noise(x, y)) for x in 0:255, y in 0:255]
 
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g)
+chain = GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(Int16, frame, size(tile))
 
 @assert back == tile
-length(frame)                               # 204</code></pre>
+length(frame)                               # 41002</code></pre>
 </div>
-      <p>The frame stores neither the dtype nor the shape. Keep both next to it, in a catalog, a file header or a database row, and pass them back to decompress. This R tile is stored as doubles, so <code>dtype</code> names the sample type to encode. Python and Julia take it from the array.</p>
-      <p>The tile is smooth on purpose, so 128 KiB shrinks to 204 bytes. Real elevation data usually has a much lower compression ratio.</p>
+      <p>The tile takes 131072 bytes and its frame about a third of that. The slope costs almost nothing. What fills the frame is the noise, which no neighbour can predict.</p>
+      <p>A frame says which codecs made it, so <code>decompress</code> does not need the chain. It stores neither the dtype nor the shape. Keep both next to it, in a catalog, a file header or a database row. Python returns bytes, and <code>view</code> and <code>reshape</code> give them back their type and shape. R and Julia take both in the call. This R tile is stored as doubles, so <code>dtype</code> names the sample type to encode. Python and Julia take it from the array.</p>
+      <p>A tile can hold integers of 8 to 64 bits or floats of 16 to 64, and this chain gives every bit of them back. It knows nothing about the tile, so the same one serves tiles of other shapes.</p>
 
-      <h2 class="part" id="recipe">Choosing a recipe</h2>
-      <p>A recipe names the codecs in the order data flows through them, joined by arrows. Most read <code>predictor&gt;zigzag&gt;terminal</code>. The predictor turns samples into small residuals, zigzag folds signed residuals into small unsigned numbers, and the terminal stores them. <code>id&gt;terminal</code> skips the prediction. A recipe without an arrow is a single codec, and those are the ones <a href="#gpu">a GPU can decode</a>. <a href="api-python.html#graph">graph</a> lists every predictor and terminal.</p>
-      <p>Profile tries the recipes on a sample tile and ranks them by ratio. The default prior tries <code>planar</code> and the <code>id</code> path. Pass another predictor, or none to try them all.</p>
+      <h2 class="part" id="chain">Choosing a chain</h2>
+      <p>These are the codecs, in the order they are usually written. Take the ones your tile needs. Only the last group is required, because one of its codecs has to store the result, so <code>chain(Zstd())</code> is a chain too.</p>
+      <table class="spec">
+        <tr><th colspan="2">Set missing samples apart</th></tr>
+        <tr><th>Nodata()</th><td>Moves missing samples to a mask and fills their place.</td></tr>
+        <tr><th colspan="2">Bound the error</th></tr>
+        <tr><th>QuantLinear(2)</th><td>Keeps each sample within 2 of its value.</td></tr>
+        <tr><th>QuantLog("1%")</th><td>Keeps each sample within 1 % of its value.</td></tr>
+        <tr><th>QuantSqrt(1)</th><td>Keeps each sample within the noise of a sensor that counts photons.</td></tr>
+        <tr><th colspan="2">List the values</th></tr>
+        <tr><th>Tokenize()</th><td>Replaces each value by its position in a sorted table, for tiles with few distinct values.</td></tr>
+        <tr><th colspan="2">Subtract a prediction</th></tr>
+        <tr><th>Delta()</th><td>Subtracts the pixel on the left.</td></tr>
+        <tr><th>Planar()</th><td>Subtracts left plus above minus above left, which follows a slope.</td></tr>
+        <tr><th>Med()</th><td>Subtracts the median of left, above and what <code>Planar()</code> would subtract, which follows edges.</td></tr>
+        <tr><th>Average()</th><td>Subtracts the mean of left and above.</td></tr>
+        <tr><th>WpStatic()</th><td>Subtracts left plus a weighted sum of four samples above, with weights fitted to the tile. Wp is for weighted predictor.</td></tr>
+        <tr><th colspan="2">Fold the sign</th></tr>
+        <tr><th>Zigzag()</th><td>Turns 0, −1, 1, −2 and 2 into 0, 1, 2, 3 and 4.</td></tr>
+        <tr><th colspan="2">Split the bytes</th></tr>
+        <tr><th>Transpose()</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap axes.</td></tr>
+        <tr><th colspan="2">Store the result</th></tr>
+        <tr><th>Entropy()</th><td>Gives short codes to frequent values, in samples of 1 or 2 bytes. Wider ones need <code>Transpose()</code> before it.</td></tr>
+        <tr><th>Zstd()</th><td>Zstandard, which finds runs of bytes that repeat. With samples of 2 bytes or more, it usually does better after <code>Transpose()</code>.</td></tr>
+        <tr><th>FieldLz()</th><td>Finds runs of whole samples that repeat.</td></tr>
+        <tr><th>Categorical()</th><td>For classes and masks, in samples of 1 or 2 bytes. It works as <code>FieldLz()</code> when one value fills almost all of the tile and as <code>Entropy()</code> otherwise.</td></tr>
+        <tr><th>Sparse()</th><td>For tiles where one value fills most of the place. It stores the other values and the distances between them.</td></tr>
+        <tr><th>Pfor()</th><td>Patched frame of reference. Packs small numbers in few bits, which decodes fast, and keeps the large ones apart.</td></tr>
+        <tr><th>Lanes()</th><td>Gives short codes to frequent bytes, with a lane for each byte of the sample, in a layout that a GPU can decode. It also decodes faster than <code>Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
+        <tr><th>EcL1C(rmse=20)</th><td>Stores all the bands of a Sentinel-2 L1C image together, with a root mean square error of at most 20. <code>EcL2A</code>, <code>EcLandsatL1</code> and <code>EcLandsatL2</code> do it for the other products. Ec stands for Earth Compress.</td></tr>
+      </table>
+      <p><code>profile</code> tries the usual chains on a tile and sorts them by compression ratio. It tries every codec that stores the result but the <code>Ec</code> ones, alone and after <code>Planar()</code>. On a stack of bands it tries <code>Planar()</code> twice, from the row above and from the band before. <code>full</code> adds the other predictors.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">rows = geozl.profile(tile, reps=1)
-print(rows)                                 # settings, then one line per recipe
-best = rows[0]["graph"]                     # 'planar&gt;zigzag&gt;transpose&gt;zstd'
+print(rows)              # settings, then one line per chain
+best = rows[0]["chain"]  # chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, best)
 
-every = geozl.profile(tile, prior=None, reps=1)</code></pre>
+every = geozl.profile(tile, full=True, reps=1)</code></pre>
 <pre data-lang="R"><code class="language-r">rows &lt;- geozl_profile(tile, dtype = "int16", reps = 1)
-print(rows)                                 # settings, then one line per recipe
-best &lt;- rows$graph[[1]]                     # "planar&gt;zigzag&gt;transpose&gt;zstd"
+print(rows)                 # settings, then one line per chain
+best &lt;- rows$chain[[1]]     # Planar(), Zigzag(), Transpose(), Entropy()
+frame &lt;- geozl_compress(tile, best, dtype = "int16")
 
-every &lt;- geozl_profile(tile, prior = NULL, dtype = "int16", reps = 1)</code></pre>
+every &lt;- geozl_profile(tile, full = TRUE, dtype = "int16", reps = 1)</code></pre>
 <pre data-lang="Julia"><code class="language-julia">rows = GeoZL.profile(tile; reps = 1)
-display(rows)                               # settings, then one line per recipe
-best = rows[1].graph                        # "planar&gt;zigzag&gt;transpose&gt;zstd"
+display(rows)            # settings, then one line per chain
+best = rows[1].chain     # chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, best)
 
-every = GeoZL.profile(tile; prior = nothing, reps = 1)</code></pre>
+every = GeoZL.profile(tile; full = true, reps = 1)</code></pre>
 </div>
-      <p>Each row gives the recipe, the compressed bytes, the ratio, the encode and decode speed in MB/s, and the ratio as a share of the Shannon bound. Ratio is the same on every machine. Speed is not, so profile on the machine that will decode. <code>reps</code> sets how many round trips each recipe gets, and the fastest one counts.</p>
-      <p>Profile once per product, not per tile. Tiles of one product usually agree on a recipe, and a graph is cheap to reuse but not free to build.</p>
+      <p>Each row gives a chain ready to use, the size of its frame, the ratio, the encode and decode speed in MB/s and whether <a href="#gpu">a GPU can decode</a> the frame. <code>shan%</code> compares the frame with the smallest one that coding each byte of the tile on its own could give, and passes 100 when the frame is smaller.</p>
+      <p>The first row has the smallest frame. When reading has to be fast, look at the rows of <code>Lanes()</code> and <code>Pfor()</code>, which usually decode faster, for a somewhat larger frame. The ratio is the same on every machine but the speed is not, so profile on the machine that will decode. <code>reps</code> sets the round trips of each chain, and the fastest one counts.</p>
+      <p>Profile once per product, not per tile. Tiles of one product usually agree on a chain.</p>
 
       <h2 class="part" id="nodata">NoData</h2>
-      <p>A hole filled with a sentinel such as −32768 is a cliff to a predictor, and the residuals around it cost bits. <code>nodata</code> adds the <a href="streams.html#nodata">nodata</a> codec in front. It moves the holes to a mask and fills them from their neighbours, so the predictor sees a smooth surface.</p>
+      <p>A hole filled with a sentinel such as −32768 is a cliff to a predictor, and the differences around it cost bits. Put <code>Nodata(-32768)</code> first. It moves the holes to a <a href="streams.html#nodata">mask</a> and fills them from their neighbours, so the predictor sees a smooth surface.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">hole = tile.copy()
 hole[100:140, 50:90] = -32768
 
-g = geozl.graph(hole, "planar&gt;zigzag&gt;zstd", nodata=-32768)
-frame = geozl.compress(hole, graph=g)
+chain = geozl.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(hole, chain)
 back = geozl.decompress(frame).view(np.int16).reshape(hole.shape)
 
 assert np.array_equal(back, hole)
@@ -175,8 +218,9 @@ missing = back == -32768</code></pre>
 <pre data-lang="R"><code class="language-r">hole &lt;- tile
 hole[51:90, 101:140] &lt;- NA
 
-g &lt;- geozl_graph(hole, "planar&gt;zigzag&gt;zstd", nodata = -32768, dtype = "int16")
-frame &lt;- geozl_compress(hole, g)
+chain &lt;- geozl_chain(
+  Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(hole, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(hole), nodata = -32768)
 
 stopifnot(identical(back, hole))
@@ -184,90 +228,95 @@ missing &lt;- is.na(back)</code></pre>
 <pre data-lang="Julia"><code class="language-julia">hole = Array{Union{Missing,Int16}}(tile)
 hole[51:90, 101:140] .= missing
 
-g = GeoZL.graph(hole, "planar&gt;zigzag&gt;zstd"; nodata = -32768)
-frame = GeoZL.compress(hole, g)
+chain = GeoZL.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(hole, chain)
 back = GeoZL.decompress(Int16, frame, size(hole); nodata = -32768)
 
 @assert isequal(back, hole)
 missing_mask = ismissing.(back)</code></pre>
 </div>
-      <p>The sentinel comes back exactly. Python returns it as a number. R turns it into <code>NA</code> and Julia into <code>missing</code> when decompress gets the same <code>nodata</code>. A float raster with NaN holes gets the mask without asking.</p>
+      <p>The sentinel comes back exactly. Python returns it as a number. R turns it into <code>NA</code> and Julia into <code>missing</code> when decompress gets the same <code>nodata</code>. A lossless chain gives the NaN of a float raster back without <code>Nodata()</code>. Write it, with no value, to move them to a mask, so they do not disturb the predictor. A quantizer does it by itself.</p>
 
       <h2 class="part" id="error">Bounded error</h2>
-      <p>Lossless is the default. <code>error</code> adds a quantizer right after the nodata step and keeps finite, unmasked samples within the bound you give. A number is an absolute bound, a percentage is a bound relative to each value, and a full recipe picks the quantizer by name. <a href="near-lossless.html">Near-lossless</a> explains the three. It also has <code>wavelet</code>, the codec of the <code>ec</code> recipes for whole satellite images, where the error is a mean over many samples and a single one can differ by more.</p>
+      <p>A quantizer rounds each sample to a step and keeps it within the bound you give. A chain with neither a quantizer nor an <code>Ec</code> codec is lossless. Write the quantizer first, or right after <code>Nodata</code>, so its bound is on your samples and not on differences between them. <a href="near-lossless.html">Near-lossless</a> explains the three.</p>
 <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "planar&gt;zigzag&gt;zstd", error=2)
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    QuantLinear(2), Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(np.int16).reshape(tile.shape)
 
-print(g.error)                              # LINEAR:MAX_ERROR=2
 assert np.abs(back.astype(int) - tile).max() &lt;= 2
 
-relative = geozl.graph(tile, "planar&gt;zigzag&gt;zstd", error="1%")
-same = geozl.graph(tile, "planar&gt;zigzag&gt;zstd", error="LINEAR:MAX_ERROR=2")</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;zstd", error = 2, dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+relative = geozl.chain(
+    QuantLog("1%"), Planar(), Zigzag(), Transpose(), Entropy())
+rows = geozl.profile(tile, error=2, reps=1)   # chains with QuantLinear(2)</code></pre>
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(
+  QuantLinear(2), Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 
-g$error                                     # "LINEAR:MAX_ERROR=2"
 stopifnot(max(abs(back - tile)) &lt;= 2)
 
-relative &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;zstd", error = "1%", dtype = "int16")
-same &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;zstd", error = "LINEAR:MAX_ERROR=2",
-                    dtype = "int16")</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "planar&gt;zigzag&gt;zstd"; error = 2)
-frame = GeoZL.compress(tile, g)
+relative &lt;- geozl_chain(
+  QuantLog("1%"), Planar(), Zigzag(), Transpose(), Entropy())
+rows &lt;- geozl_profile(tile, error = 2, dtype = "int16", reps = 1)</code></pre>
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(
+    QuantLinear(2), Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(Int16, frame, size(tile))
 
-g.error                                     # "LINEAR:MAX_ERROR=2"
 @assert maximum(abs.(Int.(back) .- tile)) &lt;= 2
 
-relative = GeoZL.graph(tile, "planar&gt;zigzag&gt;zstd"; error = "1%")
-same = GeoZL.graph(tile, "planar&gt;zigzag&gt;zstd"; error = "LINEAR:MAX_ERROR=2")</code></pre>
+relative = GeoZL.chain(
+    QuantLog("1%"), Planar(), Zigzag(), Transpose(), Entropy())
+rows = GeoZL.profile(tile; error = 2, reps = 1)</code></pre>
 </div>
-      <p>The tile you build a lossy graph from also fixes the range later tiles must stay inside, and compress refuses a tile outside it. Build the graph from data that spans the whole product.</p>
+      <p>A quantizer chooses its steps for each tile, so one chain serves a whole product. NaN comes back as NaN, and a tile with an infinity is refused unless <code>Nodata</code> marks it. <code>EcL1C</code> and the other <a href="near-lossless.html#wavelet">satellite codecs</a> bound the root mean square error of many samples, so a single one can be further off.</p>
 
       <h2 class="part" id="bands">Several bands</h2>
-      <p>A stack of bands is one frame. Each band is a plane, and row predictors start again at the top of every plane. The plane count defaults to the band axis.</p>
+      <p>A stack of bands is one frame. By default <code>Planar()</code> looks at the row above, inside each band. With the axis of the bands, the band before takes the place of the row above, and the pixel on the left still counts. <code>Delta()</code> with that axis subtracts the band before and nothing else. The axis is 0 in Python, as in NumPy, and 3 in R and Julia, which count from 1.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">stack = np.stack([tile, tile + 40, tile + 90])        # (B, Y, X)
 
-per_band = geozl.graph(stack, "planar&gt;zigzag&gt;zstd")
-across = geozl.graph(stack, "planar&gt;zigzag&gt;zstd", width=256 * 256, planes=1)
+row_above = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+band_before = geozl.chain(Planar(axis=0), Zigzag(), Transpose(), Entropy())
 
-print(len(geozl.compress(stack, graph=per_band)))     # 235
-print(len(geozl.compress(stack, graph=across)))       # 197</code></pre>
+print(len(geozl.compress(stack, row_above)))          # 123066
+print(len(geozl.compress(stack, band_before)))        # 37461</code></pre>
 <pre data-lang="R"><code class="language-r">stack &lt;- array(c(tile, tile + 40, tile + 90), dim = c(256, 256, 3))   # (X, Y, B)
 
-per_band &lt;- geozl_graph(stack, "planar&gt;zigzag&gt;zstd", dtype = "int16")
-across &lt;- geozl_graph(stack, "planar&gt;zigzag&gt;zstd", width = 256 * 256, planes = 1,
-                      dtype = "int16")
+row_above &lt;- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+band_before &lt;- geozl_chain(
+  Planar(axis = 3), Zigzag(), Transpose(), Entropy())
 
-length(geozl_compress(stack, per_band))               # 235
-length(geozl_compress(stack, across))                 # 197</code></pre>
+length(geozl_compress(stack, row_above, dtype = "int16"))       # 123066
+length(geozl_compress(stack, band_before, dtype = "int16"))     # 37461</code></pre>
 <pre data-lang="Julia"><code class="language-julia">stack = cat(tile, tile .+ Int16(40), tile .+ Int16(90); dims = 3)   # (X, Y, B)
 
-per_band = GeoZL.graph(stack, "planar&gt;zigzag&gt;zstd")
-across = GeoZL.graph(stack, "planar&gt;zigzag&gt;zstd"; width = 256 * 256, planes = 1)
+row_above = GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())
+band_before = GeoZL.chain(
+    Planar(axis = 3), Zigzag(), Transpose(), Entropy())
 
-length(GeoZL.compress(stack, per_band))               # 235
-length(GeoZL.compress(stack, across))                 # 197</code></pre>
+length(GeoZL.compress(stack, row_above))              # 123066
+length(GeoZL.compress(stack, band_before))            # 37461</code></pre>
 </div>
-      <p>With <code>width</code> set to a whole band and one plane, the row above a pixel is the same pixel in the band before. That wins here because the bands differ by a constant. When bands do not look alike, keep the default. Profile takes <code>width</code> and <code>planes</code> too, so compare both there.</p>
+      <p>The band before wins here because the bands differ by a constant. When bands do not look alike, the row above is better. <code>profile</code> tries both. A stack of dates works in the same way.</p>
 
       <h2 class="part" id="coeffs">Coefficients in the frame</h2>
       <p>A frame can carry a few integer vectors in its header, such as a scale and an offset, or the index of the tile. GeoZL stores them and gives them no meaning. Reading them back touches only the header.</p>
 <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "planar&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g, coeffs=[[10, -3], [7]])
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain, coeffs=[[10, -3], [7]])
 
 geozl.coeffs(frame)                         # ((10, -3), (7,))</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g, coeffs = list(c(10L, -3L), 7L))
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16",
+                        coeffs = list(c(10L, -3L), 7L))
 
 geozl_coeffs(frame)                         # list(c(10L, -3L), 7L)</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "planar&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g; coeffs = ([10, -3], [7]))
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain; coeffs = ([10, -3], [7]))
 
 @assert GeoZL.coeffs(frame) == [Int32[10, -3], Int32[7]]</code></pre>
 </div>
@@ -297,23 +346,25 @@ end</code></pre>
 </div>
       <p>A frame the library cannot read raises <code>geozl.GeoZLError</code> in Python, signals a <code>geozl_error</code> condition in R and throws <code>GeoZLError</code> in Julia. Each carries the ZL error code. A frame that declares more than <code>max_output_size</code> is refused before decoding, as a <code>ValueError</code> in Python, a plain error in R and an <code>ArgumentError</code> in Julia.</p>
 
-      <h2 class="part" id="gpu">GPU-friendly recipes</h2>
-      <p>The four lossless recipes without an arrow have a GPU decoder. They are <code>pfor</code>, <code>planar_zigzag_pfor</code>, <code>lanes</code> and <code>planar_zigzag_lanes</code>. Their blocks or byte lanes can be decoded in parallel. The lossy <a href="near-lossless.html#wavelet">wavelet</a> recipes, whose names begin with <code>ec</code>, have one too. GPU routing requires one chunk and 1- or 2-byte samples for the pfor recipes, samples up to 4 bytes for the lanes recipes, or 2-byte samples for wavelet. Wider samples decode on the CPU. A <code>nodata=</code> value, or a lossy <code>error=</code> in any other recipe, puts more codecs in front, so those frames also decode on the CPU. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
+      <h2 class="part" id="gpu">Chains that a GPU decodes</h2>
+      <p>A GPU decodes <code>Pfor()</code> and <code>Lanes()</code>, alone or after <code>Planar(), Zigzag()</code>. A chain of <code>Planar(), Zigzag()</code> and one of them is stored as a single codec that decodes in parallel. The samples have 1 or 2 bytes for <code>Pfor()</code> and up to 4 for <code>Lanes()</code>. A GPU also decodes the <a href="near-lossless.html#wavelet">satellite codecs</a>, alone or after <code>Nodata(0)</code>. Any other codec in the chain sends its frames to the CPU. Profile marks the chains that a GPU opens in its <code>gpu</code> column. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
 <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">pfor = geozl.compress(tile, graph=geozl.graph(tile, "planar_zigzag_pfor"))
-lanes = geozl.compress(tile, graph=geozl.graph(tile, "planar_zigzag_lanes"))
+<pre data-lang="Python"><code class="language-python">pfor = geozl.compress(tile, geozl.chain(Planar(), Zigzag(), Pfor()))
+lanes = geozl.compress(tile, geozl.chain(Planar(), Zigzag(), Lanes()))
 
-print(len(pfor), len(lanes))                # 41811 11621</code></pre>
-<pre data-lang="R"><code class="language-r">pfor &lt;- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_pfor", dtype = "int16"))
-lanes &lt;- geozl_compress(tile, geozl_graph(tile, "planar_zigzag_lanes", dtype = "int16"))
+print(len(pfor), len(lanes))                # 43925 41528</code></pre>
+<pre data-lang="R"><code class="language-r">pfor &lt;- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Pfor()),
+                       dtype = "int16")
+lanes &lt;- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Lanes()),
+                        dtype = "int16")
 
-c(length(pfor), length(lanes))              # 41811 11621</code></pre>
-<pre data-lang="Julia"><code class="language-julia">pfor = GeoZL.compress(tile, GeoZL.graph(tile, "planar_zigzag_pfor"))
-lanes = GeoZL.compress(tile, GeoZL.graph(tile, "planar_zigzag_lanes"))
+c(length(pfor), length(lanes))              # 43925 41528</code></pre>
+<pre data-lang="Julia"><code class="language-julia">pfor = GeoZL.compress(tile, GeoZL.chain(Planar(), Zigzag(), Pfor()))
+lanes = GeoZL.compress(tile, GeoZL.chain(Planar(), Zigzag(), Lanes()))
 
-length(pfor), length(lanes)                 # (41811, 11621)</code></pre>
+length(pfor), length(lanes)                 # (43925, 41528)</code></pre>
 </div>
-      <p>All three packages write these frames and decode them on the CPU. The GPU decoder is a C API in <code>geozl/gpu.h</code>, and a library that wants tensors on a GPU binds it, as <a href="https://asterisk.coop/rumi/" rel="noopener noreferrer">Rumi</a> does. <a href="api-gpu.html#routing">GPU decoding</a> lists the exact recipes, and <a href="pfor.html">PFOR</a> and <a href="pivco.html">PivCo</a> explain the two coders.</p>
+      <p>All three packages write these frames and decode them on the CPU. Python also has <a href="api-python.html#gpudecoder"><code>GpuDecoder</code></a>, which decodes them on a GPU and returns NumPy arrays. The C API in <code>geozl/gpu.h</code> can leave the samples in GPU memory, and a library of tensors binds it, as <a href="https://asterisk.coop/rumi/" rel="noopener noreferrer">Rumi</a> does. <a href="pfor.html">How PFOR works</a> explains <code>Pfor()</code>, and <a href="pivco.html">How PivCo works</a> explains the codes of <code>Lanes()</code>.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="docs.html"><span>Previous</span>Overview</a>
@@ -326,13 +377,13 @@ length(pfor), length(lanes)                 # (41811, 11621)</code></pre>
       <ol class="toc-sections">
         <li><a href="#setup">Installation</a></li>
         <li><a href="#tile">One tile</a></li>
-        <li><a href="#recipe">Choosing a recipe</a></li>
+        <li><a href="#chain">Choosing a chain</a></li>
         <li><a href="#nodata">NoData</a></li>
         <li><a href="#error">Bounded error</a></li>
         <li><a href="#bands">Several bands</a></li>
         <li><a href="#coeffs">Coefficients in the frame</a></li>
         <li><a href="#untrusted">Untrusted frames</a></li>
-        <li><a href="#gpu">GPU-friendly recipes</a></li>
+        <li><a href="#gpu">Chains that a GPU decodes</a></li>
       </ol>
     </nav>
   </main>

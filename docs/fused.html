@@ -85,11 +85,12 @@
       <p>A <b>fused</b> codec runs the chain in <b>one pass</b>. Separate nodes write each stage's full output to memory before the next stage reads it. A fused codec keeps samples in registers, or in a buffer of one 256-value block that stays in cache, between stages, so it never writes a whole intermediate stream. It reads the input once and writes the output once. Both produce the same decoded data.</p>
       <p>Fusion helps most when cheap steps such as planar, zigzag and pfor spend more time moving data than computing. Follow one 1024 × 1024 uint16 tile of 2 MiB through separate planar, Zigzag and PFOR nodes and through the fused <code>planar_zigzag_pfor</code> codec.</p>
       <figure class="diagram wide stepper" data-beats="2.2,4.4,6.6,9.2"><img src="assets/svg/codecs-light/fused-vs-separate.svg" alt="As separate nodes, planar reads the 2 MiB tile and writes 2 MiB of residuals, zigzag reads them and writes 2 MiB of unsigned values, and pfor reads those and writes the frame, 10 MiB of memory plus the frame. Fused into one codec, the tile is read once and the frame written once, 2 MiB plus the frame, with samples kept in registers and one small block buffer." loading="lazy"><figcaption>Separate nodes pass the whole tile through memory between every step. The fused codec reads it once.</figcaption></figure>
-      <p>The fused codecs <code>planar_zigzag_pfor</code> and <code>planar_zigzag_lanes</code> write layouts a GPU can decode. Other predictor and Zigzag recipes use separate nodes.</p>
-      <p>The examples compress one 256 by 256 <code>uint16</code> tile, made the same way in each language. Python also exposes individual fused nodes for custom OpenZL graphs; R and Julia use recipes.</p>
+      <p>GeoZL writes a fused codec for <code>Planar(), Zigzag(), Pfor()</code> or <code>Planar(), Zigzag(), Lanes()</code>. Both layouts decode on a GPU. Other predictors and <code>Zigzag()</code> stay separate nodes.</p>
+      <p>The examples compress one 256 by 256 <code>uint16</code> tile, made the same way in each language. Python also has a node for the first one, for OpenZL graphs with branches.</p>
       <div class="code-tabs">
       <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
+from geozl import Lanes, Pfor, Planar, Zigzag
 
 y, x = np.mgrid[0:256, 0:256]
 tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)</code></pre>
@@ -97,6 +98,7 @@ tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)</code></pre>
 
 tile &lt;- outer(0:255, 0:255, function(x, y) 1000 + 3 * x + 2 * y + (x * y) %% 17)</code></pre>
       <pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: Lanes, Pfor, Planar, Zigzag
 
 tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code></pre>
       </div>
@@ -110,6 +112,7 @@ tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code>
         <p>Its PFOR blocks suit small residuals that do not repeat. <a href="pfor.html">How PFOR works</a> covers the blocks.</p>
         <p>Each plane is divided into independent bands and strips, with prediction restarting at their boundaries. Block headers precede their bodies, so a decoder can locate blocks without scanning the payload. The table below gives the main dimensions. The <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/codecs/planar_zigzag_pfor/spec.md" rel="noopener noreferrer">specification</a> defines the exact band decomposition and payload order.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Planar(), Zigzag(), Pfor()</code></td></tr>
           <tr><th>ctid</th><td>0x72D710</td></tr>
           <tr><th>header</th><td>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; row width<br>+ uint32 &middot; plane count</td></tr>
           <tr><th>values</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit numeric elements</td></tr>
@@ -126,18 +129,18 @@ for (i = 0; i &lt; h; i++)
                                      // W, NW on a strip's first column
   }</code></pre>
         <div class="code-tabs">
-        <pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "planar_zigzag_pfor")
-frame = geozl.compress(tile, graph=g)
+        <pre data-lang="Python"><code class="language-python">chain = geozl.chain(Planar(), Zigzag(), Pfor())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.PlanarZigzagPfor(tile.shape[1], planes=1)</code></pre>
-        <pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "planar_zigzag_pfor", dtype = "uint16")
-frame &lt;- geozl_compress(tile, g)
+        <pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), Zigzag(), Pfor())
+frame &lt;- geozl_compress(tile, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(tile))
 stopifnot(all(back == tile))</code></pre>
-        <pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "planar_zigzag_pfor")
-frame = GeoZL.compress(tile, g)
+        <pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), Zigzag(), Pfor())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 @assert back == tile</code></pre>
         </div>
@@ -152,6 +155,7 @@ back = GeoZL.decompress(UInt16, frame, size(tile))
         </figure>
         <p>It tends to beat <code>planar_zigzag_pfor</code> when residual bytes are skewed rather than merely small. <a href="pivco.html">How PivCo works</a> explains the format.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Planar(), Zigzag(), Lanes()</code></td></tr>
           <tr><th>ctid</th><td>0x72D712</td></tr>
           <tr><th>header</th><td>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; row width<br>+ uint32 &middot; plane count<br>+ uint32 &middot; PivCo block size<br>+ per lane uint8 mode, uint16 weights, uint32 bitstream</td></tr>
           <tr><th>values</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit numeric elements</td></tr>
@@ -167,16 +171,16 @@ for (i = 0; i &lt; n; i++) {
   o = r + W + N - NW;
 }</code></pre>
         <div class="code-tabs">
-        <pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "planar_zigzag_lanes")
-frame = geozl.compress(tile, graph=g)
+        <pre data-lang="Python"><code class="language-python">chain = geozl.chain(Planar(), Zigzag(), Lanes())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)</code></pre>
-        <pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "planar_zigzag_lanes", dtype = "uint16")
-frame &lt;- geozl_compress(tile, g)
+        <pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), Zigzag(), Lanes())
+frame &lt;- geozl_compress(tile, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(tile))
 stopifnot(all(back == tile))</code></pre>
-        <pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "planar_zigzag_lanes")
-frame = GeoZL.compress(tile, g)
+        <pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), Zigzag(), Lanes())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile))
 @assert back == tile</code></pre>
         </div>

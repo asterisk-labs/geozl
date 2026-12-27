@@ -97,19 +97,21 @@
         </div>
         <figcaption>Each step is reversible. The last step compresses the small numbers and zeros.</figcaption>
       </figure>
-      <p>Each frame stores its graph as a decode recipe. A reader looks up the codecs by CTid. A shipped CTid is never renumbered or reused.</p>
-      <p>Graphs can vary between frames. A DEM and a land cover map can use different graphs. They can also vary by band, season or location, including ocean, mountain and city tiles. Frames for a training loop can use a GPU recipe.</p>
-      <p>A <b>recipe</b> names the graph in data-flow order. The <code>graph</code> line builds the graph shown above.</p>
+      <p>Each frame stores its graph, so a reader knows how to decode it and looks up the codecs by CTid. A shipped CTid is never renumbered or reused.</p>
+      <p>Graphs can vary between frames. A DEM and a land cover map can use different graphs. They can also vary by band, season or location, including ocean, mountain and city tiles. Frames for a training loop can use codecs that a GPU decodes.</p>
+      <p>A graph without branches is a <b>chain</b>, one codec after another. You write its codecs in the order the tile goes through them. This is the graph of the figure.</p>
       <div class="code-tabs">
       <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
+from geozl import Entropy, Nodata, Planar, Transpose, Zigzag
 
 y, x = np.mgrid[0:256, 0:256]
 tile = (1000 + 3 * x + 2 * y).astype(np.int16)
 tile[:16, :16] = -32768                     # a corner of missing samples
 
-g = geozl.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy", nodata=-32768)
-frame = geozl.compress(tile, graph=g)
+chain = geozl.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 out = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(out, tile)</code></pre>
       <pre data-lang="R"><code class="language-r">library(geozl)
@@ -117,25 +119,27 @@ assert np.array_equal(out, tile)</code></pre>
 tile &lt;- outer(0:255, 0:255, function(x, y) 1000 + 3 * x + 2 * y)
 tile[1:16, 1:16] &lt;- -32768                  # a corner of missing samples
 
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy", nodata = -32768,
-                 dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+chain &lt;- geozl_chain(
+  Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 out &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(all(out == tile))</code></pre>
       <pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: Entropy, Nodata, Planar, Transpose, Zigzag
 
 tile = [Int16(1000 + 3x + 2y) for x in 0:255, y in 0:255]
 tile[1:16, 1:16] .= -32768                  # a corner of missing samples
 
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy"; nodata = -32768)
-frame = GeoZL.compress(tile, g)
+chain = GeoZL.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 out = GeoZL.decompress(Int16, frame, size(tile))
 @assert out == tile</code></pre>
       </div>
-      <p><code>nodata=</code> adds the first step, and <code>error=</code> would add a quantizer right after it. The frame stores neither dtype nor shape, so keep both beside it. Python's <code>decompress</code> returns <b>bytes</b> to view and reshape, and R and Julia take the type and dimensions as arguments. <code>profile</code> tries candidate recipes on a tile and <b>ranks them</b>.</p>
-      <p>All GeoZL codecs fit into this chain. The map places all <b>sixteen codecs</b> beside the OpenZL codecs they work with.</p>
+      <p>A quantizer would go right after <code>Nodata</code>, before anything changes the values. The frame stores neither dtype nor shape, so keep both beside it. Python's <code>decompress</code> returns <b>bytes</b> to view and reshape, and R and Julia take the type and dimensions as arguments. <code>profile</code> tries the usual chains on a tile and <b>sorts them</b> by ratio.</p>
+      <p>All GeoZL codecs fit into this order. The map places all <b>sixteen codecs</b> beside the OpenZL codecs they work with.</p>
       <figure class="diagram wide">
-        <img src="assets/svg/codecs-light/geozl-map.svg?v=5" alt="GeoZL codecs arranged by graph stage: split, quantize, predict, map and code. Fused codecs and wavelet span several stages, and frames that end in PFOR, lanes or wavelet also decode on the GPU." loading="lazy">
+        <img src="assets/svg/codecs-light/geozl-map.svg?v=6" alt="GeoZL codecs arranged by graph stage: split, quantize, predict, map and code. Fused codecs and wavelet span several stages, and frames that end in PFOR, lanes or wavelet also decode on the GPU." loading="lazy">
         <figcaption>The first two slots are optional. Codecs marked <b>gpu</b> also decode on the GPU.</figcaption>
       </figure>
       <p>The four codec families are on separate pages. <a href="predictors.html"><b>Predictors</b></a> turn samples into small residuals. <a href="streams.html"><b>Stream</b></a> codecs split and pack. <a href="fused.html"><b>Fused</b></a> codecs combine a chain into a layout a GPU can decode. <a href="near-lossless.html"><b>Near-lossless</b></a> codecs trade a bounded error for a smaller frame. Each codec ends with its CTid, its header and the call that builds it.</p>
@@ -155,13 +159,13 @@ out = GeoZL.decompress(Int16, frame, size(tile))
           <tr><td><a href="fused.html#planar_zigzag_pfor"><code>planar_zigzag_pfor</code></a></td><td><code>0x72D710</code></td><td>planar, Zigzag and PFOR as one codec</td></tr>
           <tr><td><a href="fused.html#planar_zigzag_lanes"><code>planar_zigzag_lanes</code></a></td><td><code>0x72D712</code></td><td>planar and Zigzag, then PivCo or PFOR per byte lane</td></tr>
           <tr><td><a href="streams.html#lanes"><code>lanes</code></a></td><td><code>0x72D713</code></td><td>byte lanes encoded independently with PivCo or PFOR</td></tr>
-          <tr><td><a href="near-lossless.html#quant_linear"><code>quant_linear</code></a></td><td><code>0x72D781</code></td><td>absolute bound, <code>LINEAR:MAX_ERROR=V</code></td></tr>
-          <tr><td><a href="near-lossless.html#quant_log"><code>quant_log</code></a></td><td><code>0x72D782</code></td><td>relative bound, <code>LOG:MAX_ERROR=P%</code></td></tr>
-          <tr><td><a href="near-lossless.html#quant_sqrt"><code>quant_sqrt</code></a></td><td><code>0x72D783</code></td><td>noise-scaled bound, <code>SQRT:MAX_ERROR=VN</code></td></tr>
-          <tr><td><a href="near-lossless.html#wavelet"><code>wavelet</code></a></td><td><code>0x72D784</code></td><td>the bands of a satellite image together, <code>WAVELET:RMSE=V</code></td></tr>
+          <tr><td><a href="near-lossless.html#quant_linear"><code>quant_linear</code></a></td><td><code>0x72D781</code></td><td>absolute bound, <code>QuantLinear(2)</code></td></tr>
+          <tr><td><a href="near-lossless.html#quant_log"><code>quant_log</code></a></td><td><code>0x72D782</code></td><td>relative bound, <code>QuantLog("1%")</code></td></tr>
+          <tr><td><a href="near-lossless.html#quant_sqrt"><code>quant_sqrt</code></a></td><td><code>0x72D783</code></td><td>noise-scaled bound, <code>QuantSqrt(1)</code></td></tr>
+          <tr><td><a href="near-lossless.html#wavelet"><code>wavelet</code></a></td><td><code>0x72D784</code></td><td>the bands of a satellite image together, <code>EcL2A(rmse=20)</code></td></tr>
         </tbody>
       </table>
-      <p>Two algorithm pages follow the families. <a href="pfor.html"><b>PFOR</b></a> and <a href="pivco.html"><b>PivCo</b></a> are the coders behind the lossless GPU recipes, explained from the block format up.</p>
+      <p>Two algorithm pages follow the families. <a href="pfor.html"><b>PFOR</b></a> and <a href="pivco.html"><b>PivCo</b></a> are the coders behind the lossless frames that a GPU decodes, explained from the block format up.</p>
       <p>The optimization pages come last, as a series in four parts that tells how the decoders got fast. <a href="cpu.html"><b>Fast on one core</b></a> covers SIMD on a CPU. <a href="gpu-codecs.html"><b>What a GPU wants</b></a> explains which formats a GPU can decode and what that cost, <a href="gpu-internals.html"><b>Bytes to tensors</b></a> follows a batch into GPU memory, and <a href="slang.html"><b>One source, many GPUs</b></a> shows how one <a href="https://shader-slang.org/" rel="noopener noreferrer">Slang</a> source becomes the kernels for each backend.</p>
       <p>The <a href="api.html"><b>API</b></a> section documents the calls in every language.</p>
 

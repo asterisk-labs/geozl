@@ -82,17 +82,19 @@
           <li><a href="near-lossless.html">Near-lossless</a></li>
         </ol>
       </aside>
-      <p>A predictor estimates a sample from decoded neighbours and stores the residual. Smooth tiles produce small residuals that terminal codecs can code well. The six predictors read different neighbours and decode at different speeds.</p>
+      <p>A predictor estimates a sample from decoded neighbours and stores the residual. Smooth tiles produce small residuals, which the codec at the end of the chain stores in few bits. The six predictors read different neighbours and decode at different speeds.</p>
       <figure class="diagram wide">
         <img src="assets/svg/codecs-light/predictors.svg" alt="The six predictors by the neighbours they read. delta_w reads W, delta_n reads N, planar W + N - NW, med the median of W, N and the planar guess, average the mean of W and N, wp_static W plus fitted weights over N, NW, NE and NN. delta_w, delta_n, planar and wp_static decode a whole row at once. Med and average decode one sample at a time." loading="lazy">
         <figcaption>The black cell is the sample being predicted. Green rebuild a <b>whole row at once</b>, yellow <b>one sample at a time</b>.</figcaption>
       </figure>
       <p>The green four rebuild whole rows. <code>delta_n</code> adds the row above. The others use a prefix sum suited to SIMD. <code>med</code> and <code>average</code> decode one sample at a time. <a href="cpu.html#planar">Fast on one CPU core</a> shows why.</p>
-      <p>Predictors reconstruct the original raster exactly. Predictors use wrapping unsigned arithmetic on raw bits. Data from 8 to 64 bits, including floats, round-trips bit for bit. Prediction restarts at each plane, so cube bands are predicted separately.</p>
-      <p>The examples share one 64 by 64 tile. Each recipe compresses it and checks the round trip. Python also exposes the individual nodes for custom OpenZL graphs; R and Julia use recipes.</p>
+      <p>Predictors reconstruct the original raster exactly. Predictors use wrapping unsigned arithmetic on raw bits. Data from 8 to 64 bits, including floats, round-trips bit for bit. Prediction restarts at each plane, so the bands of a cube are predicted separately. With <code>axis=0</code> in Python, or <code>axis = 3</code> in R and Julia, the row above becomes the same row of the band before.</p>
+      <p>The examples share one 64 by 64 tile. Each chain compresses it and checks the round trip. Python also has a node for each predictor, for OpenZL graphs with branches.</p>
       <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
+from geozl import Average, Delta, Med, Planar, WpStatic
+from geozl import Entropy, Transpose, Zigzag
 
 y, x = np.mgrid[0:64, 0:64]
 tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
@@ -100,6 +102,8 @@ tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
 
 tile &lt;- outer(0:63, 0:63, function(x, y) 1000 + 3 * x + 2 * y)</code></pre>
 <pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: Average, Delta, Med, Planar, WpStatic
+using GeoZL: Entropy, Transpose, Zigzag
 
 tile = [Int16(1000 + 3 * x + 2 * y) for x in 0:63, y in 0:63]</code></pre>
       </div>
@@ -112,6 +116,7 @@ tile = [Int16(1000 + 3 * x + 2 * y) for x in 0:63, y in 0:63]</code></pre>
         </figure>
         <p>Use it when data is smooth <b>along rows but not across them</b>, such as a product written one scan line at a time. Try <code>planar</code> otherwise.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Delta()</code></td></tr>
           <tr><th>ctid</th><td>0x72D701</td></tr>
           <tr><th>header</th><td>uint32 &middot; row width in samples</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -125,18 +130,18 @@ for (x = 1; x &lt; w; x++) r[y][x] = s[y][x] - s[y][x - 1];
 o[y][0] = r[y][0];
 for (x = 1; x &lt; w; x++) o[y][x] = r[y][x] + o[y][x - 1];</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "delta_w&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Delta(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.DeltaW(tile.shape[1])</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "delta_w&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "delta_w&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/delta_w" rel="noopener noreferrer">Source in core/src/codecs/delta_w</a></p>
@@ -150,6 +155,7 @@ frame = GeoZL.compress(tile, g)
         </figure>
         <p>Use it when structure runs north to south, or when each row is a small change on the one before, as in a band stack with one band per row. <code>delta_n</code> is the <b>fastest predictor to decode</b>. Each row needs one SIMD add with the row above and no prefix sum.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Delta(axis=-2)</code> in Python, <code>Delta(axis = 2)</code> in R and Julia</td></tr>
           <tr><th>ctid</th><td>0x72D702</td></tr>
           <tr><th>header</th><td>uint32 &middot; row width in samples<br>+ uint32 &middot; plane count, when above one</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -163,18 +169,18 @@ for (y = 1; y &lt; h; y++)
 for (y = 1; y &lt; h; y++)
   for (x = 0; x &lt; w; x++) o[y][x] = r[y][x] + o[y - 1][x];</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "delta_n&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Delta(axis=-2), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.DeltaN(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "delta_n&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(axis = 2), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "delta_n&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(axis = 2), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/delta_n" rel="noopener noreferrer">Source in core/src/codecs/delta_n</a></p>
@@ -186,8 +192,9 @@ frame = GeoZL.compress(tile, g)
           <img src="assets/svg/codecs-light/planar.svg" alt="planar predicts a pixel from the plane through its west, north and north-west neighbours. P equals W plus N minus NW" loading="lazy">
           <figcaption>W + N &minus; NW continues the local slope, so any plane predicts with zero residual</figcaption>
         </figure>
-        <p>Try <code>planar</code> first. Most recipes start with it. It overshoots sharp edges, where <code>med</code> does better.</p>
+        <p>Try <code>Planar()</code> first on smooth rasters. It overshoots sharp edges, where <code>Med()</code> does better.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Planar()</code></td></tr>
           <tr><th>ctid</th><td>0x72D703</td></tr>
           <tr><th>header</th><td>uint32 &middot; row width in samples<br>+ uint32 &middot; plane count, when above one</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -205,21 +212,18 @@ r[y][x] = s[y][x] - (W + N - NW);
 t[x] = r[y][x] + N - NW;   // the row above is already decoded
 o[y][x] = t[x] + W;        // a prefix sum along the row</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
-g = geozl.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Planar(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
-g &lt;- geozl_graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia"># The recipe writes planar, then OpenZL's Zigzag, as two separate codecs.
-g = GeoZL.graph(tile, "planar&gt;zigzag&gt;transpose&gt;entropy")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/planar" rel="noopener noreferrer">Source in core/src/codecs/planar</a></p>
@@ -233,6 +237,7 @@ frame = GeoZL.compress(tile, g)
         </figure>
         <p>Use it on crisp edges between flat regions, such as field boundaries and built-up areas. It decodes one sample at a time, with no prefix sum.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Med()</code></td></tr>
           <tr><th>ctid</th><td>0x72D705</td></tr>
           <tr><th>header</th><td>uint32 &middot; row width in samples<br>+ uint32 &middot; plane count, when above one</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -246,21 +251,18 @@ else                      p = W + N - NW;
 r = s - p;   // encode
 o = r + p;   // decode, one sample at a time</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
-g = geozl.graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Med(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Med(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
-g &lt;- geozl_graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Med(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia"># The recipe writes med, then OpenZL's Zigzag, as two separate codecs.
-g = GeoZL.graph(tile, "med&gt;zigzag&gt;transpose&gt;entropy")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Med(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/med" rel="noopener noreferrer">Source in core/src/codecs/med</a></p>
@@ -274,6 +276,7 @@ frame = GeoZL.compress(tile, g)
         </figure>
         <p>Use it on textured or noisy surfaces, where neither a plane nor a clean edge fits. Like med it decodes one sample at a time.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Average()</code></td></tr>
           <tr><th>ctid</th><td>0x72D706</td></tr>
           <tr><th>header</th><td>uint32 &middot; row width in samples<br>+ uint32 &middot; plane count, when above one</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -285,18 +288,18 @@ p = (W &gt;&gt; 1) + (N &gt;&gt; 1) + (W &amp; N &amp; 1);
 r = s - p;   // encode
 o = r + p;   // decode, one sample at a time</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "average&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Average(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Average(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "average&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Average(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "average&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Average(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/average" rel="noopener noreferrer">Source in core/src/codecs/average</a></p>
@@ -310,6 +313,7 @@ frame = GeoZL.compress(tile, g)
         </figure>
         <p>Use it when a tile has a dominant direction that is neither horizontal nor vertical. The fit costs encode time, and one set of weights covers the whole tile.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>WpStatic()</code></td></tr>
           <tr><th>ctid</th><td>0x72D707</td></tr>
           <tr><th>header</th><td>uint32 width &middot; uint8 shift &middot; 4&times;int16 coeffs<br>+ uint32 &middot; plane count, when above one</td></tr>
           <tr><th>widths</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit elements, read as integers</td></tr>
@@ -322,18 +326,18 @@ K = (cN * N + cNW * NW + cNE * NE + cNN * NN + rnd) &gt;&gt; shift;
 r = s - (W + K);   // encode
 o = r + W + K;     // decode, K is known from the rows above</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "wp_static&gt;zigzag&gt;zstd")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.WpStatic(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "wp_static&gt;zigzag&gt;zstd", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "wp_static&gt;zigzag&gt;zstd")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/wp_static" rel="noopener noreferrer">Source in core/src/codecs/wp_static</a></p>

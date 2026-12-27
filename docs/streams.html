@@ -82,11 +82,13 @@
           <li><a href="near-lossless.html">Near-lossless</a></li>
         </ol>
       </aside>
-      <p><b>deinterleave</b> and <b>nodata</b> split one stream into two before anything else runs. <b>pfor</b> and <b>lanes</b> are <b>terminals</b> that turn numbers into bytes, after any predictor or none.</p>
-      <p>The examples on this page share one small tile, a 64 by 64 slope stored as 16-bit integers. Each one builds a graph with the recipe that runs the codec, compresses the tile and checks the round trip.</p>
+      <p><b>deinterleave</b> and <b>nodata</b> split one stream into two before anything else runs. <code>Pfor()</code> and <code>Lanes()</code> end a chain, turning numbers into bytes.</p>
+      <p>The examples on this page share one small tile, a 64 by 64 slope stored as 16-bit integers. Each one builds a chain with the codec, compresses the tile and checks the round trip.</p>
       <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
+from geozl import Entropy, Lanes, Med, Nodata
+from geozl import Pfor, Planar, Transpose, Zigzag
 
 y, x = np.mgrid[0:64, 0:64]
 tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
@@ -94,6 +96,8 @@ tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
 
 tile &lt;- outer(0:63, 0:63, function(x, y) 1000 + 3 * x + 2 * y)</code></pre>
 <pre data-lang="Julia"><code class="language-julia">using GeoZL
+using GeoZL: Entropy, Lanes, Med, Nodata
+using GeoZL: Pfor, Planar, Transpose, Zigzag
 
 tile = [Int16(1000 + 3 * x + 2 * y) for x in 0:63, y in 0:63]</code></pre>
       </div>
@@ -104,7 +108,7 @@ tile = [Int16(1000 + 3 * x + 2 * y) for x in 0:63, y in 0:63]</code></pre>
           <img src="assets/svg/codecs-light/deinterleave.svg" alt="deinterleave splits one interleaved stream into an even lane and an odd lane by position" loading="lazy">
           <figcaption>even positions to one lane, odd positions to the other</figcaption>
         </figure>
-        <p>Recipes do not use <code>deinterleave</code>. Use it from Python in custom low-level <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> graphs. R and Julia have no low-level nodes, so they cannot reach it.</p>
+        <p>A chain has one path, so it cannot use <code>deinterleave</code>. Use it from Python in <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> graphs with branches. R and Julia have no low-level nodes, so they cannot reach it.</p>
         <table class="spec">
           <tr><th>ctid</th><td>0x72D704</td></tr>
           <tr><th>header</th><td>none &middot; rebuilt from the two lane counts</td></tr>
@@ -128,9 +132,10 @@ o[2 * k + 1] = odd[k];</code></pre>
           <img src="assets/svg/codecs-light/nodata.svg" alt="nodata splits the raster into a filled value stream and a validity mask. Holes are filled from the west neighbour, or from the sample above when the hole opens a row, and on decode the stored pattern is written back wherever the mask is zero" loading="lazy">
           <figcaption>holes leave as a mask, and values are filled in behind them</figcaption>
         </figure>
-        <p>We get it from <code>nodata=</code>, or automatically on a float raster that holds NaNs. Use it only on tiles that have holes.</p>
+        <p>Put <code>Nodata(-32768)</code> first in a chain to take a sentinel out, or <code>Nodata()</code> to take the NaNs of a float raster out. A quantizer takes the NaNs out by itself. On a tile without holes the mask costs a few dozen bytes, so one chain can serve a whole product.</p>
         <p>The pseudocode below is the plain form, a mask of 0 for a hole and 1 for a valid sample. With a declared sentinel and a quantizer after it, the encoder writes the guarded form. A quantizer can rebuild a valid sample exactly on the sentinel, so the mask also records which side of the sentinel each valid sample lies on, 1 above, 2 below and 3 for the other signed zero, and the decoder puts back the matching replacement value instead of a hole.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Nodata(value)</code>, or <code>Nodata()</code> for NaN</td></tr>
           <tr><th>ctid</th><td>0x72D70C</td></tr>
           <tr><th>header</th><td>the nodata pattern, optionally followed by three replacement values</td></tr>
           <tr><th>modes</th><td>NaN payloads &middot; one declared sentinel</td></tr>
@@ -150,25 +155,28 @@ o[i] = mask[i] == 0 ? pattern : v[i] != pattern ? v[i] : replacement[mask[i]];</
 <pre data-lang="Python"><code class="language-python">holes = tile.copy()
 holes[0, :5] = -32768
 
-g = geozl.graph(holes, "planar&gt;zigzag&gt;zstd", nodata=-32768)
-frame = geozl.compress(holes, graph=g)
+chain = geozl.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(holes, chain)
 back = geozl.decompress(frame).view(holes.dtype).reshape(holes.shape)
 assert np.array_equal(back, holes)
 
-# Only Python exposes the node itself, for custom OpenZL graphs.
+# The node, for OpenZL graphs with branches.
 node = geozl.lossless.Nodata(tile.shape[1], -32768, np.int16)</code></pre>
 <pre data-lang="R"><code class="language-r">holes &lt;- tile
 holes[1:5, 1] &lt;- -32768
 
-g &lt;- geozl_graph(holes, "planar&gt;zigzag&gt;zstd", nodata = -32768, dtype = "int16")
-frame &lt;- geozl_compress(holes, g)
+chain &lt;- geozl_chain(
+  Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame &lt;- geozl_compress(holes, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(holes))
 stopifnot(identical(back, holes))</code></pre>
 <pre data-lang="Julia"><code class="language-julia">holes = copy(tile)
 holes[1:5, 1] .= -32768
 
-g = GeoZL.graph(holes, "planar&gt;zigzag&gt;zstd"; nodata = -32768)
-frame = GeoZL.compress(holes, g)
+chain = GeoZL.chain(
+    Nodata(-32768), Planar(), Zigzag(), Transpose(), Entropy())
+frame = GeoZL.compress(holes, chain)
 @assert GeoZL.decompress(Int16, frame, size(holes)...) == holes</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/nodata" rel="noopener noreferrer">Source in core/src/codecs/nodata</a></p>
@@ -180,8 +188,9 @@ frame = GeoZL.compress(holes, g)
           <img src="assets/svg/codecs-light/pfor.svg?v=3" alt="pfor packs a block of 256 values at the bit width the block needs and patches the values that overflow it" loading="lazy">
           <figcaption>each block packed at its own width, with the values that overflow it patched</figcaption>
         </figure>
-        <p>The <code>pfor</code> recipe writes this codec alone. A graph such as <code>med&gt;zigzag&gt;pfor</code> uses it after other codecs and decodes on the CPU. <code>planar_zigzag_pfor</code> writes the <a href="fused.html#planar_zigzag_pfor">fused codec</a> instead. Both single-codec forms can decode on the GPU. On skewed data, an entropy coder or PivCo does better. <a href="pfor.html">How PFOR works</a> walks through the format.</p>
+        <p>On its own, or after <code>Planar(), Zigzag()</code>, where it becomes the <a href="fused.html#planar_zigzag_pfor">fused codec</a>, it can decode on the GPU. After any other codec it decodes on the CPU. On skewed data, an entropy coder or PivCo does better. <a href="pfor.html">How PFOR works</a> walks through the format.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Pfor()</code></td></tr>
           <tr><th>ctid</th><td>0x72D70D</td></tr>
           <tr><th>header</th><td>uint64 count &middot; uint8 element width</td></tr>
           <tr><th>block</th><td>256 values &middot; b bits each &middot; exceptions patched</td></tr>
@@ -197,19 +206,19 @@ for each value at or above 1 &lt;&lt; b: keep its position and its bits above b;
 unpack 256 values of b bits;
 for (j = 0; j &lt; nexc; j++) v[pos[j]] |= hi[j] &lt;&lt; b;</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "med&gt;zigzag&gt;pfor")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Med(), Zigzag(), Pfor())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
-# Only Python exposes the node itself, for custom OpenZL graphs.
+# The node, for OpenZL graphs with branches.
 node = geozl.lossless.Pfor()</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "med&gt;zigzag&gt;pfor", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Med(), Zigzag(), Pfor())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "med&gt;zigzag&gt;pfor")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Med(), Zigzag(), Pfor())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/pfor" rel="noopener noreferrer">Source in core/src/codecs/pfor</a></p>
@@ -223,6 +232,7 @@ frame = GeoZL.compress(tile, g)
         </figure>
         <p>Use <code>lanes</code> on skewed data that is not smooth, such as class maps or quality flags. Frames that use PivCo need a reader built on OpenZL 0.3 or later. It also decodes on the GPU. <a href="pivco.html">How PivCo works</a> follows a lane to the GPU kernel.</p>
         <table class="spec">
+          <tr><th>chain</th><td><code>Lanes()</code></td></tr>
           <tr><th>ctid</th><td>0x72D713</td></tr>
           <tr><th>header</th><td>uint64 &middot; element count<br>+ uint8 &middot; element width<br>+ uint32 &middot; PivCo block size<br>+ per lane uint8 mode, uint16 weights, uint32 payload</td></tr>
           <tr><th>values</th><td>8 &middot; 16 &middot; 32 &middot; 64-bit numeric elements</td></tr>
@@ -240,16 +250,16 @@ for (i = 0; i &lt; n; i++) {
   for (k = 0; k &lt; sizeof(T); k++) o[i] |= (T)lane[k][i] &lt;&lt; (8 * k);
 }</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">g = geozl.graph(tile, "lanes")
-frame = geozl.compress(tile, graph=g)
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Lanes())
+frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)</code></pre>
-<pre data-lang="R"><code class="language-r">g &lt;- geozl_graph(tile, "lanes", dtype = "int16")
-frame &lt;- geozl_compress(tile, g)
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Lanes())
+frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">g = GeoZL.graph(tile, "lanes")
-frame = GeoZL.compress(tile, g)
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Lanes())
+frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/lanes" rel="noopener noreferrer">Source in core/src/codecs/lanes</a></p>

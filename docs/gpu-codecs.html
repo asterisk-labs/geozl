@@ -167,7 +167,7 @@
         <tr><th>position</th><td><code>slot × b</code></td><td>count of 1s before you</td></tr>
         <tr><th>block</th><td>256 values</td><td>32 768 symbols per byte lane</td></tr>
         <tr><th>best for</th><td>small residuals that do not repeat</td><td>bytes with a skewed distribution</td></tr>
-        <tr><th>recipes</th><td><code>planar_zigzag_pfor</code>, <code>pfor</code></td><td><code>planar_zigzag_lanes</code>, <code>lanes</code></td></tr>
+        <tr><th>codecs</th><td><code>planar_zigzag_pfor</code>, <code>pfor</code></td><td><code>planar_zigzag_lanes</code>, <code>lanes</code></td></tr>
       </table>
 
       <h2 class="part" id="cost">Why the lane format is fixed</h2>
@@ -177,7 +177,7 @@
         <figcaption>A fixed layout is what lets a GPU plan a frame from its CTid. Skewed lanes paid for it.</figcaption>
       </figure>
       <p>The trade-off appears on skewed lanes. Huffman cannot use less than one bit per symbol, while FSE can, so a lane dominated by one value may compress worse. A class map is flat over large areas, and after prediction most residuals may be zero, which is exactly that case.</p>
-      <p>Data read only on a CPU can use <code>planar&gt;zigzag&gt;transpose&gt;entropy</code> instead. A different GPU encoding needs its own CTid rather than a data-dependent branch inside <code>lanes</code>.</p>
+      <p>Data read only on a CPU can use <code>Planar(), Zigzag(), Transpose(), Entropy()</code> instead. A different GPU encoding needs its own CTid rather than a data-dependent branch inside <code>lanes</code>.</p>
 
       <h2 class="part" id="others">Other ways to decode on the GPU</h2>
       <p>The format of the files you already have often decides where to start. nvImageCodec reads TIFF and JPEG 2000, cog3pio reads GeoTIFFs through nvTIFF, a proposed Zarr integration uses nvCOMP to decode zstd, and cuSZp reads its own format. The table compares those paths with GeoZL and Rumi.</p>
