@@ -18,8 +18,12 @@ except ModuleNotFoundError as exc:
     if exc.name != "openzl":
         raise
     _LOW_LEVEL: list[str] = []
+    _decoders: list[Any] = []
 else:
     _LOW_LEVEL = ["lossless"]
+    # A context that already has a CTid drops the new decoder and still points at
+    # it, so these live as long as geozl.
+    _decoders = [make() for make in lossless._DECODERS + lossy._DECODERS]
 
 try:
     __version__ = version("geozl")
@@ -32,8 +36,8 @@ def register_decoders(dctx: Any) -> None:
     if not _LOW_LEVEL:
         raise ModuleNotFoundError(
             "geozl.register_decoders needs the openzl package", name="openzl")
-    for decoder in lossless._DECODERS + lossy._DECODERS:
-        dctx.register_custom_decoder(decoder())
+    for decoder in _decoders:
+        dctx.register_custom_decoder(decoder)
 
 
 __all__ = ["GeoZLError", "GpuDecoder", "Graph", "ProfileResults", *_LOW_LEVEL, "lossy",

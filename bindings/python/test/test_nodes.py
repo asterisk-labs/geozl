@@ -1,3 +1,6 @@
+import gc
+import weakref
+
 import numpy as np
 import pytest
 
@@ -88,6 +91,18 @@ def test_register_decoders_covers_both_families():
     assert seen == [d.__name__ for d in geozl.lossless._DECODERS
                     + geozl.lossy._DECODERS]
     assert len(set(seen)) == len(seen)
+
+
+def test_registered_decoders_outlive_a_context_that_drops_them():
+    """A context still points at a decoder that it dropped, so none may die."""
+    class Full:
+        def register_custom_decoder(self, decoder):
+            seen.append(weakref.ref(decoder))
+
+    seen = []
+    geozl.register_decoders(Full())
+    gc.collect()
+    assert seen and all(ref() is not None for ref in seen)
 
 
 def test_an_empty_stream_declares_one_row():
