@@ -27,14 +27,16 @@ Julia and JavaScript.
 | Language | Install | Role | Docs |
 |----------|---------|------|------|
 | Python | `pip install geozl` | full API and OpenZL nodes | [README](bindings/python/README.md) |
-| R | `install.packages("geozl", repos = "https://asterisk-labs.r-universe.dev")` | graph, compress, decompress, profile | [README](bindings/r/README.md) |
-| Julia | `Pkg.Registry.add(url="https://github.com/asterisk-labs/AsteriskRegistry"); Pkg.add("GeoZL")` | graph, compress, decompress, profile | [README](bindings/julia/README.md) |
+| R | `install.packages("geozl", repos = "https://asterisk-labs.r-universe.dev")` | chain, compress, decompress, profile | [README](bindings/r/README.md) |
+| Julia | `Pkg.Registry.add(url="https://github.com/asterisk-labs/AsteriskRegistry"); Pkg.add("GeoZL")` | chain, compress, decompress, profile | [README](bindings/julia/README.md) |
 | JavaScript | `npm install @asterisk-labs/geozl` | compress, decompress | [README](tools/wasm/README.md) |
 
 GeoZL can also decode on NVIDIA GPUs through CUDA, AMD GPUs through HIP, Apple
-GPUs through Metal and supported GPUs through Vulkan. The C API for it is
-[`geozl/gpu.h`](core/include/geozl/gpu.h),
-described in the [GPU decoding guide](https://asterisk.coop/geozl/api-gpu.html).
+GPUs through Metal and supported GPUs through Vulkan. In Python,
+`geozl.GpuDecoder` returns NumPy arrays. The C API in
+[`geozl/gpu.h`](core/include/geozl/gpu.h) can also leave the samples in GPU
+memory, as the [GPU decoding guide](https://asterisk.coop/geozl/api-gpu.html)
+describes.
 The library embeds PTX for CUDA, HIP source for AMD, Metal source for Apple and
 SPIR-V for Vulkan, so building needs no CUDA toolkit or ROCm. HIP needs ROCm 7
 or later at run time. CUDA needs a Volta or newer NVIDIA GPU and a driver
@@ -55,22 +57,38 @@ builds and tests the source builds.
 
 ## Quick start
 
+A tile goes through a chain of codecs, in the order you write them. Here `Planar()`
+predicts each pixel from the ones on its left and above and keeps the difference,
+and `Zigzag()` writes the signed differences as small unsigned numbers.
+`Transpose()` puts the first byte of every number together and then the second, and
+does not swap the axes of the tile. `Entropy()` gives the most frequent bytes the
+shortest codes.
+
 ```python
 import numpy as np
 import geozl
+from geozl import Entropy, Planar, Transpose, Zigzag
 
 y, x = np.mgrid[0:1024, 0:1024]
 tile = (2000 + 8 * y + 5 * x).astype(np.uint16)
 
-best = geozl.profile(tile)[0]["graph"]        # rank recipes on a sample
-g = geozl.graph(tile, best)                   # build once, reuse per tile
-frame = geozl.compress(tile, graph=g)
-back = geozl.decompress(frame).view(np.uint16).reshape(tile.shape)
+chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+frame = geozl.compress(tile, chain)
+back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
+```
+
+If you do not know which codecs suit your data, `geozl.profile` tries the usual chains
+on a tile and sorts them by compression ratio.
+
+```python
+rows = geozl.profile(tile)
+print(rows)                                   # one line per chain
+frame = geozl.compress(tile, rows[0]["chain"])
 ```
 
 ## AI agent skill
 
-Install the [GeoZL skill](https://github.com/asterisk-labs/geozl/blob/main/.claude/skills/geozl/SKILL.md) so coding agents know its graph recipes, bounded-error rules and codec internals.
+Install the [GeoZL skill](https://github.com/asterisk-labs/geozl/blob/main/.claude/skills/geozl/SKILL.md) so coding agents know its codecs, its chains and its bounded-error rules.
 
 ```bash
 npx skills add asterisk-labs/geozl
