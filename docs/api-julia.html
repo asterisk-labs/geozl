@@ -81,7 +81,7 @@
           <li><a href="api-gpu.html">GPU decoding</a></li>
         </ol>
       </aside>
-      <p>The Julia package has the graph, compress, decompress and profile calls of the Python package and writes the same frames. It works on Julia's own integer and float arrays without conversion.</p>
+      <p>The Julia package writes the same frames as the Python package. It works on Julia's own integer and float arrays without conversion.</p>
 
       <h2 class="part" id="install">Install</h2>
 <pre data-run="skip"><code class="language-julia">using Pkg
@@ -89,88 +89,122 @@ Pkg.Registry.add(url = "https://github.com/asterisk-labs/AsteriskRegistry")
 Pkg.add("GeoZL")</code></pre>
       <p>The package calls <code>libgeozl</code> directly. It loads the library named by <code>GEOZL_LIB_PATH</code>, then the one <code>make lib</code> builds in a checkout, then the artifact a release publishes for Linux x86-64 and arm64, macOS arm64 and Windows x86-64, downloaded on first use.</p>
 <pre><code class="language-julia">using GeoZL
+using GeoZL: Nodata, Pfor, Planar, QuantLinear, Zigzag
 
 tile = [UInt16(1000 + 3 * (x - 1) + 2 * (y - 1)) for x in 1:256, y in 1:256]
 
-rows = GeoZL.profile(tile)
-g = GeoZL.graph(tile, rows[1].graph)
-frame = GeoZL.compress(tile, g)
+chain = GeoZL.chain(Planar(), Zigzag(), Pfor())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile)...)
 back == tile                                 # true</code></pre>
 
       <h2 class="part" id="functions">Functions</h2>
-      <p>The module exports only <code>GeoZLError</code>, so call the functions as <code>GeoZL.graph</code> and so on. Bad arguments throw <code>ArgumentError</code>. So does a request the library refuses as invalid, with ZL error code 21 or 30, such as an unknown recipe or a lossy tile outside its graph's domain. Any other refusal, such as a corrupt frame, throws <a href="#types"><code>GeoZLError</code></a>. A library message starts with the call, as in <code>GeoZL.compress failed (method = "planar_zigzag_pfor")</code>, and ends with the ZL error code.</p>
+      <p>The module exports only <code>GeoZLError</code>, so call the functions as <code>GeoZL.chain</code> and so on. Bad arguments throw <code>ArgumentError</code>, and so does a tile that the chain cannot take. Any other refusal, such as a corrupt frame, throws <a href="#types"><code>GeoZLError</code></a>. A message of the library starts with the call that failed, such as <code>GeoZL.compress failed</code>, and ends with the ZL error code.</p>
 
-      <h3 id="profile">profile</h3>
-<pre><code class="sig language-julia">GeoZL.profile(x; prior="planar", width=nothing, planes=nothing,
-    error=nothing, reps=5, nodata=nothing, verify=false) -&gt; Profile</code></pre>
-      <p>Compresses and decompresses <code>x</code> with every recipe <code>prior</code> allows and ranks them by ratio. Recipes that do not apply to the input are left out. When every recipe fails, it throws the first failure as <code>graph</code> would, with the text <code>GeoZL.profile failed</code> and the reason.</p>
+      <h3 id="chain">chain</h3>
+<pre><code class="sig language-julia">GeoZL.chain(codecs...) -&gt; Chain</code></pre>
+      <p>Joins codecs into a chain. A tile goes through them in the order they are written, and the last one stores it. The chain does not depend on a tile, so build it once and use it for all of them, from any task. It prints as the code that builds it.</p>
+<pre><code class="language-julia">GeoZL.chain(Nodata(0), QuantLinear(2), Planar(), Zigzag(), Pfor())</code></pre>
+      <p>The order is yours. Only four things are checked, and the <code>ArgumentError</code> says what to write in place of a chain that breaks one of them.</p>
       <table class="spec">
-        <tr><th>prior</th><td>One predictor plus the <code>id</code> path, <code>"planar"</code>, <code>"med"</code>, <code>"delta_w"</code>, <code>"delta_n"</code>, <code>"average"</code>, <code>"wp_static"</code> or <code>"delta_1d"</code>. <code>nothing</code> tries every predictor and <code>"none"</code> only <code>id</code>.</td></tr>
-        <tr><th>reps</th><td>Round trips per recipe, an integer from 1 to 2147483647. The fastest is kept.</td></tr>
-        <tr><th>verify</th><td><code>true</code> to check checksums while timing decode.</td></tr>
-        <tr><th>others</th><td>As in <a href="#graph"><code>graph</code></a>.</td></tr>
+        <tr><th>length</th><td>A chain has 1 to 64 codecs.</td></tr>
+        <tr><th>end</th><td>The last codec is one that <a href="#codecs">ends a chain</a>, and it is the only one.</td></tr>
+        <tr><th>Nodata</th><td>It goes first, because it looks for a value of the tile.</td></tr>
+        <tr><th>error</th><td>A quantizer or an <code>Ec</code> codec goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
       </table>
-      <p>Returns a <a href="#types"><code>Profile</code></a>, best ratio first. It prints its settings as Python does, separated by <code>·</code>. The first column title shows added NoData and quantizer codecs once; the rows keep recipe names.</p>
-<pre><code class="language-julia">rows = GeoZL.profile(tile; prior = nothing, reps = 1)
-rows[1].graph                                # "med&gt;zigzag&gt;zstd"</code></pre>
 
-      <h3 id="graph">graph</h3>
-<pre><code class="sig language-julia">GeoZL.graph(x, method; width=nothing, planes=nothing, error=nothing,
-    nodata=nothing) -&gt; Graph</code></pre>
-      <p>Builds a reusable graph for one recipe. The graph fixes the element type and the geometry of every tile compressed with it.</p>
+      <h3 id="codecs">Codecs</h3>
+      <p>Their names are not exported, because other packages have a <code>Transpose</code> or a <code>Categorical</code> too. Bring in the ones you use, as in the first example, or write <code>GeoZL.Planar()</code>. <a href="guide.html#chain">Choosing a chain</a> says in a line what each one is for.</p>
       <table class="spec">
-        <tr><th>x</th><td>An array of <code>UInt8</code> to <code>UInt64</code>, <code>Int8</code> to <code>Int64</code>, <code>Float16</code>, <code>Float32</code> or <code>Float64</code>, possibly with <code>missing</code>. A lossless graph also takes any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such as <code>Bool</code> or <code>Char</code>, and a <code>Complex</code> of one. A struct is refused, since it may hold padding. For a lossy graph it fixes the domain later tiles are checked against.</td></tr>
-        <tr><th>method</th><td>A recipe as <code>profile</code> spells it, such as <code>"planar_zigzag_pfor"</code>, without a NUL character. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
-        <tr><th>width</th><td>Row length in samples, an integer from 1 to 4294967295. Defaults to <code>size(x, 1)</code> and is required for a vector.</td></tr>
-        <tr><th>planes</th><td>Stacked images predicted independently, an integer from 1 to 4294967295. Defaults to the last dimension of an array with three or more, otherwise 1.</td></tr>
-        <tr><th>error</th><td><code>nothing</code> or <code>0</code> for lossless, a number for an absolute bound, <code>"1%"</code> for a relative bound, or a full <code>LINEAR</code>, <code>LOG</code>, <code>SQRT</code> or <code>WAVELET</code> recipe, as in <a href="api-python.html#error">Python</a>. A float is written as Python writes it, so <code>2.0</code> gives <code>"LINEAR:MAX_ERROR=2.0"</code> and <code>1e20</code> gives <code>"LINEAR:MAX_ERROR=1e+20"</code>. A lossy graph needs one of the eleven <code>Sample</code> types.</td></tr>
-        <tr><th>nodata</th><td>A sentinel, one real number or NaN but not a <code>Bool</code>. <code>missing</code> values in <code>x</code> are stored as it. NaN holes in a float raster are found without it. An integer raster cannot use NaN, a <code>Float16</code> raster takes only NaN, and other elements than the eleven <code>Sample</code> types take none.</td></tr>
+        <tr><th>Nodata(value = NaN)</th><td>Moves the samples equal to <code>value</code> to a mask and fills their place from the neighbours. They come back exactly. Without a <code>value</code> it takes every NaN of a float tile.</td></tr>
+        <tr><th>QuantLinear(max_error)</th><td>An absolute bound, <code>|x − x̂| ≤ max_error</code>.</td></tr>
+        <tr><th>QuantLog(max_error)</th><td>A relative bound written as a percentage, so <code>"1%"</code> is <code>|x − x̂| ≤ 0.01 |x|</code>. Above 0% and below 100%.</td></tr>
+        <tr><th>QuantSqrt(max_error; a = nothing, b = nothing)</th><td>A bound that grows with the noise of a sensor that counts photons, <code>|x − x̂| ≤ max_error √(a + b x)</code>. Without <code>a</code> and <code>b</code> every tile gets its own.</td></tr>
+        <tr><th>Tokenize()</th><td>Replaces each value by its position in a sorted table. It suits tiles with few distinct values.</td></tr>
+        <tr><th>Delta(; axis = 1)</th><td>Subtracts the previous sample along <code>axis</code>, the pixel before it in the row by default.</td></tr>
+        <tr><th>Planar(; axis = 2)</th><td>Subtracts left plus above minus above left. <code>axis</code> says where above is, the previous row by default.</td></tr>
+        <tr><th>Med(; axis = 2)</th><td>Subtracts the median of left, above and what <code>Planar()</code> would subtract.</td></tr>
+        <tr><th>Average(; axis = 2)</th><td>Subtracts the mean of left and above.</td></tr>
+        <tr><th>WpStatic(; axis = 2)</th><td>Subtracts left plus a weighted sum of four samples above, with weights fitted to each tile.</td></tr>
+        <tr><th>Zigzag()</th><td>Stores signed differences as small unsigned numbers. Write it after a codec that subtracts. A chain without it works too, but small negative differences look like large numbers there, and the frame is usually larger.</td></tr>
+        <tr><th>Transpose()</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap the dimensions of the tile.</td></tr>
+        <tr><th>Entropy()</th><td>Ends a chain with short codes for frequent samples, of 1 or 2 bytes. Wider ones need <code>Transpose()</code> before it.</td></tr>
+        <tr><th>Zstd()</th><td>Ends a chain, with Zstandard. Samples of 2 bytes or more usually do better with <code>Transpose()</code> before it.</td></tr>
+        <tr><th>FieldLz()</th><td>Ends a chain, with an LZ that looks for repeated samples and not bytes.</td></tr>
+        <tr><th>Categorical()</th><td>Ends a chain of classes or masks, in samples of 1 or 2 bytes. It works as <code>FieldLz()</code> when one value fills almost all of the tile and as <code>Entropy()</code> otherwise.</td></tr>
+        <tr><th>Sparse()</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
+        <tr><th>Pfor()</th><td>Ends a chain with <a href="pfor.html">bit packing</a>, which decodes fast. The name is short for patched frame of reference.</td></tr>
+        <tr><th>Lanes()</th><td>Ends a chain with <a href="pivco.html">entropy coding</a> that a GPU can decode. Each byte of the sample is a lane with its own codes. It also decodes faster than <code>Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
+        <tr><th>EcL1C(; rmse)</th><td>Ends a chain. Takes the 13 bands of Sentinel-2 L1C as one <code>UInt16</code> tile. <code>rmse</code> is a <a href="near-lossless.html#wavelet">root mean square error</a> in units of the samples, above 0 and at most 65535.</td></tr>
+        <tr><th>EcL2A(; rmse)</th><td>The same for the 12 bands of Sentinel-2 L2A.</td></tr>
+        <tr><th>EcLandsatL1(; rmse)</th><td>The same for the 11 bands of Landsat 8 and 9 Level 1.</td></tr>
+        <tr><th>EcLandsatL2(; rmse)</th><td>The same for the 8 bands of Landsat 8 and 9 Level 2.</td></tr>
       </table>
-      <p>Returns a <a href="#types"><code>Graph{T}</code></a> for the element type <code>T</code> of <code>x</code>.</p>
-<pre><code class="language-julia">g = GeoZL.graph(tile, "planar_zigzag_pfor"; error = 2)
-g.error                                      # "LINEAR:MAX_ERROR=2"
-g.dtype, eltype(g)                           # ("uint16", UInt16)</code></pre>
+      <p><code>axis</code> counts the dimensions of the tile from 1. On a tile shaped <code>(columns, rows, bands)</code>, <code>Planar()</code> looks at the row above and <code>Planar(axis = 3)</code> at the band before.</p>
+<pre><code class="language-julia">bands = cat(tile, tile .+ 0x0028, tile .+ 0x005a; dims = 3)
+
+row_above = GeoZL.chain(Planar(), Zigzag(), Pfor())
+band_before = GeoZL.chain(Planar(axis = 3), Zigzag(), Pfor())
+frame = GeoZL.compress(bands, band_before)</code></pre>
 
       <h3 id="compress">compress</h3>
-<pre><code class="sig language-julia">GeoZL.compress(x, graph::Graph; coeffs=nothing) -&gt; Vector{UInt8}
-GeoZL.compress(x; graph::Graph, coeffs=nothing) -&gt; Vector{UInt8}</code></pre>
-      <p>Compresses one tile with a graph, given by position or by name, and returns the frame. The element type must be the graph's. The shape is not checked, but a row predictor refuses a tile longer than one row that is not whole rows of the graph's width with <code>ArgumentError</code>. A lossy tile outside the domain the graph was built from throws <code>ArgumentError</code>. <code>coeffs</code>, a vector or tuple of integer vectors, is stored in the frame header and read back with <a href="#coeffs"><code>coeffs</code></a>.</p>
-<pre><code class="language-julia">frame = GeoZL.compress(tile, g; coeffs = ([1, 2, 3], [4]))
-plain = GeoZL.compress(tile; graph = g)</code></pre>
+<pre><code class="sig language-julia">GeoZL.compress(x, chain::Chain; coeffs=nothing) -&gt; Vector{UInt8}</code></pre>
+      <p>Compresses one tile with a chain and returns the frame. The columns, rows and bands come from <code>size(x)</code>. A vector is a single row, so it has no row above for <code>Planar()</code>.</p>
+      <table class="spec">
+        <tr><th>x</th><td>An array of <code>UInt8</code> to <code>UInt64</code>, <code>Int8</code> to <code>Int64</code>, <code>Float16</code>, <code>Float32</code> or <code>Float64</code>, possibly with <code>missing</code>. Without <code>Nodata</code>, a quantizer or an <code>Ec</code> codec in the chain, it can also have any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such as <code>Bool</code> or <code>Char</code>, or a <code>Complex</code> of one. A struct is refused, since it may hold padding.</td></tr>
+        <tr><th>chain</th><td>A <a href="#types"><code>Chain</code></a> from <code>chain</code> or <code>profile</code>.</td></tr>
+        <tr><th>coeffs</th><td>A vector or tuple of integer vectors stored in the frame header, read back with <a href="#coeffs"><code>coeffs</code></a>. GeoZL gives them no meaning.</td></tr>
+      </table>
+      <p><code>missing</code> is stored as the value of the <code>Nodata</code> in the chain. Without one a float tile stores it as NaN, and an integer tile is refused.</p>
+      <p>A quantizer reads each tile to choose its steps. It gives NaN back as NaN, and it refuses a tile with an infinity unless <code>Nodata</code> marks it.</p>
 
       <h3 id="decompress">decompress</h3>
 <pre><code class="sig language-julia">GeoZL.decompress(frame; verify=true, max_output_size=nothing) -&gt; Vector{UInt8}
 GeoZL.decompress(T, frame, dims...; nodata=nothing, verify=true,
     max_output_size=nothing) -&gt; Array{T}</code></pre>
-      <p>Decodes a frame. Without <code>T</code> the result is the raw native bytes. With it, the frame decodes in place into an <code>Array{T}</code> shaped <code>dims</code>, which may also be given as a tuple. <code>T</code> is any element type <code>graph</code> takes, and a frame its size does not divide throws <code>ArgumentError</code>. A frame that declares more output than Julia can allocate, or decodes to fewer bytes than it declares, throws <code>GeoZLError</code>. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
+      <p>Decodes a frame. Without <code>T</code> the result is the raw native bytes. With it, the frame decodes in place into an <code>Array{T}</code> shaped <code>dims</code>, which may also be given as a tuple. <code>T</code> is any element type <code>compress</code> takes, and a frame its size does not divide throws <code>ArgumentError</code>. A frame that declares more output than Julia can allocate, or decodes to fewer bytes than it declares, throws <code>GeoZLError</code>. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
       <p>A frame of a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a> decodes with one warning per session. GeoZL 1.0 will not read it, so compress its tile again.</p>
       <table class="spec">
-        <tr><th>nodata</th><td>Samples equal to this value become <code>missing</code>, and the result is an <code>Array{Union{Missing,T}}</code>. It is checked as in <a href="#graph"><code>graph</code></a>, so a <code>Float16</code> frame takes only NaN.</td></tr>
+        <tr><th>nodata</th><td>Samples equal to this value become <code>missing</code>, and the result is an <code>Array{Union{Missing,T}}</code>. <code>NaN</code> takes every NaN of a float frame, and it is the only one that a <code>Float16</code> frame takes.</td></tr>
         <tr><th>verify</th><td><code>true</code> or <code>false</code>, whether to check the frame checksums.</td></tr>
         <tr><th>max_output_size</th><td>A finite number of at least 0. A frame that declares more output bytes than this throws <code>ArgumentError</code>. Set it for untrusted frames.</td></tr>
       </table>
-<pre><code class="language-julia">back = GeoZL.decompress(UInt16, frame, size(tile))</code></pre>
+<pre><code class="language-julia">back = GeoZL.decompress(UInt16, frame, size(bands))</code></pre>
+
+      <h3 id="profile">profile</h3>
+<pre><code class="sig language-julia">GeoZL.profile(x; full=false, error=nothing, nodata=nothing, reps=5,
+    verify=false) -&gt; Profile</code></pre>
+      <p>Compresses and decompresses <code>x</code> with the chains that suit it and returns one row per chain, sorted by compression ratio. Timing runs in C and keeps the fastest of <code>reps</code> round trips.</p>
+      <table class="spec">
+        <tr><th>full</th><td>By default it tries every codec that ends a chain but the <code>Ec</code> ones, alone and after <code>Planar()</code>, from the row above and from the band before. <code>true</code> adds the other predictors. A vector gets <code>Delta()</code> in place of <code>Planar()</code>.</td></tr>
+        <tr><th>error</th><td>Puts a quantizer in every chain. A number is <code>QuantLinear</code>, a text such as <code>"1%"</code> is <code>QuantLog</code>, and any of the three can be given as it is. <code>nothing</code> and 0 are lossless.</td></tr>
+        <tr><th>nodata</th><td>Puts <code>Nodata(nodata)</code> at the front of every chain.</td></tr>
+        <tr><th>reps</th><td>Round trips timed per chain, an integer from 1 to 2147483647.</td></tr>
+        <tr><th>verify</th><td><code>true</code> to check checksums while timing decode. The frames always carry them.</td></tr>
+      </table>
+      <p>Returns a <a href="#types"><code>Profile</code></a>, whose first row has the smallest frame. A chain that fails on the tile is left out. When all of them fail, it throws the first reason after the text <code>GeoZL.profile failed</code>.</p>
+<pre><code class="language-julia">rows = GeoZL.profile(tile; error = 2)
+frame = GeoZL.compress(tile, rows[1].chain)</code></pre>
 
       <h3 id="coeffs">coeffs</h3>
 <pre><code class="sig language-julia">GeoZL.coeffs(frame) -&gt; Union{Nothing,Vector{Vector{Int32}}}</code></pre>
       <p>Returns the coefficient vectors stored by <code>compress</code>, or <code>nothing</code> when the frame has none. Only the frame header is read.</p>
-<pre><code class="language-julia">@assert GeoZL.coeffs(frame) == [Int32[1, 2, 3], Int32[4]]</code></pre>
+<pre><code class="language-julia">frame = GeoZL.compress(tile, chain; coeffs = ([1, 2, 3], [4]))
+@assert GeoZL.coeffs(frame) == [Int32[1, 2, 3], Int32[4]]</code></pre>
 
       <h3 id="types">Types</h3>
       <table class="spec">
-        <tr><th>Graph</th><td>What <code>graph</code> returns, a <code>Graph{T}</code> for samples of type <code>T</code>, which <code>eltype(g)</code> returns. Its fields are <code>method</code>, <code>width</code>, <code>planes</code>, <code>dtype</code>, the name of <code>T</code> such as <code>"uint16"</code>, <code>itemsize</code>, its bytes per sample, <code>error</code> and <code>nodata</code>. It prints added NoData and quantizer codecs before the method, including NoData for detected NaNs. The <code>method</code> field keeps the recipe as given. Without added codecs it prints as <code>GeoZL.Graph(planar_zigzag_pfor, uint16, row width 256, 1 plane, lossless)</code>. It holds native state and is not thread safe, so build one per task.</td></tr>
-        <tr><th>Profile</th><td>What <code>profile</code> returns, a vector of named tuples with the fields <code>graph</code>, <code>bytes</code>, <code>ratio</code>, <code>encode_mbps</code>, <code>decode_mbps</code> and <code>shannon_pct</code>. It also keeps <code>dims</code>, <code>dtype</code>, the element type's name, <code>raw_bytes</code>, <code>width</code>, <code>planes</code>, <code>prior</code>, <code>reps</code> and <code>error</code>.</td></tr>
-        <tr><th>Sample</th><td>The union of the eleven element types lossy graphs and sentinels take.</td></tr>
+        <tr><th>Chain</th><td>What <code>chain</code> returns. Its only field, <code>codecs</code>, is a tuple of <code>Codec</code> values. Two chains with the same codecs are equal.</td></tr>
+        <tr><th>Profile</th><td>What <code>profile</code> returns, a vector of named tuples with the fields <code>chain</code>, <code>bytes</code>, <code>ratio</code>, <code>encode_mbps</code>, <code>decode_mbps</code>, <code>shannon_pct</code> and <code>gpu</code>. <code>shannon_pct</code> is the order 0 entropy of the bytes of the tile as a percentage of the frame size, and passes 100 when the frame is smaller than that. <code>gpu</code> says whether a <a href="api-gpu.html#routing">GPU</a> can decode the frame. It also keeps <code>dims</code>, <code>dtype</code>, the name of the element type, <code>raw_bytes</code> and <code>reps</code>. It prints as a table with one line per chain. The codecs that <code>nodata</code> and <code>error</code> put in every chain are once, in the title of the first column.</td></tr>
+        <tr><th>Sample</th><td>The union of the eleven element types that <code>Nodata</code>, the quantizers and the <code>Ec</code> codecs take.</td></tr>
         <tr><th>GeoZLError</th><td><code>GeoZLError(code, message)</code>, thrown when the library refuses a tile or a frame other than as an invalid request. <code>code</code> is the ZL error code as an <code>Int</code>, or <code>nothing</code> when the refusal has none, and <code>message</code> carries the library's text.</td></tr>
       </table>
 
       <h2 class="part" id="rasters">Rasters</h2>
-      <p>The fastest-varying dimension is the row. An array shaped <code>(x, y)</code> or <code>(x, y, band)</code>, as Rasters.jl holds a raster, gives the same frame as Python does for <code>(y, x)</code> or <code>(band, y, x)</code>. Views and transposes are copied to dense samples first.</p>
-      <p><code>missing</code> values are stored as <code>nodata</code>, or as NaN in a float raster. An integer raster with <code>missing</code> values needs a sentinel. A <code>Float16</code> raster takes no sentinel, though NaN still works.</p>
+      <p>The first dimension of a tile runs along a row. An array shaped <code>(columns, rows)</code> or <code>(columns, rows, bands)</code>, as Rasters.jl holds a raster, gives the same frame as Python does for <code>(rows, columns)</code> or <code>(bands, rows, columns)</code>. Views and transposes are copied to dense samples first.</p>
 
       <h2 class="part" id="coverage">What it covers</h2>
-      <p>The Julia package covers <code>profile</code>, <code>graph</code>, <code>compress</code>, <code>decompress</code> and <code>coeffs</code>. It has no <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> nodes like <code>geozl.lossless</code> and <code>geozl.lossy</code>, no <code>fit_noise</code> and no GPU decode. To share one SQRT curve across products, fit it in Python with <a href="api-python.html#lossy"><code>fit_noise</code></a> and pass the recipe it writes.</p>
+      <p>The Julia package covers <code>chain</code>, <code>compress</code>, <code>decompress</code>, <code>profile</code> and <code>coeffs</code>. It has no <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> nodes like <code>geozl.lossless</code> and <code>geozl.lossy</code>, no <code>fit_noise</code> and no GPU decode. To give every tile of a product the same steps, fit <code>a</code> and <code>b</code> once in Python with <a href="api-python.html#lossy"><code>fit_noise</code></a> and pass them to <code>QuantSqrt</code>.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="api-r.html"><span>Previous</span>R</a>
@@ -183,10 +217,11 @@ GeoZL.decompress(T, frame, dims...; nodata=nothing, verify=true,
       <ol class="toc-sections">
         <li><a href="#install">Install</a></li>
         <li><a href="#functions">Functions</a></li>
-        <li><a href="#profile">profile</a></li>
-        <li><a href="#graph">graph</a></li>
+        <li><a href="#chain">chain</a></li>
+        <li><a href="#codecs">Codecs</a></li>
         <li><a href="#compress">compress</a></li>
         <li><a href="#decompress">decompress</a></li>
+        <li><a href="#profile">profile</a></li>
         <li><a href="#coeffs">coeffs</a></li>
         <li><a href="#types">Types</a></li>
         <li><a href="#rasters">Rasters</a></li>

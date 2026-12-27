@@ -81,28 +81,60 @@
           <li><a href="api-gpu.html">GPU decoding</a></li>
         </ol>
       </aside>
-      <p>The JavaScript package is GeoZL built as a WebAssembly ES module. It compresses and decompresses raw bytes in one call each and writes the same frames as the other bindings.</p>
+      <p>The JavaScript package is GeoZL built as a WebAssembly ES module. It compresses and decompresses raw bytes in one call each. It opens the frames that the other bindings write, and they open the ones written here.</p>
 
       <h2 class="part" id="install">Install</h2>
 <pre><code class="language-sh">npm install @asterisk-labs/geozl</code></pre>
       <p>It needs a runtime with WebAssembly Memory64, such as Node.js 24 or newer. A browser deployment serves <code>geozl.js</code> and <code>geozl.wasm</code> together, or passes <code>wasmUrl</code> to <code>createGeoZL</code> when they live apart. TypeScript declarations ship in <code>geozl_api.d.ts</code>.</p>
-<pre><code class="language-ts">import {createGeoZL, DType} from '@asterisk-labs/geozl';
+<pre><code class="language-ts">import {createGeoZL} from '@asterisk-labs/geozl';
 
 const tile = new Uint16Array(256 * 256);
 for (let i = 0; i &lt; tile.length; i++) {
-  tile[i] = 1000 + 3 * (i % 256) + 2 * (i &gt;&gt; 8);
+  const x = i % 256, y = i &gt;&gt; 8;
+  tile[i] = 1000 + 3 * x + 2 * y + (x * y) % 17;
 }
 const bytes = new Uint8Array(tile.buffer);
 
 const geozl = await createGeoZL();
 const frame = geozl.compress(bytes, {
-  method: 'planar_zigzag_pfor', width: 256, dtype: DType.U16,
+  chain: [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}],
+  shape: [256, 256],
+  dtype: 'uint16',
 });
 const back = new Uint16Array(
   geozl.decompress(frame, {maxOutputSize: bytes.length}).buffer);</code></pre>
 
+      <h2 class="part" id="chains">Chains</h2>
+      <p>A tile goes through a <b>chain</b> of codecs, one after another. The first ones make the numbers small and repetitive, and the last one stores them. In the example <code>Planar</code> subtracts from each sample a guess made with its neighbours, <code>Zigzag</code> turns the signed differences into small unsigned numbers, and <code>Pfor</code> packs them in few bits. This chain is lossless.</p>
+      <p>A codec is an object with a <code>name</code>, and some have other fields.</p>
+      <table class="spec">
+        <tr><th><a href="streams.html#nodata">Nodata</a></th><td>Keeps the samples equal to <code>value</code> apart from the others, so they come back exactly. Without a <code>value</code> it keeps the NaN of a float tile.</td></tr>
+        <tr><th><a href="near-lossless.html#quant_linear">QuantLinear</a></th><td>Rounds each sample to within <code>max_error</code> of its value.</td></tr>
+        <tr><th><a href="near-lossless.html#quant_log">QuantLog</a></th><td>Rounds each sample to within a percentage of its value. <code>max_error</code> is a text such as <code>'1%'</code>.</td></tr>
+        <tr><th><a href="near-lossless.html#quant_sqrt">QuantSqrt</a></th><td>Rounds each sample <code>x</code> to within <code>max_error * sqrt(a + b*x)</code>, which follows the noise of a sensor that counts photons. Without <code>a</code> and <code>b</code> every tile gets its own.</td></tr>
+        <tr><th>Tokenize</th><td>Replaces each value by its position in a sorted table of the tile's values.</td></tr>
+        <tr><th>Delta</th><td>Subtracts the previous sample along <code>axis</code>.</td></tr>
+        <tr><th><a href="predictors.html#planar">Planar</a></th><td>Subtracts left + above − above left.</td></tr>
+        <tr><th><a href="predictors.html#med">Med</a></th><td>Subtracts the median of left, above and left + above − above left.</td></tr>
+        <tr><th><a href="predictors.html#average">Average</a></th><td>Subtracts the mean of left and above.</td></tr>
+        <tr><th><a href="predictors.html#wp_static">WpStatic</a></th><td>Subtracts left plus a weighted sum of four samples above, with weights fitted to each tile.</td></tr>
+        <tr><th>Zigzag</th><td>Turns the signed differences of those five into small unsigned numbers. 0, −1, 1, −2 and 2 become 0, 1, 2, 3 and 4.</td></tr>
+        <tr><th>Transpose</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap the axes of the tile.</td></tr>
+        <tr><th>Entropy</th><td>Ends a chain with short codes for frequent samples, of 1 or 2 bytes. Wider ones need <code>Transpose</code> before it.</td></tr>
+        <tr><th>Zstd</th><td>Ends a chain with Zstandard. Samples of 2 bytes or more usually do better with <code>Transpose</code> before it.</td></tr>
+        <tr><th>FieldLz</th><td>Ends a chain with an LZ that looks for repeated samples, not bytes.</td></tr>
+        <tr><th>Categorical</th><td>Ends a chain of classes or masks of 1 or 2 bytes. It works as <code>FieldLz</code> when one value fills almost all of the tile and as <code>Entropy</code> otherwise.</td></tr>
+        <tr><th>Sparse</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
+        <tr><th><a href="streams.html#pfor">Pfor</a></th><td>Ends a chain with bit packing, which decodes fast. The name is short for patched frame of reference.</td></tr>
+        <tr><th><a href="streams.html#lanes">Lanes</a></th><td>Ends a chain with entropy coding that a GPU can decode. Each byte of the sample is a lane with its own codes. In WebAssembly it decodes slower than <code>Entropy</code>, so use it for frames that a GPU reads.</td></tr>
+        <tr><th>EcL1C, EcL2A, EcLandsatL1, EcLandsatL2</th><td>End a chain with the <a href="near-lossless.html#wavelet">wavelet</a> codec. It stores all the bands of a Sentinel-2 or Landsat product together and keeps their root mean square error within <code>rmse</code>.</td></tr>
+      </table>
+      <p>The five that subtract take an <code>axis</code>. It says where the previous sample is and counts the axes of <code>shape</code> as NumPy does. <code>Delta</code> has −1 by default, the pixel on the left. The others have −2, the row above. On a tile of <code>[bands, rows, columns]</code>, 0 puts the previous band in its place.</p>
+      <p>The last codec of a chain has to be one that ends it. <code>Nodata</code> goes first. The quantizers, which are the three that round, and the <code>Ec</code> codecs go first or right after it. The library refuses a chain that breaks these rules and says what to write.</p>
+      <p>With a quantizer NaN comes back as NaN, and an infinity is refused unless <code>Nodata</code> marks it. For 64-bit integers, write a <code>value</code> past 2<sup>53</sup> as a BigInt.</p>
+
       <h2 class="part" id="functions">Functions</h2>
-      <p>Every call throws an <code>Error</code> on failure. When the library refuses a recipe, tile or frame, the error carries the <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> error code as <code>code</code>.</p>
+      <p>Every call throws an <code>Error</code> on failure. When the library refuses a chain, a tile or a frame, the error carries the <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> error code as <code>code</code>.</p>
 
       <h3 id="createGeoZL">createGeoZL</h3>
 <pre><code class="sig language-ts">createGeoZL(options?: GeoZLOptions): Promise&lt;GeoZL&gt;</code></pre>
@@ -115,19 +147,21 @@ const back = new Uint16Array(
 
       <h3 id="compress">compress</h3>
 <pre><code class="sig language-ts">geozl.compress(data: Uint8Array, options: CompressOptions): Uint8Array</code></pre>
-      <p>Builds the graph for a recipe and compresses <code>data</code> with it in one call, as <a href="api-c.html#c-2d"><code>geozl_2d_compress_c</code></a> does. <code>data</code> holds little-endian samples of <code>dtype</code>, and its length must be a nonzero multiple of the sample width that splits into whole rows.</p>
+      <p>Compresses one tile, as <a href="api-c.html#c-2d"><code>geozl_2d_compress_c</code></a> does. <code>data</code> holds the samples as little-endian bytes, and its length has to match <code>shape</code> and <code>dtype</code>.</p>
       <table class="spec">
-        <tr><th>method</th><td>A recipe such as <code>"planar_zigzag_pfor"</code>. <a href="api-python.html#graph">Python's <code>graph</code></a> lists them all.</td></tr>
-        <tr><th>width</th><td>Row length in samples.</td></tr>
-        <tr><th>planes</th><td>Stacked images predicted independently. Defaults to 1.</td></tr>
-        <tr><th>dtype</th><td>A <a href="#constants"><code>DType</code></a> value.</td></tr>
-        <tr><th>error</th><td><code>null</code> for lossless, or a full recipe such as <code>"LINEAR:MAX_ERROR=2"</code>, <code>"LOG:MAX_ERROR=1%"</code>, a <code>SQRT</code> recipe, or <code>"WAVELET:RMSE=20"</code> for the <code>ec</code> methods. The short forms <code>2</code> and <code>"1%"</code> of the other bindings are refused.</td></tr>
-        <tr><th>nodataMode</th><td>A <a href="#constants"><code>NoData</code></a> value. <code>NONE</code> by default, which does not look for NaN. Only <code>NAN</code> keeps NaN under a lossy <code>error</code>.</td></tr>
-        <tr><th>nodataBits</th><td>The sentinel's bit pattern at the sample width, a number or bigint, read in <code>VALUE</code> mode. For an int16 sentinel of -9999 pass <code>0xD8F1</code>.</td></tr>
+        <tr><th>chain</th><td>The <a href="#chains">codecs</a> that the tile goes through, in order.</td></tr>
+        <tr><th>shape</th><td>The length of each axis, such as <code>[rows, columns]</code> or <code>[bands, rows, columns]</code>. The last axis is contiguous.</td></tr>
+        <tr><th>dtype</th><td>The type of the samples as NumPy names it, one of <code>'uint8'</code>, <code>'uint16'</code>, <code>'uint32'</code>, <code>'uint64'</code>, <code>'int8'</code>, <code>'int16'</code>, <code>'int32'</code>, <code>'int64'</code>, <code>'float16'</code>, <code>'float32'</code> and <code>'float64'</code>.</td></tr>
       </table>
 <pre><code class="language-ts">const lossy = geozl.compress(bytes, {
-  method: 'planar_zigzag_pfor', width: 256, dtype: DType.U16,
-  error: 'LINEAR:MAX_ERROR=2',
+  chain: [
+    {name: 'QuantLinear', max_error: 2},
+    {name: 'Planar'},
+    {name: 'Zigzag'},
+    {name: 'Pfor'},
+  ],
+  shape: [256, 256],
+  dtype: 'uint16',
 });</code></pre>
 
       <h3 id="decompress">decompress</h3>
@@ -140,13 +174,28 @@ const back = new Uint16Array(
       </table>
 <pre><code class="language-ts">const samples = new Uint16Array(geozl.decompress(lossy).buffer);</code></pre>
 
-      <h3 id="constants">DType and NoData</h3>
-<pre><code class="sig language-ts">DType   {U8, U16, U32, U64, I8, I16, I32, I64, F16, F32, F64}
-NoData  {NONE, NAN, VALUE}</code></pre>
-      <p>Frozen objects of the codes the C library takes. <code>DType</code> runs from 0 for <code>U8</code> to 10 for <code>F64</code>, the <code>geozl_dtype</code> codes of the <a href="api-c.html#types">C API</a>.</p>
+      <h2 class="part" id="python">Chains from Python</h2>
+      <p>In Python <a href="api-python.html#profile"><code>profile</code></a> tries the usual chains on a tile and puts first the one with the smallest frame. The <code>to_list</code> of a chain gives the objects that <code>compress</code> takes here, so a chain can travel as JSON.</p>
+<pre><code class="language-python">import json
+
+import numpy as np
+import geozl
+
+y, x = np.mgrid[0:256, 0:256]
+tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)
+
+best = geozl.profile(tile)[0]["chain"]
+with open("chain.json", "w") as file:
+    json.dump(best.to_list(), file)</code></pre>
+<pre><code class="language-ts">import {readFile} from 'node:fs/promises';
+
+const chain = JSON.parse(await readFile('chain.json', 'utf8'));
+const smallest = geozl.compress(bytes, {
+  chain, shape: [256, 256], dtype: 'uint16',
+});</code></pre>
 
       <h2 class="part" id="coverage">What it covers</h2>
-      <p>The JavaScript package covers one-shot <code>compress</code> and <code>decompress</code> only. Each <code>compress</code> builds its graph again, so there is no reusable graph and no domain check across tiles. It has no <code>profile</code>, no coefficients, no short error syntax, no NaN detection without <code>nodataMode</code>, no OpenZL nodes and no GPU decode.</p>
+      <p>The JavaScript package covers one-shot <code>compress</code> and <code>decompress</code> only. It has no <code>profile</code>, no coefficients, no OpenZL nodes and no GPU decode.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="api-julia.html"><span>Previous</span>Julia</a>
@@ -158,11 +207,12 @@ NoData  {NONE, NAN, VALUE}</code></pre>
       <p class="toc-title">On this page</p>
       <ol class="toc-sections">
         <li><a href="#install">Install</a></li>
+        <li><a href="#chains">Chains</a></li>
         <li><a href="#functions">Functions</a></li>
         <li><a href="#createGeoZL">createGeoZL</a></li>
         <li><a href="#compress">compress</a></li>
         <li><a href="#decompress">decompress</a></li>
-        <li><a href="#constants">DType and NoData</a></li>
+        <li><a href="#python">Chains from Python</a></li>
         <li><a href="#coverage">What it covers</a></li>
       </ol>
     </nav>
