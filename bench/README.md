@@ -3,7 +3,9 @@
 The benchmarks of the GPU decoder live here, together with the Makefile that
 builds them and runs the tests of `test/gpu/`. It compiles its own copy of the
 kernels into `bench/build/`, so a kernel can be tried before its modules are
-rebuilt. Run it from the repository root with the commands for your backend.
+rebuilt. The binaries link the GeoZL library built from this checkout and load
+the GPU kernels from the folder passed with `--modules`. Run it from the
+repository root with the commands for your backend.
 
 ```sh
 make -C bench check                           # host tests, no GPU required

@@ -70,13 +70,13 @@ static int decode_range(void *ctx, size_t begin, size_t end) {
   return bad;
 }
 
-static int check_owned_gpu_decode(const char *modulePath, size_t elementBytes,
+static int check_owned_gpu_decode(const char *modules, size_t elementBytes,
                                   const uint8_t *frames,
                                   const size_t frameOff[],
                                   const size_t frameSize[], size_t frameCount,
                                   const uint8_t *want, size_t wantBytes) {
   size_t moduleSize;
-  void *module = gpu_load_module(modulePath, &moduleSize);
+  void *module = gpu_load_module(modules, "pivco", elementBytes, &moduleSize);
   const void **framePointers = calloc(frameCount, sizeof(*framePointers));
   uint8_t *got = malloc(wantBytes);
   char error[512];
@@ -133,7 +133,7 @@ static int check_owned_gpu_decode(const char *modulePath, size_t elementBytes,
 
 int main(int argc, char **argv) {
   const char *input = arg(argc, argv, "--input", NULL);
-  const char *module = arg(argc, argv, "--module", NULL);
+  const char *modules = arg(argc, argv, "--modules", NULL);
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "0"));
   const size_t bands = (size_t)atol(arg(argc, argv, "--bands", "4"));
   const size_t side = (size_t)atol(arg(argc, argv, "--side", "1056"));
@@ -141,10 +141,10 @@ int main(int argc, char **argv) {
   const int wholeCells = strcmp(arg(argc, argv, "--mode", "tile"), "cell") == 0;
   const int reps = atoi(arg(argc, argv, "--reps", "20"));
   const int u8 = flag(argc, argv, "--u8");
-  if (!input || !module || cells == 0 || tile == 0 || side % tile != 0) {
+  if (!input || !modules || cells == 0 || tile == 0 || side % tile != 0) {
     fprintf(
         stderr,
-        "usage: --input raw.u16|synthetic --cells N --module pivco2.metal|.ptx "
+        "usage: --input raw.u16|synthetic --cells N --modules FOLDER "
         "[--bands 4 --side 1056 --tile 176 --mode tile|cell --u8 --reps 20]\n");
     return 2;
   }
@@ -232,7 +232,7 @@ int main(int argc, char **argv) {
   printf("cpu       geozl frames, %2d threads  %8.2f ms  %7.1f GB/s\n", cores,
          cpuN * 1e3, rawMB / 1e3 / cpuN);
 
-  if (check_owned_gpu_decode(module, W, frames, frameOff, frameSize, nFrames,
+  if (check_owned_gpu_decode(modules, W, frames, frameOff, frameSize, nFrames,
                              orig, outElts * W) != 0)
     return 1;
 
@@ -318,7 +318,8 @@ int main(int argc, char **argv) {
   d[nd++] = (GpuDispatch){"join_lanes", (unsigned)plan.joinCount, 1, 128};
   nd += scan_dispatches(&planes, d + nd);
   GpuTimes gt = {0};
-  if (gpu_run(module, buffers, 15, d, nd, reps, &gt) != 0) {
+  if (gpu_run(modules, "pivco", W, buffers, 15, d, nd, reps, &gt) !=
+      0) {
     fprintf(stderr, "GPU run failed\n");
     return 1;
   }

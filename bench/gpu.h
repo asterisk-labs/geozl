@@ -35,13 +35,15 @@ typedef struct {
   char device[128];
 } GpuTimes;
 
-// module is MSL source for Metal and PTX for CUDA.
-int gpu_run(const char *module, GpuBuffer *buffers, int nBuffers,
-            const GpuDispatch *dispatches, int nDispatches, int reps,
-            GpuTimes *times);
+// Runs the module of a program, name plus elementBytes, from a folder.
+int gpu_run(const char *modules, const char *name, size_t elementBytes,
+            GpuBuffer *buffers, int nBuffers, const GpuDispatch *dispatches,
+            int nDispatches, int reps, GpuTimes *times);
 
 extern const char *gpu_backend_name;
 
-void *gpu_load_module(const char *path, size_t *size);
+// Reads the same module. It prints the path when it cannot.
+void *gpu_load_module(const char *modules, const char *name,
+                      size_t elementBytes, size_t *size);
 
 #endif // GEOZL_GPU_PROTO_GPU_H

@@ -64,7 +64,7 @@ static int compare_doubles(const void *a, const void *b) {
 int main(int argc, char **argv) {
   const char *codec = arg(argc, argv, "--codec", "pfor");
   const char *input = arg(argc, argv, "--input", NULL);
-  const char *modulePath = arg(argc, argv, "--module", NULL);
+  const char *modules = arg(argc, argv, "--modules", NULL);
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "0"));
   const size_t bands = (size_t)atol(arg(argc, argv, "--bands", "4"));
   const size_t side = (size_t)atol(arg(argc, argv, "--side", "1056"));
@@ -73,11 +73,11 @@ int main(int argc, char **argv) {
   const int reps = atoi(arg(argc, argv, "--reps", "20"));
   const int u8 = flag(argc, argv, "--u8");
   const int pivco = strcmp(codec, "pivco") == 0;
-  if (!input || !modulePath || cells == 0 || tile == 0 || side % tile != 0 ||
+  if (!input || !modules || cells == 0 || tile == 0 || side % tile != 0 ||
       reps <= 0 || (!pivco && strcmp(codec, "pfor") != 0)) {
     fprintf(stderr,
             "usage: --codec pfor|pivco --input raw.u16|synthetic --cells N "
-            "--module pfor2|pivco2.metal|.ptx [--bands 4 --side 1056 --tile 176 "
+            "--modules FOLDER [--bands 4 --side 1056 --tile 176 "
             "--mode tile|cell --u8 --reps 20]\n");
     return 2;
   }
@@ -144,11 +144,9 @@ int main(int argc, char **argv) {
          cpuN * 1e3, rawMB / 1e3 / cpuN);
 
   size_t moduleSize;
-  void *module = gpu_load_module(modulePath, &moduleSize);
-  if (module == NULL) {
-    fprintf(stderr, "cannot read %s\n", modulePath);
+  void *module = gpu_load_module(modules, codec, W, &moduleSize);
+  if (module == NULL)
     return 1;
-  }
   const char *deviceEnv = getenv("GPU");
   const int device = deviceEnv == NULL ? 0 : atoi(deviceEnv);
   Decoder decoder = {0};

@@ -35,7 +35,7 @@ static int decode_range(void *ctx, size_t begin, size_t end) {
 
 int main(int argc, char **argv) {
   const char *input = arg(argc, argv, "--input", NULL);
-  const char *module = arg(argc, argv, "--module", NULL);
+  const char *modules = arg(argc, argv, "--modules", NULL);
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "0"));
   const size_t bands = (size_t)atol(arg(argc, argv, "--bands", "4"));
   const size_t side = (size_t)atol(arg(argc, argv, "--side", "1056"));
@@ -43,10 +43,10 @@ int main(int argc, char **argv) {
   const int wholeCells = strcmp(arg(argc, argv, "--mode", "tile"), "cell") == 0;
   const int reps = atoi(arg(argc, argv, "--reps", "20"));
   const int u8 = flag(argc, argv, "--u8");
-  if (!input || !module || cells == 0 || tile == 0 || side % tile != 0) {
+  if (!input || !modules || cells == 0 || tile == 0 || side % tile != 0) {
     fprintf(
         stderr,
-        "usage: --input raw.u16|synthetic --cells N --module pfor2.metal|.ptx "
+        "usage: --input raw.u16|synthetic --cells N --modules FOLDER "
         "[--bands 4 --side 1056 --tile 176 --mode tile|cell --u8 --reps 20]\n");
     return 2;
   }
@@ -170,7 +170,8 @@ int main(int argc, char **argv) {
       {"decode_strips", (unsigned)(plan.stripCount / 4), 1, 128},
   };
   GpuTimes gt = {0};
-  if (gpu_run(module, buffers, 12, dispatches, 3, reps, &gt) != 0) {
+  if (gpu_run(modules, "pfor", W, buffers, 12, dispatches, 3, reps, &gt) !=
+      0) {
     fprintf(stderr, "GPU run failed\n");
     return 1;
   }

@@ -10,7 +10,7 @@ const char *gpu_backend_name = "gpu";
 
 double now_seconds(void);
 
-void *gpu_load_module(const char *path, size_t *size) {
+static void *read_file(const char *path, size_t *size) {
   FILE *file = fopen(path, "rb");
   if (file == NULL || fseek(file, 0, SEEK_END) != 0) {
     if (file != NULL)
@@ -33,21 +33,36 @@ void *gpu_load_module(const char *path, size_t *size) {
   return data;
 }
 
-int gpu_run(const char *modulePath, GpuBuffer *buffers, int bufferCount,
-            const GpuDispatch *dispatches, int dispatchCount, int reps,
-            GpuTimes *times) {
-  if (modulePath == NULL || buffers == NULL || dispatches == NULL ||
+void *gpu_load_module(const char *modules, const char *name,
+                      size_t elementBytes, size_t *size) {
+  static const char *const kinds[] = {
+      [GEOZL_GPU_BACKEND_METAL] = "metal",
+      [GEOZL_GPU_BACKEND_CUDA] = "ptx",
+      [GEOZL_GPU_BACKEND_VULKAN] = "spv",
+      [GEOZL_GPU_BACKEND_HIP] = "hip",
+  };
+  char path[1024];
+  snprintf(path, sizeof(path), "%s/%s%zu.%s", modules, name, elementBytes,
+           kinds[GPU_BACKEND]);
+  void *module = read_file(path, size);
+  if (module == NULL)
+    fprintf(stderr, "cannot read %s\n", path);
+  return module;
+}
+
+int gpu_run(const char *modules, const char *name, size_t elementBytes,
+            GpuBuffer *buffers, int bufferCount, const GpuDispatch *dispatches,
+            int dispatchCount, int reps, GpuTimes *times) {
+  if (modules == NULL || buffers == NULL || dispatches == NULL ||
       times == NULL || reps <= 0 || bufferCount <= 0 ||
       bufferCount > GPU_MAX_BUFFERS || dispatchCount <= 0 ||
       dispatchCount > GPU_MAX_DISPATCHES)
     return 1;
 
   size_t moduleSize = 0;
-  void *module = gpu_load_module(modulePath, &moduleSize);
-  if (module == NULL) {
-    fprintf(stderr, "cannot read %s\n", modulePath);
+  void *module = gpu_load_module(modules, name, elementBytes, &moduleSize);
+  if (module == NULL)
     return 1;
-  }
 
   const char *kernels[GPU_MAX_DISPATCHES];
   GeozlGpuDispatch gpuDispatches[GPU_MAX_DISPATCHES];
