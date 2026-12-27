@@ -6,9 +6,6 @@
       "file": "planar-uint16.zl",
       "codec": "planar",
       "layout": "one plane, short header",
-      "graph": "planar>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -16,16 +13,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "e69a4d28b4f151015e8942eab4bf3180db8e69f229229f2afec2a8a235d0c10c"
+      "sha256_frame": "e69a4d28b4f151015e8942eab4bf3180db8e69f229229f2afec2a8a235d0c10c",
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "planar-uint16-3p",
       "file": "planar-uint16-3p.zl",
       "codec": "planar",
       "layout": "three planes, long header",
-      "graph": "planar>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -34,16 +40,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "db3e7210214531672b4fa98a8fd1dea61cd9bb7a49ea8a286e3fec6eceb53b69"
+      "sha256_frame": "db3e7210214531672b4fa98a8fd1dea61cd9bb7a49ea8a286e3fec6eceb53b69",
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "med-uint16",
       "file": "med-uint16.zl",
       "codec": "med",
       "layout": "one plane, short header",
-      "graph": "med>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -51,16 +66,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "ef081a0e3c70ff5701b826a19a6c4b910089ee46d40e8a27e8540a0d85e1ae04"
+      "sha256_frame": "ef081a0e3c70ff5701b826a19a6c4b910089ee46d40e8a27e8540a0d85e1ae04",
+      "chain": [
+        {
+          "name": "Med",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "med-uint16-3p",
       "file": "med-uint16-3p.zl",
       "codec": "med",
       "layout": "three planes, long header",
-      "graph": "med>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -69,16 +93,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "adc29eac21cfcfe0f6282e1d9cb0c8ad7e62e20109d36e0e2dd4fe1b9b9dc71e"
+      "sha256_frame": "adc29eac21cfcfe0f6282e1d9cb0c8ad7e62e20109d36e0e2dd4fe1b9b9dc71e",
+      "chain": [
+        {
+          "name": "Med",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "delta-n-uint16",
       "file": "delta-n-uint16.zl",
       "codec": "delta_n",
       "layout": "one plane, short header",
-      "graph": "delta_n>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -86,16 +119,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "6b034d768d9b948c9db446db5f9a2ffb2d4c8d61f2b151bc181ad2c147a1e349"
+      "sha256_frame": "6b034d768d9b948c9db446db5f9a2ffb2d4c8d61f2b151bc181ad2c147a1e349",
+      "chain": [
+        {
+          "name": "Delta",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "delta-n-uint16-3p",
       "file": "delta-n-uint16-3p.zl",
       "codec": "delta_n",
       "layout": "three planes, long header",
-      "graph": "delta_n>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -104,16 +146,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "046a31a1e2e33af6f0f56b8e0915d490aed9c72b597a3e0cd084a1b8297ebd86"
+      "sha256_frame": "046a31a1e2e33af6f0f56b8e0915d490aed9c72b597a3e0cd084a1b8297ebd86",
+      "chain": [
+        {
+          "name": "Delta",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "average-uint16",
       "file": "average-uint16.zl",
       "codec": "average",
       "layout": "one plane, short header",
-      "graph": "average>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -121,16 +172,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "6161434533ab78177d611d74c8313ebb080b59fd8ca56e7fde181092c2a9836a"
+      "sha256_frame": "6161434533ab78177d611d74c8313ebb080b59fd8ca56e7fde181092c2a9836a",
+      "chain": [
+        {
+          "name": "Average",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "average-uint16-3p",
       "file": "average-uint16-3p.zl",
       "codec": "average",
       "layout": "three planes, long header",
-      "graph": "average>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -139,16 +199,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "4f47dec7e5137e236affa9e80e7360fcc5f6a1ca95fce69d9ddf38e8d9955e2a"
+      "sha256_frame": "4f47dec7e5137e236affa9e80e7360fcc5f6a1ca95fce69d9ddf38e8d9955e2a",
+      "chain": [
+        {
+          "name": "Average",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "wp-static-uint16",
       "file": "wp-static-uint16.zl",
       "codec": "wp_static",
       "layout": "one plane, short header",
-      "graph": "wp_static>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -156,16 +225,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "dc1c4dc8e8e0ecf267f6a53e27103321746774b78cad7787d9ffcca9f904315c"
+      "sha256_frame": "dc1c4dc8e8e0ecf267f6a53e27103321746774b78cad7787d9ffcca9f904315c",
+      "chain": [
+        {
+          "name": "WpStatic",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "wp-static-uint16-3p",
       "file": "wp-static-uint16-3p.zl",
       "codec": "wp_static",
       "layout": "three planes, long header",
-      "graph": "wp_static>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -174,16 +252,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "0fbd3d82e9508fc3aa9c7105bf6b0770945e629057f8e8ff1becae8313acf9c8"
+      "sha256_frame": "0fbd3d82e9508fc3aa9c7105bf6b0770945e629057f8e8ff1becae8313acf9c8",
+      "chain": [
+        {
+          "name": "WpStatic",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "delta-w-uint16",
       "file": "delta-w-uint16.zl",
       "codec": "delta_w",
       "layout": "width header",
-      "graph": "delta_w>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -191,16 +278,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "4cd0d675e97b2e23035f4ad12c3ee769cca73f937fe327f37e9771a63c34ca67"
+      "sha256_frame": "4cd0d675e97b2e23035f4ad12c3ee769cca73f937fe327f37e9771a63c34ca67",
+      "chain": [
+        {
+          "name": "Delta",
+          "axis": -1
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "deinterleave-uint16",
       "file": "deinterleave-uint16.zl",
       "codec": "deinterleave",
       "layout": "two lanes, no header",
-      "graph": "deinterleave>delta_w>zigzag>compress (low level)",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -215,9 +311,6 @@
       "file": "planar-zigzag-pfor-uint16.zl",
       "codec": "planar_zigzag_pfor",
       "layout": "fused header",
-      "graph": "planar_zigzag_pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -225,16 +318,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "6749faca104175df68fb94ea47d0a1c7a6bc20994265624347bb0ab5ebde0660"
+      "sha256_frame": "6749faca104175df68fb94ea47d0a1c7a6bc20994265624347bb0ab5ebde0660",
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "planar-zigzag-pfor-uint16-3p",
       "file": "planar-zigzag-pfor-uint16-3p.zl",
       "codec": "planar_zigzag_pfor",
       "layout": "fused header, three planes",
-      "graph": "planar_zigzag_pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -243,16 +345,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
-      "sha256_frame": "13d46346ecbaeecc6d0029eb647ed51f5cc97a719475f2461e286907fbb1b074"
+      "sha256_frame": "13d46346ecbaeecc6d0029eb647ed51f5cc97a719475f2461e286907fbb1b074",
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "pfor-uint8",
       "file": "pfor-uint8.zl",
       "codec": "pfor",
       "layout": "1-byte elements",
-      "graph": "pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint8",
       "shape": [
         64,
@@ -260,16 +371,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "84686baab808d77efa45339a8f7c59cf82a87017764c307094a5083185935615",
-      "sha256_frame": "eba90a356c0aac370cc63fc6cfebf079b21b2efd27428594c9d05a7daf340089"
+      "sha256_frame": "eba90a356c0aac370cc63fc6cfebf079b21b2efd27428594c9d05a7daf340089",
+      "chain": [
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "pfor-uint16",
       "file": "pfor-uint16.zl",
       "codec": "pfor",
       "layout": "2-byte elements",
-      "graph": "pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -277,16 +390,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "cf44027af4f3827753c7f5cf3ba829d91350e6fee3c09c185a279cf7f92f2aa9"
+      "sha256_frame": "cf44027af4f3827753c7f5cf3ba829d91350e6fee3c09c185a279cf7f92f2aa9",
+      "chain": [
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "pfor-uint32",
       "file": "pfor-uint32.zl",
       "codec": "pfor",
       "layout": "4-byte elements",
-      "graph": "pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint32",
       "shape": [
         64,
@@ -294,16 +409,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "773ccfddd6338ed2b90bd1b052243d5ddd4ef6665158f7acbee87a7232158f99",
-      "sha256_frame": "dedd4d289e70506a94e0598aca04038102b5e1d46e22b0e3a927f5021aa05f12"
+      "sha256_frame": "dedd4d289e70506a94e0598aca04038102b5e1d46e22b0e3a927f5021aa05f12",
+      "chain": [
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "pfor-uint64",
       "file": "pfor-uint64.zl",
       "codec": "pfor",
       "layout": "8-byte elements",
-      "graph": "pfor",
-      "error": null,
-      "nodata": null,
       "dtype": "uint64",
       "shape": [
         64,
@@ -311,16 +428,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "3d042a5e8f8a32a6070142872a43ccc9579c8b90f59ac822d74b3fdaaf0fc96f",
-      "sha256_frame": "9661a57cba641858c12fdca4c4359784d1ba6e694a4add16243c7502efe3e4fc"
+      "sha256_frame": "9661a57cba641858c12fdca4c4359784d1ba6e694a4add16243c7502efe3e4fc",
+      "chain": [
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "lanes-pfor-uint8",
       "file": "lanes-pfor-uint8.zl",
       "codec": "lanes",
       "layout": "1 byte, PFOR lane",
-      "graph": "lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint8",
       "shape": [
         64,
@@ -328,16 +447,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "94e6fad18adaff16025fb8be90dc9f3b71e3ddf914877840900533b2d6887c51",
-      "sha256_frame": "083310c5112e0dd7fbd3d3dbdd43217608e148689a9728f3c9d3c8601a4b1a40"
+      "sha256_frame": "083310c5112e0dd7fbd3d3dbdd43217608e148689a9728f3c9d3c8601a4b1a40",
+      "chain": [
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "lanes-huffman-uint8",
       "file": "lanes-huffman-uint8.zl",
       "codec": "lanes",
       "layout": "1 byte, Huffman lane",
-      "graph": "lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint8",
       "shape": [
         64,
@@ -345,16 +466,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "71b421f1d4418808e0167dc04f438a124b86f3ef894546c56c2d24d470ece19b",
-      "sha256_frame": "f6e58582363f66471fef07d578e7aca8316881451af9c4577dff85e9f60290d0"
+      "sha256_frame": "f6e58582363f66471fef07d578e7aca8316881451af9c4577dff85e9f60290d0",
+      "chain": [
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "lanes-uint16",
       "file": "lanes-uint16.zl",
       "codec": "lanes",
       "layout": "2 bytes, PFOR and Huffman lanes",
-      "graph": "lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -362,16 +485,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "55b7f8bd925dcf227a43fa98d3d423652950bcf1213502820b0ffdb09ea230bb",
-      "sha256_frame": "430cf9031bfa0d8cfeec800f2a9038aeacdc9f3ef22cc687728253b4f0ede93c"
+      "sha256_frame": "430cf9031bfa0d8cfeec800f2a9038aeacdc9f3ef22cc687728253b4f0ede93c",
+      "chain": [
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "lanes-uint32",
       "file": "lanes-uint32.zl",
       "codec": "lanes",
       "layout": "4 bytes, PFOR and Huffman lanes",
-      "graph": "lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint32",
       "shape": [
         64,
@@ -379,16 +504,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "4519856fb5ae94dbb8a7e60ddcc75e6716b13059158e281db07f64b4b8fc6f31",
-      "sha256_frame": "d0507e185a758a4381bfc5118f6299c7db5823fb9d6f051dce309dc060409676"
+      "sha256_frame": "d0507e185a758a4381bfc5118f6299c7db5823fb9d6f051dce309dc060409676",
+      "chain": [
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "lanes-uint64",
       "file": "lanes-uint64.zl",
       "codec": "lanes",
       "layout": "8 bytes, PFOR and Huffman lanes",
-      "graph": "lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint64",
       "shape": [
         64,
@@ -396,16 +523,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "39680385cbe29f574ce9ce6441fd8f4ed5d50737793685c5b219b34aa3c32aac",
-      "sha256_frame": "d5314b666bfb3d7fb46b32a4140bdd864d4ce5f64522acaa3783c80c96784c21"
+      "sha256_frame": "d5314b666bfb3d7fb46b32a4140bdd864d4ce5f64522acaa3783c80c96784c21",
+      "chain": [
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "planar-zigzag-lanes-uint16",
       "file": "planar-zigzag-lanes-uint16.zl",
       "codec": "planar_zigzag_lanes",
       "layout": "2 bytes, Huffman and PFOR lanes",
-      "graph": "planar_zigzag_lanes",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -413,16 +542,25 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "dbd2271f52bd0e13fd58b13366316b55f806290eb4aee59e15abf0b077353ed9"
+      "sha256_frame": "dbd2271f52bd0e13fd58b13366316b55f806290eb4aee59e15abf0b077353ed9",
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Lanes"
+        }
+      ]
     },
     {
       "name": "id-uint8",
       "file": "id-uint8.zl",
       "codec": "none",
       "layout": "OpenZL entropy only",
-      "graph": "id>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint8",
       "shape": [
         64,
@@ -430,16 +568,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "84686baab808d77efa45339a8f7c59cf82a87017764c307094a5083185935615",
-      "sha256_frame": "d3622fc24582d3d5a17963aae8514e5997460e58a5dde0efaea5958acad14489"
+      "sha256_frame": "d3622fc24582d3d5a17963aae8514e5997460e58a5dde0efaea5958acad14489",
+      "chain": [
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "id-uint16-zstd",
       "file": "id-uint16-zstd.zl",
       "codec": "none",
       "layout": "OpenZL zstd only",
-      "graph": "id>zstd",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -447,16 +587,18 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
-      "sha256_frame": "c947c90aa88573f63d8b0bcbeed1b2aa29faa0897b8dc01957d88f28962e0848"
+      "sha256_frame": "c947c90aa88573f63d8b0bcbeed1b2aa29faa0897b8dc01957d88f28962e0848",
+      "chain": [
+        {
+          "name": "Zstd"
+        }
+      ]
     },
     {
       "name": "nodata-sentinel-int32",
       "file": "nodata-sentinel-int32.zl",
       "codec": "nodata",
       "layout": "guarded form, sentinel",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": null,
-      "nodata": -9999,
       "dtype": "int32",
       "shape": [
         64,
@@ -464,16 +606,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "44e2e4e34eace7e40c6ae432a9c48b93d18ec3256d804274dfe40acfe867af01",
-      "sha256_frame": "8b99c389815562fada68814681f00c778ebc275ff5fdbaf709fa23e437b9041b"
+      "sha256_frame": "8b99c389815562fada68814681f00c778ebc275ff5fdbaf709fa23e437b9041b",
+      "chain": [
+        {
+          "name": "Nodata",
+          "value": -9999
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "nodata-nan-float32",
       "file": "nodata-nan-float32.zl",
       "codec": "nodata",
       "layout": "plain form, NaN",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "float32",
       "shape": [
         64,
@@ -481,16 +639,31 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "ccb2e1322a150ba220575894998f32b4fa573858943d9da7ef791eefd853953d",
-      "sha256_frame": "b6d34adfdaa71a5ce2925796ee76161a14719247cb13a8a87c8460a26b191a1c"
+      "sha256_frame": "b6d34adfdaa71a5ce2925796ee76161a14719247cb13a8a87c8460a26b191a1c",
+      "chain": [
+        {
+          "name": "Nodata"
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-linear-uint16",
       "file": "quant-linear-uint16.zl",
       "codec": "quant_linear",
       "layout": "integer index",
-      "graph": "planar_zigzag_pfor",
-      "error": "LINEAR:MAX_ERROR=2",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -498,16 +671,29 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "3bd5d71a5a0bd1ed4c2c21ae3d816ccc21287930ed44a3cfecb885f357c85a06",
-      "sha256_frame": "a2cb54fbc941d1b48e57f82ac81e63ae7bb49e2c02b15da8f9db0cbf323f6e97"
+      "sha256_frame": "a2cb54fbc941d1b48e57f82ac81e63ae7bb49e2c02b15da8f9db0cbf323f6e97",
+      "chain": [
+        {
+          "name": "QuantLinear",
+          "max_error": 2
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "quant-linear-int16",
       "file": "quant-linear-int16.zl",
       "codec": "quant_linear",
       "layout": "signed integer index",
-      "graph": "planar_zigzag_pfor",
-      "error": "LINEAR:MAX_ERROR=2",
-      "nodata": null,
       "dtype": "int16",
       "shape": [
         64,
@@ -515,16 +701,29 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "20f476b7563253e65f79a1d7962cc076e8f0e611331f3b1a7a48b6329ac44e9d",
-      "sha256_frame": "eb1d2a7055e871416cc82d6c8b7c6608d6cb43267efeceefe770dcd4d7307878"
+      "sha256_frame": "eb1d2a7055e871416cc82d6c8b7c6608d6cb43267efeceefe770dcd4d7307878",
+      "chain": [
+        {
+          "name": "QuantLinear",
+          "max_error": 2
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "quant-linear-float16",
       "file": "quant-linear-float16.zl",
       "codec": "quant_linear",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LINEAR:MAX_ERROR=0.5",
-      "nodata": null,
       "dtype": "float16",
       "shape": [
         64,
@@ -532,16 +731,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "67d7849d0800da31e653d7856042a5dc700b58220fa680f6cb916de8f8d247f4",
-      "sha256_frame": "8afcb8afa0d5f0f6964ebb083b2bd0cf375ce2ca6aef206494edf832138d06f4"
+      "sha256_frame": "8afcb8afa0d5f0f6964ebb083b2bd0cf375ce2ca6aef206494edf832138d06f4",
+      "chain": [
+        {
+          "name": "QuantLinear",
+          "max_error": 0.5
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-linear-float32",
       "file": "quant-linear-float32.zl",
       "codec": "quant_linear",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LINEAR:MAX_ERROR=0.5",
-      "nodata": null,
       "dtype": "float32",
       "shape": [
         64,
@@ -549,16 +764,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8c5b12ee275981d8c0243858055df691bd2a1189a3da7de6242d38702faed2ac",
-      "sha256_frame": "2a6e6f19e1c739169384c7219ee9685f2a6061c529b0a2a493d8aec4284eea97"
+      "sha256_frame": "2a6e6f19e1c739169384c7219ee9685f2a6061c529b0a2a493d8aec4284eea97",
+      "chain": [
+        {
+          "name": "QuantLinear",
+          "max_error": 0.5
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-linear-float64",
       "file": "quant-linear-float64.zl",
       "codec": "quant_linear",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LINEAR:MAX_ERROR=0.5",
-      "nodata": null,
       "dtype": "float64",
       "shape": [
         64,
@@ -566,16 +797,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "a5e2ad8c2732c26a2cf9e7d773f94fb2886754add36d2a812d75b3d15313f6d5",
-      "sha256_frame": "31c3c88d8ec1c9cc33819fe6b334df6b192ef73dc31966dd6fa9f2df9030f86c"
+      "sha256_frame": "31c3c88d8ec1c9cc33819fe6b334df6b192ef73dc31966dd6fa9f2df9030f86c",
+      "chain": [
+        {
+          "name": "QuantLinear",
+          "max_error": 0.5
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-log-uint16",
       "file": "quant-log-uint16.zl",
       "codec": "quant_log",
       "layout": "integer values",
-      "graph": "planar_zigzag_pfor",
-      "error": "LOG:MAX_ERROR=1%",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -583,16 +830,29 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "14f9115b87bbab0dea7c43690b4e3fe64015397555f876694d1eb2cb02e10abf",
-      "sha256_frame": "97b9cbe491ca79027151bb382bd2b39dc821c7eddaf34cf3ca6503c8c00bd84b"
+      "sha256_frame": "97b9cbe491ca79027151bb382bd2b39dc821c7eddaf34cf3ca6503c8c00bd84b",
+      "chain": [
+        {
+          "name": "QuantLog",
+          "max_error": "1%"
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "quant-log-float16",
       "file": "quant-log-float16.zl",
       "codec": "quant_log",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LOG:MAX_ERROR=1%",
-      "nodata": null,
       "dtype": "float16",
       "shape": [
         64,
@@ -600,16 +860,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "e6dad5b7f8fbc3fb06a7af5da2b0f46f194f9b683f37a6b66f9f87b5dccfdbe6",
-      "sha256_frame": "c41994a8f08c2072830621dbc57cd1bb059164b45fe1218a3bebabdbb5a7b115"
+      "sha256_frame": "c41994a8f08c2072830621dbc57cd1bb059164b45fe1218a3bebabdbb5a7b115",
+      "chain": [
+        {
+          "name": "QuantLog",
+          "max_error": "1%"
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-log-float32",
       "file": "quant-log-float32.zl",
       "codec": "quant_log",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LOG:MAX_ERROR=1%",
-      "nodata": null,
       "dtype": "float32",
       "shape": [
         64,
@@ -617,16 +893,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "0575539dd5f1ab2870acd39a3d2237fc662552f5b980abc4cb0d7bbdbc1e36f4",
-      "sha256_frame": "dc6b18cb5e8abeb36deac9eec26886a79fb61da6074aa4de6132d9383d1e7e12"
+      "sha256_frame": "dc6b18cb5e8abeb36deac9eec26886a79fb61da6074aa4de6132d9383d1e7e12",
+      "chain": [
+        {
+          "name": "QuantLog",
+          "max_error": "1%"
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-log-float64",
       "file": "quant-log-float64.zl",
       "codec": "quant_log",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "LOG:MAX_ERROR=1%",
-      "nodata": null,
       "dtype": "float64",
       "shape": [
         64,
@@ -634,16 +926,32 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "64a68571ea5eb8d09e4bac94fe1eb75976707b4476e018852a8ed2017a0ded59",
-      "sha256_frame": "09b4127e40555e7f15e092e7f4fbc02d02f60b3992aabe8e0d584d8eb9c98003"
+      "sha256_frame": "09b4127e40555e7f15e092e7f4fbc02d02f60b3992aabe8e0d584d8eb9c98003",
+      "chain": [
+        {
+          "name": "QuantLog",
+          "max_error": "1%"
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-uint16",
       "file": "quant-sqrt-uint16.zl",
       "codec": "quant_sqrt",
       "layout": "integer index",
-      "graph": "planar_zigzag_pfor",
-      "error": "SQRT:MAX_ERROR=2N,A=25,B=2",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -651,16 +959,31 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "4c3743491d524047f8395b87673fa2a08e2815392b9de21e9530859931017b21",
-      "sha256_frame": "c624f16dfadca0a7df227414b37201948c17f8feaa031d2ca660b2f0ae20a7da"
+      "sha256_frame": "c624f16dfadca0a7df227414b37201948c17f8feaa031d2ca660b2f0ae20a7da",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 2,
+          "a": 25,
+          "b": 2
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Pfor"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-values-uint8",
       "file": "quant-sqrt-values-uint8.zl",
       "codec": "quant_sqrt",
       "layout": "integer values fallback",
-      "graph": "planar>zigzag>entropy",
-      "error": "SQRT:MAX_ERROR=0.12N,A=1,B=1",
-      "nodata": null,
       "dtype": "uint8",
       "shape": [
         64,
@@ -668,16 +991,31 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "6ce2b0fd963d7d4c1025abb31c47c98a75189c8f86c41503c9f3eca13ceca82c",
-      "sha256_frame": "f374cf8b88724bde0820c6598c31e2af3561bb42d99d85b9f8f5a2b5c4e13384"
+      "sha256_frame": "f374cf8b88724bde0820c6598c31e2af3561bb42d99d85b9f8f5a2b5c4e13384",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 0.12,
+          "a": 1,
+          "b": 1
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-float16",
       "file": "quant-sqrt-float16.zl",
       "codec": "quant_sqrt",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "SQRT:MAX_ERROR=1N,A=100,B=1",
-      "nodata": null,
       "dtype": "float16",
       "shape": [
         64,
@@ -685,16 +1023,34 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "354c9ce3e2a50447c6402f88f3696ee7c3c346c75d6c7cd9112460d0ba29a755",
-      "sha256_frame": "1a9fdaac5d74e3d4dab7f8ed4750892b831a65d1d7e05236e3381dfe9092ceaf"
+      "sha256_frame": "1a9fdaac5d74e3d4dab7f8ed4750892b831a65d1d7e05236e3381dfe9092ceaf",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 1,
+          "a": 100,
+          "b": 1
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-float32",
       "file": "quant-sqrt-float32.zl",
       "codec": "quant_sqrt",
       "layout": "float index, binary32 rebuild",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "SQRT:MAX_ERROR=1N,A=100,B=1",
-      "nodata": null,
       "dtype": "float32",
       "shape": [
         64,
@@ -702,16 +1058,34 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "658df00a76dc19be71ea5ead92545d5410a190237e2c6b2753fa364a282716c6",
-      "sha256_frame": "5aa4234cd50d083f4fd1f352c9c803e691af64501ea79adade3dec0219195a5a"
+      "sha256_frame": "5aa4234cd50d083f4fd1f352c9c803e691af64501ea79adade3dec0219195a5a",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 1,
+          "a": 100,
+          "b": 1
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-float32-b64",
       "file": "quant-sqrt-float32-b64.zl",
       "codec": "quant_sqrt",
       "layout": "float index, binary64 rebuild",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "SQRT:MAX_ERROR=1N,A=100,B=1",
-      "nodata": null,
       "dtype": "float32",
       "shape": [
         64,
@@ -719,16 +1093,34 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "afd84ed2512bb2415ae7006ac349faa3409c8976286934f0a86d980dad8aa0c4",
-      "sha256_frame": "c628322a42906e2c21daad463ef5b4c469da4c73209c2ca8a006c162e208c8ae"
+      "sha256_frame": "c628322a42906e2c21daad463ef5b4c469da4c73209c2ca8a006c162e208c8ae",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 1,
+          "a": 100,
+          "b": 1
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "quant-sqrt-float64",
       "file": "quant-sqrt-float64.zl",
       "codec": "quant_sqrt",
       "layout": "float index",
-      "graph": "planar>zigzag>transpose>entropy",
-      "error": "SQRT:MAX_ERROR=1N,A=100,B=1",
-      "nodata": null,
       "dtype": "float64",
       "shape": [
         64,
@@ -736,16 +1128,34 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "c23c4282f10b954a61153c3b712ac0ca5b0d1b56f364a31669d2b3b772d364d4",
-      "sha256_frame": "0a2d4d24a72af38573a595ba098ae745aa30dd578fe46a6f88e3fc8689afab78"
+      "sha256_frame": "0a2d4d24a72af38573a595ba098ae745aa30dd578fe46a6f88e3fc8689afab78",
+      "chain": [
+        {
+          "name": "QuantSqrt",
+          "max_error": 1,
+          "a": 100,
+          "b": 1
+        },
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Transpose"
+        },
+        {
+          "name": "Entropy"
+        }
+      ]
     },
     {
       "name": "wavelet-ec-l1c-uint16",
       "file": "wavelet-ec-l1c-uint16.zl",
       "codec": "wavelet",
       "layout": "four groups, two predicted",
-      "graph": "ec-l1c",
-      "error": "WAVELET:RMSE=4",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         13,
@@ -754,16 +1164,19 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "33744bb22c62ccaf72b97968b0e55c373ef528e0724058523d09e0ec5fff1b1a",
-      "sha256_frame": "77bebee70a7eecf8bcb353a04bbf7fbdb13201200c05a9b842375d09cb0047ec"
+      "sha256_frame": "77bebee70a7eecf8bcb353a04bbf7fbdb13201200c05a9b842375d09cb0047ec",
+      "chain": [
+        {
+          "name": "EcL1C",
+          "rmse": 4
+        }
+      ]
     },
     {
       "name": "wavelet-ec-l2a-uint16",
       "file": "wavelet-ec-l2a-uint16.zl",
       "codec": "wavelet",
       "layout": "clouds, classes and filters",
-      "graph": "ec-l2a",
-      "error": "WAVELET:RMSE=12",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         12,
@@ -772,16 +1185,19 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "8ca7b0ae04d44b1fd0df2aa31b35b1a5aa055da762830e7af609b8ba638a37c2",
-      "sha256_frame": "fb82297bb237d52fb532ecb5422d3d7501ce2767044f54b4c123c8280ff69c91"
+      "sha256_frame": "fb82297bb237d52fb532ecb5422d3d7501ce2767044f54b4c123c8280ff69c91",
+      "chain": [
+        {
+          "name": "EcL2A",
+          "rmse": 12
+        }
+      ]
     },
     {
       "name": "wavelet-ec-landsat-l1-uint16",
       "file": "wavelet-ec-landsat-l1-uint16.zl",
       "codec": "wavelet",
       "layout": "clouds in the bands that B8 predicts",
-      "graph": "ec-landsat-l1",
-      "error": "WAVELET:RMSE=50",
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         11,
@@ -790,16 +1206,19 @@
       ],
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "447f5c5d7cf3f05e62743a8e0b8b156271de76e7975d38e1d67d2b78192ba202",
-      "sha256_frame": "fc766f69e982df6222cabd3ec5c52b7b42c2680ab335712ebeeb4ca59d10f2f0"
+      "sha256_frame": "fc766f69e982df6222cabd3ec5c52b7b42c2680ab335712ebeeb4ca59d10f2f0",
+      "chain": [
+        {
+          "name": "EcLandsatL1",
+          "rmse": 50
+        }
+      ]
     },
     {
       "name": "wavelet-holes-uint16",
       "file": "wavelet-holes-uint16.zl",
       "codec": "wavelet",
       "layout": "holes of some bands in a large tile",
-      "graph": "wavelet>store (low level)",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -815,9 +1234,6 @@
       "file": "wavelet-stored-uint16.zl",
       "codec": "wavelet",
       "layout": "tile of plain samples",
-      "graph": "wavelet>store (low level)",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         2,
@@ -833,9 +1249,6 @@
       "file": "wavelet-empty-uint16.zl",
       "codec": "wavelet",
       "layout": "tiles without data",
-      "graph": "wavelet>store (low level)",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         2,
@@ -851,9 +1264,6 @@
       "file": "coeffs-uint16.zl",
       "codec": "coeffs",
       "layout": "frame header comment",
-      "graph": "planar>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -872,6 +1282,18 @@
           2,
           5
         ]
+      ],
+      "chain": [
+        {
+          "name": "Planar",
+          "axis": -2
+        },
+        {
+          "name": "Zigzag"
+        },
+        {
+          "name": "Entropy"
+        }
       ]
     },
     {
@@ -879,9 +1301,6 @@
       "file": "planar-zigzag-uint16.zl",
       "codec": "planar_zigzag",
       "layout": "one plane, short header",
-      "graph": "planar>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -897,9 +1316,6 @@
       "file": "planar-zigzag-uint16-3p.zl",
       "codec": "planar_zigzag",
       "layout": "three planes, long header",
-      "graph": "planar>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,
@@ -916,9 +1332,6 @@
       "file": "med-zigzag-uint16.zl",
       "codec": "med_zigzag",
       "layout": "one plane, short header",
-      "graph": "med>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         64,
@@ -934,9 +1347,6 @@
       "file": "med-zigzag-uint16-3p.zl",
       "codec": "med_zigzag",
       "layout": "three planes, long header",
-      "graph": "med>zigzag>entropy",
-      "error": null,
-      "nodata": null,
       "dtype": "uint16",
       "shape": [
         3,

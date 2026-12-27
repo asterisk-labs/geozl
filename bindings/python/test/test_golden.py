@@ -37,6 +37,15 @@ def test_every_frame_names_its_writer():
         assert entry["written_by"].startswith("geozl ")
 
 
+def test_every_recorded_chain_reads_back():
+    """People keep such lists beside their frames, so the names of the codecs and
+    of their fields cannot change."""
+    chains = [entry["chain"] for entry in FRAMES if "chain" in entry]
+    assert chains
+    for chain in chains:
+        assert geozl.Chain.from_list(chain).to_list() == chain
+
+
 @pytest.mark.parametrize("entry", FRAMES, ids=_ids)
 def test_golden_frame_decodes(entry):
     raw = (GOLDEN / "frames" / entry["file"]).read_bytes()

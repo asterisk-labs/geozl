@@ -15,7 +15,6 @@ change that silently picks another fails here rather than shrinking the corpus.
 
 import hashlib
 import json
-import re
 import struct
 from pathlib import Path
 
@@ -24,6 +23,26 @@ import openzl.ext as zl
 
 import geozl
 import geozl.lossless as gl
+from geozl import (
+    Average,
+    Delta,
+    EcL1C,
+    EcL2A,
+    EcLandsatL1,
+    Entropy,
+    Lanes,
+    Med,
+    Nodata,
+    Pfor,
+    Planar,
+    QuantLinear,
+    QuantLog,
+    QuantSqrt,
+    Transpose,
+    WpStatic,
+    Zigzag,
+    Zstd,
+)
 from geozl.lossy import Group, Wavelet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +51,8 @@ WRITER = f"geozl {geozl.__version__}"
 NOTE = ("One frame per wire layout the current readers decode. "
         "tools/write_golden.py keeps frames marked legacy from earlier releases "
         "and writes the others. See docs/compatibility.md before touching.")
+
+LOSSY = QuantLinear, QuantLog, QuantSqrt, EcL1C, EcL2A, EcLandsatL1
 
 
 def field(rows=64, cols=64, planes=1, noise=32, seed=1):
@@ -104,11 +125,6 @@ def sqrt_flags(frame, offset):
     return frame[at - 9]
 
 
-def recipe(arr, method, error=None, nodata=None, coeffs=None):
-    g = geozl.graph(arr, method, error=error, nodata=nodata)
-    return geozl.compress(arr, graph=g, coeffs=coeffs)
-
-
 def low_level(build, arr, lossy=False):
     c = zl.Compressor()
     c.select_starting_graph(build(c))
@@ -124,11 +140,13 @@ def low_level(build, arr, lossy=False):
 FRAMES = []
 
 
-def frame(name, codec, layout, graph, arr, data, error=None, nodata=None,
-          coeffs=None, bound=0.0, check=None):
-    FRAMES.append(dict(name=name, codec=codec, layout=layout, graph=graph,
-                       arr=arr, data=data, error=error, nodata=nodata,
-                       coeffs=coeffs, bound=bound, check=check))
+def frame(name, codec, layout, arr, codecs=None, data=None, coeffs=None, check=None):
+    """Add a frame. A chain of codecs writes it, or it comes in data."""
+    chain = codecs and geozl.chain(*codecs)
+    if chain:
+        data = geozl.compress(arr, chain, coeffs=coeffs)
+    FRAMES.append(dict(name=name, codec=codec, layout=layout, arr=arr, chain=chain,
+                       data=data, coeffs=coeffs, check=check))
 
 
 def build():
@@ -141,117 +159,94 @@ def build():
     u16_wide = field(noise=4096).astype(np.uint16)
     f32 = (field() / 8.0).astype(np.float32)
     w = u16.shape[1]
+    planar_pfor = Planar(), Zigzag(), Pfor()
+    planar_entropy = Planar(), Zigzag(), Transpose(), Entropy()
 
-    # Spatial predictors through the recipe grid, both header forms.
-    for codec in ("planar", "med", "delta_n", "average", "wp_static"):
+    # Spatial predictors, both header forms.
+    for codec, predictor in (("planar", Planar()), ("med", Med()),
+                             ("delta_n", Delta(axis=-2)), ("average", Average()),
+                             ("wp_static", WpStatic())):
         slug = codec.replace("_", "-")
-        g = f"{codec}>zigzag>entropy"
-        frame(f"{slug}-uint16", codec, "one plane, short header", g, u16,
-              recipe(u16, g))
-        frame(f"{slug}-uint16-3p", codec, "three planes, long header", g,
-              u16_3p, recipe(u16_3p, g))
-    frame("delta-w-uint16", "delta_w", "width header",
-          "delta_w>zigzag>entropy", u16, recipe(u16, "delta_w>zigzag>entropy"))
+        codecs = predictor, Zigzag(), Entropy()
+        frame(f"{slug}-uint16", codec, "one plane, short header", u16, codecs)
+        frame(f"{slug}-uint16-3p", codec, "three planes, long header", u16_3p, codecs)
+    frame("delta-w-uint16", "delta_w", "width header", u16,
+          (Delta(), Zigzag(), Entropy()))
 
     pairs = u16.reshape(-1)
-    frame("deinterleave-uint16", "deinterleave", "two lanes, no header",
-          "deinterleave>delta_w>zigzag>compress (low level)", u16,
-          low_level(lambda c: gl.Deinterleave()(c, gl.DeltaW(w // 2)(
+    frame("deinterleave-uint16", "deinterleave", "two lanes, no header", u16,
+          data=low_level(lambda c: gl.Deinterleave()(c, gl.DeltaW(w // 2)(
               c, zl.nodes.Zigzag()(c, zl.graphs.Compress()(c)))), pairs))
 
     # Packers.
-    frame("planar-zigzag-pfor-uint16", "planar_zigzag_pfor", "fused header",
-          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor"))
+    frame("planar-zigzag-pfor-uint16", "planar_zigzag_pfor", "fused header", u16,
+          planar_pfor)
     frame("planar-zigzag-pfor-uint16-3p", "planar_zigzag_pfor",
-          "fused header, three planes", "planar_zigzag_pfor", u16_3p,
-          recipe(u16_3p, "planar_zigzag_pfor"))
+          "fused header, three planes", u16_3p, planar_pfor)
     for dt in (np.uint8, np.uint16, np.uint32, np.uint64):
         a = (u8 if dt == np.uint8 else u16).astype(dt)
-        name = np.dtype(dt).name
-        frame(f"pfor-{name}", "pfor", f"{a.itemsize}-byte elements",
-              "pfor", a, recipe(a, "pfor"))
+        frame(f"pfor-{np.dtype(dt).name}", "pfor", f"{a.itemsize}-byte elements", a,
+              (Pfor(),))
 
     # Byte lanes, every width, both lane modes.
-    frame("lanes-pfor-uint8", "lanes", "1 byte, PFOR lane", "lanes",
-          u8_wide, recipe(u8_wide, "lanes"), check=("lanes", 0, [1]))
-    frame("lanes-huffman-uint8", "lanes", "1 byte, Huffman lane", "lanes",
-          u8_few, recipe(u8_few, "lanes"), check=("lanes", 0, [0]))
+    frame("lanes-pfor-uint8", "lanes", "1 byte, PFOR lane", u8_wide, (Lanes(),),
+          check=("lanes", 0, [1]))
+    frame("lanes-huffman-uint8", "lanes", "1 byte, Huffman lane", u8_few, (Lanes(),),
+          check=("lanes", 0, [0]))
     for dt in (np.uint16, np.uint32, np.uint64):
         a = u16_wide.astype(dt)
         modes = [1, 0] + [0] * (a.itemsize - 2)
         frame(f"lanes-{np.dtype(dt).name}", "lanes",
-              f"{a.itemsize} bytes, PFOR and Huffman lanes", "lanes", a,
-              recipe(a, "lanes"), check=("lanes", 0, modes))
+              f"{a.itemsize} bytes, PFOR and Huffman lanes", a, (Lanes(),),
+              check=("lanes", 0, modes))
     frame("planar-zigzag-lanes-uint16", "planar_zigzag_lanes",
-          "2 bytes, Huffman and PFOR lanes", "planar_zigzag_lanes", u16,
-          recipe(u16, "planar_zigzag_lanes"), check=("lanes", 8, [0, 1]))
+          "2 bytes, Huffman and PFOR lanes", u16, (Planar(), Zigzag(), Lanes()),
+          check=("lanes", 8, [0, 1]))
 
-    # Plain OpenZL backends behind the id branch.
-    frame("id-uint8", "none", "OpenZL entropy only", "id>entropy", u8,
-          recipe(u8, "id>entropy"))
-    frame("id-uint16-zstd", "none", "OpenZL zstd only", "id>zstd", u16,
-          recipe(u16, "id>zstd"))
+    # Codecs of OpenZL alone.
+    frame("id-uint8", "none", "OpenZL entropy only", u8, (Entropy(),))
+    frame("id-uint16-zstd", "none", "OpenZL zstd only", u16, (Zstd(),))
 
     # NoData, both forms.
     holes = i32.copy()
     holes[::7, ::5] = -9999
-    frame("nodata-sentinel-int32", "nodata", "guarded form, sentinel",
-          "planar>zigzag>transpose>entropy", holes,
-          recipe(holes, "planar>zigzag>transpose>entropy", nodata=-9999),
-          nodata=-9999)
+    frame("nodata-sentinel-int32", "nodata", "guarded form, sentinel", holes,
+          (Nodata(-9999), *planar_entropy))
     nan = f32.copy()
     nan[::7, ::5] = np.nan
-    frame("nodata-nan-float32", "nodata", "plain form, NaN",
-          "planar>zigzag>transpose>entropy", nan,
-          recipe(nan, "planar>zigzag>transpose>entropy"))
+    frame("nodata-nan-float32", "nodata", "plain form, NaN", nan,
+          (Nodata(), *planar_entropy))
 
     # Quantizers, every storage and arithmetic form.
-    lin = "LINEAR:MAX_ERROR=2"
-    frame("quant-linear-uint16", "quant_linear", "integer index",
-          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", lin),
-          error=lin, bound=2)
+    frame("quant-linear-uint16", "quant_linear", "integer index", u16,
+          (QuantLinear(2), *planar_pfor))
     frame("quant-linear-int16", "quant_linear", "signed integer index",
-          "planar_zigzag_pfor", u16.astype(np.int16) - 1500,
-          None, error=lin, bound=2)
+          u16.astype(np.int16) - 1500, (QuantLinear(2), *planar_pfor))
     for dt in (np.float16, np.float32, np.float64):
-        a = f32.astype(dt)
-        frame(f"quant-linear-{np.dtype(dt).name}", "quant_linear",
-              "float index", "planar>zigzag>transpose>entropy", a,
-              recipe(a, "planar>zigzag>transpose>entropy", "LINEAR:MAX_ERROR=0.5"),
-              error="LINEAR:MAX_ERROR=0.5", bound=0.5)
-    log = "LOG:MAX_ERROR=1%"
-    frame("quant-log-uint16", "quant_log", "integer values",
-          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", log),
-          error=log, bound=0.01)
+        frame(f"quant-linear-{np.dtype(dt).name}", "quant_linear", "float index",
+              f32.astype(dt), (QuantLinear(0.5), *planar_entropy))
+    frame("quant-log-uint16", "quant_log", "integer values", u16,
+          (QuantLog("1%"), *planar_pfor))
     for dt in (np.float16, np.float32, np.float64):
-        a = f32.astype(dt)
         frame(f"quant-log-{np.dtype(dt).name}", "quant_log", "float index",
-              "planar>zigzag>transpose>entropy", a,
-              recipe(a, "planar>zigzag>transpose>entropy", log),
-              error=log, bound=0.01)
-    sq = "SQRT:MAX_ERROR=2N,A=25,B=2"
-    frame("quant-sqrt-uint16", "quant_sqrt", "integer index",
-          "planar_zigzag_pfor", u16, recipe(u16, "planar_zigzag_pfor", sq),
-          error=sq, check=("sqrt", 12.5, 0b001))
-    tight = "SQRT:MAX_ERROR=0.12N,A=1,B=1"
+              f32.astype(dt), (QuantLog("1%"), *planar_entropy))
+    frame("quant-sqrt-uint16", "quant_sqrt", "integer index", u16,
+          (QuantSqrt(2, a=25, b=2), *planar_pfor), check=("sqrt", 12.5, 0b001))
     frame("quant-sqrt-values-uint8", "quant_sqrt", "integer values fallback",
-          "planar>zigzag>entropy", u8_wide + 190,
-          None, error=tight, check=("sqrt", 1.0, 0b011))
-    for dt, rec, flags, layout in (
-            (np.float16, "SQRT:MAX_ERROR=1N,A=100,B=1", 0b001, "float index"),
-            (np.float32, "SQRT:MAX_ERROR=1N,A=100,B=1", 0b101,
-             "float index, binary32 rebuild"),
-            (np.float32, "SQRT:MAX_ERROR=1N,A=100,B=1", 0b001,
-             "float index, binary64 rebuild"),
-            (np.float64, "SQRT:MAX_ERROR=1N,A=100,B=1", 0b001, "float index")):
+          u8_wide + 190, (QuantSqrt(0.12, a=1, b=1), Planar(), Zigzag(), Entropy()),
+          check=("sqrt", 1.0, 0b011))
+    for dt, flags, layout in (
+            (np.float16, 0b001, "float index"),
+            (np.float32, 0b101, "float index, binary32 rebuild"),
+            (np.float32, 0b001, "float index, binary64 rebuild"),
+            (np.float64, 0b001, "float index")):
         wide = dt == np.float32 and flags == 0b001
         # Past 1e9 the binary32 charge outgrows a quarter of the step.
         a = (f32 * np.float32(1e10)).astype(dt) if wide else f32.astype(dt)
         suffix = "-b64" if wide else ""
-        frame(f"quant-sqrt-{np.dtype(dt).name}{suffix}", "quant_sqrt", layout,
-              "planar>zigzag>transpose>entropy", a,
-              recipe(a, "planar>zigzag>transpose>entropy", rec),
-              error=rec, check=("sqrt", 100.0, flags))
+        frame(f"quant-sqrt-{np.dtype(dt).name}{suffix}", "quant_sqrt", layout, a,
+              (QuantSqrt(1, a=100, b=1), *planar_entropy),
+              check=("sqrt", 100.0, flags))
 
     # Bands of three pixel sizes, the parts that plain hills do not use, holes
     # that take more than the 65535 pixels a context counts, a tile kept as it
@@ -259,44 +254,37 @@ def build():
     bands = field(planes=13).astype(np.uint16)
     repeat_coarse(bands, {2: (4, 5, 6, 8, 11, 12), 6: (0, 9, 10)})
     bands[:, 12:24, 36:60] = 0
-    wave = "WAVELET:RMSE=4"
-    frame("wavelet-ec-l1c-uint16", "wavelet", "four groups, two predicted",
-          "ec-l1c", bands, recipe(bands, "ec-l1c", wave), error=wave, bound=4)
-    bands, wave = scene(12, 160, 160, step=1), "WAVELET:RMSE=12"
+    frame("wavelet-ec-l1c-uint16", "wavelet", "four groups, two predicted", bands,
+          (EcL1C(rmse=4),))
+    bands = scene(12, 160, 160, step=1)
     bands[6, 60:72, 90:110] = 0  # a hole that the other bands do not have
     bands[9] = bands[0]  # one component is enough for the two
     repeat_coarse(bands, {2: (4, 5, 6, 8, 10, 11), 6: (0, 9)})
-    bands = bands.astype(np.uint16)
     frame("wavelet-ec-l2a-uint16", "wavelet", "clouds, classes and filters",
-          "ec-l2a", bands, recipe(bands, "ec-l2a", wave), error=wave, bound=12)
-    bands, wave = scene(11, 98, 126, step=2), "WAVELET:RMSE=50"
+          bands.astype(np.uint16), (EcL2A(rmse=12),))
+    bands = scene(11, 98, 126, step=2)
     repeat_coarse(bands, {2: (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)})
-    bands = bands.astype(np.uint16)
     frame("wavelet-ec-landsat-l1-uint16", "wavelet",
-          "clouds in the bands that B8 predicts", "ec-landsat-l1", bands,
-          recipe(bands, "ec-landsat-l1", wave), error=wave, bound=50)
+          "clouds in the bands that B8 predicts", bands.astype(np.uint16),
+          (EcLandsatL1(rmse=50),))
     holes, (row, col) = np.full((3, 300, 300), 1000, np.uint16), np.mgrid[:300, :300]
     holes[:, (7 * row + 13 * col) % 1009 == 0] = 0
     holes[1, (row - 150) ** 2 + (col - 150) ** 2 < 80 ** 2] = 0
     holes[2, (row - 150) ** 2 + (col - 150) ** 2 < 90 ** 2] = 0
     frame("wavelet-holes-uint16", "wavelet", "holes of some bands in a large tile",
-          "wavelet>store (low level)", holes,
-          low_level(lambda c: Wavelet(300, 3, [Group([0, 1, 2], 4)])(
-              c, zl.graphs.Store()), holes, lossy=True), bound=4)
+          holes, data=low_level(lambda c: Wavelet(300, 3, [Group([0, 1, 2], 4)])(
+              c, zl.graphs.Store()), holes, lossy=True))
     noise = (field(noise=60000) + 1).astype(np.uint16)
     for name, layout, first in (("stored", "tile of plain samples", noise),
                                 ("empty", "tiles without data", noise * 0)):
         a, groups = np.stack([first, noise * 0]), [Group([0], .4), Group([1], .4)]
-        frame(f"wavelet-{name}-uint16", "wavelet", layout,
-              "wavelet>store (low level)", a,
-              low_level(lambda c, groups=groups: Wavelet(w, 2, groups)(
+        frame(f"wavelet-{name}-uint16", "wavelet", layout, a,
+              data=low_level(lambda c, groups=groups: Wavelet(w, 2, groups)(
                   c, zl.graphs.Store()), a, lossy=True))
 
     # The frame header comment that carries coefficient vectors.
-    co = [[7, -3, 11], [2, 5]]
-    frame("coeffs-uint16", "coeffs", "frame header comment",
-          "planar>zigzag>entropy", u16,
-          recipe(u16, "planar>zigzag>entropy", coeffs=co), coeffs=co)
+    frame("coeffs-uint16", "coeffs", "frame header comment", u16,
+          (Planar(), Zigzag(), Entropy()), coeffs=[[7, -3, 11], [2, 5]])
 
 
 def needs_geozl(raw):
@@ -310,26 +298,24 @@ def needs_geozl(raw):
 
 
 def verify(f):
-    arr, raw = f["arr"], f["data"]
-    if raw is None:
-        raw = recipe(arr, f["graph"], f["error"], f["nodata"])
-        f["data"] = raw
+    arr, raw, first = f["arr"], f["data"], f["chain"] and f["chain"][0]
     assert f["codec"] == "none" or needs_geozl(raw), f["name"]
     out = geozl.decompress(raw).view(arr.dtype).reshape(arr.shape)
-    if f["error"] is None:
+    if not isinstance(first, LOSSY):
         assert np.array_equal(out.view(np.uint8), arr.view(np.uint8)), f["name"]
     else:
         x, y = arr.astype(np.float64), out.astype(np.float64)
-        if f["error"].startswith("LINEAR"):
-            assert np.all(np.abs(x - y) <= f["bound"]), f["name"]
-        elif f["error"].startswith("LOG"):
-            assert np.all(np.abs(x - y) <= f["bound"] * np.abs(x)), f["name"]
-        elif f["error"].startswith("WAVELET"):
-            assert np.array_equal(x == 0, y == 0), f["name"]
-            assert np.mean((x - y)[x != 0] ** 2) <= f["bound"] ** 2, f["name"]
+        if isinstance(first, QuantLinear):
+            assert np.all(np.abs(x - y) <= first.max_error), f["name"]
+        elif isinstance(first, QuantLog):
+            bound = float(first.max_error.rstrip("%")) / 100
+            assert np.all(np.abs(x - y) <= bound * np.abs(x)), f["name"]
+        elif isinstance(first, QuantSqrt):
+            bound = first.max_error * np.sqrt(first.a + first.b * x)
+            assert np.all(np.abs(x - y) <= bound), f["name"]
         else:
-            k, a, b = map(float, re.findall(r"[\d.]+", f["error"]))
-            assert np.all(np.abs(x - y) <= k * np.sqrt(a + b * x)), f["name"]
+            assert np.array_equal(x == 0, y == 0), f["name"]
+            assert np.mean((x - y)[x != 0] ** 2) <= first.rmse ** 2, f["name"]
         assert not np.array_equal(x, y), f"{f['name']} is lossless"
     check = f["check"]
     if check and check[0] == "lanes":
@@ -363,9 +349,6 @@ def main():
             "file": f"{f['name']}.zl",
             "codec": f["codec"],
             "layout": f["layout"],
-            "graph": f["graph"],
-            "error": f["error"],
-            "nodata": f["nodata"],
             "dtype": f["arr"].dtype.name,
             "shape": list(f["arr"].shape),
             "written_by": WRITER,
@@ -374,6 +357,10 @@ def main():
         }
         if f["coeffs"] is not None:
             entry["coeffs"] = f["coeffs"]
+        if f["chain"]:
+            # Last, because the Julia tests read the fields above with a pattern
+            # that stops at a brace.
+            entry["chain"] = f["chain"].to_list()
         entries.append(entry)
     entries += legacy
     manifest = {"note": NOTE, "frames": entries}
