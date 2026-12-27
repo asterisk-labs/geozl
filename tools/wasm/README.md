@@ -1,30 +1,55 @@
-# WebAssembly
+# GeoZL for JavaScript
 
-GeoZL builds as a wasm64 ES module. It needs a runtime with WebAssembly
-Memory64 support, such as Node.js 24 or newer.
+GeoZL compresses the tiles of satellite images, elevation models and other
+rasters. This package is its C library built as a wasm64 ES module. It opens the
+frames that Python, R and Julia write, and they open the ones written here.
 
 ```sh
 npm install @asterisk-labs/geozl
 ```
 
 ```js
-import {createGeoZL, DType} from '@asterisk-labs/geozl';
+import {createGeoZL} from '@asterisk-labs/geozl';
+
+const tile = new Uint16Array(256 * 256);
+for (let i = 0; i < tile.length; i++) {
+  const x = i % 256, y = i >> 8;
+  tile[i] = 1000 + 3 * x + 2 * y + (x * y) % 17;
+}
 
 const geozl = await createGeoZL();
-const frame = geozl.compress(bytes, {
-  method: 'planar_zigzag_pfor',
-  width: 256,
-  dtype: DType.U16,
+const frame = geozl.compress(new Uint8Array(tile.buffer), {
+  chain: [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}],
+  shape: [256, 256],
+  dtype: 'uint16',
 });
-const decoded = geozl.decompress(frame, {maxOutputSize: bytes.length});
+const back = new Uint16Array(geozl.decompress(frame).buffer);
 ```
 
-Inputs and outputs are raw little-endian bytes. Dtype and shape stay outside
-the frame. Browser deployments must serve both generated files; pass `wasmUrl`
-to `createGeoZL` when they do not share a directory.
+A tile goes through a chain of codecs, one after another. Here `Planar` subtracts
+from each sample a guess made with its neighbours, `Zigzag` turns the signed
+differences into small unsigned numbers, and `Pfor` packs them in few bits. The
+[JavaScript page](https://asterisk.coop/geozl/api-js.html) has every codec with its
+fields.
 
-Under a lossy `error`, NaN and infinity are not checked and may decode to finite
-values. Only `nodataMode: NoData.NAN` keeps NaN.
+This chain is lossless. To trade an error for a smaller frame, put
+`{name: 'QuantLinear', max_error: 2}` in front, and each sample comes back within 2 of
+its value. If 0 marks the missing samples, `{name: 'Nodata', value: 0}` goes first and
+brings them back exactly.
+
+The objects are the ones that `chain.to_list()` gives in Python. Let `geozl.profile`
+find a chain there, save it as JSON and pass it here.
+
+Samples go in and out as little-endian bytes. `shape` has the length of each axis, such
+as `[bands, rows, columns]`, and the last axis is contiguous. The frame stores neither
+`shape` nor `dtype`, so keep both beside it. Pass `maxOutputSize` to `decompress` when
+a frame comes from somebody else.
+
+The package needs a runtime with WebAssembly Memory64 support, such as Node.js 24 or
+newer. In a browser, serve `geozl.js` and `geozl.wasm` beside `geozl_api.js`, or pass
+`wasmUrl` to `createGeoZL` when the `.wasm` lives elsewhere.
+
+## Build
 
 Building it needs Emscripten 4.0.19 or newer. The build writes the package,
 `geozl.js`, `geozl.wasm`, `geozl_api.js` and its TypeScript declarations, to

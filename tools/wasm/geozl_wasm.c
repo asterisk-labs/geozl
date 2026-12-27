@@ -5,6 +5,14 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+// geozl_api.js writes the codecs of a chain at these offsets.
+_Static_assert(sizeof(geozl_codec) == 40 && offsetof(geozl_codec, axis) == 4 &&
+                   offsetof(geozl_codec, error) == 8 &&
+                   offsetof(geozl_codec, a) == 16 &&
+                   offsetof(geozl_codec, b) == 24 &&
+                   offsetof(geozl_codec, nodata) == 32,
+               "geozl_codec must match OFFSETS in geozl_api.js");
+
 EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
   return malloc(size == 0 ? 1 : size);
 }
@@ -12,13 +20,11 @@ EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
 EMSCRIPTEN_KEEPALIVE void geozl_wasm_free(void *ptr) { free(ptr); }
 
 EMSCRIPTEN_KEEPALIVE int geozl_wasm_compress(
-    const char *method, uint32_t width, uint32_t planes, const char *error,
-    int dtype, int nodataMode, uint64_t nodataBits, const void *src,
-    size_t numElts, size_t eltWidth, void *dst, size_t dstCapacity,
+    const geozl_codec *chain, size_t length, int dtype, const size_t *shape,
+    size_t ndim, const void *src, void *dst, size_t dstCapacity,
     size_t *outSize, char *errCtx, size_t errCtxSize) {
-  return geozl_2d_compress_c(method, width, planes, error, dtype, nodataMode,
-                             nodataBits, src, numElts, eltWidth, dst,
-                             dstCapacity, outSize, errCtx, errCtxSize);
+  return geozl_2d_compress_c(chain, length, dtype, shape, ndim, src, NULL, 0,
+                             dst, dstCapacity, outSize, errCtx, errCtxSize);
 }
 
 EMSCRIPTEN_KEEPALIVE int geozl_wasm_frame_dsize(const void *frame,
@@ -27,9 +33,8 @@ EMSCRIPTEN_KEEPALIVE int geozl_wasm_frame_dsize(const void *frame,
   return geozl_2d_frame_dsize_c(frame, frameSize, outSize);
 }
 
-EMSCRIPTEN_KEEPALIVE size_t geozl_wasm_compress_bound(size_t srcSize,
-                                                      size_t coeffsSize) {
-  return geozl_2d_compress_bound_c(srcSize, coeffsSize);
+EMSCRIPTEN_KEEPALIVE size_t geozl_wasm_compress_bound(size_t srcSize) {
+  return geozl_2d_compress_bound_c(srcSize, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE const char *geozl_wasm_legacy_notice(void) {

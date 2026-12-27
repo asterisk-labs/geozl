@@ -1,42 +1,137 @@
-export const DType = Object.freeze({
-  U8: 0,
-  U16: 1,
-  U32: 2,
-  U64: 3,
-  I8: 4,
-  I16: 5,
-  I32: 6,
-  I64: 7,
-  F16: 8,
-  F32: 9,
-  F64: 10,
-});
+// The names of NumPy in the order of geozl_dtype, with the bytes of a sample.
+const DTYPES = {
+  uint8: 1,
+  uint16: 2,
+  uint32: 4,
+  uint64: 8,
+  int8: 1,
+  int16: 2,
+  int32: 4,
+  int64: 8,
+  float16: 2,
+  float32: 4,
+  float64: 8,
+};
 
-export const NoData = Object.freeze({NONE: 0, NAN: 1, VALUE: 2});
+// The codecs in the order of geozl_codec_kind, with the default of each field.
+// The caller has to give the ones that are null.
+const CODECS = {
+  Nodata: {value: NaN},
+  QuantLinear: {max_error: null},
+  QuantLog: {max_error: null},
+  QuantSqrt: {max_error: null, a: 0, b: 0},
+  Tokenize: {},
+  Delta: {axis: -1},
+  Planar: {axis: -2},
+  Med: {axis: -2},
+  Average: {axis: -2},
+  WpStatic: {axis: -2},
+  Zigzag: {},
+  Transpose: {},
+  Entropy: {},
+  Zstd: {},
+  FieldLz: {},
+  Categorical: {},
+  Sparse: {},
+  Pfor: {},
+  Lanes: {},
+  EcL1C: {rmse: null},
+  EcL2A: {rmse: null},
+  EcLandsatL1: {rmse: null},
+  EcLandsatL2: {rmse: null},
+};
 
-const DTYPE_WIDTH = Object.freeze([1, 2, 4, 8, 1, 2, 4, 8, 2, 4, 8]);
+// The layout of geozl_codec, which geozl_wasm.c checks.
+const CODEC_BYTES = 40;
+const OFFSETS = {axis: 4, max_error: 8, rmse: 8, a: 16, b: 24, value: 32};
+
 const ERROR_BYTES = 256;
-const U64_MAX = (1n << 64n) - 1n;
 
 let noticeShown = false;
 
-function checkPositiveInt(value, name, max = 0xffffffff) {
-  if (!Number.isInteger(value) || value < 1 || value > max) {
-    throw new Error(`${name} must be an integer from 1 to ${max}`);
+// Return the bits of a nodata value as a sample of dtype.
+function nodataBits(value, dtype) {
+  if (typeof value !== 'number' && typeof value !== 'bigint') {
+    throw new TypeError('Nodata needs value as a number or a BigInt');
   }
+  if (dtype === 'float16') {
+    if (!Number.isNaN(value)) {
+      throw new RangeError('Nodata keeps only NaN on float16, so leave its value out');
+    }
+    return 0x7e00n;
+  }
+  if (dtype === 'float32') {
+    if (Number.isFinite(value) && !Number.isFinite(Math.fround(value))) {
+      throw new RangeError(`the value ${value} of Nodata does not fit float32`);
+    }
+    return BigInt(new Uint32Array(Float32Array.of(value).buffer)[0]);
+  }
+  if (dtype === 'float64') return new BigUint64Array(Float64Array.of(value).buffer)[0];
+
+  if (typeof value === 'number' && !Number.isInteger(value)) {
+    throw new RangeError(`Nodata needs value as a whole number on ${dtype}, got ${value}`);
+  }
+  const bytes = DTYPES[dtype];
+  // Past 2**53 it may already be another number that was rounded.
+  if (bytes === 8 && typeof value === 'number' && !Number.isSafeInteger(value)) {
+    throw new RangeError(`write the value ${value} of Nodata as a BigInt, such as 9223372036854775807n`);
+  }
+  const sample = BigInt(value);
+  const wrap = dtype.startsWith('u') ? BigInt.asUintN : BigInt.asIntN;
+  if (wrap(8 * bytes, sample) !== sample) {
+    throw new RangeError(`the value ${value} of Nodata does not fit ${dtype}`);
+  }
+  return BigInt.asUintN(8 * bytes, sample);
 }
 
-function toU64(value, name) {
-  if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value) || value < 0) {
-      throw new Error(`${name} must be a non-negative safe integer or bigint`);
+// Return a chain as an array of geozl_codec.
+function packChain(chain, dtype) {
+  if (!Array.isArray(chain)) {
+    throw new TypeError(
+      "chain must be an array of codecs, such as [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}]",
+    );
+  }
+  const names = Object.keys(CODECS);
+  const out = new DataView(new ArrayBuffer(chain.length * CODEC_BYTES));
+  for (const [i, codec] of chain.entries()) {
+    if (typeof codec?.name !== 'string') {
+      throw new TypeError("a codec must be an object with a name, such as {name: 'Planar'}");
     }
-    return BigInt(value);
+    const {name, ...given} = codec;
+    const kind = names.indexOf(name);
+    if (kind < 0) throw new RangeError(`there is no codec ${name}. The codecs are ${names.join(', ')}`);
+    const fields = CODECS[name];
+    for (const field of Object.keys(given)) {
+      if (!Object.hasOwn(fields, field)) {
+        throw new TypeError(`${name} has no field ${field}, only ${Object.keys(fields).join(', ') || 'a name'}`);
+      }
+    }
+    // With both at 0 the C library fits them to the tile.
+    if (name === 'QuantSqrt' && ((given.a == null) !== (given.b == null) || given.b === 0)) {
+      throw new RangeError('QuantSqrt takes both a and a positive b, or neither');
+    }
+
+    out.setInt32(i * CODEC_BYTES, kind, true);
+    for (const [field, byDefault] of Object.entries(fields)) {
+      const at = i * CODEC_BYTES + OFFSETS[field];
+      const value = given[field] ?? byDefault;
+      if (field === 'value') {
+        out.setBigUint64(at, nodataBits(value, dtype), true);
+      } else if (field === 'axis') {
+        // An int32 in C, and what does not fit would become another axis.
+        if (value !== (value | 0)) throw new TypeError(`${name} needs axis as a whole number`);
+        out.setInt32(at, value, true);
+      } else if (name === 'QuantLog') {
+        const percent = Number(/^(.+)%$/.exec(value)?.[1]);
+        if (Number.isNaN(percent)) throw new TypeError("QuantLog needs max_error as a text such as '1%'");
+        out.setFloat64(at, percent / 100, true);
+      } else {
+        if (typeof value !== 'number') throw new TypeError(`${name} needs ${field} as a number`);
+        out.setFloat64(at, value, true);
+      }
+    }
   }
-  if (typeof value !== 'bigint' || value < 0n || value > U64_MAX) {
-    throw new Error(`${name} must fit in uint64`);
-  }
-  return value;
+  return new Uint8Array(out.buffer);
 }
 
 function loadSize(mod, ptr) {
@@ -62,11 +157,7 @@ function createMemory(mod) {
     mod.HEAPU8.set(bytes, ptr);
     return ptr;
   };
-  const writeString = (value) => {
-    const bytes = new TextEncoder().encode(`${value}\0`);
-    return writeBytes(bytes);
-  };
-  return {wasm64, malloc, free, writeBytes, writeString};
+  return {wasm64, malloc, free, writeBytes};
 }
 
 function nativeError(mod, ptr, operation, code) {
@@ -98,68 +189,49 @@ export async function createGeoZL(options = {}) {
   return Object.freeze({
     compress(data, options = {}) {
       if (!(data instanceof Uint8Array)) throw new Error('compress expects Uint8Array');
-      const {
-        method,
-        width,
-        planes = 1,
-        dtype,
-        error = null,
-        nodataMode = NoData.NONE,
-        nodataBits = 0n,
-      } = options;
-      if (typeof method !== 'string' || method.length === 0) {
-        throw new Error('method must be a non-empty string');
+      const {chain, shape, dtype, ...others} = options;
+      const [other] = Object.keys(others);
+      if (other !== undefined) {
+        throw new TypeError(`compress has no option ${other}, only chain, shape and dtype`);
       }
-      checkPositiveInt(width, 'width');
-      checkPositiveInt(planes, 'planes');
-      if (!Number.isInteger(dtype) || dtype < DType.U8 || dtype > DType.F64) {
-        throw new Error('dtype must be a DType value');
+      if (!Object.hasOwn(DTYPES, dtype)) {
+        throw new RangeError(`dtype must be one of ${Object.keys(DTYPES).join(', ')}`);
       }
-      if (error !== null && typeof error !== 'string') {
-        throw new Error('error must be a recipe string or null');
+      if (!Array.isArray(shape) || !shape.every((n) => Number.isSafeInteger(n) && n >= 0)) {
+        throw new TypeError('shape must be an array of whole numbers, such as [rows, columns]');
       }
-      if (!Object.values(NoData).includes(nodataMode)) {
-        throw new Error('nodataMode must be a NoData value');
+      const size = shape.reduce((bytes, n) => bytes * n, DTYPES[dtype]);
+      if (data.length !== size) {
+        throw new RangeError(
+          `a ${dtype} tile of shape [${shape.join(', ')}] has ${size} bytes, not ${data.length}`,
+        );
       }
 
-      const eltWidth = DTYPE_WIDTH[dtype];
-      if (data.length === 0 || data.length % eltWidth !== 0) {
-        throw new Error(`data length must be a non-zero multiple of ${eltWidth}`);
-      }
-      const numElts = data.length / eltWidth;
-      if (numElts % planes !== 0 || (numElts / planes) % width !== 0) {
-        throw new Error('data length does not match width and planes');
-      }
-
-      const bound = mod._geozl_wasm_compress_bound(mem.wasm64(data.length), mem.wasm64(0));
+      const bound = mod._geozl_wasm_compress_bound(mem.wasm64(data.length));
       if (bound === 0n || bound > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new Error('data is too large to compress');
       }
       const capacity = Number(bound);
-      let methodPtr = 0;
-      let errorPtr = 0;
+      let chainPtr = 0;
+      let shapePtr = 0;
       let srcPtr = 0;
       let dstPtr = 0;
       let outSizePtr = 0;
       let errorCtxPtr = 0;
       try {
-        methodPtr = mem.writeString(method);
-        if (error !== null && error.length !== 0) errorPtr = mem.writeString(error);
+        chainPtr = mem.writeBytes(packChain(chain, dtype));
+        shapePtr = mem.writeBytes(new Uint8Array(BigUint64Array.from(shape, BigInt).buffer));
         srcPtr = mem.writeBytes(data);
         dstPtr = mem.malloc(capacity);
         outSizePtr = mem.malloc(8);
         errorCtxPtr = mem.malloc(ERROR_BYTES);
         const code = mod._geozl_wasm_compress(
-          mem.wasm64(methodPtr),
-          width,
-          planes,
-          mem.wasm64(errorPtr),
-          dtype,
-          nodataMode,
-          toU64(nodataBits, 'nodataBits'),
+          mem.wasm64(chainPtr),
+          mem.wasm64(chain.length),
+          Object.keys(DTYPES).indexOf(dtype),
+          mem.wasm64(shapePtr),
+          mem.wasm64(shape.length),
           mem.wasm64(srcPtr),
-          mem.wasm64(numElts),
-          mem.wasm64(eltWidth),
           mem.wasm64(dstPtr),
           mem.wasm64(capacity),
           mem.wasm64(outSizePtr),
@@ -171,7 +243,7 @@ export async function createGeoZL(options = {}) {
         if (outSize > capacity) throw new Error('compress returned an invalid size');
         return mod.HEAPU8.slice(dstPtr, dstPtr + outSize);
       } finally {
-        for (const ptr of [methodPtr, errorPtr, srcPtr, dstPtr, outSizePtr, errorCtxPtr]) mem.free(ptr);
+        for (const ptr of [chainPtr, shapePtr, srcPtr, dstPtr, outSizePtr, errorCtxPtr]) mem.free(ptr);
       }
     },
 

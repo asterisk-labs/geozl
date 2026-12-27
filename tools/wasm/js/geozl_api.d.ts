@@ -1,39 +1,69 @@
-export declare const DType: {
-  readonly U8: 0;
-  readonly U16: 1;
-  readonly U32: 2;
-  readonly U64: 3;
-  readonly I8: 4;
-  readonly I16: 5;
-  readonly I32: 6;
-  readonly I64: 7;
-  readonly F16: 8;
-  readonly F32: 9;
-  readonly F64: 10;
-};
+/** The type of a sample, as NumPy names it. */
+export type DType =
+  | 'uint8'
+  | 'uint16'
+  | 'uint32'
+  | 'uint64'
+  | 'int8'
+  | 'int16'
+  | 'int32'
+  | 'int64'
+  | 'float16'
+  | 'float32'
+  | 'float64';
 
-export declare const NoData: {
-  readonly NONE: 0;
-  readonly NAN: 1;
-  readonly VALUE: 2;
-};
+/** A codec with its fields, as Python's `Chain.to_list()` writes it. */
+export type Codec =
+  | {
+      name: 'Nodata';
+      /**
+       * The sample that comes back exactly, NaN when it is left out. On 64-bit
+       * integers write a value past 2^53 as a BigInt.
+       */
+      value?: number | bigint;
+    }
+  | {
+      name: 'QuantLinear';
+      /** The largest error of a sample, in its own units. */
+      max_error: number;
+    }
+  | {
+      name: 'QuantLog';
+      /** The largest error as a percentage of each sample, such as `'1%'`. */
+      max_error: `${number}%`;
+    }
+  | {
+      name: 'QuantSqrt';
+      /** The largest error of a sample `x` is `max_error * sqrt(a + b*x)`. */
+      max_error: number;
+      /** Give both `a` and `b`, or neither to fit them to each tile. */
+      a?: number;
+      b?: number;
+    }
+  | {
+      name: 'Delta' | 'Planar' | 'Med' | 'Average' | 'WpStatic';
+      /**
+       * Where the previous sample is, counted as in NumPy. `Delta` has -1, the
+       * pixel on the left, and the others -2, the row above.
+       */
+      axis?: number;
+    }
+  | {name: 'Tokenize' | 'Zigzag' | 'Transpose'}
+  | {name: 'Entropy' | 'Zstd' | 'FieldLz' | 'Categorical' | 'Sparse' | 'Pfor' | 'Lanes'}
+  | {
+      name: 'EcL1C' | 'EcL2A' | 'EcLandsatL1' | 'EcLandsatL2';
+      /** The largest root mean square error, in units of the samples. */
+      rmse: number;
+    };
 
-export type DTypeValue = (typeof DType)[keyof typeof DType];
-export type NoDataValue = (typeof NoData)[keyof typeof NoData];
+/** The codecs that a tile goes through, in order. The last one stores it. */
+export type Chain = readonly Codec[];
 
 export interface CompressOptions {
-  method: string;
-  width: number;
-  planes?: number;
-  dtype: DTypeValue;
-  error?: string | null;
-  /**
-   * NONE by default, which does not look for NaN. Under a lossy `error`, NaN and
-   * infinity are not checked: a tile holding them may be accepted, and they then
-   * decode to finite values. Only NAN keeps NaN.
-   */
-  nodataMode?: NoDataValue;
-  nodataBits?: number | bigint;
+  chain: Chain;
+  /** The length of each axis, such as `[bands, rows, columns]`. The last axis is contiguous. */
+  shape: readonly number[];
+  dtype: DType;
 }
 
 export interface DecompressOptions {
