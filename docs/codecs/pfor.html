@@ -38,12 +38,12 @@
 
     <main class="codoc">
       <div>
-        <p class="kicker"><span class="k-sq"></span> codec <span class="sep">/</span> terminal &middot; 1&#8594;1 <span class="sep">/</span> lossless</p>
+        <p class="kicker"><span class="k-sq"></span> codec <span class="sep">/</span> numeric to serial <span class="sep">/</span> lossless</p>
         <h1 class="name">pfor</h1>
         <p class="subtitle">Spend <span class="u">only the bits each block needs</span>.</p>
         <p class="desc"><b>pfor</b> stores integers in blocks of 256. Within each block, most values use the
         same small number of bits. If a value needs more, only its extra bits go into a short exception
-        list. Use it as the last codec in a recipe when the remaining values are small but do not repeat,
+        list. Use it to end a chain when the remaining values are small but do not repeat,
         and fast decoding matters more than squeezing out the smallest possible file. In
         <b>planar_zigzag_pfor</b>, planar prediction, Zigzag mapping and PFOR packing share one codec. It
         packs its blocks in the same format, but moves the header bytes of every block to the front of its
@@ -61,7 +61,7 @@
             <span>Code</span>
             <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
           </a>
-          <span class="usage mono">geozl.lossless.Pfor()</span>
+          <span class="usage mono">geozl.Pfor()</span>
         </div>
       </div>
 

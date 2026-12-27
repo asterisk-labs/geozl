@@ -44,15 +44,14 @@
         <p class="desc"><b>wavelet</b> is made for storing whole satellite images. It mixes the bands that look alike,
         predicts the coarse ones from the finer ones, and holds the root mean square error of every group of
         bands. Pixels repeated to reach the finest grid cost nothing, and a reader can decode only some of the
-        groups. The recipes <b>ec-l1c</b>, <b>ec-l2a</b>, <b>ec-landsat-l1</b> and <b>ec-landsat-l2</b> have the
-        groups of Sentinel-2 and of Landsat 8 and 9. A sample of <b>0</b> has no data and comes back as 0. The
+        groups. Chains use <code>EcL1C</code>, <code>EcL2A</code>, <code>EcLandsatL1</code> or <code>EcLandsatL2</code> for
+        Sentinel-2 and Landsat 8 and 9. A sample of <b>0</b> has no data and comes back as 0. The
         decoder writes those zeros at the very end, because until then the values that it has there help to
         predict other bands. <a href="../near-lossless.html#wavelet">Near-lossless</a> explains the groups and
         how the error is measured.</p>
         <dl class="spec">
           <dt>ctid</dt><dd>0x72D784</dd>
           <dt>header</dt><dd>shape + planes and grid of every group &middot; at most 114 bytes</dd>
-          <dt>recipe</dt><dd>WAVELET:RMSE=V &middot; with an ec method</dd>
           <dt>types</dt><dd>uint16</dd>
           <dt>decode</dt><dd>rANS, an inverse wavelet, the bands unmixed, the prediction added and the zeros at the end</dd>
         </dl>
@@ -62,7 +61,7 @@
             <span>Code</span>
             <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
           </a>
-          <span class="usage mono">error="WAVELET:RMSE=20"</span>
+          <span class="usage mono">geozl.EcL2A(rmse=20)</span>
         </div>
       </div>
 

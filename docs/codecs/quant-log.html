@@ -41,15 +41,14 @@
         <p class="kicker"><span class="k-sq"></span> codec <span class="sep">/</span> near-lossless <span class="sep">/</span> lossy</p>
         <h1 class="name">quant_log</h1>
         <p class="subtitle">Allow the same <span class="u">percentage of error everywhere</span>.</p>
-        <p class="desc"><b>quant_log</b> uses a relative error bound. With <code>MAX_ERROR=1%</code>, a
+        <p class="desc"><b>quant_log</b> uses a relative error bound. With a bound of 1 %, a
         value near 8 and one near 8,000 both keep the same proportional accuracy. Zero remains exact, and
-        the grid depends only on the recipe, so changing chunk boundaries does not change the result. Send
-        NaNs through <b>nodata</b>. Integer streams hold reconstructed values, floating-point streams
+        the grid depends only on the bound, so changing chunk boundaries does not change the result.
+        Integer streams hold reconstructed values, floating-point streams
         hold grid indices.</p>
         <dl class="spec">
           <dt>ctid</dt><dd>0x72D782</dd>
           <dt>header</dt><dd>dtype + flags + step &middot; 10 bytes</dd>
-          <dt>recipe</dt><dd>LOG:MAX_ERROR=P%</dd>
           <dt>types</dt><dd>integers 8 to 64-bit &middot; floats 16 to 64-bit</dd>
           <dt>decode</dt><dd>one table lookup, or a copy when the stream holds the reconstruction</dd>
         </dl>
@@ -59,12 +58,12 @@
             <span>Code</span>
             <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
           </a>
-          <span class="usage mono">error="LOG:MAX_ERROR=1%"</span>
+          <span class="usage mono">geozl.QuantLog("1%")</span>
         </div>
       </div>
 
       <div class="panel">
-        <img class="diagram" src="../assets/svg/codecs/quant-log.svg"
+        <img class="diagram" src="../assets/svg/codecs/quant-log.svg?v=2"
              alt="quant_log holds a relative bound. The grid of levels around 8 and the grid around 8000 have the same shape, so a sample at either end comes back within the same one per cent, and in log2 the two grids share one uniform step">
       </div>
     </main>

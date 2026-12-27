@@ -44,12 +44,11 @@
         <p class="desc"><b>quant_sqrt</b> is designed for data whose noise grows with signal, such as shot
         noise described by <b>&#963;&#178; = a + b&middot;x</b>. Clean, low values get tighter spacing while noisier,
         high values get wider spacing. Fit <b>a</b> and <b>b</b> once for the whole product so every tile uses
-        the same grid, and send non-finite values through <b>nodata</b>. The stream holds grid indices, or
+        the same grid. The stream holds grid indices, or
         the reconstructed values on an integer input whose indices would not fit its width.</p>
         <dl class="spec">
           <dt>ctid</dt><dd>0x72D783</dd>
           <dt>header</dt><dd>dtype + flags + step + offset &middot; 18 bytes</dd>
-          <dt>recipe</dt><dd>SQRT:MAX_ERROR=VN &middot; ,A=&hellip;,B=&hellip;</dd>
           <dt>types</dt><dd>integers 8 to 64-bit &middot; floats 16 to 64-bit</dd>
           <dt>decode</dt><dd>x = (q &middot; step)&#178; &minus; offset, or a copy when the stream holds the reconstruction</dd>
         </dl>
@@ -59,12 +58,12 @@
             <span>Code</span>
             <svg class="arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
           </a>
-          <span class="usage mono">error="SQRT:MAX_ERROR=0.5N"</span>
+          <span class="usage mono">geozl.QuantSqrt(0.5, a=4, b=1)</span>
         </div>
       </div>
 
       <div class="panel">
-        <img class="diagram" src="../assets/svg/codecs/quant-sqrt.svg"
+        <img class="diagram" src="../assets/svg/codecs/quant-sqrt.svg?v=2"
              alt="quant_sqrt holds a bound that grows with the square root of the value. The levels sit further apart the higher the value goes, so the slack at 81 is three times the slack at 9, and the index behind them still steps by one throughout">
       </div>
     </main>

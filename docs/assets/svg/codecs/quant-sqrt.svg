@@ -52,7 +52,7 @@
   ]]></style>
 
   <text x="20" y="16" class="lab">three times the slack at nine times the value</text>
-  <text x="20" y="34" class="fx">SQRT:MAX_ERROR=1N,A=0,B=1 &#8594; |x&#8722;x&#770;| &#8804; &#8730;x</text>
+  <text x="20" y="34" class="fx">QuantSqrt(1, a=0, b=1) &#8594; |x&#8722;x&#770;| &#8804; &#8730;x</text>
 
   <!-- the slack the bound allows, drawn behind the axis at two levels. Nine
        times the value buys three times the width, which is the whole curve. -->
@@ -63,7 +63,7 @@
     <text class="amt" x="272.6" y="91">&#177;9</text>
   </g>
 
-  <!-- the grid. With this recipe the levels land on the perfect squares, so the
+  <!-- the grid. With this bound the levels land on the perfect squares, so the
        gap from one to the next runs 5, 7, 9, 11 and the ticks visibly open out. -->
   <g id="qs-grid">
     <line x1="36" y1="103" x2="336" y2="103" stroke="var(--ink)" stroke-width="1.4"/>

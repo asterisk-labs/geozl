@@ -52,7 +52,7 @@
   ]]></style>
 
           <text x="20" y="16" class="lab">the same slack at 8 and at 8000</text>
-          <text x="20" y="34" class="fx">LOG:MAX_ERROR=1% &#8594; 2^step = 1.0201</text>
+          <text x="20" y="34" class="fx">QuantLog(&quot;1%&quot;) &#8594; 2^step = 1.0201</text>
 
           <!-- rounding interval, half a level either side, drawn behind the axis -->
           <g id="qg-band">

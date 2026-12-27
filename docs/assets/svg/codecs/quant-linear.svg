@@ -49,7 +49,7 @@
   ]]></style>
 
   <text x="20" y="18" class="lab">uniform steps, anchored at zero</text>
-  <text x="20" y="36" class="fx">LINEAR:MAX_ERROR=2 &#8594; step = 2V = 4</text>
+  <text x="20" y="36" class="fx">QuantLinear(2) &#8594; step = 4</text>
 
   <!-- the grid, read twice. x is where a sample sits, q is which step it is,
        and the second row is the one that reaches the stream. -->
