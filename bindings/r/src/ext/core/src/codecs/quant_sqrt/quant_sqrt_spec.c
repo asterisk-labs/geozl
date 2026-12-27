@@ -4,16 +4,11 @@
 #include "quant_sqrt_dtype.h"
 #include "quant_sqrt_half.h"
 
-#include "common/recipe_parse.h"
+#include "common/fail.h"
 
-#include <errno.h>
 #include <float.h>
-#include <locale.h>
 #include <math.h>
-#include <stdarg.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 // Terms a reconstruction picks up when the decoder rebuilds in float rather than
@@ -32,97 +27,24 @@
 // declared bound.
 #define QSQ_INDEX_TERMS 3.0
 
-int quant_sqrt_parse(const char *s, quant_sqrt_spec *out, char *err,
-                     size_t errSize) {
-  memset(out, 0, sizeof(*out));
-
-  if (s == NULL || strncmp(s, "SQRT:", 5) != 0)
-    return geozl_recipe_fail(err, errSize,
-                "quant_sqrt takes \"SQRT:MAX_ERROR=VN\", got \"%s\"",
-                s == NULL ? "" : s);
-
-  const char *cur = s + 5;
-  const char *vb, *ve;
-  int haveError = 0, haveA = 0, haveB = 0;
-
-  for (;;) {
-    if (geozl_recipe_keyed(&cur, "MAX_ERROR", &vb, &ve) == 0) {
-      // Without the N a MAX_ERROR of 0.5 reads as half a count, which is also a
-      // plausible thing to mean and quantizes a hundred times finer.
-      double v;
-      if (haveError || ve == vb || ve[-1] != 'N' || geozl_recipe_number(vb, ve - 1, &v))
-        return geozl_recipe_fail(err, errSize,
-                    "error \"%s\": MAX_ERROR takes one number ending in N, "
-                    "which counts sigmas of noise",
-                    s);
-      if (!(v > 0.0))
-        return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR must be positive", s);
-      out->k = v;
-      haveError = 1;
-    } else if (geozl_recipe_keyed(&cur, "A", &vb, &ve) == 0) {
-      if (haveA || geozl_recipe_number(vb, ve, &out->a))
-        return geozl_recipe_fail(err, errSize, "error \"%s\": A takes one number", s);
-      if (!(out->a >= 0.0))
-        return geozl_recipe_fail(err, errSize,
-                    "error \"%s\": A is a variance at zero signal and cannot be "
-                    "negative",
-                    s);
-      haveA = 1;
-    } else if (geozl_recipe_keyed(&cur, "B", &vb, &ve) == 0) {
-      if (haveB || geozl_recipe_number(vb, ve, &out->b))
-        return geozl_recipe_fail(err, errSize, "error \"%s\": B takes one number", s);
-      if (!(out->b > 0.0))
-        return geozl_recipe_fail(err, errSize,
-                    "error \"%s\": B must be positive; with B at zero the noise "
-                    "does not grow with the signal and this curve is flat",
-                    s);
-      haveB = 1;
-    } else {
-      return geozl_recipe_fail(err, errSize,
-                  "error \"%s\": unknown key, expected MAX_ERROR, A or B", s);
-    }
-    if (*cur == '\0')
-      break;
-    if (*cur != ',' || cur[1] == '\0')
-      return geozl_recipe_fail(err, errSize, "error \"%s\": a key has to follow every comma",
-                  s);
-    ++cur;
-  }
-
-  if (!haveError)
-    return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR is required", s);
-  if (haveA != haveB)
-    return geozl_recipe_fail(err, errSize,
-                "error \"%s\": A and B travel together; give both or neither "
-                "and let the fit find them",
-                s);
-  out->have_ab = (unsigned char)haveA;
-  return 0;
-}
-
-// The curve, wherever it came from.
-static int curve_of(const quant_sqrt_spec *sp, const quant_sqrt_noise *ft,
-                    double *a, double *b) {
-  if (sp->have_ab) {
-    *a = sp->a;
-    *b = sp->b;
-    return 0;
-  }
-  if (ft == NULL || !ft->ok || !(ft->b > 0.0))
-    return 1;
-  *a = ft->a < 0.0 ? 0.0 : ft->a;
-  *b = ft->b;
+int quant_sqrt_spec_refused(const quant_sqrt_spec *sp, char *err,
+                            size_t errSize) {
+  if (!(sp->k > 0.0) || !isfinite(sp->k))
+    return geozl_fail(err, errSize, "max_error must be a positive number");
+  if (!(sp->a >= 0.0) || !isfinite(sp->a))
+    return geozl_fail(err, errSize,
+                      "a is the variance of the noise where the signal is 0, "
+                      "so it cannot be negative");
+  // With b at 0 the noise does not grow with the signal, a flat curve.
+  if (!(sp->b > 0.0) || !isfinite(sp->b))
+    return geozl_fail(err, errSize, "b must be a positive number");
   return 0;
 }
 
 // Signed x. The variance grows with the signal, not with its magnitude, and
 // folding the curve at zero reports a bound the grid was never cut against.
-double quant_sqrt_bound(const quant_sqrt_spec *sp, const quant_sqrt_noise *ft,
-                        double x) {
-  double a, b;
-  if (curve_of(sp, ft, &a, &b) != 0)
-    return 0.0;
-  const double v = a + b * x;
+double quant_sqrt_bound(const quant_sqrt_spec *sp, double x) {
+  const double v = sp->a + sp->b * x;
   return v > 0.0 ? sp->k * sqrt(v) : 0.0;
 }
 
@@ -138,43 +60,34 @@ static double store_charge(double x, double offset) {
 }
 
 int quant_sqrt_resolve(const quant_sqrt_spec *sp, int dtype,
-                       const quant_sqrt_stats *sc, const quant_sqrt_noise *ft,
-                       quant_sqrt_params *out, char *err, size_t errSize) {
+                       const quant_sqrt_stats *sc, quant_sqrt_params *out,
+                       char *err, size_t errSize) {
   memset(out, 0, sizeof(*out));
   if (!QSQ_DTYPE_OK(dtype))
-    return geozl_recipe_fail(err, errSize, "dtype %d is not a type this codec knows", dtype);
-  if (!(sp->k > 0.0))
-    return geozl_recipe_fail(err, errSize, "MAX_ERROR must be positive");
-
-  double a, b;
-  if (curve_of(sp, ft, &a, &b) != 0) {
-    if (ft == NULL)
-      return geozl_recipe_fail(err, errSize,
-                  "this recipe carries no A and B, so it needs a curve from "
-                  "quant_sqrt_fit");
-    return geozl_recipe_fail(err, errSize,
-                "the fit did not hold: %d blocks over %d bins, range %.1fx, "
-                "collinearity %.1f, residual %.3f",
-                ft->blocks, ft->bins, ft->range, ft->colin, ft->resid);
-  }
+    return geozl_fail(err, errSize, "QuantSqrt does not support dtype %d",
+                      dtype);
+  if (quant_sqrt_spec_refused(sp, err, errSize))
+    return 1;
 
   // k*sqrt(a + b*x) is k*sqrt(b) * sqrt(x + a/b), so the whole curve is two
   // numbers and those two are what the header carries.
-  const double c = sp->k * sqrt(b);
-  const double offset = a / b;
+  const double c = sp->k * sqrt(sp->b);
+  const double offset = sp->a / sp->b;
   if (!isfinite(c) || !(c > 0.0) || !isfinite(offset) || !(offset >= 0.0))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g with A=%g and B=%g does not give a curve",
-                sp->k, a, b);
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g with a=%g and b=%g is out of the range of a double",
+        sp->k, sp->a, sp->b);
   out->offset = offset;
 
   // Nothing below -offset has a bound, since the model puts the variance there
   // at or under zero.
   if (sc->lo < -offset)
-    return geozl_recipe_fail(err, errSize,
-                "a shot bound is defined at or above -A/B, which is %g, and "
-                "this raster reaches %g",
-                -offset, sc->lo);
+    return geozl_fail(
+        err, errSize,
+        "QuantSqrt takes samples from -a/b up, which is %g, and this tile "
+        "reaches %g",
+        -offset, sc->lo);
   if (!sc->anyNegative)
     out->flags |= QUANT_SQRT_FLAG_NONNEGATIVE;
 
@@ -189,16 +102,16 @@ int quant_sqrt_resolve(const quant_sqrt_spec *sp, int dtype,
     // land on the same grid or the same value encodes differently in each.
     out->step = 0.5 * c;
     if (!quant_sqrt_params_ok(out, dtype))
-      return geozl_recipe_fail(err, errSize,
-                               "this bound makes the grid step too small");
+      return geozl_fail(err, errSize, "a max_error of %g is too small", sp->k);
 
     // Refuse grids whose index arithmetic cannot resolve every level.
     const double levels = 0.5 / (QSQ_INDEX_TERMS * DBL_EPSILON);
     if (!(u / out->step < levels))
-      return geozl_recipe_fail(err, errSize,
-                  "this bound needs %g levels over this raster, past the %g the "
-                  "arithmetic that finds one resolves",
-                  u / out->step, levels);
+      return geozl_fail(
+          err, errSize,
+          "a max_error of %g needs %g steps on this tile, and at most %g can be "
+          "told apart",
+          sp->k, u / out->step, levels);
 
     // Fall back to reconstructions when the largest index does not fit.
     const double uTop = sqrt(fmax(sc->hi, -offset) + offset);
@@ -238,20 +151,21 @@ int quant_sqrt_resolve(const quant_sqrt_spec *sp, int dtype,
 
   out->step = c - charge - chargeIndex;
   if (!(out->step > 0.0))
-    return geozl_recipe_fail(err, errSize,
-                "this bound is at or below the rounding of the output type "
-                "between %g and %g, where the type resolves %g and the bound "
-                "asks for %g",
-                sc->lo, sc->hi, chargeWide, c);
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g is finer than samples of this type between %g and "
+        "%g can hold",
+        sp->k, sc->lo, sc->hi);
   if (!quant_sqrt_params_ok(out, dtype))
-    return geozl_recipe_fail(err, errSize,
-                             "this bound makes the grid step too small");
+    return geozl_fail(err, errSize, "a max_error of %g is too small", sp->k);
 
   const double q = u / out->step;
   if (!(q < quant_sqrt_stream_max(dtype)))
-    return geozl_recipe_fail(err, errSize,
-                "this bound needs more levels than a %zu-byte index carries",
-                quant_sqrt_width(dtype));
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g needs more steps than a sample of %zu bytes can "
+        "count",
+        sp->k, quant_sqrt_width(dtype));
   return 0;
 }
 
@@ -262,7 +176,7 @@ int quant_sqrt_resolve(const quant_sqrt_spec *sp, int dtype,
       const double x = (double)(RA), y = (double)(RB);                         \
       if (!isfinite(x) || x == y)                                              \
         continue;                                                              \
-      const double v = a + b * x;                                              \
+      const double v = sp->a + sp->b * x;                                      \
       if (!(v > 0.0))                                                          \
         continue;                                                              \
       const double r = fabs(x - y) / (sp->k * sqrt(v));                        \
@@ -272,10 +186,10 @@ int quant_sqrt_resolve(const quant_sqrt_spec *sp, int dtype,
   } while (0)
 
 int quant_sqrt_verify(const void *src, const void *dec,
-                      const quant_sqrt_spec *sp, const quant_sqrt_noise *ft,
-                      int dtype, size_t nbElts, double *worst) {
-  double w = 0.0, a, b;
-  if (!QSQ_DTYPE_OK(dtype) || !(sp->k > 0.0) || curve_of(sp, ft, &a, &b) != 0)
+                      const quant_sqrt_spec *sp, int dtype, size_t nbElts,
+                      double *worst) {
+  double w = 0.0;
+  if (!QSQ_DTYPE_OK(dtype) || quant_sqrt_spec_refused(sp, NULL, 0))
     return 1;
 
   switch ((qsq_dtype)dtype) {

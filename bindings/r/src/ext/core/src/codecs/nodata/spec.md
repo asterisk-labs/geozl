@@ -93,9 +93,10 @@ A NaN sentinel gets the plain form: no quantizer rebuilds a NaN, so no valid
 sample can land on one.
 
 The radius for each quantizer is the largest `|x - S|` its bound allows at `x`:
-`MAX_ERROR` for LINEAR, `p |S| / (1 - p)` for LOG with `p` the relative bound,
-and for SQRT the larger root `t` of `t^2 = k^2 (a + b S + b t)`, or 0 when it
-has no real root.
+`max_error` for `quant_linear`, `p |S| / (1 - p)` for `quant_log` with `p` the
+relative bound, and for `quant_sqrt` the larger root `t` of
+`t^2 = k^2 (a + b S + b t)` with `k` its `max_error`, or 0 when it has no real
+root.
 
 ## Why the bounds hold
 

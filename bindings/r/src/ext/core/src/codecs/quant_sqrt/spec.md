@@ -2,22 +2,16 @@
 
 Lossy numeric codec, CTID `0x72D783`.
 
-`quant_sqrt` follows a signal-dependent noise model:
+`quant_sqrt` follows a signal-dependent noise model. The encoder promises:
 
-    SQRT:MAX_ERROR=KN
-    SQRT:MAX_ERROR=KN,A=a,B=b
+    |x - reconstructed(x)| <= max_error * sqrt(a + b*x)
 
-`MAX_ERROR` is required, must be positive, and must end in `N`. The declared
-bound is:
-
-    |x - reconstructed(x)| <= K * sqrt(a + b*x)
-
-`A` must be nonnegative and `B` positive. They must be supplied together or
-fitted before resolution.
+`max_error` must be positive. `a` must be nonnegative and `b` positive. Supply
+`a` and `b` together, or fit them from the tile.
 
 The stream carries grid indices wherever they fit. A sqrt index is not held down
 by the sample it came from the way a linear one is: `sqrt(x + offset) / step`
-climbs as the bound tightens, so a tight recipe on a narrow integer element can
+climbs as the bound tightens, so a tight bound on a narrow integer element can
 ask for more levels than the element carries. There the reconstruction, which
 always fits, is stored instead, on the same `step = c / 2` grid, so the levels
 and the bound do not change with the choice. Floating-point input always carries
@@ -49,7 +43,7 @@ reconstruction; both are legal.
 
 The model is transformed with:
 
-    c      = K * sqrt(b)
+    c      = max_error * sqrt(b)
     offset = a / b
     reconstructed(q) = (q * step)^2 - offset
 
@@ -92,28 +86,28 @@ rebuilds in binary32, the first term becomes
 
     eps * (max(g(lo), g(hi)) + c) + 8 * 2^-24 * u
 
-A recipe is refused if the remaining step is not positive or the index range
+A grid is refused if the remaining step is not positive or the index range
 does not fit the stream.
 
 The bound is defined only where `a + b*x` is positive. A tile extending below
-`-a/b` is refused. Non-finite samples are outside the guarantee and should be
-handled by the `nodata` codec. For floating-point input the guarantee starts at
-the smallest normal value: a subnormal has neighbours a flat gap apart, and no
-charge against a bound that shrinks with the signal covers that gap. The encoder
-does not decode and verify every sample again; the resolver's construction is
-covered by tests and fuzzers.
+`-a/b` is refused. Non-finite samples are outside the guarantee. A chain keeps
+NaN in a mask before this codec and refuses an infinity that `Nodata` does not
+mark. For floating-point input the guarantee starts at the smallest normal value.
+A subnormal has neighbours a flat gap apart, and no charge against a bound that
+shrinks with the signal covers that gap. The encoder does not decode and verify
+every sample again; the resolver's construction is covered by tests and fuzzers.
 
 ## Fitting the noise model
 
-A recipe without `A` and `B` must be fitted by `geozl_lossy_fit` before
-`geozl_lossy_resolve`. The estimator uses 8 by 8 local blocks and a low
-variance quantile per intensity bin, following Abramova et al. (2016) and the
-Poisson-Gaussian model of Foi et al. (2008).
+A `QuantSqrt` codec without `a` and `b` fits them from each tile. The estimator
+uses 8 by 8 local blocks and a low variance quantile per intensity bin,
+following Abramova et al. (2016) and the Poisson-Gaussian model of Foi et al.
+(2008).
 
-Fit once per product when possible. Fitting each tile changes the grid between
-tiles. Python callers can pool rasters with `geozl.lossy.fit_noise()` and use the
-returned `Noise.recipe()`; the result also reports block count, bin count,
-intensity range, collinearity, and residual diagnostics.
+Fit once per product when possible and give `a` and `b`, because a fit for each
+tile changes the grid between tiles. In Python, `geozl.lossy.fit_noise()` pools
+several rasters and also reports the number of blocks and bins, the intensity
+range, the collinearity and the residual of the fit.
 
 ## Output
 

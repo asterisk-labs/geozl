@@ -229,9 +229,8 @@ int quant_sqrt_accum_solve(const quant_sqrt_accum *acc, quant_sqrt_noise *out,
   out->blocks = (int)(acc->seen > (size_t)INT32_MAX ? INT32_MAX : acc->seen);
   if (acc->n < (size_t)(QSQ_MINBIN * QSQ_MINBLK))
     return fail(err, errSize,
-                "%zu blocks is not enough to fit a curve, a raster needs to be "
-                "at least a few hundred blocks across",
-                acc->n);
+                "%zu blocks of %d by %d samples are too few, it takes %d",
+                acc->n, QSQ_BLK, QSQ_BLK, QSQ_MINBIN * QSQ_MINBLK);
 
   double lo = acc->mu[0], hi = acc->mu[0];
   for (size_t i = 1; i < acc->n; ++i) {
@@ -239,7 +238,7 @@ int quant_sqrt_accum_solve(const quant_sqrt_accum *acc, quant_sqrt_noise *out,
     if (acc->mu[i] > hi) hi = acc->mu[i];
   }
   if (!(hi > lo))
-    return fail(err, errSize, "the raster has no dynamic range to fit against");
+    return fail(err, errSize, "every block has the same mean");
 
   double *buf = (double *)malloc(acc->n * sizeof(double));
   if (buf == NULL)
@@ -277,9 +276,9 @@ int quant_sqrt_accum_solve(const quant_sqrt_accum *acc, quant_sqrt_noise *out,
   out->bins = nk;
   if (nk < QSQ_MINBIN)
     return fail(err, errSize,
-                "only %d intensity bins held enough blocks, the raster does not "
-                "cover enough of its range",
-                nk);
+                "the samples cover too narrow a range, %d bins of intensity have "
+                "enough blocks and it takes %d",
+                nk, QSQ_MINBIN);
 
   double Sw = 0, Sx = 0, Sy = 0, Sxx = 0, Sxy = 0;
   for (int k = 0; k < nk; ++k) {

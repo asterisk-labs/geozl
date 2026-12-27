@@ -1,6 +1,7 @@
 #ifndef GEOZL_H
 #define GEOZL_H
 
+#include "geozl/chain.h"
 #include "geozl/coeffs.h"
 #include "geozl/ctids.h"
 #include "geozl/dtype.h"
@@ -73,8 +74,8 @@ GEOZL_API ZL_NodeID geozl_node_wp_static(ZL_Compressor *c, uint32_t width,
                                          uint32_t planes);
 GEOZL_API ZL_NodeID geozl_node_deinterleave(ZL_Compressor *c);
 GEOZL_API ZL_NodeID geozl_node_pfor(ZL_Compressor *c);
-// Build a quantizer node from resolved parameters, the fields a frame header
-// carries. geozl_node_quant resolves them from a recipe.
+// Build a quantizer node from the parameters stored in a frame header.
+// geozl_node_quant finds those parameters from a bound and a tile.
 // Returns ZL_NODE_ILLEGAL when c or params is NULL, dtype is not a
 // geozl_dtype code, or params fail the check the codec's decoder applies.
 GEOZL_API ZL_NodeID geozl_node_quant_linear(ZL_Compressor *c,
@@ -104,26 +105,23 @@ GEOZL_API ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width,
                                        const wavelet_group *groups,
                                        size_t numGroups);
 
-// Build a quantizer node from an error recipe, as geozl_2d_graph_open_c does.
-// error takes the LINEAR, LOG and SQRT recipes geozl_2d_compress_c lists. src
-// holds numElts samples of dtype and fixes the grid. A SQRT recipe without A
-// and B fits them from src read as rows of width samples, and width is unused
-// otherwise. nodataMode and nodataBits are as in geozl_2d_compress_c, and a
-// VALUE sentinel stays out of the fit and the grid. The node does not fill
-// holes; put geozl_node_nodata in front of it. The node does not check later
-// tiles against src, so compress only tiles inside its domain, with
-// ZL_CParam_contentChecksum disabled because the decoded samples differ from
-// the input. Returns ZL_NODE_ILLEGAL on failure, including a lossless recipe,
-// with details in errCtx.
-GEOZL_API ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error,
+// Build the node of a quantizer, GEOZL_CODEC_QUANT_LINEAR to
+// GEOZL_CODEC_QUANT_SQRT, with the grid that geozl_2d_compress_c would cut for
+// the numElts samples of dtype in src. QUANT_SQRT without a and b fits them to
+// src read as rows of width samples, and the others do not use width. In VALUE
+// mode the samples with nodataBits stay out of the fit and the grid.
+// The node does not fill holes, so put geozl_node_nodata in front of it, also
+// for NaN. It does not check later tiles against src. Disable
+// ZL_CParam_contentChecksum, because the decoded samples differ from the input.
+// Returns ZL_NODE_ILLEGAL on failure, with details in errCtx.
+GEOZL_API ZL_NodeID geozl_node_quant(ZL_Compressor *c, const geozl_codec *quant,
                                      uint32_t width, int dtype, int nodataMode,
                                      uint64_t nodataBits, const void *src,
                                      size_t numElts, char *errCtx,
                                      size_t errCtxSize);
 
 // Missing-data handling. NAN applies to floating-point data; VALUE uses the
-// caller-provided sentinel bits. The geozl_2d_* calls refuse NAN with an
-// integer dtype and VALUE with a dtype whose width is not eltWidth.
+// caller-provided sentinel bits.
 typedef enum {
   GEOZL_NODATA_NONE = 0,
   GEOZL_NODATA_NAN = 1,
@@ -139,63 +137,30 @@ GEOZL_API ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
                                       uint64_t valueBits, int dtype,
                                       double radius);
 
-// Compress a raster with a graph recipe such as
-// "planar>zigzag>transpose>entropy". error accepts:
+// Compress a tile with a chain of codecs (geozl/chain.h). For example,
 //
-//   NULL or ""                 lossless
-//   "LINEAR:MAX_ERROR=V"       |x - x^| <= V
-//   "LOG:MAX_ERROR=P%"         |x - x^| <= (P/100) * |x|
-//   "SQRT:MAX_ERROR=VN"        |x - x^| <= V * sqrt(a + b*x)
-//   "WAVELET:RMSE=V"           root mean square of x - x^ <= V in every tile
+//   const geozl_codec chain[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+//                                {.kind = GEOZL_CODEC_ZIGZAG},
+//                                {.kind = GEOZL_CODEC_PFOR}};
+//   const size_t shape[] = {rows, columns};
+//   geozl_2d_compress_c(chain, 3, GEOZL_DT_U16, shape, 2, tile, ...);
 //
-// WAVELET goes with the methods "ec-l1c", "ec-l2a", "ec-landsat-l1" and
-// "ec-landsat-l2", and they take no other error. src is then a uint16 raster
-// with one plane for each band of the product.
+// predicts each row from the one above. src holds the ndim axes of shape in C
+// order, the last one contiguous, aligned to the samples. It may be NULL only
+// for an empty tile. One chain serves tiles of different shapes, because each
+// call takes the geometry, the grid of a quantizer and the holes from its tile.
+// Under a quantizer NaN goes in a mask and comes back as NaN, and an infinity
+// that NODATA does not mark is refused.
 //
-// A SQRT recipe without A and B fits src. Supply both values to reuse one grid
-// across tiles. nodataBits contains the sentinel's low eltWidth bytes and is
-// read only for GEOZL_NODATA_VALUE. src must be aligned to eltWidth and may be
-// NULL only when numElts is 0. Returns 0 on success; otherwise a ZL_ErrorCode
-// with a one-line message in errCtx and *outSize set to 0.
-GEOZL_API int geozl_2d_compress_c(const char *method, uint32_t width,
-                                  uint32_t planes,
-                                  const char *error, int dtype, int nodataMode,
-                                  uint64_t nodataBits, const void *src,
-                                  size_t numElts, size_t eltWidth, void *dst,
+// coeffs is a blob from geozl_coeffs_pack for the frame header, or NULL with a
+// size of 0. Returns 0 on success; otherwise a ZL_ErrorCode with a one-line
+// message in errCtx and *outSize set to 0.
+GEOZL_API int geozl_2d_compress_c(const geozl_codec *chain, size_t length,
+                                  int dtype, const size_t *shape, size_t ndim,
+                                  const void *src, const void *coeffs,
+                                  size_t coeffsSize, void *dst,
                                   size_t dstCapacity, size_t *outSize,
                                   char *errCtx, size_t errCtxSize);
-
-// Reusable graph for tiles with the same configuration. src fixes the lossy
-// grid, and a later tile the grid cannot hold to its bound is refused before
-// compression. That is a negative sample when src had none, a floating-point
-// sample whose magnitude exceeds src's largest magnitude under LINEAR, or a
-// value outside src's range under SQRT. Integer LINEAR and every LOG grid span
-// the whole dtype, and WAVELET takes nothing from src. A graph serves one call
-// at a time; distinct graphs are independent.
-typedef struct geozl_2d_graph_s geozl_2d_graph;
-
-// *out is NULL after a failure. src must be aligned to eltWidth and may be NULL
-// only when numElts is 0.
-GEOZL_API int geozl_2d_graph_open_c(geozl_2d_graph **out, const char *method,
-                                    uint32_t width, uint32_t planes,
-                                    const char *error,
-                                    int dtype, int nodataMode,
-                                    uint64_t nodataBits, const void *src,
-                                    size_t numElts, size_t eltWidth,
-                                    char *errCtx, size_t errCtxSize);
-
-// Compress one tile with an open graph. The element width comes from the graph.
-// A declared nodata value is excluded from the lossy domain check. A predictor
-// that reads rows refuses a tile longer than one row that is not whole rows of
-// the graph's width. src must be aligned to the element width and may be NULL
-// only when numElts is 0, and *outSize is 0 after a failure.
-GEOZL_API int geozl_2d_compress_graph_c(geozl_2d_graph *g, const void *src,
-                                        size_t numElts, void *dst,
-                                        size_t dstCapacity, size_t *outSize,
-                                        char *errCtx, size_t errCtxSize);
-
-// Free a graph. Accepts NULL.
-GEOZL_API void geozl_2d_graph_close_c(geozl_2d_graph *g);
 
 // Write the decompressed byte size to outSize and return 0, so an empty frame
 // reports a size of 0. An unreadable frame returns a ZL_ErrorCode and sets
@@ -223,26 +188,16 @@ GEOZL_API int geozl_2d_decompress_c(const void *frame, size_t frameSize,
                                     size_t *outSize, int verify, char *errCtx,
                                     size_t errCtxSize);
 
-// Benchmark one graph for reps round trips. checksum controls frame checksums;
-// verify controls verification during decode. src must be aligned to eltWidth
-// and may be NULL only when numElts is 0. Returns the first error.
-GEOZL_API int geozl_2d_bench_c(const char *method, uint32_t width,
-                               uint32_t planes,
-                               const char *error, int dtype, int nodataMode,
-                               uint64_t nodataBits, const void *src,
-                               size_t numElts, size_t eltWidth, size_t reps,
-                               int checksum, int verify, size_t *compSize,
-                               double *encSec, double *decSec, char *errCtx,
-                               size_t errCtxSize);
-
-// Compress one tile and attach a blob produced by geozl_coeffs_pack. Passing
-// NULL and zero writes an unannotated frame. Coefficients apply to one call and
-// do not become part of the graph. Otherwise as geozl_2d_compress_graph_c.
-GEOZL_API int geozl_2d_compress_coeffs_c(geozl_2d_graph *g, const void *src,
-                                         size_t numElts, const void *coeffs,
-                                         size_t coeffsSize, void *dst,
-                                         size_t dstCapacity, size_t *outSize,
-                                         char *errCtx, size_t errCtxSize);
+// Time reps round trips of a tile and return the best of each, in seconds, with
+// the frame size in compSize. The arguments of the tile are as in
+// geozl_2d_compress_c, and encoding includes building the graph. checksum
+// controls frame checksums; verify controls verification during decode. Returns
+// the first error.
+GEOZL_API int geozl_2d_bench_c(const geozl_codec *chain, size_t length,
+                               int dtype, const size_t *shape, size_t ndim,
+                               const void *src, size_t reps, int checksum,
+                               int verify, size_t *compSize, double *encSec,
+                               double *decSec, char *errCtx, size_t errCtxSize);
 
 // Copy a frame's coefficient blob without decompressing the payload. Return 0
 // on success, -1 when absent, or a positive ZL_ErrorCode on failure. A frame
@@ -251,17 +206,6 @@ GEOZL_API int geozl_2d_compress_coeffs_c(geozl_2d_graph *g, const void *src,
 GEOZL_API int geozl_2d_frame_coeffs_c(const void *frame, size_t frameSize,
                                       void *dst, size_t dstCapacity,
                                       size_t *outSize);
-
-// A slot of this many bytes holds any recipe name geozl_2d_grid_c writes.
-#define GEOZL_2D_NAME_MAX 48
-
-// Expand a profiler prior into recipe names, one per stride-byte slot. prior is
-// a predictor name, "none" or "id" for the no-predictor path, or NULL or "" for
-// every predictor. Returns -1 for an unknown prior, or for a stride below
-// GEOZL_2D_NAME_MAX or NULL names when maxNames is nonzero, and otherwise
-// writes the number of names to outCount.
-GEOZL_API int geozl_2d_grid_c(const char *prior, size_t eltWidth, char *names,
-                              size_t stride, size_t maxNames, size_t *outCount);
 
 #if defined(__cplusplus)
 }

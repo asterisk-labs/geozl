@@ -4,57 +4,16 @@
 #include "quant_log_half.h"
 #include "quant_log_math.h"
 
-#include "common/recipe_parse.h"
+#include "common/fail.h"
 
-#include <errno.h>
-#include <locale.h>
 #include <math.h>
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-int quant_log_parse(const char *s, quant_log_spec *out, char *err,
-                    size_t errSize) {
-  memset(out, 0, sizeof(*out));
-
-  if (s == NULL || strncmp(s, "LOG:", 4) != 0)
-    return geozl_recipe_fail(err, errSize, "quant_log takes \"LOG:MAX_ERROR=V%%\", got \"%s\"",
-                s == NULL ? "" : s);
-
-  const char *cur = s + 4;
-  const char *vb, *ve;
-  int haveError = 0;
-
-  for (;;) {
-    if (geozl_recipe_keyed(&cur, "MAX_ERROR", &vb, &ve) == 0) {
-      // The per cent sign is required, or MAX_ERROR=1 reads as a bound of one and
-      // the caller almost certainly meant a hundredth of that.
-      double v;
-      if (haveError || ve == vb || ve[-1] != '%' || geozl_recipe_number(vb, ve - 1, &v))
-        return geozl_recipe_fail(err, errSize,
-                    "error \"%s\": MAX_ERROR takes one number ending in %%", s);
-      if (!(v > 0.0))
-        return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR must be positive", s);
-      if (!(v < 100.0))
-        return geozl_recipe_fail(err, errSize,
-                    "error \"%s\": a MAX_ERROR of %g%% is the value itself", s,
-                    v);
-      out->rel_err = v / 100.0;
-      haveError = 1;
-    } else {
-      return geozl_recipe_fail(err, errSize,
-                  "error \"%s\": unknown key, expected MAX_ERROR", s);
-    }
-    if (*cur == '\0')
-      break;
-    if (*cur != ',' || cur[1] == '\0')
-      return geozl_recipe_fail(err, errSize, "error \"%s\": a key has to follow every comma",
-                  s);
-    ++cur;
-  }
-  if (!haveError)
-    return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR is required", s);
+int quant_log_spec_refused(const quant_log_spec *sp, char *err,
+                           size_t errSize) {
+  if (!(sp->rel_err > 0.0 && sp->rel_err < 1.0))
+    return geozl_fail(err, errSize,
+                      "max_error must be above 0%% and below 100%%");
   return 0;
 }
 
@@ -63,9 +22,10 @@ int quant_log_resolve(const quant_log_spec *sp, int dtype,
                       char *err, size_t errSize) {
   memset(out, 0, sizeof(*out));
   if (!QLOG_DTYPE_OK(dtype))
-    return geozl_recipe_fail(err, errSize, "dtype %d is not a type this codec knows", dtype);
+    return geozl_fail(err, errSize, "QuantLog does not support dtype %d",
+                      dtype);
   if (!(sp->rel_err > 0.0))
-    return geozl_recipe_fail(err, errSize, "MAX_ERROR must be positive");
+    return geozl_fail(err, errSize, "max_error must be positive");
 
   const double b = sp->rel_err;
   // Integer streams hold the rounded reconstruction.
@@ -90,10 +50,9 @@ int quant_log_resolve(const quant_log_spec *sp, int dtype,
         (log1p(r - 1.0) - log1p(slack * QLOG_LN2)) * QLOG_LOG2E - slack;
     if (!(half > 0.0) ||
         !(quant_log_value_span(dtype) / (2.0 * half) < GEOZL_F64_EXACT_INT))
-      return geozl_recipe_fail(err, errSize,
-                  "a MAX_ERROR of %g%% is too tight for a whole-number "
-                  "reconstruction",
-                  b * 100.0);
+      return geozl_fail(err, errSize,
+                        "a max_error of %g%% is too fine for whole numbers",
+                        b * 100.0);
     out->step = 2.0 * half;
     return 0;
   }
@@ -103,19 +62,21 @@ int quant_log_resolve(const quant_log_spec *sp, int dtype,
   const double half =
       (log1p(b) - log1p(eps) - log1p(slack * QLOG_LN2)) * QLOG_LOG2E - slack;
   if (!(half > 0.0))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g%% is at or below what this type rebuilds to, "
-                "which bottoms out near %g%%",
-                b * 100.0, (eps + slack * QLOG_LN2) * 100.0);
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g%% is finer than samples of this type can hold, "
+        "which is about %g%%",
+        b * 100.0, (eps + slack * QLOG_LN2) * 100.0);
   out->step = 2.0 * half;
 
   // The whole type has to fit, since the grid never reads the tile and so cannot
   // be cut down to the range that happens to be present.
   if (quant_log_index_top(out->step, dtype) >= quant_log_stream_max(dtype))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g%% needs more levels than a %zu-byte index "
-                "carries",
-                b * 100.0, quant_log_width(dtype));
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g%% needs more steps than a sample of %zu bytes can "
+        "count",
+        b * 100.0, quant_log_width(dtype));
   return 0;
 }
 

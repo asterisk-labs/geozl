@@ -44,7 +44,7 @@ ZL_Report EI_geozl_quant_log(ZL_Encoder *eictx, const ZL_Input *in) {
 
   // The resolver refused anything the grid cannot serve, so a failure here is
   // parameters this codec's own kernels reject, which is a bug rather than a
-  // recipe the caller has to loosen.
+  // bound the caller has to loosen.
   if (quant_log_encode(ZL_Output_ptr(out), ZL_Input_ptr(in), &p, dtype,
                        nbElts) != 0)
     ZL_ERR(GENERIC, "quant_log refused parameters its builder accepted");

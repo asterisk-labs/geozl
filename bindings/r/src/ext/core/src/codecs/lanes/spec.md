@@ -4,8 +4,8 @@ Lossless codec, CTID `0x72D713`. It splits each numeric element into
 little-endian byte lanes and codes every lane independently with PivCo Huffman
 or byte PFOR. It does not apply a predictor or Zigzag mapping.
 
-`geozl.graph(tile, "lanes")` writes this codec for one-, two-, four- and
-eight-byte elements.
+A chain that ends in `Lanes()` writes this codec for one-, two-, four- and
+eight-byte elements, unless `Planar(), Zigzag()` go before it.
 
 The codec has two outputs: the PivCo weights as one-byte numeric data and the
 lane payloads as serial data. Its header contains:

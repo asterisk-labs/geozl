@@ -10,7 +10,7 @@
 // Avoid retaining contexts grown by large tiles.
 #define LARGEST_TILE ((size_t)16 << 20)
 
-// Decoding a small tile can need large intermediate streams. The recipes use
+// Decoding a small tile can need large intermediate streams. The codecs use
 // about 80 MiB at LARGEST_TILE.
 #define LARGEST_CONTEXT ((size_t)128 << 20)
 

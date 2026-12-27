@@ -44,24 +44,24 @@ machines give the same pixels. The encoder runs the same code in two places.
 decoded as soon as it is written, because the next group is predicted from the
 pixels that the decoder will have and not from the original ones.
 
-[`products.c`](../../api/products.c) has the groups of four products. A graph
-with the name of one takes the error as `WAVELET:RMSE=20`. The bands that see
-the ground take all of it, the cirrus and thermal ones a part.
+[`products.c`](../../api/products.c) has the groups of four products, for the
+codecs `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` of a chain. The bands
+that see the ground take all of their `rmse`, the cirrus and thermal ones a part.
 
 | Product | Group | Predicted by | Error |
 | --- | --- | --- | --- |
-| Sentinel-2, `ec-l1c` and `ec-l2a` | B02 B03 B04 B08, 10 m | nothing | 1 |
+| Sentinel-2, `EcL1C` and `EcL2A` | B02 B03 B04 B08, 10 m | nothing | 1 |
 | | B05 B06 B07 B8A B11 B12, 20 m | the four of 10 m | 1 |
 | | B01 B09, 60 m | the ten above | 1 |
-| | B10, 60 m, only in `ec-l1c` | nothing | 0.2 |
-| Landsat Level-1, `ec-landsat-l1` | B8, 15 m | nothing | 1 |
+| | B10, 60 m, only in `EcL1C` | nothing | 0.2 |
+| Landsat Level-1, `EcLandsatL1` | B8, 15 m | nothing | 1 |
 | | B1 to B7, 30 m | B8 | 1 |
 | | B9 | nothing | 0.2 |
 | | B10 B11 | nothing | 0.78 |
-| Landsat Level-2, `ec-landsat-l2` | SR_B1 to SR_B7 | nothing | 1 |
+| Landsat Level-2, `EcLandsatL2` | SR_B1 to SR_B7 | nothing | 1 |
 | | ST_B10 | nothing | 0.806 |
 
-Another product is one more row of that file. Look for `ec-l1c` to find the tests
+Another product is one more row of that file. Look for `EcL1C` to find the tests
 and the pages that name the products.
 
 ## The way of a tile

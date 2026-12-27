@@ -150,13 +150,14 @@ string(REPLACE _binding.c _kernel.c GEOZL_KERNELS "${GEOZL_BINDINGS}")
 list(APPEND GEOZL_BINDINGS src/codecs/lanes/pivco_lanes.c)
 # The rest of the kernels library, which the glob above cannot find because none
 # of it is a codec. It is here so a Python caller reaches it without OpenZL: the
-# coefficient blob's serializer, the wp_static trainer, the recipe parsers that
-# turn an error string into a bound, the noise fit the sqrt quantizer needs, and
-# the report of which vector paths this build carries.
+# rules of a chain, the coefficient blob's serializer, the wp_static trainer, the
+# grids that the quantizers cut, the noise fit the sqrt quantizer needs, and the
+# report of which vector paths this build carries.
 list(APPEND GEOZL_KERNELS
+    src/api/chain.c
     src/api/coeffs.c
+    src/api/quant.c
     src/codecs/wp_static/train_wp_static.c
-    src/api/lossy_recipe.c
     src/codecs/quant_linear/quant_linear_spec.c
     src/codecs/quant_log/quant_log_spec.c
     src/codecs/quant_sqrt/quant_sqrt_spec.c
@@ -214,6 +215,7 @@ if(GEOZL_BUILD_FULL)
         ${GEOZL_BINDINGS}
         ${GEOZL_KERNELS}
         src/api/2d.c
+        src/api/chain_graph.c
         src/api/dctx_pool.c
         src/api/products.c
         src/api/encoder_registry.c
@@ -375,23 +377,27 @@ if(GEOZL_BUILD_FULL)
                           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/geozl DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-    # libFuzzer harness over the decode path. Needs clang, and GEOZL_SANITIZE=ON
+    # libFuzzer harnesses over whole frames. Need clang, and GEOZL_SANITIZE=ON
     # so ASan and UBSan see the decoders. The instrumentation itself is set
     # globally above, this only pulls in libFuzzer's main.
     if(GEOZL_BUILD_FUZZERS)
-        foreach(fz decode binding)
+        foreach(fz decode binding roundtrip)
             add_executable(geozl_${fz}_fuzzer
                 ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/${fz}_fuzzer.c)
             target_link_libraries(geozl_${fz}_fuzzer PRIVATE geozl)
-            target_compile_options(geozl_${fz}_fuzzer PRIVATE ${GEOZL_WARN})
+            # roundtrip asserts bounds, so its arithmetic is the library's.
+            target_compile_options(geozl_${fz}_fuzzer PRIVATE ${GEOZL_WARN} ${GEOZL_FP})
             target_link_options(geozl_${fz}_fuzzer PRIVATE -fsanitize=fuzzer)
+            if(GEOZL_LIBM)
+                target_link_libraries(geozl_${fz}_fuzzer PRIVATE ${GEOZL_LIBM})
+            endif()
         endforeach()
 
         # A mutator hardly ever produces a frame that still parses, so the
         # decode fuzzer spends its budget in the OpenZL frame reader and rarely
         # reaches a quantizer at all. These drive the codecs directly and assert
         # the bound on the way back out. Kernels only, no OpenZL.
-        foreach(fz roundtrip lossy_recipe quant_linear quant_log quant_sqrt pfor coeffs)
+        foreach(fz quant_linear quant_log quant_sqrt pfor coeffs)
             add_executable(geozl_${fz}_fuzzer
                 ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/${fz}_fuzzer.c
                 ${GEOZL_KERNELS})

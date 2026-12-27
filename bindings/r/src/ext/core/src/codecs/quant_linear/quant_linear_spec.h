@@ -5,11 +5,11 @@
 
 #include <stddef.h>
 
-// Parse "LINEAR:MAX_ERROR=V".
-int quant_linear_parse(const char *s, quant_linear_spec *out, char *err,
-                       size_t errSize);
+// Nonzero, with a message in err, unless max_error is positive and finite.
+int quant_linear_spec_refused(const quant_linear_spec *sp, char *err,
+                              size_t errSize);
 
-// Resolve a parsed recipe using statistics from quant_linear_scan.
+// Resolve a bound using statistics from quant_linear_scan.
 int quant_linear_resolve(const quant_linear_spec *sp, int dtype,
                          const quant_linear_stats *sc, quant_linear_params *out,
                          char *err, size_t errSize);
