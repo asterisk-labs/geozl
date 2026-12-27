@@ -51,7 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carry fewer tables. The R package again turns OpenZL aborts into R errors
   and sends logs to the R console.
 - The C sources are in `core/src/api`, `codecs`, `runtime` and `common`, and
-  a codec that a GPU can decode keeps its kernels in its own folder. The API
+  a codec that a GPU can decode keeps its kernels in its own folder and
+  describes them there, so adding one no longer changes the decoder.
+  `planar_zigzag_pfor` and `planar_zigzag_lanes` each have their own folder and
+  GPU program and include code from `pfor` and `lanes`, respectively. The API
   and the frames do not change.
 
 ### Fixed

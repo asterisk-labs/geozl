@@ -2,10 +2,11 @@
 
 A codec lives in a folder under `core/src/codecs/`, shaped like a standard codec
 in OpenZL's own `codecs/`, so it copies out whole if it ever graduates upstream.
-Two codecs that share most of their code share the folder too, as `pfor` and
-`planar_zigzag_pfor` do. The names are load bearing, `core/CMakeLists.txt` globs
-for `encode_*_binding.c` and `decode_*_binding.c` in every folder there and finds
-each kernel by the name of its binding.
+Each codec has a folder of its own, even when it shares most of its code with
+another. `planar_zigzag_pfor` includes what it needs from the folder of `pfor`.
+The names are load bearing, `core/CMakeLists.txt` globs for `encode_*_binding.c`
+and `decode_*_binding.c` in every folder there and finds each kernel by the name
+of its binding.
 
 ## The CTid
 
@@ -70,8 +71,7 @@ in, so the shared macro does not describe them.
 
 **`spec.md`.** The decoder contract. What a reader has to know to invert the
 codec without seeing the encoder, so inputs, header layout, the widths accepted,
-and for a near lossless codec the error bound. In a folder that two codecs share
-it is `spec_<codec>.md`. A simple codec settles into
+and for a near lossless codec the error bound. A simple codec settles into
 `## Inputs`, `## Codec header`, `## Decoding` and `## Output`, which the
 predictors all use. The quantizers are longer and organised around what they
 refuse and where the bound ends, since that is what a reader of those needs.
@@ -99,11 +99,32 @@ Then three edits, and one non-edit.
    line in the `GEOZL_KERNELS` list below the glob, where the wp_static trainer,
    the spec parsers, the sqrt noise fit and `common/simd.c` already sit.
 
-A codec that a GPU can decode has one more folder inside its own, `gpu/`, with
-its Slang program and the C code that captures a frame, plans the work and
-launches it. CMake compiles whatever C it finds there. The program also has to be
-listed in `MODULES`, in `tools/build_gpu_modules.py`, and
-`core/src/api/gpu_decode.c` has to learn how to route its frames.
+A codec that a GPU can decode has one more folder inside its own, `gpu/`. For
+`foo` it holds `foo.slang`, the program that does the decoding, and
+`foo_codec.c`, which tells the GPU decoder how to use it. That C file defines
+`geozl_foo_gpu_codec`, a struct whose fields are explained in
+`core/src/runtime/codec.h`, and `core/src/codecs/pfor/gpu/pfor_codec.c` is a good
+one to start from. CMake compiles whatever C it finds in the folder.
+
+The program includes `runtime/slang/payload.slang` first and
+`runtime/slang/samples.slang` second, which put the compressed payload at
+binding 0, the output samples at 1 and the same output as bytes at 2. On the C
+side, `geozl_gpu_job_buffers` in `core/src/runtime/codec.h` fills these buffers,
+`GEOZL_GPU_OWN_BUFFERS` marks the first codec buffer, and
+`geozl_gpu_dispatch_add` appends a dispatch. Code from another codec is
+included from its folder and never copied.
+
+Three lists then need one entry each. `GEOZL_GPU_CODECS` in
+`core/src/api/codec_list.h` takes `X(foo)`. `MODULES` in
+`tools/build_gpu_modules.py` takes the program with its entry points and
+element widths, and `LAYOUTS` in `tools/check_slang_layout.py` takes its buffer
+names in the order the Slang file declares them. After that, the modules need
+rebuilding as `core/README.md` explains. `core/src/api/gpu_decode.c` does not
+change.
+
+The tests on real cards start from `.github/workflows/gpu.yml` when a push to
+`main` touches one of its paths, so `core/src/codecs/foo/**` goes there too,
+next to the others.
 
 ## The Python side
 
@@ -181,6 +202,9 @@ preconditions.
       row in `fuzz/binding_fuzzer.c`
 - [ ] node builder in `encoder_registry.c` and declared in `geozl.h`
 - [ ] `core/CMakeLists.txt` only if the codec has a source outside the convention
+- [ ] if GPU decoded, `gpu/foo.slang`, `gpu/foo_codec.c`, `GEOZL_GPU_CODECS`,
+      `MODULES`, `LAYOUTS` and a push path in `.github/workflows/gpu.yml`, then
+      rebuild the modules
 - [ ] `spec.md`, enough for a reader to invert the codec without the encoder
 - [ ] if exposed, the `_CDEF` block, the module, and the `__init__.py` exports
       including `_DECODERS`

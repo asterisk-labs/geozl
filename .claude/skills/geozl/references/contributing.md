@@ -26,12 +26,12 @@ core/
     lossy_recipe.c      recipe parse, SQRT fit, resolve, domain check
     encoder_registry.c  geozl_node_* builders
     decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
-    codec_list.h        GEOZL_CODECS, the active codecs and their lossy flag
+    codec_list.h        GEOZL_CODECS, active codecs and lossy flags; GEOZL_GPU_CODECS, GPU folders
     gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
-                        (pfor/ and lanes/ also hold planar_zigzag_pfor and planar_zigzag_lanes)
-    gpu/                Slang kernels and the C that launches them, today in pfor/ and lanes/
-  src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it
+    gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes and planar_zigzag_lanes
+                        <codec>_codec.c describes the kernels to the decoder
+  src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it; codec.h declares GeozlGpuCodec
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
   CMakeLists.txt        codec discovery by file name
@@ -135,9 +135,10 @@ only proves the function agrees with itself.
 ## 4. Adding a codec
 
 A codec is a self-contained folder `core/src/codecs/<name>/`, shaped like an OpenZL codec
-so it could move upstream. `pfor` and `lanes` share theirs with their `planar_zigzag_`
-versions. File names are load bearing: CMake globs `encode_*_binding.c` and
-`decode_*_binding.c` in every folder and derives the kernels.
+so it could move upstream. A codec may include code from a simpler codec's folder,
+but each has its own folder. File names are load bearing: CMake globs
+`encode_*_binding.c` and `decode_*_binding.c` in every folder and derives the
+kernels.
 
 Checklist (from `docs/adding-a-codec.md`):
 
@@ -163,7 +164,12 @@ Checklist (from `docs/adding-a-codec.md`):
 - [ ] `core/CMakeLists.txt` only for sources outside the naming convention (in the
       `GEOZL_KERNELS` list, next to the `wp_static` trainer, spec parsers, SQRT fit and
       `common/simd.c`).
-- [ ] `spec.md` (`spec_<codec>.md` in a shared folder): enough for a reader to invert the
+- [ ] For GPU decoding, add `gpu/<name>.slang` and `gpu/<name>_codec.c`, and
+      entries in `GEOZL_GPU_CODECS`, `MODULES` and `LAYOUTS`. Include
+      `payload.slang` first and `samples.slang` second in the program, add
+      `core/src/codecs/<name>/**` to the paths in `.github/workflows/gpu.yml`,
+      and rebuild every module target.
+- [ ] `spec.md`: enough for a reader to invert the
       codec without the encoder
       (`## Inputs`, `## Codec header`, `## Decoding`, `## Output` for simple codecs).
 - [ ] Codec header: the only channel from encoder to decoder. Write it with

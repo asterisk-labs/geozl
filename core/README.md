@@ -12,15 +12,17 @@ and each one uses only the ones below it in this table.
 | `src/common/` | Small helpers such as SIMD dispatch, endian loads and prefix scans |
 
 A codec keeps its files in its own folder. When a GPU can decode it, that folder
-has a `gpu/` folder inside, with the Slang kernels and the C code that plans the
-work and launches it. That is the only sign of a GPU codec, and today
-`codecs/pfor/` and `codecs/lanes/` have it.
+has a `gpu/` folder inside, with the Slang kernels and the C code that plans
+their work. `src/api/codec_list.h` names those folders, and in each one a struct
+declared in `src/runtime/codec.h` tells the decoder how to use the kernels.
+`pfor`, `planar_zigzag_pfor`, `lanes` and `planar_zigzag_lanes` have a `gpu/`
+folder.
 
-Each of these two holds a pair of codecs that share code, `pfor` with
-`planar_zigzag_pfor` and `lanes` with `planar_zigzag_lanes`, so their specs are
-called `spec_<codec>.md` rather than `spec.md`. The `lanes` pair is also the only
-one that borrows from other codecs, because it packs some lanes with PFOR and
-undoes the prediction with the kernel of `planar`.
+A codec that builds on a simpler one includes the code from that folder instead
+of copying it. `lanes` packs some of its lanes with the PFOR kernels in
+`codecs/pfor/`, and `planar_zigzag_pfor` decodes the same PFOR blocks.
+`planar_zigzag_lanes` uses the lane code in `codecs/lanes/` and the kernel in
+`codecs/planar/`.
 
 The library embeds the compiled kernels of `modules/`, so you need no Slang to
 build it or to use it. The rest of this page follows a batch through the GPU
