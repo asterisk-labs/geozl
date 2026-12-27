@@ -2,7 +2,6 @@
 #include "codecs/nodata/encode_nodata_kernel.h"
 #include "codecs/planar/encode_planar_kernel.h"
 
-#include "api/lossy_recipe.h"
 #include "common/half.h"
 #include "geozl/dtype.h"
 
@@ -578,7 +577,7 @@ static void test_restore_guarded_refuses_forged_masks(void) {
   CHECK(nodata_restore_guarded(out, vals, m, 1, 3, 0, r) != 0);
 }
 
-// Guarded encoding remains bit-exact without a lossy stage.
+// Guarded encoding remains bit-exact without a quantizer.
 static void test_guarded_round_trip_every_dtype(void) {
   static uint64_t tile[512], vals[512], out[512];
   static uint8_t m[512];
@@ -711,67 +710,6 @@ static void test_restore_guarded_fixes_only_collisions(void) {
   CHECK(memcmp(vals, out, sizeof out) == 0);
 }
 
-// Compare each recipe radius directly with its mathematical bound.
-static double bound_at(const geozl_lossy_recipe *r, double x) {
-  switch (r->family) {
-  case GEOZL_LOSSY_LINEAR:
-    return r->as.linear.max_error;
-  case GEOZL_LOSSY_LOG:
-    return r->as.log.rel_err * fabs(x);
-  case GEOZL_LOSSY_SQRT: {
-    const double v = r->as.sqrt.a + r->as.sqrt.b * x;
-    return v >= 0.0 ? r->as.sqrt.k * sqrt(v) : -1.0; // outside the domain
-  }
-  default:
-    return 0.0;
-  }
-}
-
-static void test_guard_radius_reaches_the_bound(void) {
-  static const char *recipes[] = {
-      "LINEAR:MAX_ERROR=0.5", "LINEAR:MAX_ERROR=3", "LINEAR:MAX_ERROR=100",
-      "LOG:MAX_ERROR=1%",     "LOG:MAX_ERROR=5%",   "LOG:MAX_ERROR=40%",
-      "SQRT:MAX_ERROR=1N,A=1,B=1", "SQRT:MAX_ERROR=2N,A=11,B=1",
-      "SQRT:MAX_ERROR=0.5N,A=0,B=3",
-  };
-  static const double sents[] = {-1000.0, -1.0, 0.0, 1.0, 100.0, 1e6};
-  char err[160];
-  for (size_t i = 0; i < sizeof recipes / sizeof recipes[0]; ++i) {
-    geozl_lossy_recipe r;
-    CHECK(geozl_lossy_parse(recipes[i], &r, err, sizeof err) == 0);
-    for (size_t j = 0; j < sizeof sents / sizeof sents[0]; ++j) {
-      const double s = sents[j];
-      const double radius = geozl_lossy_guard_radius(&r, s);
-      CHECK(radius >= 0.0 && isfinite(radius));
-      const double span = 4.0 * radius + 16.0;
-      const int steps = 400000;
-      double reach = 0.0;
-      int short_at = 0;
-      for (int k = -steps; k <= steps; ++k) {
-        const double x = s + span * (double)k / (double)steps;
-        const double b = bound_at(&r, x);
-        if (b >= 0.0 && fabs(x - s) <= b) {
-          reach = fmax(reach, fabs(x - s));
-          if (fabs(x - s) > radius && !short_at) {
-            short_at = 1;
-            printf("  FAIL %s sentinel %g: x = %.9g reaches %.9g past radius "
-                   "%.9g\n",
-                   recipes[i], s, x, fabs(x - s), radius);
-          }
-        }
-      }
-      CHECK(!short_at);
-      if (!(radius <= reach + 2.0 * span / (double)steps + 1e-9 * radius))
-        printf("  LOOSE %s sentinel %g: radius %.9g reach %.9g\n", recipes[i],
-               s, radius, reach);
-      CHECK(radius <= reach + 2.0 * span / (double)steps + 1e-9 * radius);
-    }
-  }
-  geozl_lossy_recipe none;
-  CHECK(geozl_lossy_parse(NULL, &none, err, sizeof err) == 0);
-  CHECK(geozl_lossy_guard_radius(&none, 5.0) == 0.0);
-}
-
 int main(void) {
   build_tile();
   test_nan_round_trip();
@@ -791,7 +729,6 @@ int main(void) {
   test_guard_radius_codes();
   test_guard_radius_every_8_bit_case();
   test_restore_guarded_fixes_only_collisions();
-  test_guard_radius_reaches_the_bound();
 
   if (failures) {
     printf("test_nodata: %d failed\n", failures);

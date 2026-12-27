@@ -127,8 +127,9 @@ jobs:
           wavelet="$(ls core/src/codecs/wavelet/*_kernel.c core/src/codecs/wavelet/layout.c \
             core/src/codecs/wavelet/decode/*.c core/src/codecs/wavelet/encode/*.c)"
           kernels="$(ls core/src/codecs/*/encode_*_kernel.c core/src/codecs/*/decode_*_kernel.c | grep -v /wavelet/) \
-            core/src/api/coeffs.c core/src/codecs/wp_static/train_wp_static.c \
-            core/src/api/lossy_recipe.c core/src/codecs/quant_linear/quant_linear_spec.c \
+            core/src/api/chain.c core/src/api/coeffs.c core/src/api/quant.c \
+            core/src/codecs/wp_static/train_wp_static.c \
+            core/src/codecs/quant_linear/quant_linear_spec.c \
             core/src/codecs/quant_sqrt/quant_sqrt_spec.c core/src/codecs/quant_sqrt/quant_sqrt_fit.c \
             core/src/codecs/quant_log/quant_log_spec.c core/src/common/simd.c"
           for t in test/test_*.c; do

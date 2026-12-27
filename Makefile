@@ -111,9 +111,10 @@ CTEST_WAVELET := $(wildcard $(WAVELET)/*_kernel.c) $(WAVELET)/layout.c \
 CTEST_KERNELS := $(filter-out $(CTEST_WAVELET), \
                    $(wildcard $(CORE)/src/codecs/*/encode_*_kernel.c) \
                    $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c)) \
+                 $(CORE)/src/api/chain.c \
                  $(CORE)/src/api/coeffs.c \
+                 $(CORE)/src/api/quant.c \
                  $(CORE)/src/codecs/wp_static/train_wp_static.c \
-                 $(CORE)/src/api/lossy_recipe.c \
                  $(CORE)/src/codecs/quant_linear/quant_linear_spec.c \
                  $(CORE)/src/codecs/quant_sqrt/quant_sqrt_spec.c \
                  $(CORE)/src/codecs/quant_sqrt/quant_sqrt_fit.c \

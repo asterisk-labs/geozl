@@ -1,6 +1,6 @@
-// The parts of geozl/geozl.h a C caller reaches without the 2d entry points,
-// which need OpenZL linked in and so cannot run from the Python tests, and the
-// 2d argument checks no binding can pass.
+// The test of geozl/geozl.h, and an example of how to call it. The first tests
+// compress tiles with chains of codecs. The others build OpenZL graphs with the
+// nodes of GeoZL and pass arguments that no binding can pass.
 
 #include "api/dctx_pool.h"
 #include "geozl/dtype.h"
@@ -33,12 +33,23 @@ static int failures = 0;
     }                                                                          \
   } while (0)
 
+#define LEN(array) (sizeof(array) / sizeof((array)[0]))
+
 #define W 256
 #define H 256
 #define N (W * H)
 
 static uint16_t src[N];
 static uint16_t back[N];
+static const size_t shape[] = {H, W};
+
+// Guess each sample from the one at its left and the row above, turn the
+// differences into small unsigned numbers and pack their bits.
+static const geozl_codec planar[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+                                     {.kind = GEOZL_CODEC_ZIGZAG},
+                                     {.kind = GEOZL_CODEC_PFOR}};
+static const geozl_codec entropy[] = {{.kind = GEOZL_CODEC_ENTROPY}};
+static const geozl_codec zstd[] = {{.kind = GEOZL_CODEC_ZSTD}};
 
 // Counts with variance close to their mean over a wide range of means, the
 // texture the SQRT fit needs.
@@ -54,6 +65,197 @@ static void fill(void) {
       }
       src[y * W + x] = (uint16_t)lround(mean + g * sqrt(mean));
     }
+}
+
+// A refusal with its code and its reason in err.
+#define REFUSED(rc, code, needle)                                              \
+  do {                                                                         \
+    CHECK((rc) == (code));                                                     \
+    CHECK(strstr(err, (needle)) != NULL);                                      \
+    if (strstr(err, (needle)) == NULL)                                         \
+      printf("  wanted \"%s\", got \"%s\"\n", (needle), err);                  \
+  } while (0)
+
+// The shape tells a chain where the row above is, so one serves every tile.
+static void one_chain_takes_any_shape(void) {
+  static const struct {
+    size_t ndim, shape[3];
+  } tiles[] = {{2, {H, W}}, {2, {100, 30}}, {3, {4, H / 4, W}}};
+  static unsigned char frame[2 * sizeof src];
+  char err[256];
+  for (size_t i = 0; i < LEN(tiles); ++i) {
+    size_t bytes = sizeof(uint16_t), size = 0, got = 0;
+    for (size_t k = 0; k < tiles[i].ndim; ++k)
+      bytes *= tiles[i].shape[k];
+    CHECK(geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, tiles[i].shape,
+                              tiles[i].ndim, src, NULL, 0, frame, sizeof frame,
+                              &size, err, sizeof err) == 0);
+    CHECK(size != 0 && size < bytes);
+    CHECK(geozl_2d_decompress_c(frame, size, back, sizeof back, &got, 1, err,
+                                sizeof err) == 0);
+    CHECK(got == bytes && memcmp(back, src, bytes) == 0);
+  }
+}
+
+// On a tile (bands, rows, columns) axis 0 is the band before.
+static void axis_0_is_the_band_before(void) {
+  enum { BANDS = 3 };
+  static const size_t bands[] = {BANDS, H, W};
+  static uint16_t tile[BANDS * N], out[BANDS * N];
+  static unsigned char frame[2 * sizeof tile];
+  for (size_t i = 0; i < BANDS * N; ++i)
+    tile[i] = (uint16_t)(src[i % N] + i / N);
+  size_t size[2] = {0};
+  for (int k = 0; k < 2; ++k) {
+    const geozl_codec chain[] = {
+        {.kind = GEOZL_CODEC_DELTA, .axis = k == 0 ? 0 : -2},
+        {.kind = GEOZL_CODEC_ZIGZAG},
+        {.kind = GEOZL_CODEC_PFOR}};
+    char err[256];
+    size_t got = 0;
+    CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U16, bands, 3, tile,
+                              NULL, 0, frame, sizeof frame, &size[k], err,
+                              sizeof err) == 0);
+    CHECK(geozl_2d_decompress_c(frame, size[k], out, sizeof out, &got, 1, err,
+                                sizeof err) == 0);
+    CHECK(got == sizeof tile && memcmp(out, tile, sizeof tile) == 0);
+  }
+  CHECK(size[0] < size[1]);
+}
+
+// Under a quantizer a NaN comes back as NaN. An infinity has to be marked,
+// because no error is small beside it.
+static void a_quantizer_meets_nan_and_infinity(void) {
+  static float tile[N], out[N];
+  static unsigned char frame[2 * sizeof tile];
+  const float inf = INFINITY;
+  uint32_t bits;
+  memcpy(&bits, &inf, sizeof bits);
+  const geozl_codec chain[] = {{.kind = GEOZL_CODEC_NODATA, .nodata = bits},
+                               {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 0.5},
+                               {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+                               {.kind = GEOZL_CODEC_ZIGZAG},
+                               {.kind = GEOZL_CODEC_TRANSPOSE},
+                               {.kind = GEOZL_CODEC_ENTROPY}};
+  for (size_t i = 0; i < N; ++i)
+    tile[i] = i % 97 == 0 ? NAN : (float)src[i] / 8;
+
+  char err[256];
+  for (int marked = 0; marked < 2; ++marked) {
+    size_t size = 99, got = 0;
+    if (marked) {
+      tile[1] = INFINITY;
+      const int rc = geozl_2d_compress_c(
+          chain + 1, LEN(chain) - 1, GEOZL_DT_F32, shape, 2, tile, NULL, 0,
+          frame, sizeof frame, &size, err, sizeof err);
+      REFUSED(rc, ZL_ErrorCode_graph_invalid, "Nodata");
+      CHECK(size == 0);
+    }
+    CHECK(geozl_2d_compress_c(chain + !marked, LEN(chain) - !marked,
+                              GEOZL_DT_F32, shape, 2, tile, NULL, 0, frame,
+                              sizeof frame, &size, err, sizeof err) == 0);
+    CHECK(geozl_2d_decompress_c(frame, size, out, sizeof out, &got, 1, err,
+                                sizeof err) == 0);
+    CHECK(got == sizeof tile);
+    size_t wrong = 0;
+    for (size_t i = 0; i < N; ++i)
+      wrong += isnan(tile[i])
+                   ? !isnan(out[i])
+                   : tile[i] != out[i] && !(fabsf(tile[i] - out[i]) <= 0.5f);
+    CHECK(wrong == 0);
+  }
+}
+
+// What depends on the tile is refused here, and geozl_2d_chain_check_c refuses
+// the rest without a tile.
+static void a_tile_can_refuse_its_chain(void) {
+  static const geozl_codec product[] = {
+      {.kind = GEOZL_CODEC_EC_L2A, .error = 20}};
+  static const size_t flat[] = {N}, few[] = {64};
+  static const float wide[64];
+  static unsigned char frame[2 * sizeof src];
+  char err[256];
+  size_t size = 99;
+  // There is no row above in a flat tile.
+  int rc =
+      geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, flat, 1, src, NULL,
+                          0, frame, sizeof frame, &size, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_graph_invalid, "Planar");
+  CHECK(size == 0);
+  rc = geozl_2d_compress_c(entropy, 1, GEOZL_DT_F32, few, 1, wide, NULL, 0,
+                           frame, sizeof frame, &size, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_graph_invalid, "Transpose");
+  rc = geozl_2d_compress_c(product, 1, GEOZL_DT_U16, shape, 2, src, NULL, 0,
+                           frame, sizeof frame, &size, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_graph_invalid, "12 bands");
+  rc = geozl_2d_compress_c(planar, 2, GEOZL_DT_U16, shape, 2, src, NULL, 0,
+                           frame, sizeof frame, &size, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "cannot end with Zigzag");
+}
+
+// The header of a frame holds vectors of integers that belong to the caller.
+static void coefficients_travel_with_the_tile(void) {
+  const int32_t values[] = {2, -7, 40};
+  const int32_t *vecs[] = {values};
+  const uint32_t counts[] = {LEN(values)};
+  static const size_t small[] = {16, W};
+  static unsigned char frame[4 * 16 * W];
+  unsigned char blob[64], got[64];
+  char err[256];
+  const size_t blobSize =
+      geozl_coeffs_pack(blob, sizeof blob, vecs, counts, 1, err, sizeof err);
+  size_t size = 0, n = 0;
+  CHECK(blobSize != 0);
+  CHECK(geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, small, 2, src,
+                            blob, blobSize, frame, sizeof frame, &size, err,
+                            sizeof err) == 0);
+  CHECK(geozl_2d_frame_coeffs_c(frame, size, NULL, 0, &n) == 0);
+  CHECK(n == blobSize);
+  CHECK(geozl_2d_frame_coeffs_c(frame, size, got, n - 1, &n) ==
+        ZL_ErrorCode_dstCapacity_tooSmall);
+  CHECK(geozl_2d_frame_coeffs_c(frame, size, got, sizeof got, &n) == 0);
+  CHECK(n == blobSize && memcmp(got, blob, n) == 0);
+  CHECK(geozl_2d_decompress_c(frame, size, back, sizeof back, &n, 1, err,
+                              sizeof err) == 0);
+  CHECK(n == 2 * 16 * W && memcmp(back, src, n) == 0);
+
+  const int rc = geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, small,
+                                     2, src, "not a blob", 10, frame,
+                                     sizeof frame, &size, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "not a valid blob");
+  CHECK(geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, small, 2, src,
+                            NULL, 0, frame, sizeof frame, &size, err,
+                            sizeof err) == 0);
+  CHECK(geozl_2d_frame_coeffs_c(frame, size, NULL, 0, &n) == -1);
+}
+
+// Every candidate compresses its tile and gives it back.
+static void candidates_give_the_tile_back(void) {
+  static const size_t bands[] = {2, 16, 32};
+  static uint64_t tile[2 * 16 * 32], out[2 * 16 * 32]; // aligned for any dtype
+  static unsigned char frame[2 * sizeof tile];
+  memcpy(tile, src, sizeof tile);
+  for (int d = GEOZL_DT_U8; d <= GEOZL_DT_F64; ++d) {
+    const size_t bytes = LEN(tile) * geozl_dtype_width(d);
+    geozl_codec chain[4];
+    size_t length, i = 0;
+    while ((length = geozl_2d_candidate_c(i, 1, d, bands, 3, chain,
+                                          LEN(chain))) != 0) {
+      char err[256];
+      size_t size = 0, got = 0;
+      const int ok =
+          geozl_2d_compress_c(chain, length, d, bands, 3, tile, NULL, 0, frame,
+                              sizeof frame, &size, err, sizeof err) == 0 &&
+          geozl_2d_decompress_c(frame, size, out, sizeof out, &got, 1, err,
+                                sizeof err) == 0 &&
+          got == bytes && memcmp(out, tile, bytes) == 0;
+      CHECK(ok);
+      if (!ok)
+        printf("  dtype %d, candidate %zu: %s\n", d, i, err);
+      ++i;
+    }
+    CHECK(i > 0);
+  }
 }
 
 // The frame a hand built graph of a lossy node and next writes. Frees c.
@@ -75,46 +277,47 @@ static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, ZL_GraphID next,
   return ZL_isError(r) ? 0 : ZL_validResult(r);
 }
 
-static size_t compress_node(const char *recipe, int nodataMode,
+static size_t compress_node(const geozl_codec *quant, int nodataMode,
                             uint64_t nodataBits, const uint16_t *grid,
                             size_t numElts, void *dst, size_t cap) {
   char err[256] = {0};
   ZL_Compressor *c = ZL_Compressor_create();
-  ZL_NodeID q = geozl_node_quant(c, recipe, W, GEOZL_DT_U16, nodataMode,
+  ZL_NodeID q = geozl_node_quant(c, quant, W, GEOZL_DT_U16, nodataMode,
                                  nodataBits, grid, numElts, err, sizeof err);
   CHECK(ZL_NodeID_isValid(q));
   if (!ZL_NodeID_isValid(q)) {
-    printf("  %s: %s\n", recipe, err);
+    printf("  quantizer %d: %s\n", quant->kind, err);
     ZL_Compressor_free(c);
     return 0;
   }
   return compress_graph(c, q, ZL_GRAPH_ENTROPY, dst, cap);
 }
 
-// Within the bound the recipe declares, so the node used the resolved grid.
-static double worst(const char *recipe) {
-  double w = 0.0;
-  for (size_t i = 0; i < N; ++i) {
-    const double x = src[i], y = back[i], d = fabs(x - y);
-    double r = d;
-    if (strncmp(recipe, "LOG", 3) == 0)
-      r = d / (0.01 * x);
-    w = r > w ? r : w;
+// The error that a quantizer allows at x. A curve that comes from a fit is not
+// known here.
+static double bound_at(const geozl_codec *quant, double x) {
+  switch (quant->kind) {
+  case GEOZL_CODEC_QUANT_LINEAR:
+    return quant->error;
+  case GEOZL_CODEC_QUANT_LOG:
+    return quant->error * x;
+  default:
+    return quant->b == 0.0 ? INFINITY
+                           : quant->error * sqrt(quant->a + quant->b * x);
   }
-  return w;
 }
 
-static void node_quant_matches_the_2d_path(const char *recipe, double limit) {
+static void node_quant_matches_the_chain(const geozl_codec *quant) {
+  const geozl_codec chain[] = {*quant, {.kind = GEOZL_CODEC_ENTROPY}};
   const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
   unsigned char *a = malloc(cap), *b = malloc(cap);
-  const size_t na = compress_node(recipe, GEOZL_NODATA_NONE, 0, src, N, a, cap);
+  const size_t na = compress_node(quant, GEOZL_NODATA_NONE, 0, src, N, a, cap);
   char err[256] = {0};
   size_t nb = 0;
-  CHECK(geozl_2d_compress_c("id>entropy", W, 1, recipe, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, src, N, sizeof(uint16_t), b,
-                            cap, &nb, err, sizeof err) == 0);
+  CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U16, shape, 2, src,
+                            NULL, 0, b, cap, &nb, err, sizeof err) == 0);
   if (err[0] != '\0')
-    printf("  %s: %s\n", recipe, err);
+    printf("  quantizer %d: %s\n", quant->kind, err);
   size_t dsize = 1;
   CHECK(na != 0 && geozl_2d_frame_dsize_c(a, na, &dsize) == 0 &&
         dsize == sizeof src);
@@ -122,8 +325,10 @@ static void node_quant_matches_the_2d_path(const char *recipe, double limit) {
   CHECK(geozl_2d_decompress_c(a, na, back, sizeof back, &got, 1, err,
                               sizeof err) == 0 &&
         got == sizeof src);
-  CHECK(worst(recipe) <= limit);
-  // The 2d path writes one frame per tile, and both decode alike.
+  size_t over = 0;
+  for (size_t i = 0; i < N; ++i)
+    over += fabs((double)src[i] - back[i]) > bound_at(quant, src[i]);
+  CHECK(over == 0);
   static uint16_t other[N];
   CHECK(geozl_2d_decompress_c(b, nb, other, sizeof other, &got, 1, err,
                               sizeof err) == 0);
@@ -138,14 +343,14 @@ static void node_quant_fits_without_the_sentinel(void) {
   memcpy(holes, src, sizeof src);
   for (size_t i = N; i < N + 8 * W; ++i)
     holes[i] = UINT16_MAX;
-  const char *recipe = "SQRT:MAX_ERROR=1N";
+  const geozl_codec quant = {.kind = GEOZL_CODEC_QUANT_SQRT, .error = 1};
   const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
   unsigned char *a = malloc(cap), *b = malloc(cap), *d = malloc(cap);
-  const size_t na = compress_node(recipe, GEOZL_NODATA_VALUE, UINT16_MAX, holes,
+  const size_t na = compress_node(&quant, GEOZL_NODATA_VALUE, UINT16_MAX, holes,
                                   N + 8 * W, a, cap);
-  const size_t nb = compress_node(recipe, GEOZL_NODATA_NONE, 0, src, N, b, cap);
+  const size_t nb = compress_node(&quant, GEOZL_NODATA_NONE, 0, src, N, b, cap);
   const size_t nd =
-      compress_node(recipe, GEOZL_NODATA_NONE, 0, holes, N + 8 * W, d, cap);
+      compress_node(&quant, GEOZL_NODATA_NONE, 0, holes, N + 8 * W, d, cap);
   CHECK(na != 0 && na == nb && memcmp(a, b, na) == 0);
   CHECK(nd != 0 && (nd != nb || memcmp(d, b, nb) != 0));
   free(a);
@@ -161,27 +366,28 @@ static void node_quant_cuts_a_float_grid_without_the_sentinel(void) {
   const float sentinel = -FLT_MAX;
   uint32_t bits;
   memcpy(&bits, &sentinel, sizeof bits);
+  const geozl_codec quant = {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2};
   char err[256] = {0};
   ZL_Compressor *c = ZL_Compressor_create();
-  CHECK(!ZL_NodeID_isValid(geozl_node_quant(c, "LINEAR:MAX_ERROR=2", W,
-                                            GEOZL_DT_F32, GEOZL_NODATA_NONE, 0,
-                                            f, N, err, sizeof err)));
-  CHECK(ZL_NodeID_isValid(geozl_node_quant(c, "LINEAR:MAX_ERROR=2", W,
-                                           GEOZL_DT_F32, GEOZL_NODATA_VALUE,
-                                           bits, f, N, err, sizeof err)));
+  CHECK(!ZL_NodeID_isValid(geozl_node_quant(c, &quant, W, GEOZL_DT_F32,
+                                            GEOZL_NODATA_NONE, 0, f, N, err,
+                                            sizeof err)));
+  CHECK(ZL_NodeID_isValid(geozl_node_quant(c, &quant, W, GEOZL_DT_F32,
+                                           GEOZL_NODATA_VALUE, bits, f, N, err,
+                                           sizeof err)));
   ZL_Compressor_free(c);
 }
 
-static void node_quant_refuses(const char *recipe, int dtype, int nodataMode,
-                               const char *needle) {
+static void node_quant_refuses(const geozl_codec *quant, int dtype,
+                               int nodataMode, const char *needle) {
   char err[256] = {0};
   ZL_Compressor *c = ZL_Compressor_create();
-  ZL_NodeID q = geozl_node_quant(c, recipe, W, dtype, nodataMode, 0, src, N,
-                                 err, sizeof err);
+  ZL_NodeID q = geozl_node_quant(c, quant, W, dtype, nodataMode, 0, src, N, err,
+                                 sizeof err);
   CHECK(!ZL_NodeID_isValid(q));
   CHECK(strstr(err, needle) != NULL);
   if (strstr(err, needle) == NULL)
-    printf("  %s: got \"%s\"\n", recipe ? recipe : "(null)", err);
+    printf("  wanted \"%s\", got \"%s\"\n", needle, err);
   ZL_Compressor_free(c);
 }
 
@@ -386,11 +592,11 @@ static void wavelet_reads_some_groups(void) {
 }
 
 static void frame_dsize_tells_empty_from_unreadable(void) {
+  static const size_t none[] = {0};
   unsigned char frame[256];
   char err[256] = {0};
   size_t n = 0;
-  CHECK(geozl_2d_compress_c("id>entropy", 1, 1, NULL, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, src, 0, sizeof(uint16_t),
+  CHECK(geozl_2d_compress_c(entropy, 1, GEOZL_DT_U16, none, 1, src, NULL, 0,
                             frame, sizeof frame, &n, err, sizeof err) == 0);
   size_t dsize = 7;
   CHECK(geozl_2d_frame_dsize_c(frame, n, &dsize) == 0 && dsize == 0);
@@ -412,274 +618,118 @@ static void compress_bound_covers_noise(void) {
     s = s * 1664525u + 1013904223u;
     noise[i] = ((uint64_t)s << 32) ^ (s * 2654435761u);
   }
+  const geozl_codec chain[] = {planar[0], planar[1], zstd[0]};
   const size_t cap = geozl_2d_compress_bound_c(N * sizeof(uint64_t), 0);
   unsigned char *dst = malloc(cap);
   char err[256] = {0};
   size_t n = 0;
-  CHECK(geozl_2d_compress_c("planar>zigzag>zstd", W, 1, NULL, GEOZL_DT_U64,
-                            GEOZL_NODATA_NONE, 0, noise, N, sizeof(uint64_t),
-                            dst, cap, &n, err, sizeof err) == 0);
+  CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U64, shape, 2, noise,
+                            NULL, 0, dst, cap, &n, err, sizeof err) == 0);
   CHECK(n <= cap);
   free(dst);
   free(noise);
 }
 
-// A refusal before OpenZL runs, with its reason in err.
-#define REFUSED(rc, err, needle)                                               \
-  do {                                                                         \
-    CHECK((rc) == ZL_ErrorCode_parameter_invalid);                             \
-    CHECK(strstr((err), (needle)) != NULL);                                    \
-    if (strstr((err), (needle)) == NULL)                                       \
-      printf("  wanted \"%s\", got \"%s\"\n", (needle), (err));                \
-  } while (0)
-
-static uint64_t any[N]; // aligned for every width, read as any dtype
-
-static const int dtype_of_width[9] = {-1, GEOZL_DT_U8, GEOZL_DT_U16, -1,
-                                      GEOZL_DT_U32, -1, -1, -1, GEOZL_DT_U64};
-
-// NaN mode reads samples as floats, so NaN-shaped integers became holes outside
-// a LINEAR bound. Value mode reads the sentinel at the dtype's width.
-static void nodata_modes_need_their_dtype(void) {
-  char err[256];
-  for (int d = GEOZL_DT_U8; d <= GEOZL_DT_LAST_INT; ++d) {
-    const char *recipes[2] = {NULL, "LINEAR:MAX_ERROR=2"};
-    for (int k = 0; k < 2; ++k) {
-      geozl_2d_graph *g = (geozl_2d_graph *)any;
-      const int rc = geozl_2d_graph_open_c(
-          &g, "planar_zigzag_pfor", W, 1, recipes[k], d, GEOZL_NODATA_NAN, 0,
-          any, N, geozl_dtype_width(d), err, sizeof err);
-      REFUSED(rc, err, "NaN nodata needs a float dtype");
-      CHECK(g == NULL);
-    }
-  }
-  for (int d = GEOZL_DT_F16; d <= GEOZL_DT_F64; ++d) {
-    geozl_2d_graph *g = NULL;
-    CHECK(geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, d,
-                                GEOZL_NODATA_NAN, 0, any, N,
-                                geozl_dtype_width(d), err, sizeof err) == 0);
-    geozl_2d_graph_close_c(g);
-  }
-  geozl_2d_graph *g = NULL;
-  int rc = geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, GEOZL_DT_U8,
-                                 GEOZL_NODATA_VALUE, 5, any, N, 2, err,
-                                 sizeof err);
-  REFUSED(rc, err, "a 1-byte type, but eltWidth is 2");
-  CHECK(g == NULL);
-  rc = geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                             GEOZL_NODATA_VALUE, 5, any, N, 2, err, sizeof err);
-  CHECK(rc == 0);
-  geozl_2d_graph_close_c(g);
-}
-
-static void null_arguments_are_refused(void) {
+// OpenZL would read the samples, or count past size_t, before refusing.
+static void bad_arguments_are_refused(void) {
+  static const size_t small[] = {16, 8};
+  static const size_t huge[] = {SIZE_MAX / 2 + 1, 1};
   static unsigned char frame[4096];
+  const struct {
+    const char *needle;
+    int dtype;
+    const size_t *shape;
+    const void *src;
+    void *dst;
+  } cases[] = {
+      {"dtype 99", 99, small, src, frame},
+      {"shape is NULL", GEOZL_DT_U16, NULL, src, frame},
+      {"src is NULL", GEOZL_DT_U16, small, NULL, frame},
+      {"overflow size_t", GEOZL_DT_U16, huge, src, frame},
+      // OpenZL takes a misaligned stream for an allocation failure.
+      {"not aligned", GEOZL_DT_U16, small, (const char *)src + 1, frame},
+      {"dst is NULL", GEOZL_DT_U16, small, src, NULL},
+  };
   char err[256];
-  size_t n = 99;
-  CHECK(geozl_2d_graph_open_c(NULL, "id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, src, N, 2, err,
-                              sizeof err) == ZL_ErrorCode_parameter_invalid);
-  CHECK(strstr(err, "out is NULL") != NULL);
-  int rc = geozl_2d_compress_graph_c(NULL, src, N, frame, sizeof frame, &n, err,
-                                     sizeof err);
-  REFUSED(rc, err, "graph is NULL");
-  CHECK(n == 0);
-  n = 99;
-  rc = geozl_2d_compress_coeffs_c(NULL, src, N, NULL, 0, frame, sizeof frame,
-                                  &n, err, sizeof err);
-  REFUSED(rc, err, "graph is NULL");
-  CHECK(n == 0);
+  size_t n;
+  int rc;
+  for (size_t i = 0; i < LEN(cases); ++i) {
+    n = 99;
+    rc = geozl_2d_compress_c(zstd, 1, cases[i].dtype, cases[i].shape, 2,
+                             cases[i].src, NULL, 0, cases[i].dst, sizeof frame,
+                             &n, err, sizeof err);
+    REFUSED(rc, ZL_ErrorCode_parameter_invalid, cases[i].needle);
+    CHECK(n == 0);
+  }
+  rc = geozl_2d_bench_c(zstd, 1, GEOZL_DT_U16, small, 2, NULL, 1, 1, 1, NULL,
+                        NULL, NULL, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "src is NULL");
+  rc = geozl_2d_bench_c(zstd, 1, GEOZL_DT_U16, small, 2, src, 0, 1, 1, NULL,
+                        NULL, NULL, err, sizeof err);
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "reps is 0");
 
-  // OpenZL would read the samples, or count past size_t, before refusing.
-  geozl_2d_graph *g = (geozl_2d_graph *)any;
-  rc = geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                             GEOZL_NODATA_NONE, 0, NULL, 5, 2, err, sizeof err);
-  REFUSED(rc, err, "src is NULL but numElts is 5");
-  CHECK(g == NULL);
-  rc = geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                             GEOZL_NODATA_NONE, 0, src, SIZE_MAX / 2 + 1, 2,
-                             err, sizeof err);
-  REFUSED(rc, err, "overflow size_t");
-  n = 99;
-  rc = geozl_2d_compress_c("id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                           GEOZL_NODATA_NONE, 0, NULL, 5, 2, frame,
-                           sizeof frame, &n, err, sizeof err);
-  REFUSED(rc, err, "src is NULL");
-  CHECK(n == 0);
-  size_t comp = 0;
-  double enc = 0, dec = 0;
-  rc = geozl_2d_bench_c("id>zstd", W, 1, NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE,
-                        0, NULL, 5, 2, 1, 1, 1, &comp, &enc, &dec, err,
-                        sizeof err);
-  REFUSED(rc, err, "src is NULL");
-
-  CHECK(geozl_2d_graph_open_c(&g, "id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, src, N, 2, err,
-                              sizeof err) == 0);
-  rc = geozl_2d_compress_graph_c(g, NULL, 5, frame, sizeof frame, &n, err,
-                                 sizeof err);
-  REFUSED(rc, err, "src is NULL");
-  rc = geozl_2d_compress_graph_c(g, src, SIZE_MAX / 2 + 1, frame, sizeof frame,
-                                 &n, err, sizeof err);
-  REFUSED(rc, err, "overflow size_t");
-  rc = geozl_2d_compress_graph_c(g, src, N, NULL, 64, &n, err, sizeof err);
-  REFUSED(rc, err, "dst is NULL");
-  // OpenZL takes a misaligned stream for an allocation failure.
-  rc = geozl_2d_compress_graph_c(g, (const char *)src + 1, 16, frame,
-                                 sizeof frame, &n, err, sizeof err);
-  REFUSED(rc, err, "not aligned");
-  geozl_2d_graph_close_c(g);
+  // The message is cut to the buffer, and the buffer is optional.
+  char cut[8];
+  CHECK(geozl_2d_compress_c(NULL, 0, GEOZL_DT_U16, small, 2, src, NULL, 0,
+                            frame, sizeof frame, &n, cut,
+                            sizeof cut) == ZL_ErrorCode_parameter_invalid);
+  CHECK(strcmp(cut, "the cha") == 0);
+  CHECK(geozl_2d_compress_c(NULL, 0, GEOZL_DT_U16, small, 2, src, NULL, 0,
+                            frame, sizeof frame, NULL, NULL,
+                            0) == ZL_ErrorCode_parameter_invalid);
 
   n = 99;
   rc = geozl_2d_decompress_c(NULL, 5, back, sizeof back, &n, 1, err,
                              sizeof err);
-  REFUSED(rc, err, "frame is NULL");
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "frame is NULL");
   CHECK(n == 0);
   rc = geozl_2d_decompress_c(frame, sizeof frame, NULL, 5, &n, 1, err,
                              sizeof err);
-  REFUSED(rc, err, "dst is NULL");
+  REFUSED(rc, ZL_ErrorCode_parameter_invalid, "dst is NULL");
   CHECK(geozl_2d_frame_dsize_c(NULL, 16, &n) == ZL_ErrorCode_parameter_invalid);
   CHECK(geozl_2d_frame_coeffs_c(NULL, 16, NULL, 0, &n) ==
         ZL_ErrorCode_parameter_invalid);
 
-  // A lossy open fits src, reading its samples before any compress.
-  g = (geozl_2d_graph *)any;
-  rc = geozl_2d_graph_open_c(&g, "id>zstd", W, 1, "LINEAR:MAX_ERROR=2",
-                             GEOZL_DT_U16, GEOZL_NODATA_NONE, 0,
-                             (const char *)src + 1, 16, 2, err, sizeof err);
-  REFUSED(rc, err, "not aligned");
-  CHECK(g == NULL);
-
   // A byte frame needs no alignment.
-  size_t size = 0;
-  CHECK(geozl_2d_compress_c("id>zstd", W, 1, NULL, GEOZL_DT_U8,
-                            GEOZL_NODATA_NONE, 0, src, 64, 1, frame,
-                            sizeof frame, &size, err, sizeof err) == 0);
-  CHECK(geozl_2d_decompress_c(frame, size, (char *)any + 1, 64, &n, 1, err,
+  CHECK(geozl_2d_compress_c(zstd, 1, GEOZL_DT_U8, small, 2,
+                            (const char *)src + 1, NULL, 0, frame, sizeof frame,
+                            &n, err, sizeof err) == 0);
+  CHECK(geozl_2d_decompress_c(frame, n, (char *)back + 1, 128, &n, 1, err,
                               sizeof err) == 0);
-  CHECK(n == 64);
+  CHECK(n == 128 && memcmp((char *)back + 1, (char *)src + 1, n) == 0);
 }
 
-// (NULL, 0) is an empty tile, the same frame as any other pointer with 0.
+// A NULL tile without samples writes the same frame as any other pointer.
 static void an_empty_tile_needs_no_pointer(void) {
-  static unsigned char a[256], b[256];
+  static const size_t none[] = {0, 4}, small[] = {16, 8};
+  static unsigned char a[4096], b[4096];
+  const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LOG, .error = 0.01},
+                               planar[0],
+                               planar[1],
+                               planar[2]};
   char err[256];
-  const char *recipes[2] = {NULL, "LOG:MAX_ERROR=1%"};
-  for (int k = 0; k < 2; ++k) {
-    size_t na = 99, nb = 99;
-    const int ra = geozl_2d_compress_c("planar_zigzag_pfor", 4, 1, recipes[k],
-                                       GEOZL_DT_U16, GEOZL_NODATA_NONE, 0,
-                                       NULL, 0, 2, a, sizeof a, &na, err,
-                                       sizeof err);
-    const int rb = geozl_2d_compress_c("planar_zigzag_pfor", 4, 1, recipes[k],
-                                       GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, any,
-                                       0, 2, b, sizeof b, &nb, err, sizeof err);
-    CHECK(ra == 0 && rb == 0);
-    CHECK(na == nb && memcmp(a, b, na) == 0);
-    size_t got = 99;
+  size_t na, nb, got;
+  for (int lossy = 0; lossy < 2; ++lossy) {
+    const geozl_codec *start = chain + !lossy;
+    const size_t length = LEN(chain) - !lossy;
+    CHECK(geozl_2d_compress_c(start, length, GEOZL_DT_U16, none, 2, NULL, NULL,
+                              0, a, sizeof a, &na, err, sizeof err) == 0);
+    CHECK(geozl_2d_compress_c(start, length, GEOZL_DT_U16, none, 2, src, NULL,
+                              0, b, sizeof b, &nb, err, sizeof err) == 0);
+    CHECK(na != 0 && na == nb && memcmp(a, b, na) == 0);
     CHECK(geozl_2d_decompress_c(a, na, NULL, 0, &got, 1, err, sizeof err) ==
               0 &&
           got == 0);
   }
-
-  geozl_2d_graph *g = NULL;
-  CHECK(geozl_2d_graph_open_c(&g, "planar_zigzag_pfor", 4, 1, NULL,
-                              GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, NULL, 0, 2,
-                              err, sizeof err) == 0);
-  size_t n = 99;
-  CHECK(geozl_2d_compress_graph_c(g, NULL, 0, a, sizeof a, &n, err,
-                                  sizeof err) == 0 &&
-        n != 0);
-  geozl_2d_graph_close_c(g);
-  size_t comp = 0;
-  double enc = 0, dec = 0;
-  CHECK(geozl_2d_bench_c("id>zstd", 4, 1, NULL, GEOZL_DT_U16,
-                         GEOZL_NODATA_NONE, 0, NULL, 0, 2, 1, 1, 1, &comp,
-                         &enc, &dec, err, sizeof err) == 0);
+  CHECK(geozl_2d_bench_c(zstd, 1, GEOZL_DT_U16, none, 2, NULL, 1, 1, 1, NULL,
+                         NULL, NULL, err, sizeof err) == 0);
 
   // OpenZL decodes a NULL dst into a buffer of its own and drops it.
-  static unsigned char frame[4096];
-  CHECK(geozl_2d_compress_c("id>zstd", W, 1, NULL, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, src, 64, 2, frame,
-                            sizeof frame, &n, err, sizeof err) == 0);
-  size_t got = 99;
-  CHECK(geozl_2d_decompress_c(frame, n, NULL, 0, &got, 1, err, sizeof err) ==
+  CHECK(geozl_2d_compress_c(zstd, 1, GEOZL_DT_U16, small, 2, src, NULL, 0, a,
+                            sizeof a, &na, err, sizeof err) == 0);
+  CHECK(geozl_2d_decompress_c(a, na, NULL, 0, &got, 1, err, sizeof err) ==
             ZL_ErrorCode_dstCapacity_tooSmall &&
         got == 0);
-}
-
-// A single codec spelled with arrows, as before 0.39, is refused with its name.
-static void a_renamed_method_names_the_new_one(void) {
-  static const char *const cases[][2] = {
-      {"id>pfor", "method \"id>pfor\" is now \"pfor\""},
-      {"tokenize>planar>zigzag>lanes",
-       "method \"tokenize>planar>zigzag>lanes\" is now "
-       "\"tokenize>planar_zigzag_lanes\""},
-      {"planar>pfor", "unknown method \"planar>pfor\""},
-      {"tokenize>", "unknown method \"tokenize>\""},
-      {"", "unknown method \"\""},
-      {NULL, "unknown method \"(null)\""}};
-  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
-    geozl_2d_graph *g = NULL;
-    char err[256] = "";
-    CHECK(geozl_2d_graph_open_c(&g, cases[i][0], W, 1, NULL, GEOZL_DT_U16,
-                                GEOZL_NODATA_NONE, 0, src, 64, 2, err,
-                                sizeof err) == ZL_ErrorCode_parameter_invalid);
-    CHECK(g == NULL && strcmp(err, cases[i][1]) == 0);
-    if (strcmp(err, cases[i][1]) != 0)
-      printf("  \"%s\"\n", err);
-  }
-
-  // The message is cut to the buffer, and the buffer is optional.
-  geozl_2d_graph *g = NULL;
-  char cut[8] = "";
-  CHECK(geozl_2d_graph_open_c(&g, "id>pfor", W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, src, 64, 2, cut,
-                              sizeof cut) == ZL_ErrorCode_parameter_invalid);
-  CHECK(g == NULL && strcmp(cut, "method ") == 0);
-  CHECK(geozl_2d_graph_open_c(&g, "id>pfor", W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, src, 64, 2, NULL,
-                              0) == ZL_ErrorCode_parameter_invalid);
-}
-
-// Every 2D predictor fails on a partial row, and before OpenZL it says so
-// instead of naming a node.
-static void a_partial_row_is_refused(void) {
-  static char names[128 * GEOZL_2D_NAME_MAX];
-  static unsigned char frame[4096];
-  char err[256];
-  size_t count = 0;
-  CHECK(geozl_2d_grid_c(NULL, 2, names, GEOZL_2D_NAME_MAX, 128, &count) == 0);
-  for (size_t i = 0; i < count && i < 128; ++i) {
-    const char *name = names + i * GEOZL_2D_NAME_MAX;
-    const int rows = strncmp(name, "id>", 3) != 0 &&
-                     strncmp(name, "delta_1d>", 9) != 0 &&
-                     strcmp(name, "pfor") != 0 && strcmp(name, "lanes") != 0;
-    geozl_2d_graph *g = NULL;
-    CHECK(geozl_2d_graph_open_c(&g, name, 7, 1, NULL, GEOZL_DT_U16,
-                                GEOZL_NODATA_NONE, 0, src, 98, 2, err,
-                                sizeof err) == 0);
-    size_t n = 99;
-    const int rc = geozl_2d_compress_graph_c(g, src, 100, frame, sizeof frame,
-                                             &n, err, sizeof err);
-    if (rows) {
-      CHECK(rc == ZL_ErrorCode_parameter_invalid && n == 0 &&
-            strcmp(err, "100 samples do not divide into rows of 7") == 0);
-    } else {
-      CHECK(rc == 0);
-    }
-    if (rows ? rc != ZL_ErrorCode_parameter_invalid : rc != 0)
-      printf("  %s: %d \"%s\"\n", name, rc, err);
-    geozl_2d_graph_close_c(g);
-  }
-  // 0 and a width past the tile are one row.
-  const uint32_t widths[3] = {0, 1000, 10};
-  for (int k = 0; k < 3; ++k) {
-    size_t n = 0;
-    CHECK(geozl_2d_compress_c("planar_zigzag_pfor", widths[k], 1, NULL,
-                              GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, src, 100, 2,
-                              frame, sizeof frame, &n, err, sizeof err) == 0);
-  }
 }
 
 static void one_line(int rc, const char *err) {
@@ -696,12 +746,13 @@ static void one_line(int rc, const char *err) {
 // OpenZL's context holds a stack trace with build paths, but a message is the
 // code, the reason and the node.
 static void openzl_messages_are_one_line(void) {
+  static const size_t small[] = {64, 64};
   static unsigned char frame[1 << 15], bad[1 << 15];
   char err[256];
   size_t n = 0;
-  CHECK(geozl_2d_compress_c("planar_zigzag_pfor", 64, 1, NULL, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, src, 64 * 64, 2, frame,
-                            sizeof frame, &n, err, sizeof err) == 0);
+  CHECK(geozl_2d_compress_c(planar, LEN(planar), GEOZL_DT_U16, small, 2, src,
+                            NULL, 0, frame, sizeof frame, &n, err,
+                            sizeof err) == 0);
   size_t got = 99;
   int rc = geozl_2d_decompress_c(frame, n - 3, back, sizeof back, &got, 1, err,
                                  sizeof err);
@@ -715,11 +766,10 @@ static void openzl_messages_are_one_line(void) {
                              sizeof err);
   CHECK(rc != 0);
   one_line(rc, err);
-  size_t small = 99;
-  rc = geozl_2d_compress_c("id>entropy", W, 1, NULL, GEOZL_DT_U16,
-                           GEOZL_NODATA_NONE, 0, src, N, 2, bad, 3, &small, err,
-                           sizeof err);
-  CHECK(rc == ZL_ErrorCode_dstCapacity_tooSmall && small == 0);
+  got = 99;
+  rc = geozl_2d_compress_c(entropy, 1, GEOZL_DT_U16, shape, 2, src, NULL, 0,
+                           bad, 3, &got, err, sizeof err);
+  CHECK(rc == ZL_ErrorCode_dstCapacity_tooSmall && got == 0);
   one_line(rc, err);
 
   // Damaged headers reach the codecs, whose refusals name their node.
@@ -737,68 +787,28 @@ static void openzl_messages_are_one_line(void) {
     }
   }
   CHECK(named);
-
-  // GeoZL's own reasons are no longer cut at 191 bytes.
-  char recipe[300], wide[512];
-  memset(recipe, 'x', sizeof recipe - 1);
-  memcpy(recipe, "CUBE:", 5);
-  recipe[sizeof recipe - 1] = '\0';
-  rc = geozl_2d_compress_c("id>zstd", W, 1, recipe, GEOZL_DT_U16,
-                           GEOZL_NODATA_NONE, 0, src, N, 2, frame, sizeof frame,
-                           &n, wide, sizeof wide);
-  CHECK(rc == ZL_ErrorCode_parameter_invalid && strlen(wide) > 300 &&
-        strstr(wide, "each followed by a colon") != NULL);
-}
-
-// Every name fits a GEOZL_2D_NAME_MAX slot with room to spare, so none was cut,
-// and a shorter slot is refused rather than cut.
-static void grid_names_fit_their_slots(void) {
-  static char names[128 * GEOZL_2D_NAME_MAX];
-  char err[256];
-  for (size_t w = 1; w <= 8; w *= 2) {
-    size_t count = 0;
-    CHECK(geozl_2d_grid_c(NULL, w, names, GEOZL_2D_NAME_MAX, 128, &count) ==
-          0);
-    CHECK(count > 0 && count <= 128);
-    for (size_t i = 0; i < count && i < 128; ++i) {
-      const char *name = names + i * GEOZL_2D_NAME_MAX;
-      CHECK(strlen(name) + 1 < GEOZL_2D_NAME_MAX);
-      geozl_2d_graph *g = NULL;
-      const int rc = geozl_2d_graph_open_c(&g, name, W, 1, NULL,
-                                           dtype_of_width[w], GEOZL_NODATA_NONE,
-                                           0, any, N, w, err, sizeof err);
-      CHECK(rc == 0);
-      if (rc != 0)
-        printf("  %s: %s\n", name, err);
-      geozl_2d_graph_close_c(g);
-    }
-  }
-  size_t count = 7;
-  CHECK(geozl_2d_grid_c(NULL, 2, names, GEOZL_2D_NAME_MAX - 1, 128, &count) ==
-            -1 &&
-        count == 7);
-  CHECK(geozl_2d_grid_c(NULL, 2, NULL, GEOZL_2D_NAME_MAX, 128, &count) == -1);
-  CHECK(geozl_2d_grid_c("planar", 2, NULL, 0, 0, &count) == 0 && count > 0);
 }
 
 // Nearly constant tiles leave sparse streams empty or a few bytes long.
 static void kept_contexts_read_empty_streams(void) {
   static const struct {
-    const char *recipe;
-    uint32_t width, planes;
-  } CASES[2] = {{"delta_n>zigzag>sparse", 128, 1},
-                {"med>zigzag>sparse", 64, 4}};
+    int predictor;
+    size_t ndim, shape[3];
+  } CASES[2] = {{GEOZL_CODEC_DELTA, 2, {128, 128}},
+                {GEOZL_CODEC_MED, 3, {4, 64, 64}}};
   static uint16_t tile[128 * 128];
   static unsigned char frame[2 * sizeof tile];
   char err[256];
   for (int c = 0; c < 2; ++c) {
+    const geozl_codec chain[] = {{.kind = CASES[c].predictor, .axis = -2},
+                                 {.kind = GEOZL_CODEC_ZIGZAG},
+                                 {.kind = GEOZL_CODEC_SPARSE}};
     memset(tile, 0, sizeof tile);
     for (size_t k = 0; k <= 200; ++k) {
       tile[k * 81] = (uint16_t)k;
       size_t size = 0, got = 0;
-      CHECK(geozl_2d_compress_c(CASES[c].recipe, CASES[c].width,
-                                CASES[c].planes, NULL, GEOZL_DT_U16,
-                                GEOZL_NODATA_NONE, 0, tile, 128 * 128, 2, frame,
+      CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U16, CASES[c].shape,
+                                CASES[c].ndim, tile, NULL, 0, frame,
                                 sizeof frame, &size, err, sizeof err) == 0);
       // A failed decode frees its context before the next read.
       CHECK(geozl_2d_decompress_c(frame, size / 2, back, sizeof back, &got, 1,
@@ -814,8 +824,8 @@ static void kept_contexts_read_empty_streams(void) {
 }
 
 // Exercise buffer reuse across separate and fused codecs.
-static const char *const KEPT[3] = {
-    "planar>zigzag>entropy", "planar_zigzag_pfor", "planar_zigzag_lanes"};
+static const int KEPT[3] = {GEOZL_CODEC_ENTROPY, GEOZL_CODEC_PFOR,
+                            GEOZL_CODEC_LANES};
 static unsigned char keptFrame[3][3 * sizeof src];
 static size_t keptSize[3];
 
@@ -850,11 +860,12 @@ static int drain(void) {
 static void kept_contexts_start_clean(void) {
   static unsigned char bad[3 * sizeof src];
   char err[256];
-  for (int k = 0; k < 3; ++k)
-    CHECK(geozl_2d_compress_c(KEPT[k], W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, src, N, 2, keptFrame[k],
-                              sizeof keptFrame[k], &keptSize[k], err,
-                              sizeof err) == 0);
+  for (int k = 0; k < 3; ++k) {
+    const geozl_codec chain[] = {planar[0], planar[1], {.kind = KEPT[k]}};
+    CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U16, shape, 2, src,
+                              NULL, 0, keptFrame[k], sizeof keptFrame[k],
+                              &keptSize[k], err, sizeof err) == 0);
+  }
 
   // Only a verifying read must refuse a bad checksum.
   for (int k = 0; k < 3; ++k) {
@@ -870,15 +881,17 @@ static void kept_contexts_start_clean(void) {
   }
 
   // Large tiles must not fill the pool.
-  const size_t samples = ((size_t)16 << 20) / 2 + W;
+  const geozl_codec chain[] = {planar[0], planar[1], zstd[0]};
+  const size_t wide[] = {((size_t)16 << 20) / 2 / W + 1, W};
+  const size_t samples = wide[0] * W;
   const size_t bytes = samples * sizeof(uint16_t);
   uint16_t *big = calloc(samples, sizeof *big), *out = malloc(bytes);
   size_t n = 0, got = 0;
   CHECK(big != NULL && out != NULL);
   if (big != NULL && out != NULL) {
-    CHECK(geozl_2d_compress_c("planar>zigzag>zstd", W, 1, NULL, GEOZL_DT_U16,
-                              GEOZL_NODATA_NONE, 0, big, samples, 2, bad,
-                              sizeof bad, &n, err, sizeof err) == 0);
+    CHECK(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_U16, wide, 2, big,
+                              NULL, 0, bad, sizeof bad, &n, err,
+                              sizeof err) == 0);
     CHECK(geozl_2d_decompress_c(bad, n, out, bytes, &got, 1, err, sizeof err) ==
               0 &&
           got == bytes && memcmp(out, big, bytes) == 0);
@@ -971,36 +984,37 @@ static void a_registered_context_decodes_frame_after_frame(void) {
 
 int main(void) {
   fill();
-  node_quant_matches_the_2d_path("LINEAR:MAX_ERROR=2", 2.0);
-  node_quant_matches_the_2d_path("LOG:MAX_ERROR=1%", 1.0);
-  node_quant_matches_the_2d_path("SQRT:MAX_ERROR=1N", INFINITY);
-  node_quant_matches_the_2d_path("SQRT:MAX_ERROR=1N,A=4,B=1", INFINITY);
+  one_chain_takes_any_shape();
+  axis_0_is_the_band_before();
+  a_quantizer_meets_nan_and_infinity();
+  a_tile_can_refuse_its_chain();
+  coefficients_travel_with_the_tile();
+  candidates_give_the_tile_back();
+  const geozl_codec quants[] = {
+      {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
+      {.kind = GEOZL_CODEC_QUANT_LOG, .error = 0.01},
+      {.kind = GEOZL_CODEC_QUANT_SQRT, .error = 1},
+      {.kind = GEOZL_CODEC_QUANT_SQRT, .error = 1, .a = 4, .b = 1}};
+  for (size_t i = 0; i < LEN(quants); ++i)
+    node_quant_matches_the_chain(&quants[i]);
   node_quant_fits_without_the_sentinel();
   node_quant_cuts_a_float_grid_without_the_sentinel();
-  node_quant_refuses(NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, "lossless");
-  node_quant_refuses("", GEOZL_DT_U16, GEOZL_NODATA_NONE, "lossless");
-  node_quant_refuses("CUBE:MAX_ERROR=1", GEOZL_DT_U16, GEOZL_NODATA_NONE,
-                     "families");
-  node_quant_refuses("LINEAR:MAX_ERROR=-1", GEOZL_DT_U16, GEOZL_NODATA_NONE,
-                     "positive");
-  node_quant_refuses("LINEAR:MAX_ERROR=1", 99, GEOZL_NODATA_NONE, "dtype 99");
-  node_quant_refuses("LINEAR:MAX_ERROR=1", GEOZL_DT_U16, GEOZL_NODATA_NAN,
-                     "NaN nodata needs a float dtype");
-  node_quant_refuses("LINEAR:MAX_ERROR=1", GEOZL_DT_U16, 7,
-                     "unknown nodata mode");
+  node_quant_refuses(NULL, GEOZL_DT_U16, GEOZL_NODATA_NONE, "quantizer");
+  node_quant_refuses(planar, GEOZL_DT_U16, GEOZL_NODATA_NONE,
+                     "not a quantizer");
+  node_quant_refuses(&(geozl_codec){.kind = GEOZL_CODEC_QUANT_LINEAR},
+                     GEOZL_DT_U16, GEOZL_NODATA_NONE, "positive");
+  node_quant_refuses(quants, 99, GEOZL_NODATA_NONE, "dtype 99");
+  node_quant_refuses(quants, GEOZL_DT_U16, 7, "unknown nodata mode");
   quant_builders_refuse_bad_input();
   builders_refuse_a_null_compressor();
   quant_builders_take_valid_parameters();
   wavelet_reads_some_groups();
   frame_dsize_tells_empty_from_unreadable();
   compress_bound_covers_noise();
-  nodata_modes_need_their_dtype();
-  null_arguments_are_refused();
+  bad_arguments_are_refused();
   an_empty_tile_needs_no_pointer();
-  a_renamed_method_names_the_new_one();
-  a_partial_row_is_refused();
   openzl_messages_are_one_line();
-  grid_names_fit_their_slots();
   kept_contexts_read_empty_streams();
   kept_contexts_start_clean();
   a_large_context_is_not_kept();

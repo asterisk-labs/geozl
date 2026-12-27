@@ -7,7 +7,6 @@
 #include "quant_walk.h"
 
 #include <float.h>
-#include <locale.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -36,12 +35,10 @@ static int failures = 0;
 
 // One trip the way the encode binding does it, so the step this measures is the
 // step a frame would be written with.
-static int trip(const char *recipe, int dtype, const void *src, void *dec,
+static int trip(double maxError, int dtype, const void *src, void *dec,
                 size_t n, quant_linear_params *pOut) {
   char err[256];
-  quant_linear_spec sp;
-  if (quant_linear_parse(recipe, &sp, err, sizeof(err)) != 0)
-    return -1;
+  const quant_linear_spec sp = {maxError};
   quant_linear_stats sc;
   quant_linear_scan(src, dtype, n, &sc);
   quant_linear_params p;
@@ -73,16 +70,15 @@ static void zero_is_a_finite_domain(void) {
   CHECK(quant_linear_scan(nonfinite, QL_F32, 3, &sc) != 0);
   CHECK(quant_linear_scan(u16, QL_U16, 0, &sc) != 0);
 
-  CHECK(trip("LINEAR:MAX_ERROR=10", QL_U16, u16, back, 16, NULL) == 0);
+  CHECK(trip(10, QL_U16, u16, back, 16, NULL) == 0);
   CHECK(memcmp(u16, back, sizeof(u16)) == 0);
 }
 
 static void an_integer_grid_never_reads_the_tile(void) {
   printf("an integer grid is the same grid whatever the tile holds\n");
   char err[256];
-  quant_linear_spec sp;
+  quant_linear_spec sp = {5.0};
   quant_linear_params a, b, c;
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=5", &sp, err, sizeof(err)) == 0);
 
   static const int dts[] = {QL_U8, QL_U16, QL_I16, QL_I32};
   for (size_t d = 0; d < sizeof(dts) / sizeof(*dts); ++d) {
@@ -100,16 +96,16 @@ static void an_integer_grid_never_reads_the_tile(void) {
   }
 
   // The step never rounds up past the bound.
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0.94", &sp, err, sizeof(err)) == 0);
+  sp.max_error = 0.94;
   CHECK(quant_linear_resolve(&sp, QL_U16, &(quant_linear_stats){1000.0, 0}, &a,
                              err, sizeof(err)) == 0);
   CHECK(a.step == 1.0); // floor(1.88), not 2
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=12.75", &sp, err, sizeof(err)) == 0);
+  sp.max_error = 12.75;
   CHECK(quant_linear_resolve(&sp, QL_I16, &(quant_linear_stats){1000.0, 1}, &a,
                              err, sizeof(err)) == 0);
   CHECK(a.step == 25.0); // floor(25.5), not 26
   // And a bound under half a unit is lossless rather than a step of zero.
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0.4", &sp, err, sizeof(err)) == 0);
+  sp.max_error = 0.4;
   CHECK(quant_linear_resolve(&sp, QL_U8, &(quant_linear_stats){200.0, 0}, &a,
                              err, sizeof(err)) == 0);
   CHECK(a.step == 1.0);
@@ -118,9 +114,8 @@ static void an_integer_grid_never_reads_the_tile(void) {
 static void the_float_index_path_reads_the_tile(void) {
   printf("a float index grid follows the tile\n");
   char err[256];
-  quant_linear_spec sp;
+  quant_linear_spec sp = {0.05};
   quant_linear_params a, b;
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0.05", &sp, err, sizeof(err)) == 0);
   CHECK(quant_linear_resolve(&sp, QL_F32, &(quant_linear_stats){100.0, 0}, &a,
                              err, sizeof(err)) == 0);
   CHECK(quant_linear_resolve(&sp, QL_F32, &(quant_linear_stats){300.0, 0}, &b,
@@ -129,7 +124,7 @@ static void the_float_index_path_reads_the_tile(void) {
 
   // A bound below what the output type resolves is refused rather than returning
   // the data untouched. At 1e5 a float32 only resolves 0.0078125.
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=1e-5", &sp, err, sizeof(err)) == 0);
+  sp.max_error = 1e-5;
   CHECK(quant_linear_resolve(&sp, QL_F32, &(quant_linear_stats){1e5, 0}, &a,
                              err, sizeof(err)) != 0);
 }
@@ -137,19 +132,16 @@ static void the_float_index_path_reads_the_tile(void) {
 static void an_unrepresentable_step_is_refused(void) {
   puts("a grid step has to fit in its header");
   char err[256];
-  quant_linear_spec sp;
+  quant_linear_spec sp = {1e308};
   quant_linear_params p;
   const quant_linear_stats sc = {100.0, 0};
 
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=1e308", &sp, err, sizeof(err)) ==
-        0);
   CHECK(quant_linear_resolve(&sp, QL_U16, &sc, &p, err, sizeof(err)) != 0);
   CHECK(quant_linear_resolve(&sp, QL_F32, &sc, &p, err, sizeof(err)) != 0);
 
   // A normal bound can leave a subnormal step once the rounding is charged, and
   // the kernels refuse a subnormal step.
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=2.3e-308", &sp, err, sizeof(err)) ==
-        0);
+  sp.max_error = 2.3e-308;
   CHECK(quant_linear_resolve(&sp, QL_F64, &(quant_linear_stats){6e-293, 0}, &p,
                              err, sizeof(err)) != 0);
 }
@@ -162,7 +154,7 @@ static void non_negative_stays_non_negative(void) {
     src[i] = i < 256 ? 0.0f : (float)(i % 500) / 100.0f;
 
   quant_linear_params p;
-  CHECK(trip("LINEAR:MAX_ERROR=0.05", QL_F32, src, dec, N, &p) == 0);
+  CHECK(trip(0.05, QL_F32, src, dec, N, &p) == 0);
   CHECK((p.flags & QUANT_LINEAR_FLAG_NONNEGATIVE) != 0);
   size_t below = 0, zeros = 0, exact = 0;
   for (size_t i = 0; i < N; ++i) {
@@ -182,7 +174,7 @@ static void non_negative_stays_non_negative(void) {
   static int16_t s2[N], d2[N];
   for (size_t i = 0; i < N; ++i)
     s2[i] = (int16_t)((int)(i % 800) - 420);
-  CHECK(trip("LINEAR:MAX_ERROR=5", QL_I16, s2, d2, N, &p) == 0);
+  CHECK(trip(5, QL_I16, s2, d2, N, &p) == 0);
   CHECK((p.flags & QUANT_LINEAR_FLAG_NONNEGATIVE) == 0);
   size_t negatives = 0;
   for (size_t i = 0; i < N; ++i)
@@ -191,26 +183,16 @@ static void non_negative_stays_non_negative(void) {
   CHECK(negatives > 0);
 }
 
-static void the_parser_is_strict(void) {
-  printf("the parser refuses what it cannot mean\n");
+static void a_bound_is_a_positive_number(void) {
+  puts("a bound is a positive number");
+  static const double bad[] = {0.0, -1.0, INFINITY, NAN};
   char err[256];
-  quant_linear_spec sp;
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=5", &sp, err, sizeof(err)) == 0);
-  CHECK(quant_linear_parse(NULL, &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("linear:MAX_ERROR=5", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=-1", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=nan", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=1.0.0", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=5,MAX_ERROR=6", &sp, err,
-                           sizeof(err)) != 0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=5,ZZZ=1", &sp, err, sizeof(err)) !=
-        0);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=5,", &sp, err, sizeof(err)) != 0);
-  CHECK(quant_linear_parse("RELATIVE:MAX_ERROR=5", &sp, err, sizeof(err)) != 0);
+  quant_linear_spec sp = {5.0};
+  CHECK(quant_linear_spec_refused(&sp, err, sizeof(err)) == 0);
+  for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); ++i) {
+    sp.max_error = bad[i];
+    CHECK(quant_linear_spec_refused(&sp, err, sizeof(err)) != 0);
+  }
 }
 
 static void a_forged_header_is_refused(void) {
@@ -263,82 +245,30 @@ static void the_edges(void) {
 
   for (size_t i = 0; i < N; ++i)
     u[i] = 1234;
-  CHECK(trip("LINEAR:MAX_ERROR=5", QL_U16, u, du, N, &p) == 0);
+  CHECK(trip(5, QL_U16, u, du, N, &p) == 0);
   for (size_t i = 0; i < N; ++i)
     CHECK(abs((int)du[i] - 1234) <= 5);
 
   for (size_t i = 0; i < N; ++i)
     u[i] = 65535;
-  CHECK(trip("LINEAR:MAX_ERROR=5", QL_U16, u, du, N, &p) == 0);
+  CHECK(trip(5, QL_U16, u, du, N, &p) == 0);
   for (size_t i = 0; i < N; ++i)
     CHECK(65535 - du[i] <= 5);
 
   memset(f, 0, sizeof(f));
-  CHECK(trip("LINEAR:MAX_ERROR=0.5", QL_F32, f, df, N, &p) == 0);
+  CHECK(trip(0.5, QL_F32, f, df, N, &p) == 0);
   for (size_t i = 0; i < N; ++i)
     CHECK(df[i] == 0.0f);
 
   float one = 7.5f, done = 0.0f;
-  CHECK(trip("LINEAR:MAX_ERROR=0.5", QL_F32, &one, &done, 1, &p) == 0);
+  CHECK(trip(0.5, QL_F32, &one, &done, 1, &p) == 0);
   CHECK(fabs((double)done - 7.5) <= 0.5);
 
   // Non-finite samples belong to the nodata codec in front of a lossy graph, so
   // this only has to complete.
   for (size_t i = 0; i < N; ++i)
     f[i] = NAN;
-  CHECK(trip("LINEAR:MAX_ERROR=0.5", QL_F32, f, df, N, &p) == 0);
-}
-
-static void the_parser_takes_only_decimals(void) {
-  puts("the parser takes only what the grammar writes");
-  quant_linear_spec sp;
-  char err[256];
-
-#define GOOD(s) CHECK(quant_linear_parse((s), &sp, err, sizeof(err)) == 0)
-#define BAD(s) CHECK(quant_linear_parse((s), &sp, err, sizeof(err)) != 0)
-
-  GOOD("LINEAR:MAX_ERROR=0.5");
-  GOOD("LINEAR:MAX_ERROR=5");
-  GOOD("LINEAR:MAX_ERROR=1e-3");
-  GOOD("LINEAR:MAX_ERROR=1E+3");
-  GOOD("LINEAR:MAX_ERROR=.5");
-
-  BAD("LINEAR:MAX_ERROR=inf");
-  BAD("LINEAR:MAX_ERROR=nan");
-  BAD("LINEAR:MAX_ERROR=0.5 ");
-  BAD("LINEAR:MAX_ERROR=1e");
-  BAD("LINEAR:MAX_ERROR=1.0.0");
-  BAD("LINEAR:MAX_ERROR=1_000");
-  BAD("LINEAR:MAX_ERROR=1e999");
-  BAD("LINEAR:MAX_ERROR=1e-320"); // underflows to subnormal
-  BAD("LINEAR:MAX_ERROR=0x1p-1030"); // subnormal, and strtod converts it exactly
-
-#undef GOOD
-#undef BAD
-}
-
-// Skipped where no comma locale is installed, which is most containers.
-static void a_comma_locale_reads_the_same_recipe(void) {
-  puts("a comma locale reads the same recipe");
-  static const char *names[] = {"de_DE.UTF-8", "fr_FR.UTF-8", "es_PE.UTF-8",
-                                "de_DE", "fr_FR"};
-  const char *got = NULL;
-  for (size_t i = 0; i < sizeof(names) / sizeof(names[0]) && got == NULL; ++i)
-    got = setlocale(LC_NUMERIC, names[i]);
-
-  if (got == NULL) {
-    puts("  no comma locale installed, skipped");
-    return;
-  }
-  printf("  under %s\n", got);
-
-  quant_linear_spec sp;
-  char err[256];
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0.5", &sp, err, sizeof(err)) == 0);
-  CHECK(sp.max_error == 0.5);
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=0,5", &sp, err, sizeof(err)) != 0);
-
-  setlocale(LC_NUMERIC, "C");
+  CHECK(trip(0.5, QL_F32, f, df, N, &p) == 0);
 }
 
 static void verify_sees_the_bound_hold(void) {
@@ -346,14 +276,12 @@ static void verify_sees_the_bound_hold(void) {
   enum { N = 4096 };
   static const struct {
     const char *name;
-    const char *recipe;
+    double maxError;
     int dtype;
   } cases[] = {
-      {"u16 DN", "LINEAR:MAX_ERROR=5", QL_U16},
-      {"i16 DEM", "LINEAR:MAX_ERROR=8", QL_I16},
-      {"f32 index", "LINEAR:MAX_ERROR=0.05", QL_F32},
-      {"f64 index", "LINEAR:MAX_ERROR=0.001", QL_F64},
-      {"f16 index", "LINEAR:MAX_ERROR=0.05", QL_F16},
+      {"u16 DN", 5.0, QL_U16},     {"i16 DEM", 8.0, QL_I16},
+      {"f32 index", 0.05, QL_F32}, {"f64 index", 0.001, QL_F64},
+      {"f16 index", 0.05, QL_F16},
   };
 
   for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); ++k) {
@@ -389,11 +317,10 @@ static void verify_sees_the_bound_hold(void) {
     }
 
     char err[256];
-    quant_linear_spec sp;
+    const quant_linear_spec sp = {cases[k].maxError};
     quant_linear_params p;
     double worst = -1.0;
     quant_linear_stats sc;
-    CHECK(quant_linear_parse(cases[k].recipe, &sp, err, sizeof(err)) == 0);
     quant_linear_scan(src, cases[k].dtype, N, &sc);
     CHECK(quant_linear_resolve(&sp, cases[k].dtype, &sc, &p, err,
                                sizeof(err)) == 0);
@@ -467,18 +394,17 @@ static void verify_subtracts_the_wide_integers_first(void) {
 // own raster, which leaves the relative charge at its smallest.
 static void the_flat_rounding_is_charged(void) {
   puts("the flat rounding below the smallest normal is charged");
-  char err[256], recipe[64];
+  char err[256];
   quant_linear_spec sp;
   double worst = -1.0;
 
   static const double f16Bounds[] = {3.58e-8, 5e-8, 1e-7, 1e-6, 1e-5};
   size_t ran = 0;
   for (size_t e = 0; e < sizeof(f16Bounds) / sizeof(*f16Bounds); ++e) {
-    snprintf(recipe, sizeof(recipe), "LINEAR:MAX_ERROR=%.17g", f16Bounds[e]);
-    CHECK(quant_linear_parse(recipe, &sp, err, sizeof(err)) == 0);
+    sp.max_error = f16Bounds[e];
     for (uint16_t k = 1; k < 1024; ++k) {
       uint16_t back;
-      if (trip(recipe, QL_F16, &k, &back, 1, NULL) != 0)
+      if (trip(sp.max_error, QL_F16, &k, &back, 1, NULL) != 0)
         continue;
       ++ran;
       CHECK(quant_linear_verify(&k, &back, &sp, QL_F16, 1, &worst) == 0);
@@ -492,13 +418,11 @@ static void the_flat_rounding_is_charged(void) {
   static const double f32Gaps[] = {0.6, 1.0, 1.7, 5.0, 40.0};
   ran = 0;
   for (size_t e = 0; e < sizeof(f32Gaps) / sizeof(*f32Gaps); ++e) {
-    snprintf(recipe, sizeof(recipe), "LINEAR:MAX_ERROR=%.17g",
-             ldexp(f32Gaps[e], -149));
-    CHECK(quant_linear_parse(recipe, &sp, err, sizeof(err)) == 0);
+    sp.max_error = ldexp(f32Gaps[e], -149);
     for (uint32_t k = 1; k < 1024; ++k) {
       float x, back;
       memcpy(&x, &k, sizeof(x));
-      if (trip(recipe, QL_F32, &x, &back, 1, NULL) != 0)
+      if (trip(sp.max_error, QL_F32, &x, &back, 1, NULL) != 0)
         continue;
       ++ran;
       CHECK(quant_linear_verify(&x, &back, &sp, QL_F32, 1, &worst) == 0);
@@ -510,7 +434,7 @@ static void the_flat_rounding_is_charged(void) {
 
   // At or under the half gap there is no grid left to cut.
   quant_linear_params p;
-  CHECK(quant_linear_parse("LINEAR:MAX_ERROR=2e-8", &sp, err, sizeof(err)) == 0);
+  sp.max_error = 2e-8;
   CHECK(quant_linear_resolve(&sp, QL_F16, &(quant_linear_stats){1e-7, 0}, &p, err,
                              sizeof(err)) != 0);
 }
@@ -548,9 +472,6 @@ static void the_half_conversions_match_the_reference(void) {
 // Every value of a type through the grid, one at a time. The small domains are
 // walked whole; f32 goes on a stride unless GEOZL_EXHAUSTIVE is set.
 static void every_value_holds_the_bound(void) {
-  static const char *const recipes[] = {"LINEAR:MAX_ERROR=5",
-                                        "LINEAR:MAX_ERROR=0.94",
-                                        "LINEAR:MAX_ERROR=0.25"};
   static const double bounds[] = {5.0, 0.94, 0.25};
   static uint8_t in[GEOZL_WALK_BLK * 4], st[GEOZL_WALK_BLK * 4];
   static uint8_t out[GEOZL_WALK_BLK * 4];
@@ -563,9 +484,8 @@ static void every_value_holds_the_bound(void) {
     int walked = 0;
     for (size_t r = 0; r < sizeof(bounds) / sizeof(bounds[0]); ++r) {
       char err[256];
-      quant_linear_spec sp;
+      const quant_linear_spec sp = {bounds[r]};
       quant_linear_params p;
-      CHECK(quant_linear_parse(recipes[r], &sp, err, sizeof err) == 0);
       // The grid is cut against a range a raster holds, not against the whole
       // float domain, which no uniform grid spans. Values past it are skipped
       // and the count below says how much of the domain that left. A bound under
@@ -575,8 +495,8 @@ static void every_value_holds_the_bound(void) {
                       dt == GEOZL_DT_F32;
       const quant_linear_stats sc = {tops[t], neg};
       if (quant_linear_resolve(&sp, dt, &sc, &p, err, sizeof err) != 0) {
-        printf("  %-4s %-22s refused, %s\n", geozl_walk_types[t].name,
-               recipes[r], err);
+        printf("  %-4s %-5g refused, %s\n", geozl_walk_types[t].name, bounds[r],
+               err);
         continue;
       }
       ++walked;
@@ -608,17 +528,17 @@ static void every_value_holds_the_bound(void) {
             ++over;
         }
       }
-      printf("  %-4s %-22s %10llu values, worst %.4f of the bound, sum %016llx\n",
-             geozl_walk_types[t].name, recipes[r],
-             (unsigned long long)counted, worst / bounds[r],
-             (unsigned long long)sum);
+      printf(
+          "  %-4s %-5g %10llu values, worst %.4f of the bound, sum %016llx\n",
+          geozl_walk_types[t].name, bounds[r], (unsigned long long)counted,
+          worst / bounds[r], (unsigned long long)sum);
       if (over != 0) {
         printf("    FAIL %llu over the bound, worst at 0x%llx\n",
                (unsigned long long)over, (unsigned long long)at);
         ++failures;
       }
     }
-    CHECKF(walked > 0, "every recipe refused %s", geozl_walk_types[t].name);
+    CHECKF(walked > 0, "every bound refused %s", geozl_walk_types[t].name);
   }
 }
 
@@ -721,9 +641,7 @@ int main(void) {
   the_float_index_path_reads_the_tile();
   an_unrepresentable_step_is_refused();
   non_negative_stays_non_negative();
-  the_parser_is_strict();
-  the_parser_takes_only_decimals();
-  a_comma_locale_reads_the_same_recipe();
+  a_bound_is_a_positive_number();
   a_forged_header_is_refused();
   verify_sees_the_bound_hold();
   verify_sees_the_bound_break();

@@ -10,7 +10,6 @@
 #include "quant_walk.h"
 
 #include <inttypes.h>
-#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,14 +30,12 @@ static void *alloc_for(int dtype, size_t n) {
 }
 
 // One trip the way an encode binding would do it.
-static int trip(const char *recipe, int dtype, const void *src, void *stream,
+static int trip(double relErr, int dtype, const void *src, void *stream,
                 void *dec, size_t n, quant_log_params *pOut) {
   char err[256];
-  quant_log_spec sp;
+  const quant_log_spec sp = {relErr};
   quant_log_stats sc;
   quant_log_params p;
-  if (quant_log_parse(recipe, &sp, err, sizeof err) != 0)
-    return -1;
   if (quant_log_scan(src, dtype, n, &sc) != 0)
     return -1;
   if (quant_log_resolve(&sp, dtype, &sc, &p, err, sizeof err) != 0)
@@ -60,7 +57,7 @@ static void small_integers_come_back_exact(void) {
   for (int i = 0; i < 4096; ++i)
     in[i] = (uint16_t)i;
   quant_log_params p;
-  CHECK(trip("LOG:MAX_ERROR=1%", QLOG_U16, in, st, out, 4096, &p) == 0);
+  CHECK(trip(0.01, QLOG_U16, in, st, out, 4096, &p) == 0);
 
   const double cross = 0.5 / (sqrt(1.01) - 1.0);
   int exact = 0, firstMoved = -1;
@@ -84,13 +81,13 @@ static void zero_and_nan_stay_zero(void) {
   in[3] = (float)NAN;
   int32_t st[4];
   float dec[4];
-  CHECK(trip("LOG:MAX_ERROR=1%", QLOG_F32, in, st, dec, 4, NULL) == 0);
+  CHECK(trip(0.01, QLOG_F32, in, st, dec, 4, NULL) == 0);
   CHECK(st[0] == 0 && st[1] == 0 && st[3] == 0 && st[2] != 0);
   CHECK(dec[0] == 0.0f && dec[1] == 0.0f && dec[3] == 0.0f);
 
   uint16_t di[3] = {0, 0, 700};
   uint16_t ds[3], dd[3];
-  CHECK(trip("LOG:MAX_ERROR=1%", QLOG_U16, di, ds, dd, 3, NULL) == 0);
+  CHECK(trip(0.01, QLOG_U16, di, ds, dd, 3, NULL) == 0);
   CHECK(dd[0] == 0 && dd[1] == 0 && dd[2] != 0);
 }
 
@@ -100,7 +97,7 @@ static void the_sign_survives(void) {
   for (int k = 0; k < 2; ++k) {
     qt_tile t = qt_make(names[k]);
     void *st = alloc_for(t.dtype, t.n), *dec = alloc_for(t.dtype, t.n);
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, st, dec, t.n, NULL) == 0);
+    CHECK(trip(0.01, t.dtype, t.data, st, dec, t.n, NULL) == 0);
     for (size_t i = 0; i < t.n; ++i) {
       const double x = qt_get(t.data, t.dtype, i);
       const double y = qt_get(dec, t.dtype, i);
@@ -127,10 +124,10 @@ static void the_grid_never_reads_the_tile(void) {
     void *a = alloc_for(t.dtype, t.n), *b = alloc_for(t.dtype, t.n);
     void *dec = alloc_for(t.dtype, t.n), *moved = alloc_for(t.dtype, t.n);
     quant_log_params pa, pb;
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, a, dec, t.n, &pa) == 0);
+    CHECK(trip(0.01, t.dtype, t.data, a, dec, t.n, &pa) == 0);
     memcpy(moved, t.data, t.n * w);
     qt_put(moved, t.dtype, t.n / 2, outlier[k]);
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, moved, b, dec, t.n, &pb) == 0);
+    CHECK(trip(0.01, t.dtype, moved, b, dec, t.n, &pb) == 0);
 
     CHECK(pa.step == pb.step);
     CHECK(pa.flags == pb.flags || t.dtype == QLOG_I16);
@@ -156,7 +153,7 @@ static void an_integer_decode_is_a_byte_copy(void) {
   qt_tile t = qt_make("counts_u16");
   const size_t w = quant_log_width(t.dtype);
   void *st = alloc_for(t.dtype, t.n), *dec = alloc_for(t.dtype, t.n);
-  CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, st, dec, t.n, NULL) == 0);
+  CHECK(trip(0.01, t.dtype, t.data, st, dec, t.n, NULL) == 0);
   CHECK(memcmp(st, dec, t.n * w) == 0);
   free(st);
   free(dec);
@@ -175,7 +172,7 @@ static void the_table_and_the_long_way_agree(void) {
     int32_t *st = alloc_for(t.dtype, t.n + 1);
     void *a = alloc_for(t.dtype, t.n), *b = alloc_for(t.dtype, t.n + 1);
     quant_log_params p;
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, st, a, t.n, &p) == 0);
+    CHECK(trip(0.01, t.dtype, t.data, st, a, t.n, &p) == 0);
 
     int32_t lo = st[0], hi = st[0];
     for (size_t i = 1; i < t.n; ++i) {
@@ -253,7 +250,7 @@ static void a_second_pass_moves_nothing(void) {
     void *s1 = alloc_for(t.dtype, t.n), *s2 = alloc_for(t.dtype, t.n);
     void *d1 = alloc_for(t.dtype, t.n), *d2 = alloc_for(t.dtype, t.n);
     quant_log_params p;
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, s1, d1, t.n, &p) == 0);
+    CHECK(trip(0.01, t.dtype, t.data, s1, d1, t.n, &p) == 0);
     CHECK(quant_log_encode(s2, d1, &p, t.dtype, t.n) == 0);
     CHECK(quant_log_decode(d2, s2, &p, t.dtype, t.n) == 0);
     CHECK(memcmp(s1, s2, t.n * w) == 0);
@@ -326,36 +323,22 @@ static void the_series_stay_inside_the_slack(void) {
   CHECK(wsub <= sub);
 }
 
-static void the_parser_is_strict(void) {
-  printf("the parser refuses what it cannot mean\n");
-  quant_log_spec sp;
+static void a_bound_is_a_fraction_of_the_sample(void) {
+  printf("a bound is a fraction of the sample\n");
+  const double bad[] = {0.0, -0.01, 1.0, INFINITY, NAN};
   char err[256];
-  CHECK(quant_log_parse("LOG:MAX_ERROR=1%", &sp, err, sizeof err) == 0);
-  CHECK(sp.rel_err == 0.01);
-
-  const char *bad[] = {NULL,
-                       "",
-                       "LOG:",
-                       "LOG",
-                       "log:MAX_ERROR=1%",
-                       "LOG:MAX_ERROR=1",
-                       "LOG:MAX_ERROR=%",
-                       "LOG:MAX_ERROR=0%",
-                       "LOG:MAX_ERROR=-1%",
-                       "LOG:MAX_ERROR=100%",
-                       "LOG:MAX_ERROR=1.0.0%",
-                       "LOG:MAX_ERROR=1%,MAX_ERROR=2%",
-                       "LOG:MAX_ERROR=1%,",
-                       "LOG:MIN=1,MAX_ERROR=1%",
-                       "LINEAR:MAX_ERROR=1%"};
-  for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i)
-    CHECK(quant_log_parse(bad[i], &sp, err, sizeof err) != 0);
+  quant_log_spec sp = {0.01};
+  CHECK(quant_log_spec_refused(&sp, err, sizeof err) == 0);
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; ++i) {
+    sp.rel_err = bad[i];
+    CHECK(quant_log_spec_refused(&sp, err, sizeof err) != 0);
+  }
 }
 
 // Each refusal is a case where serving the request would break the bound.
 static void the_refusals(void) {
-  printf("a recipe that would break the bound is refused\n");
-  quant_log_spec sp;
+  printf("a grid that would break the bound is refused\n");
+  quant_log_spec sp = {0.01};
   quant_log_params p;
   quant_log_stats sc;
   char err[256];
@@ -363,16 +346,15 @@ static void the_refusals(void) {
   sc.minAbs = 1.0;
   sc.maxAbs = 1000.0;
 
-  CHECK(quant_log_parse("LOG:MAX_ERROR=1%", &sp, err, sizeof err) == 0);
   CHECK(quant_log_resolve(&sp, 11, &sc, &p, err, sizeof err) != 0);
   CHECK(quant_log_resolve(&sp, -1, &sc, &p, err, sizeof err) != 0);
 
   // Under the rounding of the output width there is nothing left for the grid.
-  CHECK(quant_log_parse("LOG:MAX_ERROR=0.001%", &sp, err, sizeof err) == 0);
+  sp.rel_err = 1e-5;
   CHECK(quant_log_resolve(&sp, QLOG_F16, &sc, &p, err, sizeof err) != 0);
   printf("  f16 too tight: %s\n", err);
   CHECK(quant_log_resolve(&sp, QLOG_F32, &sc, &p, err, sizeof err) == 0);
-  CHECK(quant_log_parse("LOG:MAX_ERROR=0.000001%", &sp, err, sizeof err) == 0);
+  sp.rel_err = 1e-8;
   CHECK(quant_log_resolve(&sp, QLOG_F32, &sc, &p, err, sizeof err) != 0);
   printf("  f32 too tight: %s\n", err);
 }
@@ -385,19 +367,16 @@ static void a_bound_past_the_level_count_is_refused(void) {
   static uint8_t in[256], st[256], out[256];
   for (int i = 0; i < 256; ++i)
     in[i] = (uint8_t)i;
-  quant_log_spec sp;
+  quant_log_spec sp = {1.9873291358347114e-14};
   quant_log_stats sc;
   quant_log_params p;
-  char err[256], recipe[64];
+  char err[256];
   CHECK(quant_log_scan(in, QLOG_U8, 256, &sc) == 0);
-  CHECK(quant_log_parse("LOG:MAX_ERROR=1.9873291358347114e-12%", &sp, err,
-                        sizeof err) == 0);
   CHECK(quant_log_resolve(&sp, QLOG_U8, &sc, &p, err, sizeof err) != 0);
 
   size_t accepted = 0;
-  for (double pct = 1e-9; pct > 1e-13; pct *= 0.97) {
-    snprintf(recipe, sizeof recipe, "LOG:MAX_ERROR=%.17g%%", pct);
-    CHECK(quant_log_parse(recipe, &sp, err, sizeof err) == 0);
+  for (double relErr = 1e-11; relErr > 1e-15; relErr *= 0.97) {
+    sp.rel_err = relErr;
     if (quant_log_resolve(&sp, QLOG_U8, &sc, &p, err, sizeof err) != 0)
       continue;
     ++accepted;
@@ -407,7 +386,7 @@ static void a_bound_past_the_level_count_is_refused(void) {
     double worst = 0.0;
     CHECK(quant_log_verify(in, out, &sp, QLOG_U8, 256, &worst, NULL) == 0);
     if (worst > 1.0)
-      printf("  %s: worst %.4f of the bound\n", recipe, worst);
+      printf("  %g: worst %.4f of the bound\n", relErr, worst);
     CHECK(worst <= 1.0);
   }
   CHECK(accepted > 0);
@@ -463,7 +442,7 @@ static void a_forged_header_is_refused(void) {
 // a tile marked non-negative it cannot produce a negative either.
 static void a_forged_stream_stays_in_range(void) {
   printf("a forged stream stays inside the output type\n");
-  quant_log_spec sp;
+  const quant_log_spec sp = {0.01};
   quant_log_params p;
   quant_log_stats sc;
   char err[256];
@@ -475,7 +454,6 @@ static void a_forged_stream_stays_in_range(void) {
   const size_t n = sizeof forged / sizeof *forged;
   float out[8];
 
-  CHECK(quant_log_parse("LOG:MAX_ERROR=1%", &sp, err, sizeof err) == 0);
   for (int neg = 0; neg < 2; ++neg) {
     sc.anyNegative = neg;
     CHECK(quant_log_resolve(&sp, QLOG_F32, &sc, &p, err, sizeof err) == 0);
@@ -501,11 +479,9 @@ static void the_encoder_checks_its_own_work(void) {
   for (size_t d = 0; d < na; ++d) {
     qt_tile t = qt_make(all[d]);
     void *st = alloc_for(t.dtype, t.n), *dec = alloc_for(t.dtype, t.n);
-    quant_log_spec sp;
+    const quant_log_spec sp = {0.01};
     quant_log_stats sc;
-    char err[256];
-    CHECK(quant_log_parse("LOG:MAX_ERROR=1%", &sp, err, sizeof err) == 0);
-    CHECK(trip("LOG:MAX_ERROR=1%", t.dtype, t.data, st, dec, t.n, NULL) == 0);
+    CHECK(trip(0.01, t.dtype, t.data, st, dec, t.n, NULL) == 0);
     double worst = 0.0;
     size_t skipped = 0;
     CHECK(quant_log_verify(t.data, dec, &sp, t.dtype, t.n, &worst, &skipped) ==
@@ -539,27 +515,26 @@ static double spec_level(double a, double step) {
 
 static void the_value_grid_matches_the_spec(void) {
   printf("the value grid lands where the spec says, with and without the table\n");
-  const char *rec[] = {"LOG:MAX_ERROR=1%", "LOG:MAX_ERROR=0.001%"};
+  static const quant_log_spec specs[] = {{0.01}, {1e-5}};
   static uint16_t in[65536], st[65536];
   for (int i = 0; i < 65536; ++i)
     in[i] = (uint16_t)i;
 
   for (int r = 0; r < 2; ++r) {
-    quant_log_spec sp;
     quant_log_stats sc;
     quant_log_params p;
     char err[256];
-    CHECK(quant_log_parse(rec[r], &sp, err, sizeof err) == 0);
     CHECK(quant_log_scan(in, QLOG_U16, 65536, &sc) == 0);
-    CHECK(quant_log_resolve(&sp, QLOG_U16, &sc, &p, err, sizeof err) == 0);
+    CHECK(quant_log_resolve(&specs[r], QLOG_U16, &sc, &p, err, sizeof err) ==
+          0);
     CHECK(quant_log_encode(st, in, &p, QLOG_U16, 65536) == 0);
     size_t wrong = 0;
     for (int i = 1; i < 65536; ++i)
       if ((double)st[i] != spec_level((double)in[i], p.step))
         ++wrong;
     if (wrong != 0)
-      printf("  %s: %zu of 65535 off the level the spec puts down\n", rec[r],
-             wrong);
+      printf("  %g: %zu of 65535 off the level the spec puts down\n",
+             specs[r].rel_err, wrong);
     CHECK(wrong == 0);
     CHECK(st[0] == 0);
   }
@@ -589,8 +564,6 @@ static double wide_get(const void *b, int dtype, size_t i) {
 
 static void the_wide_integers_hold(void) {
   printf("the wide integer types hold the bound and keep the sign\n");
-  const char *rec[] = {"LOG:MAX_ERROR=5%", "LOG:MAX_ERROR=1%",
-                       "LOG:MAX_ERROR=0.01%"};
   const double bound[] = {0.05, 0.01, 0.0001};
   const int dt[] = {QLOG_U32, QLOG_I32, QLOG_U64, QLOG_I64};
   enum { N = 200000 };
@@ -628,8 +601,8 @@ static void the_wide_integers_hold(void) {
 
     for (int r = 0; r < 3; ++r) {
       quant_log_params p;
-      if (trip(rec[r], dt[k], src, st, bk, n, &p) != 0) {
-        printf("  dtype %d refused %s\n", dt[k], rec[r]);
+      if (trip(bound[r], dt[k], src, st, bk, n, &p) != 0) {
+        printf("  dtype %d refused %g\n", dt[k], bound[r]);
         ++failures;
         continue;
       }
@@ -646,8 +619,7 @@ static void the_wide_integers_hold(void) {
           worst = e;
       }
       if (worst > bound[r])
-        printf("  dtype %d %s: worst %.4e over %.4e\n", dt[k], rec[r], worst,
-               bound[r]);
+        printf("  dtype %d: worst %.4e over %.4e\n", dt[k], worst, bound[r]);
       CHECK(worst <= bound[r]);
     }
   }
@@ -667,7 +639,7 @@ static void report_streams(void) {
     qt_tile t = qt_make(all[d]);
     void *st = alloc_for(t.dtype, t.n), *dec = alloc_for(t.dtype, t.n);
     quant_log_params p;
-    if (trip("LOG:MAX_ERROR=1%", t.dtype, t.data, st, dec, t.n, &p) == 0) {
+    if (trip(0.01, t.dtype, t.data, st, dec, t.n, &p) == 0) {
       double lo = 0.0, hi = 0.0;
       for (size_t i = 0; i < t.n; ++i) {
         double v;
@@ -700,72 +672,6 @@ static void report_streams(void) {
   }
 }
 
-
-static void the_parser_takes_only_decimals(void) {
-  puts("the parser takes only decimals");
-
-  static const struct {
-    const char *recipe;
-    int ok;
-  } cases[] = {
-      {"LOG:MAX_ERROR=1%", 1},
-      {"LOG:MAX_ERROR=0.5%", 1},
-      {"LOG:MAX_ERROR=1e-3%", 1},
-      {"LOG:MAX_ERROR=1E+1%", 1},
-      {"LOG:MAX_ERROR=.5%", 1},
-      {"LOG:MAX_ERROR=1", 0},   // a bound of one is not what anybody means
-      {"LOG:MAX_ERROR=0%", 0},
-      {"LOG:MAX_ERROR=100%", 0},
-      {"LOG:MAX_ERROR=-1%", 0},
-      {"LOG:MAX_ERROR=inf%", 0},
-      {"LOG:MAX_ERROR=nan%", 0},
-      {"LOG:MAX_ERROR=1.0.0%", 0},
-      {"LOG:MAX_ERROR=1e%", 0},
-      {"LOG:MAX_ERROR=1_0%", 0},
-      {"LOG:MAX_ERROR=1e999%", 0},
-      {"LOG:MAX_ERROR=1% ", 0},
-      {"LOG:MAX_ERROR=1%,MAX_ERROR=2%", 0},
-      {"LOG:MAX_ERROR=1%,", 0},
-      {"LOG:", 0},
-      {"LINEAR:MAX_ERROR=1", 0},
-  };
-
-  char err[256];
-  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-    quant_log_spec sp;
-    const int got = quant_log_parse(cases[i].recipe, &sp, err, sizeof(err)) == 0;
-    if (got != cases[i].ok)
-      printf("  \"%s\": got %d, expected %d\n", cases[i].recipe, got,
-             cases[i].ok);
-    CHECK(got == cases[i].ok);
-  }
-}
-
-// Skipped where no comma locale is installed, which is most containers.
-static void a_comma_locale_reads_the_same_recipe(void) {
-  puts("a comma locale reads the same recipe");
-  static const char *names[] = {"de_DE.UTF-8", "fr_FR.UTF-8", "es_PE.UTF-8",
-                                "de_DE", "fr_FR"};
-  const char *got = NULL;
-  for (size_t i = 0; i < sizeof(names) / sizeof(names[0]) && got == NULL; ++i)
-    got = setlocale(LC_NUMERIC, names[i]);
-
-  if (got == NULL) {
-    puts("  no comma locale installed, skipped");
-    return;
-  }
-  printf("  under %s\n", got);
-
-  quant_log_spec sp;
-  char err[256];
-  CHECK(quant_log_parse("LOG:MAX_ERROR=0.5%", &sp, err, sizeof(err)) == 0);
-  CHECK(sp.rel_err == 0.005);
-  // The comma separates keys, so it never reaches the number.
-  CHECK(quant_log_parse("LOG:MAX_ERROR=0,5%", &sp, err, sizeof(err)) != 0);
-
-  setlocale(LC_NUMERIC, "C");
-}
-
 // Found by the fuzzer on int16 at 0.002%. Folding the grid onto the maximum
 // rather than the magnitude brought the most negative value back one short.
 static void the_most_negative_value_survives(void) {
@@ -781,11 +687,10 @@ static void the_most_negative_value_survives(void) {
       {"int32", QLOG_I32, INT32_MIN},
       {"int64", QLOG_I64, INT64_MIN},
   };
-  static const char *recipes[] = {"LOG:MAX_ERROR=0.002%", "LOG:MAX_ERROR=1%",
-                                  "LOG:MAX_ERROR=5%"};
+  static const quant_log_spec specs[] = {{2e-5}, {0.01}, {0.05}};
 
   for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
-    for (size_t r = 0; r < sizeof(recipes) / sizeof(recipes[0]); ++r) {
+    for (size_t r = 0; r < sizeof(specs) / sizeof(specs[0]); ++r) {
       int64_t in[4];
       in[0] = cases[c].lowest;
       in[1] = cases[c].lowest + 1;
@@ -798,23 +703,22 @@ static void the_most_negative_value_survives(void) {
         memcpy(src + i * w, &in[i], w); // little endian, which the tests assume
 
       char err[256];
-      quant_log_spec sp;
       quant_log_params p;
       quant_log_stats sc;
-      CHECK(quant_log_parse(recipes[r], &sp, err, sizeof(err)) == 0);
       CHECK(quant_log_scan(src, cases[c].dtype, 4, &sc) == 0);
-      if (quant_log_resolve(&sp, cases[c].dtype, &sc, &p, err, sizeof(err)) != 0)
+      if (quant_log_resolve(&specs[r], cases[c].dtype, &sc, &p, err,
+                            sizeof(err)) != 0)
         continue;
       CHECK(quant_log_encode(enc, src, &p, cases[c].dtype, 4) == 0);
       CHECK(quant_log_decode(dec, enc, &p, cases[c].dtype, 4) == 0);
 
       double worst = 0.0;
       size_t skipped = 0;
-      CHECK(quant_log_verify(src, dec, &sp, cases[c].dtype, 4, &worst,
+      CHECK(quant_log_verify(src, dec, &specs[r], cases[c].dtype, 4, &worst,
                              &skipped) == 0);
       if (worst > 1.0)
-        printf("  %s %s: worst %.6f of the bound\n", cases[c].what, recipes[r],
-               worst);
+        printf("  %s %g: worst %.6f of the bound\n", cases[c].what,
+               specs[r].rel_err, worst);
       CHECK(worst <= 1.0);
     }
   }
@@ -856,8 +760,6 @@ static void the_floor_reaches_an_integer_frame(void) {
 // zero, which puts the negative half of the domain through the grid instead of
 // through the clamp.
 static void every_value_holds_the_bound(void) {
-  static const char *const recipes[] = {"LOG:MAX_ERROR=5%", "LOG:MAX_ERROR=1%",
-                                        "LOG:MAX_ERROR=0.1%"};
   static const double bounds[] = {0.05, 0.01, 0.001};
   static uint8_t in[GEOZL_WALK_BLK * 4], st[GEOZL_WALK_BLK * 4];
   static uint8_t out[GEOZL_WALK_BLK * 4];
@@ -870,16 +772,15 @@ static void every_value_holds_the_bound(void) {
     const double nmin = quant_log_normal_min(dt);
     for (size_t r = 0; r < sizeof(bounds) / sizeof(bounds[0]); ++r) {
       char err[256];
-      quant_log_spec sp;
+      const quant_log_spec sp = {bounds[r]};
       quant_log_stats sc;
       quant_log_params p;
       memset(&sc, 0, sizeof sc);
       sc.anyNegative = 1;
       sc.minAbs = 1.0;
       sc.maxAbs = 1.0;
-      CHECK(quant_log_parse(recipes[r], &sp, err, sizeof err) == 0);
       if (quant_log_resolve(&sp, dt, &sc, &p, err, sizeof err) != 0)
-        continue; // the_refusals covers a recipe the type cannot serve
+        continue; // the_refusals covers a bound the type cannot serve
 
       double worst = 0.0;
       uint64_t counted = 0, over = 0, sum = 0, at = 0;
@@ -912,10 +813,10 @@ static void every_value_holds_the_bound(void) {
             ++over;
         }
       }
-      printf("  %-4s %-20s %10llu values, worst %.4f of the bound, sum %016llx\n",
-             geozl_walk_types[t].name, recipes[r],
-             (unsigned long long)counted, worst / bounds[r],
-             (unsigned long long)sum);
+      printf(
+          "  %-4s %-6g %10llu values, worst %.4f of the bound, sum %016llx\n",
+          geozl_walk_types[t].name, bounds[r], (unsigned long long)counted,
+          worst / bounds[r], (unsigned long long)sum);
       if (over != 0) {
         printf("    FAIL %llu over the bound, worst at 0x%llx\n",
                (unsigned long long)over, (unsigned long long)at);
@@ -934,9 +835,7 @@ int main(void) {
   the_table_and_the_long_way_agree();
   a_second_pass_moves_nothing();
   the_series_stay_inside_the_slack();
-  the_parser_is_strict();
-  the_parser_takes_only_decimals();
-  a_comma_locale_reads_the_same_recipe();
+  a_bound_is_a_fraction_of_the_sample();
   the_refusals();
   a_bound_past_the_level_count_is_refused();
   a_forged_header_is_refused();
