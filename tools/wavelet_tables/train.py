@@ -41,11 +41,11 @@ OUTPUT = CORE / "src/codecs/wavelet/decode/tables.h"
 # a change there has to come here too. First how many units make a reflectance of
 # 1. Then every group has its planes, a bit for each group that predicts it and
 # its share of the error.
-RECIPES = {
-    "ec-l1c": (1e4, [("bcdh", 0, 1), ("efgilm", 1, 1), ("aj", 3, 1), ("k", 0, 0.2)]),
-    "ec-l2a": (1e4, [("bcdh", 0, 1), ("efgikl", 1, 1), ("aj", 3, 1)]),
-    "ec-landsat-l1": (5e4, [("h", 0, 1), ("abcdefg", 1, 1), ("i", 0, 0.2), ("jk", 0, 0.78)]),
-    "ec-landsat-l2": (1 / 2.75e-5, [("abcdefg", 0, 1), ("h", 0, 0.806)]),
+PRODUCTS = {
+    "EcL1C": (1e4, [("bcdh", 0, 1), ("efgilm", 1, 1), ("aj", 3, 1), ("k", 0, 0.2)]),
+    "EcL2A": (1e4, [("bcdh", 0, 1), ("efgikl", 1, 1), ("aj", 3, 1)]),
+    "EcLandsatL1": (5e4, [("h", 0, 1), ("abcdefg", 1, 1), ("i", 0, 0.2), ("jk", 0, 0.78)]),
+    "EcLandsatL2": (1 / 2.75e-5, [("abcdefg", 0, 1), ("h", 0, 0.806)]),
 }
 # Of reflectance. A tensor is compressed at three errors, one between every two.
 ERRORS = (0.0007, 0.0017, 0.0041, 0.010)
@@ -148,9 +148,9 @@ def pointer(a):
     return a.ctypes.data_as(C.c_void_p)
 
 
-def groups_of(recipe, rmse):
+def groups_of(product, rmse):
     groups = (Group * 8)()
-    for g, (planes, predicted_by, share) in zip(groups, RECIPES[recipe][1], strict=False):
+    for g, (planes, predicted_by, share) in zip(groups, PRODUCTS[product][1], strict=False):
         g.count, g.predicted_by, g.rmse = len(planes), predicted_by, rmse * share
         g.planes[: len(planes)] = [ord(p) - ord("a") for p in planes]
     return groups
@@ -158,7 +158,7 @@ def groups_of(recipe, rmse):
 
 def compress(job):
     """Leaves a file for every tile and returns what the fit has to know of each one"""
-    path, recipe, place, grade, rmse, out = job
+    path, product, place, grade, rmse, out = job
     x = np.ascontiguousarray(np.load(path))
     if x.dtype != np.uint16 or x.ndim != 3:
         raise ValueError(f"{path} has no planes of uint16")
@@ -166,7 +166,7 @@ def compress(job):
     frame = np.empty(LIB.wavelet_encode_bound(*shape), np.uint8)
     header, size, header_size = np.empty(256, np.uint8), C.c_size_t(), C.c_size_t()
     out_of = pointer(frame), C.byref(size), pointer(header), C.byref(header_size)
-    groups, count = groups_of(recipe, rmse), C.c_size_t(len(RECIPES[recipe][1]))
+    groups, count = groups_of(product, rmse), C.c_size_t(len(PRODUCTS[product][1]))
     status = LIB.wavelet_encode(*out_of, pointer(x), *shape, groups, count)
     if status:
         raise ValueError(f"{path} does not compress, status {status}")
@@ -177,7 +177,7 @@ def compress(job):
         tile = {name: getattr(r, name) for name in SHAPE}
         tile["scale"] = np.array(r.scale)
         name = f"{out}/{i}.pkl"
-        said.append({**tile, "file": name, "size": r.levels_size, "group": (recipe, grade)})
+        said.append({**tile, "file": name, "size": r.levels_size, "group": (product, grade)})
         for key in ("sum", "count", "filters"):
             tile[key] = np.array(getattr(r, key), np.float32)
         tile["tile"] = C.string_at(r.tile, r.tile_bytes)
@@ -185,7 +185,7 @@ def compress(job):
         with open(name, "wb") as f:
             pickle.dump(tile, f)
     LIB.watch_clear()
-    return (recipe, place, grade), size.value, said
+    return (product, place, grade), size.value, said
 
 
 def load(file):
@@ -210,7 +210,7 @@ def sample(function, tile, keep, seed, room, kinds):
 
 
 def weigh(tiles):
-    """Every recipe and range of errors counts the same, and in it a tile by its size"""
+    """Every product and range of errors counts the same, and in it a tile by its size"""
     total = {}
     for t in tiles:
         total[t["group"]] = total.get(t["group"], 0) + t["size"]
@@ -685,16 +685,16 @@ def write(tables, path):
 def jobs_of(data, work):
     """The same tensors at the same errors in every round"""
     chance, jobs = np.random.default_rng(11), []
-    paths = sorted(p for name in RECIPES for p in (data / name).glob("*/*.npy"))
+    paths = sorted(p for name in PRODUCTS for p in (data / name).glob("*/*.npy"))
     for path in paths:
-        recipe, place = path.parts[-3:-1]
+        product, place = path.parts[-3:-1]
         for grade in range(3):
             error = math.exp(chance.uniform(*np.log(ERRORS[grade : grade + 2])))
             out = f"{work}/{len(jobs)}"
             os.makedirs(out)
-            jobs.append((path, recipe, place, grade, error * RECIPES[recipe][0], out))
+            jobs.append((path, product, place, grade, error * PRODUCTS[product][0], out))
     if not jobs:
-        raise SystemExit(f"no tensors in {data}/<recipe>/<place>/*.npy")
+        raise SystemExit(f"no tensors in {data}/<product>/<place>/*.npy")
     return jobs
 
 
@@ -706,9 +706,9 @@ def report(said, turn, hold):
     """What the tensors take with these tables"""
     for held in (False, True) if hold else (False,):
         size = {}
-        for (recipe, place, _), n, _ in said:
+        for (product, place, _), n, _ in said:
             if not hold or apart(place) == held:
-                size[recipe] = size.get(recipe, 0) + n / 1e6
+                size[product] = size.get(product, 0) + n / 1e6
         note = f"after round {turn}" if turn else "before"
         note += ["", ", places of the fit", ", places apart"][hold + held]
         print(note, *[f"{k} {v:.3f} MB" for k, v in sorted(size.items())], flush=True)

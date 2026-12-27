@@ -61,12 +61,13 @@ images does not win over the others.
 ## How to run it again
 
 It needs numpy, scipy, a C compiler and a folder with images. Each image is a
-`.npy` file of `uint16` with its planes in the order that the recipe takes them.
-There is one folder for each recipe and in it one for each place.
+`.npy` file of `uint16` with its planes in the order of the bands of its
+product. Name the folder of each product after its codec and put one folder for
+each place in it.
 
 ```
-DATA/ec-l1c/lima/july.npy
-DATA/ec-landsat-l2/cusco/2021.npy
+DATA/EcL1C/lima/july.npy
+DATA/EcLandsatL2/cusco/2021.npy
 ```
 
 ```bash
@@ -89,7 +90,7 @@ which says where each one begins.
 To change only a comment of `tables.h`, change it in `train.py` and run it
 without `DATA`. The numbers stay as they are.
 
-`RECIPES` in `train.py` is a copy of the groups in
+`PRODUCTS` in `train.py` is a copy of the groups in
 [`products.c`](../../core/src/api/products.c). When those change, the copy has
 to change too.
 
