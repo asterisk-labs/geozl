@@ -156,6 +156,26 @@ Anything else writes its own `CustomEncoder` and `CustomDecoder`, which is what
 Export the pair from the package `__init__.py` and add the decoder to
 `_DECODERS`, or `geozl.register_decoders` will not know about it.
 
+## A place in a chain
+
+A codec can stop at its node. For `geozl.chain` to take it, add a number to
+`geozl_codec_kind` in `core/include/geozl/chain.h`, a name to `kNames` in
+`core/src/api/chain.c` and a case to `build` in `core/src/api/chain_graph.c`. The
+core knows quantizers, predictors and endings by the range of their numbers, so
+the new one goes with its group and moves the ones after it. No frame carries
+these numbers, but every binding has a copy of them to update.
+
+In Python the codec is a class in `_chain.py`, listed in `CODECS` and exported
+from `__init__.py`. In R it is a constructor in `R/chain.R`, listed in `.codecs`,
+exported in `NAMESPACE` and described in `man/geozl_chain.Rd`. In Julia it is a
+struct in `src/chain.jl`, listed in `_CODECS`. In JavaScript it is a line in
+`CODECS` of `tools/wasm/js/geozl_api.js` and a member of `Codec` in
+`geozl_api.d.ts`. Each API page of the site and the [guide](guide.html#chain)
+have a table of the codecs.
+
+If `profile` should try a new ending or predictor, add it to `kEnds` or
+`predictor_at` in `chain.c`.
+
 ## Verifying
 
 Syntax check the binding against the real OpenZL headers. They come from the
@@ -216,6 +236,8 @@ preconditions.
 - [ ] `spec.md`, enough for a reader to invert the codec without the encoder
 - [ ] if exposed, the `_CDEF` block, the module, and the `__init__.py` exports
       including `_DECODERS`
+- [ ] if a chain takes it, `chain.h`, `chain.c`, `chain_graph.c`, the list of
+      codecs in Python, R, Julia and JavaScript, and the tables of the docs
 - [ ] the catalog, all four, or `test_catalog.py` fails. The table in
       `docs/docs.html`, a section in the page of its family, the `CODECS` array in
       `docs/assets/js/main.js`, and a page under `docs/codecs/`
