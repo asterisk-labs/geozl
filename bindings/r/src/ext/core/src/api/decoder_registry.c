@@ -18,6 +18,7 @@
 #include "codecs/wp_static/decode_wp_static_binding.h"
 
 #include "codec_list.h"
+#include "legacy/legacy.h"
 
 #include "openzl/zl_dtransform.h"
 #include "openzl/zl_errors.h"
@@ -76,7 +77,7 @@ ZL_Report geozl_register_decoders(ZL_DCtx *dctx) {
     if (ZL_isError(r))
       return r;
   }
-  return ZL_returnSuccess();
+  return geozl_register_legacy(dctx);
 }
 
 ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups) {

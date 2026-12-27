@@ -156,9 +156,11 @@ int geozl_2d_compress_coeffs_c(geozl_2d_graph *g, const void *src,
 
       <h2 class="part" id="c-nodes">Nodes</h2>
 <pre><code class="proto language-c">ZL_Report geozl_register_decoders(ZL_DCtx *dctx);
+const char *geozl_legacy_notice(void);
 int geozl_owns_ctid(uint32_t ctid);
 int geozl_ctid_is_lossy(uint32_t ctid);</code></pre>
-      <p>The first registers every GeoZL decoder in an <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> decompression context. The others report whether a codec id lies in GeoZL's reserved range and in its lossy part. The ids are the <code>GeozlCtid</code> values in <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/ctids.h" rel="noopener noreferrer"><code>geozl/ctids.h</code></a>.</p>
+      <p><code>geozl_register_decoders</code> registers every GeoZL decoder in an <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> decompression context. <code>geozl_owns_ctid</code> and <code>geozl_ctid_is_lossy</code> report whether a codec id lies in GeoZL's reserved range and in its lossy part. The ids are the <code>GeozlCtid</code> values in <a href="https://github.com/asterisk-labs/geozl/blob/main/core/include/geozl/ctids.h" rel="noopener noreferrer"><code>geozl/ctids.h</code></a>.</p>
+      <p><code>geozl_legacy_notice</code> returns a line of text when a decode on the calling thread used a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a>, and <code>NULL</code> otherwise. That decode succeeds or fails like any other, but GeoZL 1.0 will not read its frame, so compress the tile again. Call it after each decode, failed ones too, because a notice stays until this clears it. It covers <code>geozl_2d_decompress_c</code>, <code>geozl_gpu_decode</code> and the contexts that <code>geozl_register_decoders</code> set up.</p>
 <pre><code class="proto language-c">ZL_NodeID geozl_node_delta_w(ZL_Compressor *c, uint32_t width);
 ZL_NodeID geozl_node_delta_n(ZL_Compressor *c, uint32_t width,
                              uint32_t planes);

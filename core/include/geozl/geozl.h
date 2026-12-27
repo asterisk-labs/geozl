@@ -26,6 +26,13 @@ extern "C" {
 // Register all geozl decoders in dctx.
 GEOZL_API ZL_Report geozl_register_decoders(ZL_DCtx *dctx);
 
+// Return a line of text when a decode on this thread used a codec that GeoZL
+// 1.0 will not read, and NULL otherwise. That decode succeeds or fails like any
+// other. Call this after each one, failed ones too, because a notice stays
+// until this clears it. It covers geozl_2d_decompress_c, geozl_gpu_decode and
+// the contexts that geozl_register_decoders set up.
+GEOZL_API const char *geozl_legacy_notice(void);
+
 // Register the decoder of geozl_node_wavelet so that it reads only some groups,
 // bit k for group k, or all of them for 0. The planes of the others come back
 // as 0. Call it before geozl_register_decoders, because OpenZL keeps the first

@@ -3,6 +3,7 @@
 #include "geozl/geozl.h"
 
 #include "codec_list.h"
+#include "legacy/legacy.h"
 #include "runtime/codec.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
@@ -585,6 +586,7 @@ typedef struct {
   size_t sampleBytes;
   atomic_size_t next;
   atomic_int failed;
+  atomic_int legacy; // carry a worker's notice to the calling thread
   pthread_mutex_t lock;
   size_t errorFrame;
   char error[256];
@@ -681,6 +683,8 @@ static void *run_pass(void *opaque) {
                     sizeof(message)) != 0)
       reject_frame(pass, i, message);
   }
+  if (geozl_legacy_notice() != NULL)
+    atomic_store(&pass->legacy, 1);
   return NULL;
 }
 
@@ -722,6 +726,8 @@ static int run_frames(GeozlGpu *gpu, Pass *pass, char *error,
   }
   free(handles);
   free(workers);
+  if (atomic_load(&pass->legacy))
+    geozl_legacy_mark();
   if (atomic_load(&pass->failed))
     return geozl_gpu_error(error, errorCapacity, "frame %zu: %s",
                            pass->errorFrame, pass->error);

@@ -13,9 +13,9 @@ typedef enum {
   GEOZL_CTID_NODATA = 0x72D70C,
   GEOZL_CTID_PFOR = 0x72D70D,
   // 0x72D70E was a pre-baseline blocked-transpose experiment. Do not reuse it.
-  // 0x72D70F was planar_zigzag. Do not reuse it.
+  // 0x72D70F was planar_zigzag, read by src/legacy until 1.0. Do not reuse it.
   GEOZL_CTID_PLANAR_ZIGZAG_PFOR = 0x72D710,
-  // 0x72D711 was med_zigzag. Do not reuse it.
+  // 0x72D711 was med_zigzag, read by src/legacy until 1.0. Do not reuse it.
   GEOZL_CTID_PLANAR_ZIGZAG_LANES = 0x72D712,
   GEOZL_CTID_LANES = 0x72D713,
   // 0x72D780 was quant, one codec carrying all three curves. Split into the
