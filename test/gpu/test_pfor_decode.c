@@ -363,7 +363,7 @@ static int run_case(const char *modulePath, size_t elementBytes, size_t width,
 
 int main(int argc, char **argv) {
   if (argc != 3) {
-    fprintf(stderr, "usage: test_pfor_decode pzp1.metal pzp2.metal\n");
+    fprintf(stderr, "usage: test_pfor_decode pfor1.metal pfor2.metal\n");
     return 2;
   }
   static const struct {

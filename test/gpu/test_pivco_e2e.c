@@ -375,8 +375,8 @@ fail:
 
 int main(int argc, char **argv) {
   if (argc != 4) {
-    fprintf(stderr, "usage: test_pivco_e2e pzv1.metal|ptx pzv2.metal|ptx "
-                    "pzv4.metal|ptx\n");
+    fprintf(stderr, "usage: test_pivco_e2e pivco1.metal|ptx "
+                    "pivco2.metal|ptx pivco4.metal|ptx\n");
     return 2;
   }
   if (run_case(argv[1], 1) || run_case(argv[2], 2) || run_case(argv[3], 4))

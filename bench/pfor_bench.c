@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
   if (!input || !module || cells == 0 || tile == 0 || side % tile != 0) {
     fprintf(
         stderr,
-        "usage: --input raw.u16|synthetic --cells N --module pzp2.metal|.ptx "
+        "usage: --input raw.u16|synthetic --cells N --module pfor2.metal|.ptx "
         "[--bands 4 --side 1056 --tile 176 --mode tile|cell --u8 --reps 20]\n");
     return 2;
   }

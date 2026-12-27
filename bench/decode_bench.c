@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
       reps <= 0 || (!pivco && strcmp(codec, "pfor") != 0)) {
     fprintf(stderr,
             "usage: --codec pfor|pivco --input raw.u16|synthetic --cells N "
-            "--module pzp2|pzv2.metal|.ptx [--bands 4 --side 1056 --tile 176 "
+            "--module pfor2|pivco2.metal|.ptx [--bands 4 --side 1056 --tile 176 "
             "--mode tile|cell --u8 --reps 20]\n");
     return 2;
   }

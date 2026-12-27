@@ -361,7 +361,7 @@ static int check_width(const char *modulePath, size_t elementBytes) {
 
 int main(int argc, char **argv) {
   if (argc != 3) {
-    fprintf(stderr, "usage: test_pfor_list pzp1.metal|ptx pzp2.metal|ptx\n");
+    fprintf(stderr, "usage: test_pfor_list pfor1.metal|ptx pfor2.metal|ptx\n");
     return 2;
   }
   if (check_host_rejection(1) || check_host_rejection(2) ||

@@ -193,7 +193,7 @@ static int run_case(const char *modulePath, size_t blockSize) {
 
 int main(int argc, char **argv) {
   if (argc != 2) {
-    fprintf(stderr, "usage: test_pivco_decode pzv1.metal|ptx\n");
+    fprintf(stderr, "usage: test_pivco_decode pivco1.metal|ptx\n");
     return 2;
   }
   if (run_case(argv[1], 1025) || run_case(argv[1], 1028))
