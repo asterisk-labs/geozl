@@ -29,7 +29,8 @@
 #define MAX_BYTES (MAX_ELTS * 8)
 #define MAX_FRAME (1u << 20)
 
-// Every active GeoZL CTid, its child-stream count, and which children are serial.
+// Every GeoZL CTid with a decoder, its child-stream count, and which children
+// are serial.
 typedef struct {
   uint32_t ctid;
   unsigned nbOut;
@@ -53,6 +54,8 @@ static const codec_slot kSlots[] = {
     {GEOZL_CTID_PLANAR_ZIGZAG_LANES, 2, 2},
     {GEOZL_CTID_LANES, 2, 2},
     {GEOZL_CTID_WAVELET, 1, 1},
+    {0x72D70F, 1, 0}, // retired planar_zigzag
+    {0x72D711, 1, 0}, // retired med_zigzag
 };
 
 #define NB_SLOTS (sizeof(kSlots) / sizeof(kSlots[0]))
@@ -60,7 +63,7 @@ static const codec_slot kSlots[] = {
 // Written out rather than generated from GEOZL_CODECS because the saved inputs
 // pick a slot by index, so a new codec goes last. The count must match.
 #define ONE(NAME, LOSSY) +1
-_Static_assert(NB_SLOTS == 0 GEOZL_CODECS(ONE), "kSlots misses a codec");
+_Static_assert(NB_SLOTS == 2 GEOZL_CODECS(ONE), "kSlots misses a codec");
 #undef ONE
 
 static struct {
