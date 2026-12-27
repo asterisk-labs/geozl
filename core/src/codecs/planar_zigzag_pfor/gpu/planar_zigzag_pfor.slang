@@ -1,5 +1,10 @@
-// GPU path for the banded layout in spec_planar_zigzag_pfor.md.
-// Include after planar_zigzag.slang.
+// GPU decoder for the planar_zigzag_pfor codec. ../spec.md has the layout.
+
+#include "../../../runtime/slang/payload.slang"
+#include "../../../runtime/slang/samples.slang"
+#include "../../../runtime/slang/group.slang"
+#define PFOR_BYTES ELT_BYTES
+#include "../../pfor/gpu/pfor_blocks.slang"
 
 struct band_frame {
   uint payOff;
@@ -480,4 +485,22 @@ void decode_strip(uint index, uint t) {
   }
   if (WaveActiveAnyTrue(bad) && t == 0)
     report(STATUS_POSITIONS, strip.frame);
+}
+
+[shader("compute")]
+[numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
+void size_chunks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
+  size_chunk(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
+}
+
+[shader("compute")]
+[numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
+void plan_blocks(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
+  plan_chunk(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
+}
+
+[shader("compute")]
+[numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
+void decode_strips(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
+  decode_strip(GROUP_X(group) * WAVES_PER_GROUP + thread.x / WAVE, thread.x % WAVE);
 }

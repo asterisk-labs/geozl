@@ -245,6 +245,7 @@ if(GEOZL_BUILD_FULL)
         target_sources(geozl PRIVATE
             src/api/gpu_decode.c
             ${GEOZL_CODEC_GPU}
+            src/runtime/codec.c
             src/runtime/frame_batch.c
             src/runtime/runtime.c
             src/runtime/staging_arena.c)
@@ -407,6 +408,7 @@ if(GEOZL_BUILD_FULL)
             src/codecs/pfor/gpu/pfor_plan_parallel.c
             src/codecs/lanes/gpu/pivco_plan.c
             src/codecs/lanes/gpu/pivco_plan_parallel.c
+            src/codecs/planar_zigzag_pfor/gpu/band_plan.c
             ${GEOZL_KERNELS})
         target_include_directories(geozl_gpu_plan_fuzzer PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/include

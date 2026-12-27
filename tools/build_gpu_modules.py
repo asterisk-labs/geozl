@@ -37,10 +37,10 @@ FEATURES = ROOT / "tools" / "check_vulkan_features.py"
 SCAN = ["scan_planes", "scan_rows", "scan_columns"]
 # Each program, its entry points and the element widths it is built for.
 MODULES = {
-    "pfor": (
-        "codecs/pfor/gpu/pfor.slang",
-        ["unpack_blocks", "size_chunks", "plan_blocks", "decode_strips",
-         "copy_raw"],
+    "pfor": ("codecs/pfor/gpu/pfor.slang", ["unpack_blocks"], [1, 2]),
+    "planar_zigzag_pfor": (
+        "codecs/planar_zigzag_pfor/gpu/planar_zigzag_pfor.slang",
+        ["size_chunks", "plan_blocks", "decode_strips"],
         [1, 2],
     ),
     "pivco": (

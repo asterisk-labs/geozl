@@ -27,6 +27,7 @@
 // geozl_<name>_gpu_codec for the GPU decoder.
 #define GEOZL_GPU_CODECS(X)                                                    \
   X(pfor)                                                                      \
+  X(planar_zigzag_pfor)                                                        \
   X(lanes)
 
 #endif // GEOZL_CODEC_LIST_H

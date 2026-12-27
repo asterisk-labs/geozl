@@ -157,8 +157,7 @@ static int check_pfor_padding(void) {
     frames[i] = (PforGpuFrame){
         .shape = {i * GEOZL_PFOR_BLOCK, GEOZL_PFOR_BLOCK, GEOZL_PFOR_BLOCK, 1},
         .payloadOffset = offset + i * blockBytes,
-        .payloadSize = blockBytes,
-        .transform = PFOR_GPU_ID};
+        .payloadSize = blockBytes};
 
   PforGpuPlan plans[2] = {{0}, {0}};
   int failed =

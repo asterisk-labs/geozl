@@ -1,6 +1,7 @@
 #include "bench.h"
 #include "codecs/pfor/gpu/pfor_plan.h"
 #include "codecs/pfor/pfor_check.h"
+#include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -90,8 +91,7 @@ static void test_parallel_plan(void) {
     frames[i] = (PforGpuFrame){
         {i * GEOZL_PFOR_BLOCK, GEOZL_PFOR_BLOCK, GEOZL_PFOR_BLOCK, 1},
         0,
-        sizeof(payload),
-        PFOR_GPU_ID};
+        sizeof(payload)};
   }
 
   PforGpuPlan sequential = {0}, parallel = {0};
@@ -129,13 +129,10 @@ static void test_parallel_plan(void) {
 }
 
 static void test_band_plan(void) {
-  const PforGpuFrame frames[] = {
-      {{0, GEOZL_PFOR_BLOCK, GEOZL_PFOR_BLOCK, 1}, 0, 2, PFOR_GPU_ID},
-      {{5, 2 * 19 * 2100, 2100, 2}, 64, 4096, PFOR_GPU_PLANAR_ZIGZAG},
-  };
-  const size_t ids[] = {7, 9};
+  const PforGpuFrame wide = {{5, 2 * 19 * 2100, 2100, 2}, 64, 4096};
+  const size_t id = 9;
   PforGpuBandPlan plan;
-  CHECK(pfor_gpu_band_plan_build(&plan, frames, 2, ids, NULL) == 0);
+  CHECK(pfor_gpu_band_plan_build(&plan, &wide, 1, &id, NULL) == 0);
   CHECK(plan.frameCount == 4 && plan.stripCount == 20);
   CHECK(plan.blockCount == 2 * (132 + 17 + 9));
   const GpuPforBandFrame *frame = &plan.frames[0];
@@ -165,18 +162,14 @@ static void test_band_plan(void) {
         plan.chunks[1].firstChunk == 0 && plan.chunks[2].count == 0);
   pfor_gpu_band_plan_free(&plan);
 
-  PforGpuPlan blockPlan;
-  const uint8_t payload[4096 + 64] = {0};
-  CHECK(pfor_gpu_plan_build(&blockPlan, &frames[1], 1, payload, 4096 + 64, 2) !=
-        0);
-  PforGpuFrame bad = frames[1];
+  PforGpuFrame bad = wide;
   bad.shape.width = 0;
   CHECK(pfor_gpu_band_plan_build(&plan, &bad, 1, NULL, NULL) != 0 &&
         plan.errorFrame == 0 && plan.strips == NULL);
-  bad = frames[1];
+  bad = wide;
   bad.shape.width = 2099;
   CHECK(pfor_gpu_band_plan_build(&plan, &bad, 1, NULL, NULL) != 0);
-  bad = frames[1];
+  bad = wide;
   bad.payloadSize = 3 * 2 * (132 + 17 + 9);
   CHECK(pfor_gpu_band_plan_build(&plan, &bad, 1, NULL, NULL) == 0);
   pfor_gpu_band_plan_free(&plan);

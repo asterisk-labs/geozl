@@ -4,6 +4,7 @@
 
 #include "codecs/lanes/gpu/pivco_plan.h"
 #include "codecs/pfor/gpu/pfor_plan.h"
+#include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 
 #include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/decode_pfor_kernel.h"
@@ -182,7 +183,6 @@ static void fuzz_pfor(Input *in, unsigned flags, size_t elementBytes) {
         .shape = {output, count, count, 1},
         .payloadOffset = base,
         .payloadSize = written,
-        .transform = PFOR_GPU_ID,
     };
     output += count;
   }
@@ -321,15 +321,13 @@ static void fuzz_bands(Input *in, unsigned flags) {
         .shape = {output, width * rows * planes, width, planes},
         .payloadOffset = payloadOffset,
         .payloadSize = payloadSize,
-        .transform = (mode & 1u) ? PFOR_GPU_ID : PFOR_GPU_PLANAR_ZIGZAG,
     };
     if ((mode & 2u) != 0)
       frames[i].shape.nbElts -= next_u8(in) % 3;
     if ((mode & 4u) != 0)
       frames[i].shape.width = width + next_u8(in) % 3;
     ids[i] = next_u16(in);
-    if (frames[i].transform == PFOR_GPU_PLANAR_ZIGZAG)
-      fits &= pfor_gpu_band_frame_fits(&frames[i]);
+    fits &= pfor_gpu_band_frame_fits(&frames[i]);
     output += frames[i].shape.nbElts;
   }
 
@@ -351,8 +349,6 @@ static void fuzz_bands(Input *in, unsigned flags) {
   size_t f = 0, s = 0, block = 0;
   for (size_t i = 0; i < frameCount; ++i) {
     const PforGpuFrame *frame = &frames[i];
-    if (frame->transform != PFOR_GPU_PLANAR_ZIGZAG)
-      continue;
     const uint32_t id = (uint32_t)(frameIds == NULL ? i : frameIds[i]);
     const size_t width = frame->shape.width;
     const size_t planeElts = frame->shape.nbElts / frame->shape.planes;

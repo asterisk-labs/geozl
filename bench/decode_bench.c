@@ -4,8 +4,8 @@
 // the last reuses it; both are checked against the source.
 
 #include "bench.h"
+#include "codec_runner.h"
 #include "codecs/lanes/gpu/pivco_decode.h"
-#include "codecs/pfor/gpu/pfor_decode.h"
 #include "gpu.h"
 
 #include "geozl/dtype.h"
@@ -41,8 +41,10 @@ static int decode_range(void *ctx, size_t begin, size_t end) {
   return 0;
 }
 
+extern const GeozlGpuCodec geozl_planar_zigzag_pfor_gpu_codec;
+
 typedef struct {
-  GeozlPforGpuDecoder *pfor;
+  CodecRunner *pfor;
   GeozlPivcoGpuDecoder *pivco;
 } Decoder;
 
@@ -50,8 +52,8 @@ static GeozlGpuMemory *gpu_decode(const Decoder *d, const Frames *fr, size_t n,
                                   size_t *outputBytes, char *error,
                                   size_t errorCapacity) {
   if (d->pfor != NULL)
-    return geozl_pfor_gpu_decode(d->pfor, fr->frames, fr->frameSizes, n, 0,
-                                 outputBytes, error, errorCapacity);
+    return codec_runner_decode(d->pfor, fr->frames, fr->frameSizes, n,
+                               outputBytes, error, errorCapacity);
   return geozl_pivco_gpu_decode(d->pivco, fr->frames, fr->frameSizes, n, 0,
                                 outputBytes, error, errorCapacity);
 }
@@ -143,20 +145,22 @@ int main(int argc, char **argv) {
   printf("cpu       geozl frames, %2d threads  %8.2f ms  %7.1f GB/s\n", cores,
          cpuN * 1e3, rawMB / 1e3 / cpuN);
 
-  size_t moduleSize;
-  void *module = gpu_load_module(modules, codec, W, &moduleSize);
-  if (module == NULL)
-    return 1;
-  const char *deviceEnv = getenv("GPU");
-  const int device = deviceEnv == NULL ? 0 : atoi(deviceEnv);
   Decoder decoder = {0};
-  if (pivco)
+  if (pivco) {
+    size_t moduleSize;
+    void *module = gpu_load_module(modules, codec, W, &moduleSize);
+    if (module == NULL)
+      return 1;
+    const char *deviceEnv = getenv("GPU");
+    const int device = deviceEnv == NULL ? 0 : atoi(deviceEnv);
     decoder.pivco = geozl_pivco_gpu_decoder_create(
         GPU_BACKEND, module, moduleSize, W, device, err, sizeof err);
-  else
-    decoder.pfor = geozl_pfor_gpu_decoder_create(
-        GPU_BACKEND, module, moduleSize, W, device, err, sizeof err);
-  free(module);
+    free(module);
+  } else {
+    decoder.pfor =
+        codec_runner_open(&geozl_planar_zigzag_pfor_gpu_codec, GPU_BACKEND,
+                          modules, W, err, sizeof err);
+  }
   if (decoder.pfor == NULL && decoder.pivco == NULL) {
     fprintf(stderr, "%s\n", err);
     return 1;
@@ -195,7 +199,7 @@ int main(int argc, char **argv) {
          times[0] * 1e3, times[reps / 2] * 1e3, rawMB / 1e3 / times[0]);
   printf("check     %s\n", mismatch ? "MISMATCH against the source samples"
                                     : "bit-identical to the source samples");
-  geozl_pfor_gpu_decoder_destroy(decoder.pfor);
+  codec_runner_close(decoder.pfor);
   geozl_pivco_gpu_decoder_destroy(decoder.pivco);
   return mismatch;
 }

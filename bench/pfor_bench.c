@@ -1,11 +1,11 @@
 // CPU/GPU benchmark for planar_zigzag_pfor.
 
 #include "bench.h"
-#include "codecs/pfor/gpu/pfor_plan.h"
 #include "gpu.h"
 
 #include "codecs/planar_zigzag_pfor/decode_planar_zigzag_pfor_kernel.h"
 #include "codecs/planar_zigzag_pfor/encode_planar_zigzag_pfor_kernel.h"
+#include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,8 +112,7 @@ int main(int argc, char **argv) {
     const Shape *s = &shapes[f];
     gpuFrames[f] = (PforGpuFrame){{s->outOff, s->nbElts, s->width, s->planes},
                                   payOff[f],
-                                  paySize[f],
-                                  PFOR_GPU_PLANAR_ZIGZAG};
+                                  paySize[f]};
   }
   PforGpuBandPlan plan;
   if (pfor_gpu_band_plan_build(&plan, gpuFrames, nFrames, NULL, NULL) != 0) {
@@ -143,14 +142,12 @@ int main(int argc, char **argv) {
 
   size_t outAlloc;
   uint8_t *out = page_alloc(outElts * W, &outAlloc);
-  uint32_t dummy[4] = {0};
   uint32_t status[2] = {UINT32_MAX, UINT32_MAX};
-  // In declaration order in codecs/pfor/gpu/pfor.slang.
+  // In declaration order in planar_zigzag_pfor.slang.
   GpuBuffer buffers[] = {
       {payload, page_round(pos + 64), 1, 0, -1},
-      {dummy, sizeof(dummy), sizeof(GpuPforBlock), 0, -1},
       {out, outAlloc, W, 1, -1},
-      {NULL, outAlloc, 1, 1, 2}, // the output again, as bytes
+      {NULL, outAlloc, 1, 1, 1}, // the output again, as bytes
       {plan.frames, plan.frameCount * sizeof(GpuPforBandFrame),
        sizeof(GpuPforBandFrame), 0, -1},
       {plan.strips, plan.stripCount * sizeof(GpuPforStrip),
@@ -161,8 +158,6 @@ int main(int argc, char **argv) {
       {plan.chunks, plan.chunkCount * sizeof(GpuPforBlockChunk),
        sizeof(GpuPforBlockChunk), 0, -1},
       {NULL, plan.chunkCount * sizeof(uint32_t), sizeof(uint32_t), 0, -1},
-      {dummy, 1, 1, 0, -1},
-      {dummy, 12, 12, 0, -1},
   };
   const GpuDispatch dispatches[] = {
       {"size_chunks", (unsigned)(plan.chunkCount / 4), 1, 128},
@@ -170,8 +165,8 @@ int main(int argc, char **argv) {
       {"decode_strips", (unsigned)(plan.stripCount / 4), 1, 128},
   };
   GpuTimes gt = {0};
-  if (gpu_run(modules, "pfor", W, buffers, 12, dispatches, 3, reps, &gt) !=
-      0) {
+  if (gpu_run(modules, "planar_zigzag_pfor", W, buffers, 9, dispatches, 3, reps,
+              &gt) != 0) {
     fprintf(stderr, "GPU run failed\n");
     return 1;
   }

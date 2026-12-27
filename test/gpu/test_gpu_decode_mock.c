@@ -1,12 +1,12 @@
 // The mock records batches instead of running kernels. It checks deferred
 // errors, failed waits, invalid calls and overlapping calls without a device.
-// Every device type uses it. decode.c keeps CUDA and HIP batches queued until a
-// later call.
+// Every device type uses it. gpu_decode.c keeps CUDA and HIP batches queued
+// until a later call.
 
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
 
-#include "codecs/pfor/gpu/pfor_decode.h"
+#include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
 #include "runtime/runtime_internal.h"
@@ -88,9 +88,9 @@ static GeozlGpuProgram *program_create(const void *module, size_t moduleSize,
     geozl_gpu_error(error, errorCapacity, "out of memory");
     return NULL;
   }
-  program->kind = strcmp(kernels[0], "place") == 0           ? PLACE
-                  : strcmp(kernels[0], "unpack_blocks") == 0 ? PFOR
-                                                             : PIVCO;
+  program->kind = strcmp(kernels[0], "place") == 0         ? PLACE
+                  : strcmp(kernels[0], "size_chunks") == 0 ? PFOR
+                                                           : PIVCO;
   return &program->base;
 }
 
@@ -188,8 +188,10 @@ static int batch_enqueue(GeozlGpuBatch *batch,
   }
   pthread_mutex_unlock(&lock);
   if (refuse) {
-    uint32_t *status = batch->buffers[PFOR_GPU_STATUS].host;
-    status[PFOR_GPU_STATUS_HEADER] = 0;
+    const GeozlGpuBuffer *buffer = batch->buffers;
+    while ((buffer->flags & GEOZL_GPU_COPY_OUT) == 0)
+      ++buffer;
+    ((uint32_t *)buffer->host)[PFOR_GPU_STATUS_HEADER] = 0;
   }
   return 0;
 }
@@ -286,9 +288,10 @@ static const unsigned char module[1] = {0};
 #define MOCK_MODULES(kind)                                                     \
   {"place1", kind, module, 1}, {"place2", kind, module, 1},                    \
       {"place4", kind, module, 1}, {"place8", kind, module, 1},                \
-      {"place16", kind, module, 1}, {"pfor1", kind, module, 1},                \
-      {"pfor2", kind, module, 1}, {"pivco1", kind, module, 1},                 \
-      {"pivco2", kind, module, 1}, {"pivco4", kind, module, 1}
+      {"place16", kind, module, 1}, {"planar_zigzag_pfor2", kind, module, 1},  \
+  {                                                                            \
+    "pivco4", kind, module, 1                                                  \
+  }
 const GeozlGpuModule geozl_gpu_modules[] = {
     MOCK_MODULES("ptx"), MOCK_MODULES("metal"), MOCK_MODULES("spv"),
     MOCK_MODULES("hip")};
@@ -301,8 +304,8 @@ static GeozlGpuCopy copies[2];
 static uint8_t lanesData[2 * FRAME_BYTES];
 static GeozlGpuFrame lanesFrame;
 
-// A stored pfor frame, or lanes for 4-byte samples, which routes to the
-// device.
+// A frame of planar_zigzag_pfor, or lanes for 4-byte samples, which routes to
+// the device.
 static size_t device_frame(uint8_t *dst, size_t capacity, const void *src,
                            size_t bytes, size_t count) {
   size_t written = 0;
@@ -314,7 +317,8 @@ static size_t device_frame(uint8_t *dst, size_t capacity, const void *src,
                          compressor, geozl_node_lanes(compressor),
                          ZL_GRAPHLIST(ZL_GRAPH_STORE, ZL_GRAPH_STORE))
                    : ZL_Compressor_registerStaticGraph_fromNode(
-                         compressor, geozl_node_pfor(compressor),
+                         compressor,
+                         geozl_node_planar_zigzag_pfor(compressor, WIDTH, 1),
                          ZL_GRAPHLIST(ZL_GRAPH_STORE));
     ZL_TypedRef *input = ZL_TypedRef_createNumeric(src, bytes, count);
     if (input != NULL && ZL_GraphID_isValid(graph) &&

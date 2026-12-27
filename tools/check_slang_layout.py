@@ -3,20 +3,18 @@
 import json
 import sys
 
+# The buffers of each program in binding order.
+SAMPLES = ["payload", "output", "outputBytes"]
 LAYOUTS = {
-    "pfor": [
-        "payload",
-        "blocks",
-        "output",
-        "outputBytes",
+    "pfor": [*SAMPLES, "blocks"],
+    "planar_zigzag_pfor": [
+        *SAMPLES,
         "bandFrames",
         "strips",
         "bandBlocks",
         "status",
         "blockChunks",
         "chunkSizes",
-        "rawValues",
-        "rawCopies",
     ],
     "pivco": [
         "payload",
@@ -56,7 +54,7 @@ def binding_index(binding: dict[str, object]) -> int:
 
 def main() -> int:
     if len(sys.argv) != 3 or sys.argv[2] not in LAYOUTS:
-        print("usage: check_slang_layout.py reflection.json pfor|pivco|place")
+        print(f"usage: check_slang_layout.py reflection.json {'|'.join(LAYOUTS)}")
         return 2
 
     with open(sys.argv[1], encoding="utf-8") as file:

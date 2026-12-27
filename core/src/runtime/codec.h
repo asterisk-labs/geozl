@@ -98,4 +98,25 @@ typedef struct {
   int (*check)(const uint32_t *status, char *error, size_t errorCapacity);
 } GeozlGpuCodec;
 
+// The first buffers of a codec program that starts with payload.slang and
+// samples.slang. The codec's own buffers follow from GEOZL_GPU_OWN_BUFFERS.
+enum {
+  GEOZL_GPU_PAYLOAD,
+  GEOZL_GPU_OUTPUT,
+  GEOZL_GPU_OUTPUT_BYTES, // the output as bytes
+  GEOZL_GPU_OWN_BUFFERS,
+};
+
+// Fills those buffers from a job and clears the payload padding. resultBytes is
+// the size of the output, at least job->outputBytes.
+int geozl_gpu_job_buffers(const GeozlGpuJob *job, size_t resultBytes,
+                          GeozlGpuBuffer buffers[], char *error,
+                          size_t errorCapacity);
+
+// Appends a dispatch of 128 threads per group. dispatches holds
+// GEOZL_GPU_MAX_KERNELS.
+int geozl_gpu_dispatch_add(GeozlGpuDispatch dispatches[], size_t *count,
+                           unsigned kernel, size_t groupsX, size_t groupsY,
+                           char *error, size_t errorCapacity);
+
 #endif // GEOZL_GPU_CODEC_H

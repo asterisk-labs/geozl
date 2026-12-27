@@ -25,7 +25,7 @@ endif
 LIBS := $(STATIC)/libgeozl.a $(STATIC)/openzl/libopenzl.a \
 	$(STATIC)/openzl/zstd_build/lib/libzstd.a \
 	$(STATIC)/openzl/lz4_build/liblz4.a -lpthread -lm
-CFLAGS := -O3 -std=gnu11 -Wall -I$(CORE)/include -I$(CORE)/src \
+CFLAGS := -O3 -std=gnu11 -Wall -I$(TESTS) -I$(CORE)/include -I$(CORE)/src \
 	-I$(STATIC)/openzl/include -I$(OPENZL)/include -I$(OPENZL)/src
 ifeq ($(UNAME),Darwin)
 LIBS += -framework Metal -framework Foundation
@@ -39,8 +39,8 @@ CFLAGS += -fsanitize=address,undefined,float-cast-overflow \
 	-fno-sanitize-recover=all -fno-omit-frame-pointer -g
 endif
 
-# The tests of the kernels and the benchmarks run on one backend and take their
-# modules as arguments.
+# The tests of the kernels and the benchmarks run on one backend and read their
+# modules from a folder, or from the files named for the PivCo tests.
 BACKENDS := metal cuda vulkan hip
 BACKEND_metal := GEOZL_GPU_BACKEND_METAL
 BACKEND_cuda := GEOZL_GPU_BACKEND_CUDA
@@ -104,14 +104,16 @@ check-kernels-hip: MODULES := $(CORE)/modules
 
 define BACKEND_RULES
 check-kernels-$(1): $(KERNEL_TESTS:%=build/%_$(1))
-	./build/test_pfor_decode_$(1) $$(foreach w,1 2,$$(MODULES)/pfor$$(w).$(MODULE_$(1)))
-	./build/test_pfor_list_$(1) $$(foreach w,1 2,$$(MODULES)/pfor$$(w).$(MODULE_$(1)))
+	./build/test_pfor_decode_$(1) $$(MODULES)
+	./build/test_pfor_list_$(1) $$(MODULES)
 	./build/test_pivco_decode_$(1) $$(MODULES)/pivco1.$(MODULE_$(1))
 	./build/test_pivco_e2e_$(1) $$(foreach w,1 2 4,$$(MODULES)/pivco$$(w).$(MODULE_$(1)))
-$(KERNEL_TESTS:%=build/%_$(1)): build/%_$(1): $(TESTS)/%.c geozl-static | build
-	$(CC) $(CFLAGS) -DGPU_BACKEND=$(BACKEND_$(1)) $$< $(LIBS) -o $$@
+$(KERNEL_TESTS:%=build/%_$(1)): build/%_$(1): $(TESTS)/%.c \
+		$(TESTS)/codec_runner.c geozl-static | build
+	$(CC) $(CFLAGS) -DGPU_BACKEND=$(BACKEND_$(1)) $$(filter %.c,$$^) \
+		$(LIBS) -o $$@
 $(BENCHES:%=build/%_$(1)): build/%_$(1): %_bench.c bench.c gpu.c \
-		geozl-static | build
+		$(TESTS)/codec_runner.c geozl-static | build
 	$(CC) $(CFLAGS) -DGPU_BACKEND=$(BACKEND_$(1)) $$(filter %.c,$$^) \
 		$(LIBS) -o $$@
 endef
@@ -147,7 +149,8 @@ build/test_vulkan_memory: $(TESTS)/test_vulkan_memory.c \
 
 # Replaces the four backends, so it builds the decoder again without them.
 build/test_gpu_decode_mock: $(TESTS)/test_gpu_decode_mock.c \
-		$(CORE)/src/api/gpu_decode.c $(RUNTIME)/frame_batch.c $(RUNTIME)/runtime.c \
+		$(CORE)/src/api/gpu_decode.c $(RUNTIME)/codec.c \
+		$(RUNTIME)/frame_batch.c $(RUNTIME)/runtime.c \
 		$(RUNTIME)/staging_arena.c $(wildcard $(CORE)/src/codecs/*/gpu/*.c) \
 		geozl-static | build
 	$(CC) $(CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \

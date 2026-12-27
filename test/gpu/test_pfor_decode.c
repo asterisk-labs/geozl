@@ -1,5 +1,4 @@
-#include "codecs/pfor/gpu/pfor_capture.h"
-#include "codecs/pfor/gpu/pfor_decode.h"
+#include "codec_runner.h"
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
@@ -10,67 +9,101 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void *read_file(const char *path, size_t *size) {
-  FILE *file = fopen(path, "rb");
-  if (file == NULL || fseek(file, 0, SEEK_END) != 0)
-    return NULL;
-  const long length = ftell(file);
-  if (length <= 0 || fseek(file, 0, SEEK_SET) != 0) {
-    fclose(file);
-    return NULL;
-  }
-  void *data = malloc((size_t)length);
-  if (data == NULL || fread(data, 1, (size_t)length, file) != (size_t)length) {
-    free(data);
-    fclose(file);
-    return NULL;
-  }
-  fclose(file);
-  *size = (size_t)length;
-  return data;
+extern const GeozlGpuCodec geozl_pfor_gpu_codec;
+extern const GeozlGpuCodec geozl_planar_zigzag_pfor_gpu_codec;
+
+static void put_value(uint8_t *dst, uint16_t value, size_t elementBytes) {
+  if (elementBytes == 1)
+    *dst = (uint8_t)value;
+  else
+    memcpy(dst, &value, 2);
 }
 
-static int check_wrapped_frame(GeozlPforGpuDecoder *decoder, const void *input,
-                               size_t elements, size_t elementBytes,
-                               uint32_t width, uint32_t planes) {
-  if (elementBytes == 1)
-    return 0;
+// Frames too small to shrink still go through the codec. planes is 0 for pfor.
+static void *compress_frame(const void *input, size_t elements,
+                            size_t elementBytes, uint32_t width,
+                            uint32_t planes, size_t *frameSize) {
+  ZL_Compressor *compressor = ZL_Compressor_create();
+  ZL_CCtx *cctx = ZL_CCtx_create();
+  ZL_TypedRef *ref = ZL_TypedRef_createNumeric(input, elementBytes, elements);
+  const size_t capacity = ZL_compressBound(elements * elementBytes) + 1024;
+  void *frame = malloc(capacity);
+  size_t size = 0;
+  if (compressor != NULL && cctx != NULL && ref != NULL && frame != NULL) {
+    const ZL_NodeID node =
+        planes == 0 ? geozl_node_pfor(compressor)
+                    : geozl_node_planar_zigzag_pfor(compressor, width, planes);
+    const ZL_GraphID graph = ZL_Compressor_registerStaticGraph_fromNode(
+        compressor, node, ZL_GRAPHLIST(ZL_GRAPH_STORE));
+    if (!ZL_isError(ZL_Compressor_selectStartingGraphID(compressor, graph)) &&
+        !ZL_isError(ZL_CCtx_refCompressor(cctx, compressor)) &&
+        !ZL_isError(ZL_CCtx_setParameter(cctx, ZL_CParam_formatVersion,
+                                         ZL_MAX_FORMAT_VERSION)) &&
+        !ZL_isError(ZL_CCtx_setParameter(cctx, ZL_CParam_minStreamSize, -1)) &&
+        !ZL_isError(ZL_CCtx_setParameter(cctx, ZL_CParam_storeOnExpansion,
+                                         ZL_TernaryParam_disable))) {
+      const ZL_Report report =
+          ZL_CCtx_compressTypedRef(cctx, frame, capacity, ref);
+      if (!ZL_isError(report))
+        size = ZL_validResult(report);
+    }
+  }
+  ZL_TypedRef_free(ref);
+  ZL_CCtx_free(cctx);
+  ZL_Compressor_free(compressor);
+  *frameSize = size;
+  if (size != 0)
+    return frame;
+  fprintf(stderr, "test_pfor_decode: could not compress %zu elements\n",
+          elements);
+  free(frame);
+  return NULL;
+}
+
+static int refuses(CodecRunner *runner, const void *const frames[],
+                   const size_t frameSizes[], size_t frameCount,
+                   const char *expected) {
+  char error[512] = {0};
+  size_t outputBytes;
+  GeozlGpuMemory *memory =
+      codec_runner_decode(runner, frames, frameSizes, frameCount, &outputBytes,
+                          error, sizeof(error));
+  const int refused = memory == NULL && strcmp(error, expected) == 0;
+  geozl_gpu_memory_destroy(memory);
+  if (!refused)
+    fprintf(stderr, "test_pfor_decode: expected \"%s\", got \"%s\"\n", expected,
+            error);
+  return refused;
+}
+
+// A quantizer before the codec keeps the frame on the host.
+static int check_wrapped_frame(CodecRunner *runner, const void *input,
+                               size_t elements, uint32_t width,
+                               uint32_t planes) {
   char error[512];
   geozl_2d_graph *graph = NULL;
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes,
-                            "LINEAR:MAX_ERROR=2", dtype, GEOZL_NODATA_NONE, 0,
-                            input, elements, elementBytes, error,
-                            sizeof(error)) != 0)
-    return 1;
-
-  const size_t capacity = ZL_compressBound(elements * elementBytes);
-  uint8_t *frame = malloc(capacity);
-  size_t frameSize;
-  if (frame == NULL ||
+  const size_t capacity = ZL_compressBound(elements * 2);
+  void *frame = malloc(capacity);
+  size_t frameSize = 0;
+  int failed =
+      frame == NULL ||
+      geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes,
+                            "LINEAR:MAX_ERROR=2", GEOZL_DT_U16,
+                            GEOZL_NODATA_NONE, 0, input, elements, 2, error,
+                            sizeof(error)) != 0 ||
       geozl_2d_compress_graph_c(graph, input, elements, frame, capacity,
-                                &frameSize, error, sizeof(error)) != 0) {
-    geozl_2d_graph_close_c(graph);
-    free(frame);
-    return 1;
-  }
+                                &frameSize, error, sizeof(error)) != 0;
   geozl_2d_graph_close_c(graph);
-
-  const void *frames[] = {frame};
-  const size_t sizes[] = {frameSize};
-  GeozlGpuMemory *memory =
-      geozl_pfor_gpu_decode(decoder, frames, sizes, 1, elements * elementBytes,
-                            NULL, error, sizeof(error));
-  free(frame);
-  if (memory != NULL) {
-    geozl_gpu_memory_destroy(memory);
-    return 1;
+  if (!failed) {
+    const void *frames[] = {frame};
+    failed =
+        !refuses(runner, frames, &frameSize, 1, "frame 0 goes to the host");
   }
-  return 0;
+  free(frame);
+  return failed;
 }
 
-static int check_corrupt_frame(GeozlPforGpuDecoder *decoder,
-                               const void *const frames[],
+static int check_corrupt_frame(CodecRunner *runner, const void *const frames[],
                                const size_t frameSizes[]) {
   uint8_t *corrupt = malloc(frameSizes[1]);
   if (corrupt == NULL)
@@ -78,309 +111,126 @@ static int check_corrupt_frame(GeozlPforGpuDecoder *decoder,
   memcpy(corrupt, frames[1], frameSizes[1]);
   corrupt[frameSizes[1] - 2] ^= 1;
   const void *batch[] = {frames[0], corrupt};
-  char error[512] = {0};
-  GeozlGpuMemory *memory = geozl_pfor_gpu_decode(decoder, batch, frameSizes, 2,
-                                                 0, NULL, error, sizeof(error));
+  const int refused =
+      refuses(runner, batch, frameSizes, 2, "frame 1 goes to the host");
   free(corrupt);
-  const int decoded = memory != NULL;
-  geozl_gpu_memory_destroy(memory);
-  return decoded || strcmp(error, "frame 1: invalid compressed frame") != 0;
+  return !refused;
 }
 
-static int
-check_raw_fallback(GeozlPforGpuDecoder *decoder, const void *compressedFrame,
-                   size_t compressedFrameSize, const void *compressedOutput,
-                   size_t compressedOutputSize, size_t elementBytes) {
-  enum { rawElements = 7 };
-  const size_t rawBytes = rawElements * elementBytes;
-  uint8_t raw[rawElements * 2];
-  for (size_t i = 0; i < rawElements; ++i) {
-    const uint16_t value = (uint16_t)(i * 97u + 31u);
-    if (elementBytes == 1)
-      raw[i] = (uint8_t)value;
-    else
-      memcpy(raw + i * 2, &value, 2);
-  }
-
-  char error[512] = {0};
-  geozl_2d_graph *graph = NULL;
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", rawElements, 1, NULL,
-                            dtype, GEOZL_NODATA_NONE, 0, raw, rawElements,
-                            elementBytes, error, sizeof(error)) != 0)
-    return 1;
-  const size_t capacity = ZL_compressBound(rawBytes);
-  uint8_t *frame = malloc(capacity);
-  size_t frameSize = 0;
-  const int compressFailed =
-      frame == NULL ||
-      geozl_2d_compress_graph_c(graph, raw, rawElements, frame, capacity,
-                                &frameSize, error, sizeof(error)) != 0;
-  geozl_2d_graph_close_c(graph);
-  if (compressFailed) {
-    free(frame);
-    return 1;
-  }
-
-  uint8_t *payload = malloc(frameSize + rawBytes + 64);
-  uint8_t decoded[rawElements * 2];
-  CapturedPforFrame captured;
-  PforCapture capture = {0};
-  const int isRaw =
-      payload != NULL &&
-      pfor_capture_init(&capture, payload, frameSize + rawBytes) == 0 &&
-      pfor_capture_frame(&capture, &captured, decoded, rawBytes, frame,
-                         frameSize) == PFOR_CAPTURE_RAW;
-  if (payload != NULL && capture.dctx != NULL)
-    pfor_capture_destroy(&capture);
-  free(payload);
-  if (!isRaw) {
-    free(frame);
-    return 1;
-  }
-
-  const void *frames[] = {compressedFrame, frame};
-  const size_t frameSizes[] = {compressedFrameSize, frameSize};
-  size_t outputBytes = 0;
-  GeozlGpuMemory *memory = geozl_pfor_gpu_decode(
-      decoder, frames, frameSizes, 2, compressedOutputSize + rawBytes,
-      &outputBytes, error, sizeof(error));
-  uint8_t *output = malloc(compressedOutputSize + rawBytes);
-  const int failed =
-      memory == NULL || output == NULL ||
-      outputBytes != compressedOutputSize + rawBytes ||
-      geozl_gpu_memory_download(memory, output, outputBytes, error,
-                                sizeof(error)) != 0 ||
-      memcmp(output, compressedOutput, compressedOutputSize) != 0 ||
-      memcmp(output + compressedOutputSize, raw, rawBytes) != 0;
-  if (failed)
-    fprintf(stderr, "test_pfor_decode: raw fallback: %s\n",
-            error[0] ? error : "GPU output mismatch");
-  geozl_gpu_memory_destroy(memory);
-  free(output);
-  free(frame);
-  return failed;
-}
-
-static int check_id_pfor(GeozlPforGpuDecoder *decoder, size_t elementBytes,
-                         const void *planarFrame, size_t planarFrameSize,
-                         const void *planarOutput, size_t planarOutputSize) {
-  enum { count = 4096 };
-  const size_t bytes = count * elementBytes;
-  uint8_t *input = malloc(bytes);
-  if (input == NULL)
-    return 1;
-  for (size_t i = 0; i < count; ++i) {
-    const uint16_t value = (uint16_t)((i * 5u + i / 31u) & 31u);
-    if (elementBytes == 1)
-      input[i] = (uint8_t)value;
-    else
-      memcpy(input + i * 2, &value, 2);
-  }
-
-  char error[512] = {0};
-  geozl_2d_graph *graph = NULL;
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "pfor", count, 1, NULL, dtype,
-                            GEOZL_NODATA_NONE, 0, input, count, elementBytes,
-                            error, sizeof(error)) != 0) {
-    free(input);
-    return 1;
-  }
-  const size_t capacity = ZL_compressBound(bytes);
-  uint8_t *frame = malloc(capacity);
-  size_t frameSize = 0;
-  const int compressFailed =
-      frame == NULL ||
-      geozl_2d_compress_graph_c(graph, input, count, frame, capacity,
-                                &frameSize, error, sizeof(error)) != 0;
-  geozl_2d_graph_close_c(graph);
-  if (compressFailed) {
-    free(frame);
-    free(input);
-    return 1;
-  }
-
-  const void *frames[] = {frame, planarFrame, frame};
-  const size_t frameSizes[] = {frameSize, planarFrameSize, frameSize};
-  const size_t total = 2 * bytes + planarOutputSize;
-  size_t outputBytes = 0;
-  GeozlGpuMemory *memory =
-      geozl_pfor_gpu_decode(decoder, frames, frameSizes, 3, total, &outputBytes,
-                            error, sizeof(error));
-  uint8_t *output = malloc(total);
-  const int failed =
-      memory == NULL || output == NULL || outputBytes != total ||
-      geozl_gpu_memory_download(memory, output, total, error, sizeof(error)) !=
-          0 ||
-      memcmp(output, input, bytes) != 0 ||
-      memcmp(output + bytes, planarOutput, planarOutputSize) != 0 ||
-      memcmp(output + bytes + planarOutputSize, input, bytes) != 0;
-  if (failed)
-    fprintf(stderr, "test_pfor_decode: pfor: %s\n",
-            error[0] ? error : "GPU output mismatch");
-  geozl_gpu_memory_destroy(memory);
-  free(output);
-  free(frame);
-  free(input);
-  return failed;
-}
-
-static int run_case(const char *modulePath, size_t elementBytes, size_t width,
-                    size_t rows, uint32_t planes, int wrapped) {
+static int run_planar(CodecRunner *runner, size_t elementBytes, size_t width,
+                      size_t rows, uint32_t planes, int refusals) {
   enum { frameCount = 3 };
   const size_t elements = width * rows * planes;
   const size_t frameBytes = elements * elementBytes;
+  void *frames[frameCount] = {NULL};
+  size_t frameSizes[frameCount] = {0};
   uint8_t *input = malloc(frameCount * frameBytes);
-  if (input == NULL)
-    return 1;
-  for (size_t frame = 0; frame < frameCount; ++frame) {
+  int failed = input == NULL;
+  for (size_t frame = 0; frame < frameCount && !failed; ++frame) {
+    uint8_t *samples = input + frame * frameBytes;
     for (size_t i = 0; i < elements; ++i) {
       const unsigned hash = (unsigned)(i * 2654435761u);
       const unsigned outlier = hash >> 27 == 0 ? 9000u : 0u;
-      const uint16_t value = (uint16_t)(frame * 113 + i * 7 + i / width +
-                                        outlier + ((hash >> 9) & 63));
-      if (elementBytes == 1)
-        input[frame * frameBytes + i] = (uint8_t)value;
-      else
-        memcpy(input + frame * frameBytes + i * 2, &value, 2);
+      put_value(samples + i * elementBytes,
+                (uint16_t)(frame * 113 + i * 7 + i / width + outlier +
+                           ((hash >> 9) & 63)),
+                elementBytes);
     }
+    frames[frame] = compress_frame(samples, elements, elementBytes,
+                                   (uint32_t)width, planes, &frameSizes[frame]);
+    failed = frames[frame] == NULL;
   }
 
-  char error[512];
-  geozl_2d_graph *graph = NULL;
-  const int dtype = elementBytes == 1 ? GEOZL_DT_U8 : GEOZL_DT_U16;
-  if (geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes, NULL,
-                            dtype, GEOZL_NODATA_NONE, 0, input, elements,
-                            elementBytes, error, sizeof(error)) != 0) {
-    fprintf(stderr, "test_pfor_decode: %s\n", error);
-    free(input);
-    return 1;
-  }
-
-  const size_t frameCapacity = ZL_compressBound(frameBytes);
-  uint8_t *storage = malloc(frameCount * frameCapacity);
-  const void *frames[frameCount];
-  size_t frameSizes[frameCount];
-  if (storage == NULL) {
-    geozl_2d_graph_close_c(graph);
-    free(input);
-    return 1;
-  }
-  for (size_t frame = 0; frame < frameCount; ++frame) {
-    frames[frame] = storage + frame * frameCapacity;
-    if (geozl_2d_compress_graph_c(graph, input + frame * frameBytes, elements,
-                                  storage + frame * frameCapacity,
-                                  frameCapacity, &frameSizes[frame], error,
-                                  sizeof(error)) != 0) {
-      fprintf(stderr, "test_pfor_decode: %s\n", error);
-      geozl_2d_graph_close_c(graph);
-      free(storage);
-      free(input);
-      return 1;
-    }
-  }
-  geozl_2d_graph_close_c(graph);
-
-  size_t moduleSize;
-  void *module = read_file(modulePath, &moduleSize);
-  if (module == NULL) {
-    fprintf(stderr, "test_pfor_decode: cannot read %s\n", modulePath);
-    free(storage);
-    free(input);
-    return 1;
-  }
-  const char *deviceEnv = getenv("GPU");
-  const int device = deviceEnv == NULL ? 0 : atoi(deviceEnv);
-  GeozlPforGpuDecoder *decoder =
-      geozl_pfor_gpu_decoder_create(GPU_BACKEND, module, moduleSize,
-                                    elementBytes, device, error, sizeof(error));
-  free(module);
-  if (decoder == NULL) {
-    fprintf(stderr, "test_pfor_decode: %s\n", error);
-    free(storage);
-    free(input);
-    return 1;
-  }
-
-  size_t outputBytes;
-  GeozlGpuMemory *memory = geozl_pfor_gpu_decode(
-      decoder, frames, frameSizes, frameCount, frameCount * frameBytes,
-      &outputBytes, error, sizeof(error));
-  GeozlGpuMemory *tooLarge = geozl_pfor_gpu_decode(
-      decoder, frames, frameSizes, frameCount, frameCount * frameBytes - 1,
-      NULL, error, sizeof(error));
-  if (tooLarge != NULL) {
-    geozl_gpu_memory_destroy(tooLarge);
-    geozl_gpu_memory_destroy(memory);
-    geozl_pfor_gpu_decoder_destroy(decoder);
-    free(storage);
-    free(input);
-    return 1;
-  }
-  error[0] = '\0';
-  const int acceptedWrapped =
-      wrapped && check_wrapped_frame(decoder, input, elements, elementBytes,
-                                     width, planes);
-  const int corruptAccepted =
-      wrapped && check_corrupt_frame(decoder, frames, frameSizes);
-  const int rawFailed = check_raw_fallback(decoder, frames[0], frameSizes[0],
-                                           input, frameBytes, elementBytes);
-  const int idFailed =
-      check_id_pfor(decoder, elementBytes, frames[1], frameSizes[1],
-                    input + frameBytes, frameBytes);
-  geozl_pfor_gpu_decoder_destroy(decoder);
-  if (memory == NULL || acceptedWrapped || corruptAccepted || rawFailed ||
-      idFailed) {
-    fprintf(stderr, "test_pfor_decode: %zux%zux%u: %s\n", width, rows, planes,
-            acceptedWrapped   ? "accepted a wrapped PFOR frame"
-            : corruptAccepted ? "a corrupt frame was not reported as one"
-            : rawFailed       ? "raw frame fallback failed"
-            : idFailed        ? "pfor failed"
-                              : error);
-    geozl_gpu_memory_destroy(memory);
-    free(storage);
-    free(input);
-    return 1;
-  }
-
-  uint8_t *output = malloc(frameCount * frameBytes);
-  const int failed =
-      output == NULL || outputBytes != frameCount * frameBytes ||
-      geozl_gpu_memory_download(memory, output, frameCount * frameBytes, error,
-                                sizeof(error)) != 0 ||
-      memcmp(output, input, frameCount * frameBytes) != 0;
+  const void *const *batch = (const void *const *)frames;
+  char error[512] = {0};
+  if (!failed)
+    failed = codec_runner_check(runner, batch, frameSizes, frameCount, input,
+                                frameCount * frameBytes, error, sizeof(error));
   if (failed)
-    fprintf(stderr, "test_pfor_decode: %zux%zux%u: %s\n", width, rows, planes,
-            error[0] ? error : "GPU output mismatch");
-
-  geozl_gpu_memory_destroy(memory);
-  free(output);
-  free(storage);
+    fprintf(stderr, "test_pfor_decode: %zux%zux%u of %zu bytes: %s\n", width,
+            rows, planes, elementBytes, error);
+  if (!failed && refusals)
+    failed =
+        (elementBytes == 2 && check_wrapped_frame(runner, input, elements,
+                                                  (uint32_t)width, planes)) ||
+        check_corrupt_frame(runner, batch, frameSizes);
+  for (size_t frame = 0; frame < frameCount; ++frame)
+    free(frames[frame]);
   free(input);
   return failed;
 }
 
-int main(int argc, char **argv) {
-  if (argc != 3) {
-    fprintf(stderr, "usage: test_pfor_decode pfor1.metal pfor2.metal\n");
-    return 2;
+static int run_pfor(CodecRunner *runner, size_t elementBytes) {
+  static const size_t counts[] = {4096, 700, 1};
+  enum { frameCount = sizeof(counts) / sizeof(counts[0]), total = 4797 };
+  uint8_t input[total * 2];
+  for (size_t i = 0; i < total; ++i)
+    put_value(input + i * elementBytes,
+              (uint16_t)(((i * 5u + i / 31u) & 31u) + (i % 97 == 0 ? 200u : 0)),
+              elementBytes);
+
+  void *frames[frameCount] = {NULL};
+  size_t frameSizes[frameCount] = {0};
+  size_t first = 0;
+  int failed = 0;
+  for (size_t frame = 0; frame < frameCount && !failed; ++frame) {
+    frames[frame] = compress_frame(input + first * elementBytes, counts[frame],
+                                   elementBytes, 0, 0, &frameSizes[frame]);
+    failed = frames[frame] == NULL;
+    first += counts[frame];
   }
+  char error[512] = {0};
+  if (!failed) {
+    failed = codec_runner_check(runner, (const void *const *)frames, frameSizes,
+                                frameCount, input, total * elementBytes, error,
+                                sizeof(error));
+    if (failed)
+      fprintf(stderr, "test_pfor_decode: pfor of %zu bytes: %s\n", elementBytes,
+              error);
+  }
+  for (size_t frame = 0; frame < frameCount; ++frame)
+    free(frames[frame]);
+  return failed;
+}
+
+static int run_width(const char *modules, size_t elementBytes) {
   static const struct {
     size_t width, rows;
     uint32_t planes;
   } shapes[] = {
-      {300, 3, 2},   {300, 37, 2}, {17, 16, 3},   {256, 31, 1},
-      {5, 40, 1},    {1, 50, 1},   {1000, 1, 1},  {64, 64, 1},
-      {2100, 19, 1}, {4500, 2, 2}, {1024, 17, 1}, {3073, 1, 1},
-      {640, 160, 1}, {300, 200, 2},
+      {300, 3, 2},   {300, 37, 2}, {17, 16, 3},   {256, 31, 1},  {5, 40, 1},
+      {1, 50, 1},    {1000, 1, 1}, {64, 64, 1},   {2100, 19, 1}, {4500, 2, 2},
+      {1024, 17, 1}, {3073, 1, 1}, {640, 160, 1}, {300, 200, 2},
   };
-  for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]); ++i)
-    if (run_case(argv[1], 1, shapes[i].width, shapes[i].rows, shapes[i].planes,
-                 i == 0) ||
-        run_case(argv[2], 2, shapes[i].width, shapes[i].rows, shapes[i].planes,
-                 i == 0))
-      return 1;
+  char error[512] = {0};
+  CodecRunner *pfor =
+      codec_runner_open(&geozl_pfor_gpu_codec, GPU_BACKEND, modules,
+                        elementBytes, error, sizeof(error));
+  CodecRunner *planar =
+      pfor == NULL
+          ? NULL
+          : codec_runner_open(&geozl_planar_zigzag_pfor_gpu_codec, GPU_BACKEND,
+                              modules, elementBytes, error, sizeof(error));
+  int failed = planar == NULL;
+  if (failed)
+    fprintf(stderr, "test_pfor_decode: %s\n", error);
+  else
+    failed = run_pfor(pfor, elementBytes);
+  for (size_t i = 0; i < sizeof(shapes) / sizeof(shapes[0]) && !failed; ++i)
+    failed = run_planar(planar, elementBytes, shapes[i].width, shapes[i].rows,
+                        shapes[i].planes, i == 0);
+  codec_runner_close(planar);
+  codec_runner_close(pfor);
+  return failed;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: test_pfor_decode MODULE_FOLDER\n");
+    return 2;
+  }
+  if (run_width(argv[1], 1) || run_width(argv[1], 2))
+    return 1;
   puts("test_pfor_decode: ok");
   return 0;
 }
