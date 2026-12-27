@@ -11,8 +11,9 @@ submodule in `extern/openzl`.
 - Treat files under `core/build*`, Python caches, and staged native libraries
   under `bindings/python/geozl/_lib` as build artifacts, not source. The HTML,
   CSS, JavaScript, and media under `docs/` are source files.
-- GeoZL is pre-1.0 and reads only the current wire format. Do not keep legacy
-  decoder paths, aliases or compatibility shims for older frames.
+- GeoZL is pre-1.0. To retire a codec that a release wrote, delete its encoder and
+  move its decoder to `core/src/legacy`, which 1.0 deletes. A codec or layout that
+  no release wrote goes entirely. Do not keep aliases or compatibility shims.
 - Never renumber a CTid or reuse it for another codec, and record a retired one
   in `core/include/geozl/ctids.h`. Before 1.0, an intentional in-place layout
   replacement may keep its CTid when `docs/compatibility.md` records the break.
