@@ -8,7 +8,7 @@ Public headers live in `core/include/geozl/`. `geozl.h` includes all of them exc
 1. Stability
 2. What `geozl.h` declares
 3. Error conventions
-4. Example: high-level `geozl_2d_*` API
+4. Example: a chain
 5. Example: geozl nodes inside your own OpenZL graph
 6. Building and linking
 7. The kernels library
@@ -60,14 +60,14 @@ ZL_NodeID geozl_node_pfor(ZL_Compressor *c);
 ZL_NodeID geozl_node_quant_linear(ZL_Compressor *c, const quant_linear_params *params, int dtype);
 ZL_NodeID geozl_node_quant_log(ZL_Compressor *c, const quant_log_params *params, int dtype);
 ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c, const quant_sqrt_params *params, int dtype);
-// From an error recipe, with the parse, SQRT fit and resolve geozl_2d_graph_open_c
-// runs. src fixes the grid and later tiles are not checked against it. A SQRT
-// recipe without A and B reads src as rows of width samples for its fit.
-// ZL_NODE_ILLEGAL on failure, including a lossless recipe, with errCtx set.
-// nodataMode and nodataBits as in geozl_2d_*: VALUE keeps the sentinel out of the
-// fit and the grid, NAN needs a float dtype. Put geozl_node_nodata in front.
-ZL_NodeID geozl_node_quant(ZL_Compressor *c, const char *error, uint32_t width, int dtype,
-                           int nodataMode, uint64_t nodataBits, const void *src,
+// From a bound and a tile, with the grid that geozl_2d_compress_c would cut for src.
+// quant is one of the three quantizers of a chain. QUANT_SQRT without a and b fits them
+// to src read as rows of width samples. Later tiles are not checked against src.
+// nodataMode VALUE keeps the samples with nodataBits out of the fit and the grid. It fills
+// no hole, NaN included, so put geozl_node_nodata in front. ZL_NODE_ILLEGAL on failure,
+// with errCtx set.
+ZL_NodeID geozl_node_quant(ZL_Compressor *c, const geozl_codec *quant, uint32_t width,
+                           int dtype, int nodataMode, uint64_t nodataBits, const void *src,
                            size_t numElts, char *errCtx, size_t errCtxSize);
 // uint16 planes in groups (geozl/wavelet_params.h), each with its error and a mask of
 // the earlier groups that predict it. The successor is ZL_GRAPH_STORE.
@@ -75,35 +75,49 @@ ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width, uint32_t planes,
                              const wavelet_group *groups, size_t numGroups);
 
 typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2 } geozl_nodata_mode;
-// VALUE mode needs the sample dtype. The geozl_2d_* calls refuse NAN with an
-// integer dtype and VALUE with a dtype whose width is not eltWidth. The radius is
-// the maximum error of the following stages: use 0 for lossless and INFINITY when
-// it is unknown. In NAN mode, 0 keeps distinct NaN payloads and any other value
-// masks every NaN.
+// VALUE mode needs the sample dtype. The radius is the maximum error of the codecs after
+// it: use 0 for lossless and INFINITY when it is unknown. In NAN mode, 0 keeps distinct
+// NaN payloads and any other value masks every NaN.
 ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width, geozl_nodata_mode mode, uint64_t valueBits, int dtype, double radius);
 ```
 
-High-level raster API (the same engine the Python `profile`, `graph`, `compress`,
-`decompress` and `coeffs` call):
+Chains, `geozl/chain.h` (the bindings run the same code):
+
+```c
+typedef struct {
+  int kind;        // geozl_codec_kind
+  int axis;        // DELTA to WP_STATIC, from the last axis when negative
+  double error;    // QUANT_LINEAR to QUANT_SQRT, or the rmse of an EC codec
+  double a, b;     // QUANT_SQRT, both 0 to fit them to each tile
+  uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
+} geozl_codec;
+
+const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
+                             {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+                             {.kind = GEOZL_CODEC_ZIGZAG},
+                             {.kind = GEOZL_CODEC_PFOR}};
+```
+
+A chain is an array that the caller owns. A codec reads only the fields that name it, and
+the rest stay at 0. So a predictor without `.axis` works along the first axis, because C has
+no default of -2. `QUANT_LOG` takes a fraction, `.error = 0.01` for 1 %. `chains.md` has the
+rules of the order and `core/src/api/chain.c` the code.
 
 | Function | Purpose |
 | --- | --- |
-| `geozl_2d_compress_c(method, width, planes, error, dtype, nodataMode, nodataBits, src, numElts, eltWidth, dst, dstCapacity, &outSize, errCtx, errCtxSize)` | one-shot compress |
-| `geozl_2d_graph_open_c(&g, method, width, planes, error, dtype, nodataMode, nodataBits, src, numElts, eltWidth, errCtx, errCtxSize)` | build a reusable graph; `src` fixes the lossy grid and the tiles it accepts |
-| `geozl_2d_compress_graph_c(g, src, numElts, dst, dstCapacity, &outSize, errCtx, errCtxSize)` | compress one tile; a 2D predictor refuses a tile longer than one row that is not whole rows |
-| `geozl_2d_compress_coeffs_c(g, src, numElts, coeffs, coeffsSize, dst, ...)` | same, attaching a `geozl_coeffs_pack` blob |
-| `geozl_2d_graph_close_c(g)` | free; accepts `NULL` |
-| `geozl_2d_frame_dsize_c(frame, frameSize, &outSize)` | decompressed byte size into `outSize`; `0` on success (an empty frame gives size 0), a `ZL_ErrorCode` when unreadable |
+| `geozl_2d_chain_check_c(chain, length, errCtx, errCtxSize)` | nonzero with the reason for a chain that no tile can use |
+| `geozl_2d_chain_on_gpu_c(chain, length, dtype)` | whether `geozl_gpu_decode` opens its frames on the GPU |
+| `geozl_2d_candidate_c(index, full, dtype, shape, ndim, chain, capacity)` | the lossless chains `profile` tries, by number. Returns the length, 0 past the last |
+| `geozl_2d_compress_c(chain, length, dtype, shape, ndim, src, coeffs, coeffsSize, dst, dstCapacity, &outSize, errCtx, errCtxSize)` | compress a tile. `shape` in C order, `coeffs` a `geozl_coeffs_pack` blob or `NULL` with 0 |
+| `geozl_2d_bench_c(chain, length, dtype, shape, ndim, src, reps, checksum, verify, &compSize, &encSec, &decSec, errCtx, errCtxSize)` | time round trips of a tile |
 | `geozl_2d_compress_bound_c(srcSize, coeffsSize)` | largest frame a compress call writes for `srcSize` bytes and a `coeffsSize` blob (0 for none); 0 on overflow |
+| `geozl_2d_frame_dsize_c(frame, frameSize, &outSize)` | decompressed byte size into `outSize`; `0` on success (an empty frame gives size 0), a `ZL_ErrorCode` when unreadable |
 | `geozl_2d_decompress_c(frame, frameSize, dst, dstCapacity, &outSize, verify, errCtx, errCtxSize)` | decode; `dst` must be aligned to the frame's element width (8 bytes always suffices), which the call cannot check; safe across threads; keeps up to 64 contexts for later calls |
 | `geozl_2d_frame_coeffs_c(frame, frameSize, dst, dstCapacity, &outSize)` | copy the coefficient blob; `dst == NULL` queries the size; `-1` when absent |
-| `geozl_2d_bench_c(method, width, planes, error, dtype, nodataMode, nodataBits, src, numElts, eltWidth, reps, checksum, verify, &compSize, &encSec, &decSec, errCtx, errCtxSize)` | time one recipe |
-| `geozl_2d_grid_c(prior, eltWidth, names, stride, maxNames, &count)` | list recipe names for a prior (`""` for all, `"none"`) into `stride`-byte slots; `-1` when `stride < GEOZL_2D_NAME_MAX` (48) |
 
-`error` is `NULL` or `""` for lossless, or a full recipe (`"LINEAR:MAX_ERROR=V"`,
-`"LOG:MAX_ERROR=P%"`, `"SQRT:MAX_ERROR=KN[,A=..,B=..]"`, or `"WAVELET:RMSE=V"` with an `ec` method). The C API has no numeric
-shorthand. `dtype` is a `geozl_dtype` code (`dtype.h`); `nodataBits` holds the
-sentinel's low `eltWidth` bytes and is read only for `GEOZL_NODATA_VALUE`.
+`dtype` is a `geozl_dtype` code (`dtype.h`). There is no handle to open or close, and calls
+on different threads are independent. Building the graph takes a few tens of microseconds in
+each compress call.
 
 Coefficient blobs (`coeffs.h`, no OpenZL dependency): `geozl_coeffs_size`,
 `geozl_coeffs_pack`, `geozl_coeffs_parse` (returns 0 success, 1 absent or not geozl,
@@ -115,21 +129,19 @@ set so a caller can size and retry).
 - `geozl_2d_*` return `0` on success or a positive `ZL_ErrorCode`, with a one-line
   message in `errCtx`: GeoZL's reason, or OpenZL's code text with its reason and node
   name, without the transform id or the stack trace. Codes with OpenZL 0.3: `21` invalid
-  parameter (unknown method, bad recipe, lossy domain refusal, a NULL, misaligned or
-  overflowing argument, a tile longer than one row that is not whole rows for a 2D
-  predictor), `30` graph invalid (recipe does not apply to the element width), `55` node
-  precondition (plain `entropy` on 4 or 8 bytes). Match on the message, not the number.
+  parameter (a NULL, misaligned or overflowing argument, a bad coefficient blob), `30` graph
+  invalid (a bad chain, or one that this tile does not take). Match on the message, not the
+  number.
   The Python, R and Julia bindings carry the code on their error and treat 21 and 30 as
   an invalid request (a Python `ValueError`, a plain R error of class `geozl_invalid`, a
   Julia `ArgumentError`).
-- After a failure `*outSize` is 0 and a failed open leaves `*out` `NULL`. `src` must be
-  aligned to its samples and may be `NULL` only when `numElts` is 0. A graph serves one
-  call at a time; distinct graphs are independent.
+- After a failure `*outSize` is 0. `src` must be aligned to its samples and may be `NULL`
+  only for an empty tile.
 - Node builders return `ZL_NODE_ILLEGAL`; check with `ZL_NodeID_isValid`.
 - OpenZL calls return `ZL_Report`; check `ZL_isError`, read details with
   `ZL_CCtx_getErrorContextString` or `ZL_DCtx_getErrorContextString`.
 
-## 4. Example: high-level `geozl_2d_*` API
+## 4. Example: a chain
 
 ```c
 #include "geozl/geozl.h"
@@ -145,18 +157,19 @@ int main(void) {
     for (int x = 0; x < W; ++x)
       tile[y * W + x] = (uint16_t)(2000 + 8 * y + 5 * x);
 
+  const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
+                               {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+                               {.kind = GEOZL_CODEC_ZIGZAG},
+                               {.kind = GEOZL_CODEC_PFOR}};
+  const size_t length = sizeof(chain) / sizeof(chain[0]);
+  const size_t shape[] = {H, W};
   char err[256];
-  geozl_2d_graph *g = NULL;
-  int rc = geozl_2d_graph_open_c(&g, "planar_zigzag_pfor", W, 1,
-                                 "LINEAR:MAX_ERROR=2", GEOZL_DT_U16,
-                                 GEOZL_NODATA_NONE, 0, tile, H * W,
-                                 sizeof(uint16_t), err, sizeof(err));
-  if (rc != 0) { fprintf(stderr, "open: %s (code %d)\n", err, rc); return 1; }
 
   size_t cap = geozl_2d_compress_bound_c(sizeof(tile), 0);
   void *frame = malloc(cap);
   size_t fsize = 0;
-  rc = geozl_2d_compress_graph_c(g, tile, H * W, frame, cap, &fsize, err, sizeof(err));
+  int rc = geozl_2d_compress_c(chain, length, GEOZL_DT_U16, shape, 2, tile, NULL, 0,
+                               frame, cap, &fsize, err, sizeof(err));
   if (rc != 0) { fprintf(stderr, "compress: %s (code %d)\n", err, rc); return 2; }
 
   size_t dsize = 0;
@@ -170,7 +183,6 @@ int main(void) {
   printf("frame %zu bytes, decoded %zu bytes\n", fsize, outSize);
   free(back);
   free(frame);
-  geozl_2d_graph_close_c(g);
   return 0;
 }
 ```
@@ -242,7 +254,7 @@ hides its vendored copy. Through CMake, `geozl::geozl` brings OpenZL along. By h
 a build tree, link `libgeozl` plus `core/build/openzl/libopenzl.a`,
 `zstd_build/lib/libzstd.a`, `lz4_build/liblz4.a` and the C++ runtime (`-lc++` on macOS).
 
-Useful OpenZL glue from `core/src/api/2d.c`: `ZL_NODE_DELTA_INT`,
+Useful OpenZL glue from `core/src/api/chain_graph.c`:
 `ZL_NODE_CONVERT_NUM_TO_SERIAL` (before `ZL_GRAPH_ZSTD`),
 `ZL_NODE_CONVERT_NUM_TO_STRUCT_LE` with `ZL_Compressor_registerTransposeSplitGraph(c, backend)`,
 `ZL_GRAPH_FIELD_LZ`, `ZL_GRAPH_STORE` (after serial outputs such as `pfor`),
@@ -282,7 +294,7 @@ later, also looking in `/opt/rocm/lib`.
 ## 7. The kernels library
 
 `libgeozl_kernels` holds the pure C transforms (`planar_encode`, `pfor_encode`,
-`quant_linear_parse`, `quant_sqrt_accum_push`, `geozl_coeffs_pack`, SIMD reporting, ...)
+`quant_linear_resolve`, `quant_sqrt_accum_push`, `geozl_coeffs_pack`, SIMD reporting, ...)
 without OpenZL. The Python package calls it through cffi in ABI mode, which is why its
 signatures are mirrored by hand in `bindings/python/geozl/_ffi.py` and checked by
 `test_cdef.py`. Kernels return a nonzero `int` for geometry they refuse and validate

@@ -28,7 +28,7 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
   hashes across versions; compare decoded data.
 - **Older readers may not understand newer codecs.**
 - GeoZL frames are OpenZL frames; container compatibility follows OpenZL. The Python
-  package supports OpenZL 0.3.x (`openzl>=0.3,<0.4`). Every recipe writes OpenZL format 27,
+  package supports OpenZL 0.3.x (`openzl>=0.3,<0.4`). Every chain writes OpenZL format 27,
   so frames need an OpenZL 0.3 reader.
 - The Python API, the C source API (`geozl/geozl.h`, `geozl/gpu.h`) and the C ABI may change
   in any release before 1.0. Rebuild C applications after an update.
@@ -39,7 +39,7 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
   reader has no decoder for.
 - Pin the writer version in data products and record it next to the data (for example
   `geozl.__version__` in the dataset metadata) so readers know the minimum version.
-- `geozl.compress` output is deterministic for one version, input and graph; that is the
+- `geozl.compress` output is deterministic for one version, tile and chain; that is the
   scope in which byte equality means anything.
 
 ## 3. Golden frames
@@ -56,9 +56,9 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
 - `tools/write_golden.py` keeps those four and writes the others from deterministic
   integer fields. It checks every frame round trip and, for `lanes` and `quant_sqrt`, the
   header byte that names its layout, so those frames cannot quietly land in another layout.
-- `manifest.json` records per frame `codec`, `layout`, `graph`, `error`, `nodata`,
-  `dtype`, `shape`, `written_by`, `sha256_frame` and `sha256_decoded`, plus `coeffs`
-  where a frame carries them and `legacy` for a retained frame.
+- `manifest.json` records per frame `codec`, `layout`, `dtype`, `shape`, `written_by`,
+  `sha256_frame` and `sha256_decoded`, plus `chain`, the output of `Chain.to_list()`,
+  where a chain wrote it, `coeffs` where it carries them and `legacy` for a retained frame.
 - `test_golden.py` checks the frame hash and the decoded hash; CI runs it on x86-64 and
   on macOS arm64. The R, Julia and WASM tests decode the same corpus.
 - When a layout changes, is added or is removed, add or drop its entry in

@@ -37,13 +37,13 @@ destroys data. Released CTids are never reassigned.
 | `average` | `0x72D706` | predictor | numeric -> numeric | `Average(width, planes)` | `floor((W + N) / 2)` |
 | `wp_static` | `0x72D707` | predictor | numeric -> numeric | `WpStatic(width, planes)` | fixed-weight JPEG XL self-correcting predictor, weights in header |
 | `nodata` | `0x72D70C` | split | numeric -> values + mask | `Nodata(width, value, dtype)` | holes into a validity mask, filled values onward |
-| `pfor` | `0x72D70D` | terminal | numeric -> serial | `Pfor()` | 256-value blocks bit packed with patched exceptions |
+| `pfor` | `0x72D70D` | ending | numeric -> serial | `Pfor()` | 256-value blocks bit packed with patched exceptions |
 | `planar_zigzag_pfor` | `0x72D710` | fused | numeric -> serial | `PlanarZigzagPfor(width, planes)` | planar, Zigzag and PFOR in 16-row bands cut into strips, 256-value 2D blocks with their headers first |
 | `planar_zigzag_lanes` | `0x72D712` | fused | numeric -> weights + serial | none, C only | planar and Zigzag, then PivCo Huffman or byte PFOR per residual byte lane |
-| `lanes` | `0x72D713` | terminal | numeric -> weights + serial | none, C only | byte lanes, each encoded with PivCo Huffman or byte PFOR |
-| `quant_linear` | `0x72D781` | lossy | numeric -> numeric | `QuantLinear(recipe, dtype)` | uniform grid, absolute bound |
-| `quant_log` | `0x72D782` | lossy | numeric -> numeric | `QuantLog(recipe, dtype)` | logarithmic grid, relative bound |
-| `quant_sqrt` | `0x72D783` | lossy | numeric -> numeric | `QuantSqrt(recipe, dtype)` | square-root grid, bound follows `sqrt(a + b*x)` |
+| `lanes` | `0x72D713` | ending | numeric -> weights + serial | none, C only | byte lanes, each encoded with PivCo Huffman or byte PFOR |
+| `quant_linear` | `0x72D781` | lossy | numeric -> numeric | `QuantLinear(max_error, dtype)` | uniform grid, absolute bound |
+| `quant_log` | `0x72D782` | lossy | numeric -> numeric | `QuantLog(max_error, dtype)` | logarithmic grid, relative bound |
+| `quant_sqrt` | `0x72D783` | lossy | numeric -> numeric | `QuantSqrt(max_error, a, b, dtype)` | square-root grid, bound follows `sqrt(a + b*x)` |
 | `wavelet` | `0x72D784` | lossy | numeric `u16` -> serial | `Wavelet(width, planes, groups)` | the bands of a satellite image in tiles, groups that predict each other, wavelet and rANS, a root mean square error |
 
 The docs list sixteen codecs: six predictors, two fused codecs, `lanes`,

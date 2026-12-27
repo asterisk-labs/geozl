@@ -1,9 +1,8 @@
 # Low-level graphs with `openzl.ext`
 
-The recipe grid in `geozl.graph` covers one predictor, one terminal and optional
-nodata and quantizer stages. For anything else (another OpenZL backend, a different
-stage order, two lanes of a complex raster, a custom mask graph) place geozl nodes in
-an `openzl.ext` graph yourself. Sources: `bindings/python/geozl/lossless/`,
+A chain runs one codec after another. For a graph with branches, another OpenZL codec, the
+two lanes of a complex raster or a mask with its own graph, place geozl nodes in an
+`openzl.ext` graph yourself. Sources: `bindings/python/geozl/lossless/`,
 `lossy/`, `_codec.py`, and the tests `test_nodes.py`, `test_codecs.py`,
 `test_cross_reader.py`, `test_deinterleave.py`.
 
@@ -45,14 +44,15 @@ parameterizes unbound ones for you. OpenZL built-ins follow the same pattern:
 | `geozl.lossless.Deinterleave()` | numeric | numeric x 2 | even and odd positions; both lanes go to the one successor |
 | `geozl.lossless.Nodata(width, value=None, dtype=None)` | numeric | values numeric, mask numeric (1 byte) | called as `(c, values_successor, mask_successor)` |
 | `geozl.lossless.Pfor()` | numeric | **serial** | successor must accept serial |
-| `geozl.lossy.QuantLinear(recipe, dtype)` | numeric | numeric | full recipe string, e.g. `"LINEAR:MAX_ERROR=0.5"` |
-| `geozl.lossy.QuantLog(recipe, dtype)` | numeric | numeric | `"LOG:MAX_ERROR=1%"` |
-| `geozl.lossy.QuantSqrt(recipe, dtype)` | numeric | numeric | recipe **must** carry `A=` and `B=` (use `fit_noise(...).recipe(k)`); the constructor raises `ValueError` without them |
+| `geozl.lossy.QuantLinear(max_error, dtype)` | numeric | numeric | bound in units of the samples |
+| `geozl.lossy.QuantLog(max_error, dtype)` | numeric | numeric | a percentage, `"1%"` |
+| `geozl.lossy.QuantSqrt(max_error, a, b, dtype)` | numeric | numeric | a node cannot fit, so `a` and `b` are required (use `fit_noise`) |
 | `geozl.lossy.Wavelet(width, planes, groups)` | numeric `uint16` | **serial** | `groups` is a list of `geozl.lossy.Group(planes, rmse, predicted_by=())`, every plane goes in one group of up to 8, and a group is predicted by earlier ones; the successor must be `zl.graphs.Store()` |
 
-Low-level quantizers resolve their grid from each stream they encode. There is no
-frozen domain and no cross-tile check as in `geozl.graph`; float LINEAR grids can differ
-between tiles while every tile keeps its bound.
+`geozl.QuantLinear`, `QuantLog` and `QuantSqrt` are the codecs of a chain and the ones in
+`geozl.lossy` are nodes. Nodes take the dtype because a stream does not carry it. They
+resolve their grid from each stream they encode, as a chain does, but fill no NaN, so put
+`geozl.lossless.Nodata` in front.
 
 Each node class has a matching decoder (`PlanarDecoder`, `QuantLinearDecoder`, ...),
 all registered by `geozl.register_decoders`. `WaveletDecoder(groups=[...])` reads only some
@@ -125,7 +125,7 @@ W = tile.shape[1]                     # float32 tile with -9999 holes
 def build(c):
     tail = geozl.lossless.Pfor()(c, zl.graphs.Store())
     pred = geozl.lossless.Planar(W)(c, zl.nodes.Zigzag()(c, tail))
-    quant = geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.float32)(c, pred)
+    quant = geozl.lossy.QuantLinear(0.5, np.float32)(c, pred)
     nd = geozl.lossless.Nodata(W, value=-9999.0, dtype=np.float32)
     return nd(c, quant, zl.graphs.Compress())
 

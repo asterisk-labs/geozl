@@ -20,11 +20,13 @@ the test suites.
 
 ```text
 core/
-  include/geozl/        public headers: geozl.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h, wavelet_params.h
+  include/geozl/        public headers: geozl.h, chain.h, ctids.h, dtype.h, coeffs.h, export.h, gpu.h, quant_*_params.h, wavelet_params.h
   src/api/              what a caller reaches
-    2d.c                recipe grammar, graph builder, geozl_2d_* entry points, bench
-    products.c          the ec recipes, the groups of bands of each satellite product
-    lossy_recipe.c      recipe parse, SQRT fit, resolve, domain check
+    2d.c                geozl_2d_compress_c, geozl_2d_bench_c, geozl_2d_decompress_c
+    chain.c             names and rules of the codecs in a chain, the chains that profile tries
+    chain_graph.c       builds the OpenZL graph of a chain
+    quant.c             scans a tile for a quantizer, fits QuantSqrt, cuts the steps
+    products.c          the Ec codecs, the groups of bands of each satellite product
     encoder_registry.c  geozl_node_* builders
     decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
     codec_list.h        GEOZL_CODECS, active codecs and lossy flags; GEOZL_GPU_CODECS, GPU folders
@@ -35,12 +37,13 @@ core/
                         <codec>_codec.c describes the kernels to the decoder
   src/legacy/           decoders of codecs that GeoZL no longer writes, kept until 1.0
   src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it; codec.h declares GeozlGpuCodec
-  src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
+  src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fail.h, fp.h, half.h, graph_num1to{1,2}.h, predictor_binding.h
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py
   CMakeLists.txt        codec discovery by file name
 bindings/python/
   geozl/_ffi.py         hand-written cffi cdef (ABI mode) and library loading
-  geozl/_2d.py          profile, graph, compress, decompress, error shorthand
+  geozl/_chain.py       the codecs, Chain and chain
+  geozl/_2d.py          profile, compress, decompress
   geozl/_codec.py       spatial_predictor and quantizer factories
   geozl/_error.py       GeoZLError and the class each ZL error code raises
   geozl/_dtype.py _coeffs.py _simd.py
@@ -108,21 +111,22 @@ otherwise Python keeps loading the previously staged libraries.
 
 | File | Guards |
 | --- | --- |
-| `test_2d.py`, `test_graph.py` | high-level API contract: shorthand errors, grid sizes per width, profile bytes equal compress bytes, lossy domains, nodata surface, one graph shared by threads, `Graph` refusing pickle and copy |
-| `test_arguments.py` | the argument rules Python shares with R and Julia, such as `graph` by position or name, `Graph` fields and `repr`, whole-number `width`, `planes` and `reps`, NUL refusals, `nodata` a number, `verify` a bool |
+| `test_2d.py` | high-level API contract: a chain serves every tile and thread, any order of codecs, every axis, `Planar`, `Zigzag` and a GPU ending as one codec, what `profile` tries, its bytes equal to those of `compress` |
+| `test_chain.py` | a chain prints the code that builds it, goes through pickle and JSON, and refuses an order that no tile can use |
+| `test_arguments.py` | the argument rules Python shares with R and Julia, such as one real number for an error or a sentinel, whole-number `reps`, `verify` and `full` a bool |
 | `test_errors.py` | `GeoZLError` and its `code`, codes 21 and 30 also a `ValueError`, the first profile failure, a short decoded frame, pickling |
-| `test_api_contract.py` | `Graph` and `ProfileResults` refuse direct construction, `QuantSqrt` refuses a recipe without its curve, `geozl_2d_frame_dsize_c` tells an empty frame from an unreadable one, and no recipe writes past `geozl_2d_compress_bound_c` on noise at any dtype |
+| `test_api_contract.py` | `ProfileResults` refuses direct construction, `geozl_2d_frame_dsize_c` tells an empty frame from an unreadable one, and no chain writes past `geozl_2d_compress_bound_c` on noise at any dtype |
 | `test_codecs.py` | every predictor bit exact across 11 dtypes, shapes and patterns; quantizer bounds; checksum refusal |
 | `test_cross_reader.py` | **the strongest check**: C-written frames decode with Python decoders and the reverse, byte for byte on lossy frames |
-| `test_cdef.py` | the `_CDEF` block in `_ffi.py` matches the C headers, functions and struct fields alike (ABI mode verifies nothing; drift corrupts memory silently) |
+| `test_cdef.py` | the `_CDEF` block in `_ffi.py` matches the C headers, functions and struct fields alike (ABI mode verifies nothing; drift corrupts memory silently), and each codec has its number of `chain.h` |
 | `test_golden.py` | every golden frame decodes to the recorded hashes |
 | `test_malformed.py`, `test_headers.py` | decoders refuse forged headers and streams |
 | `test_catalog.py` | the codec catalog agrees across `ctids.h`, README, `docs/docs.html`, `docs/assets/js/main.js`, `docs/codecs/*.html` |
-| `test_docs.py` | every Python signature in a `<code class="sig">` block of `docs/api-python.html` equals `inspect.signature` of the live object, and every public name in `geozl`, `geozl.lossless` and `geozl.lossy` (decoders aside) has one; the `<code class="proto">` blocks of `docs/api-c.html` hold exactly the `GEOZL_API` prototypes of `geozl.h`, `coeffs.h` and `gpu.h`; `api-r.html`, `api-julia.html` and `api-js.html` show every function exported by `NAMESPACE`, the Julia sources and `geozl_api.d.ts`; notebook mentions `profile`, `graph`, `compress`, `decompress`; every notebook installs geozl unpinned with `-U`; local links resolve; `SKILL.md` names `VERSION` and its links resolve |
+| `test_docs.py` | every Python signature in a `<code class="sig">` block of `docs/api-python.html` equals `inspect.signature` of the live object, and every public name in `geozl`, `geozl.lossless` and `geozl.lossy` (decoders aside) has one; the codecs of a chain are the rows of a table there; the `<code class="proto">` blocks of `docs/api-c.html` hold exactly the `GEOZL_API` prototypes of the public headers; `api-r.html`, `api-julia.html` and `api-js.html` show every function exported by `NAMESPACE`, the Julia sources and `geozl_api.d.ts`; the notebook mentions `profile`, `chain`, `compress`, `decompress`; every notebook installs geozl unpinned with `-U`; local links resolve; `SKILL.md` names `VERSION` and its links resolve |
 | `test_release.py` | `VERSION` has a `## [X.Y.Z] - date` entry and compare links in `CHANGELOG.md` |
 | `test_licenses.py` | `licenses/` copies equal the vendored upstream texts and `NOTICE` lists them |
 | `test_simd.py`, `test_ffi.py` | SIMD capping via `GEOZL_SIMD` in fresh processes; library lookup errors; the package and `fit_noise` with `openzl` hidden |
-| `test_planes.py`, `test_nodata.py`, `test_noise.py`, `test_categorical.py`, `test_coeffs.py`, `test_wpstatic.py`, `test_deinterleave.py`, `test_planar_zigzag_pfor.py`, `test_linear_zero.py`, `test_wavelet.py` | feature suites |
+| `test_nodes.py`, `test_nodata.py`, `test_noise.py`, `test_categorical.py`, `test_tokenize.py`, `test_coeffs.py`, `test_wpstatic.py`, `test_deinterleave.py`, `test_planar_zigzag_pfor.py`, `test_planar_zigzag_lanes.py`, `test_wavelet.py`, `test_legacy.py` | feature suites |
 
 C tests (`test/`): per-kernel round trips (`test_pfor.c`, `test_planar_zigzag*.c`,
 `test_nodata.c`, `test_planes.c`), quantizer bound walks (`test_quant_*.c`), dtype table
@@ -193,10 +197,20 @@ gcc -fsyntax-only -std=c11 -Icore/include -Icore/src -Iextern/openzl/include \
     core/src/codecs/<folder>/decode_<name>_binding.c
 ```
 
-To add the codec to the recipe grid instead of (or besides) exposing a node, edit
-`core/src/api/2d.c`: the predictor or terminal enum, its name function (parse and format
-share one spelling), `build_candidate`, and the width filter in `geozl_2d_grid_c`. Then
-update grid-size tests in `test_2d.py`.
+To let `geozl.chain` take the codec, besides its node or in place of it:
+
+- C: a number in `geozl_codec_kind` (`core/include/geozl/chain.h`), its name in `kNames`
+  (`core/src/api/chain.c`) and a case in `build` (`core/src/api/chain_graph.c`). The core
+  knows quantizers, predictors and endings by the range of their numbers, so put the new
+  one with its group and move the ones after it. Frames never carry these numbers.
+- Python: a class in `_chain.py`, `CODECS`, and the exports in `__init__.py`.
+- R: `.codecs` and a constructor in `R/chain.R`, `NAMESPACE`, `man/geozl_chain.Rd`.
+- Julia: a struct in `src/chain.jl`, listed in `_CODECS`.
+- JavaScript: `CODECS` in `tools/wasm/js/geozl_api.js` and `Codec` in `geozl_api.d.ts`.
+- Docs: the codec table of each API page and of `docs/guide.html#chain`.
+
+If `profile` should try a new ending or predictor, add it to `kEnds` or `predictor_at` in
+`chain.c` and update the counts of candidates in `test_2d.py`.
 
 ## 5. Where validation belongs
 
@@ -228,7 +242,8 @@ packing, so the cross-reader test can compare two independent bindings.
   ```
 
   Pass `supports_planes=False` for codecs that only read left.
-- Quantizer: `quantizer(ctid, name, prefix, doubles, no_grid_message, extra=())`.
+- Quantizer: a small class over `quantizer(ctid, name, prefix, doubles, no_grid)`, as in
+  `lossy/quant_linear.py`.
 - Anything else: write `CustomEncoder` and `CustomDecoder` subclasses (see
   `lossless/nodata.py`, `lossless/pfor.py`) and repeat every check the C binding makes.
 - A kernel signature change is two edits, header and `_CDEF`, never one.
@@ -289,13 +304,13 @@ publishes no Python wheel, plus wasm and R on Windows.
 
 Fuzzing (`fuzz.yml`): replay of `fuzz/replay` on relevant pushes and pull requests; nightly
 `make fuzz-check` at 420 seconds per target with a cached corpus. Targets: `decode`,
-`binding` (valid frames around fuzzed headers), `roundtrip`, `lossy_recipe`,
+`binding` (valid frames around fuzzed headers), `roundtrip` (any chain on any tile),
 `quant_linear`, `quant_log`, `quant_sqrt`, `pfor`, `coeffs`, and `gpu_plan` and
 `wavelet_plan` for the host side of the GPU decoder.
 
 Releases (`release.yml`) on tags `v*`: the tag must equal `VERSION`; wheels for
 manylinux 2.28 x86-64 and arm64, macOS 11 arm64 and Windows x86-64 are built, repaired, smoke tested (import, SIMD
-report, profile, graph, compress, decompress round trip), the CPU example notebooks run
+report, profile, compress, decompress round trip), the CPU example notebooks run
 against the Linux wheel, and the wheels are published to PyPI with
 trusted publishing, plus a GitHub release with the wheels and native `libgeozl` archives;
 the wasm package then goes to npm. Record the release in `CHANGELOG.md` and `VERSION` first.

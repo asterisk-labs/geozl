@@ -3,14 +3,15 @@
 A library refusal raises `geozl.GeoZLError`, a `RuntimeError` whose `code` holds the
 `ZL error code`. Codes 21 (parameter invalid) and 30 (graph invalid) raise a class that
 is also a `ValueError`, printed as `geozl._error._InvalidError`. The numbers come from
-OpenZL and may move; match on the class or the text (`python-api.md` section 11).
+OpenZL and may move; match on the class or the text (`python-api.md` section 10).
 
 R and Julia follow the same split. R signals a condition of class `geozl_error` with a
 `code` field, and Julia throws `GeoZLError(code, message)`. For bad arguments R raises a
 plain error with no call, and for codes 21 and 30 a plain error that also has class
 `geozl_invalid` and the `code` field; Julia throws an `ArgumentError` for both. A
-refusal names the call, as `geozl_graph failed (method = "planar>entropy")` in R and
-`GeoZL.graph failed (method = "planar>entropy")` in Julia.
+refusal names the call, `geozl_compress failed: ...` in R and `GeoZL.compress failed: ...`
+in Julia. The messages below are those of Python. The other two say nearly the same, with
+the arguments between backticks.
 
 ## Contents
 
@@ -23,78 +24,72 @@ refusal names the call, as `geozl_graph failed (method = "planar>entropy")` in R
 
 ## 1. Error lookup
 
-### Building a graph
+### Writing a chain
 
-`geozl.profile` raises the Python-side `ValueError` and `TypeError` rows below. A
-recipe that fails in C (full recipe grammar, SQRT fit, grid limits, element width) is
-skipped. When none survive, `profile` raises `GeoZLError` with the first reason, as
-`geozl.profile failed: ...`.
+These come from the codec or from `geozl.chain`, before any tile. Bad arguments raise
+`TypeError` and bad values or orders `ValueError`.
 
 | Message (excerpt) | Cause | Fix |
 | --- | --- | --- |
-| `ValueError: dtype >u2 is not native byte order` | big-endian array | `arr.astype(arr.dtype.newbyteorder("="))` |
-| `ValueError: dtype complex128 is 16 bytes per element` | element width not 1, 2, 4 or 8 | view as components and use the low-level `Deinterleave` path |
-| `ValueError: give width for a 1d raster` | 1-D input | pass `width=` |
-| `ValueError: N planes do not split M elements into whole rows of W` | bad `planes` or `width` | fix the geometry |
-| `TypeError: width must be a whole number` (or `planes`) | bool, float or string geometry | pass an `int` or NumPy integer |
-| `ValueError: width must be from 1 to 4294967295` (or `planes`) | zero, negative or above `uint32` | fix the geometry |
-| `ValueError: method must be a recipe name` | `method` is not a non-empty `str` | pass a recipe string |
-| `ValueError: method must not contain a NUL character` | NUL inside `method` | pass the recipe without it |
-| `geozl._error._InvalidError: geozl.graph failed (...): unknown method "planar>entropy"` | misspelled recipe | copy from `profile` rows; predictors need `>zigzag>`; `id` and `delta_1d` must not have it |
-| `method "planar>zigzag>pfor" is now "planar_zigzag_pfor"` | old name of a single-codec recipe, also after `tokenize>` | pass the name the error gives |
-| `geozl._error._InvalidError: ... does not apply to 1-byte elements; the transpose terminals need 2 to 8, categorical needs 1 or 2, and lanes needs 1, 2, 4 or 8` | terminal vs element width | choose another terminal (`recipes.md` section 4) |
-| `ValueError: prior 'x' is not one of (...) or None` | bad `prior`, a NUL included | `planar med delta_w delta_n average wp_static delta_1d none` or `None` |
-| `TypeError: reps must be a whole number` | `reps=1.5`, a bool or a string | pass an `int` |
-| `ValueError: reps must be at least 1, got 0` | `reps=0` | use `reps >= 1` |
-| `TypeError: verify must be a boolean` | `verify=1` and similar | pass `True` or `False` |
-| `ValueError: the quantizers do not support dtype bool` | lossy on an unsupported dtype | cast to one of the 11 geozl dtypes |
-| `ValueError: error must be a number, a percentage such as "10%", or a LINEAR, LOG, SQRT or WAVELET recipe, got '10'` | numeric string | pass `10` or `"LINEAR:MAX_ERROR=10"` |
-| `geozl._error._InvalidError: ... method "ec-l2a" needs the error "WAVELET:RMSE=V"` | an `ec` method without its error | `error="WAVELET:RMSE=20"` |
-| `geozl._error._InvalidError: ... does not take a WAVELET error, only the ec methods do` | WAVELET with a quantizer recipe or in `profile` | use an `ec` method in `graph` |
-| `geozl._error._InvalidError: ... takes 12 planes, one for each band, and this raster has 13` | the wrong product for the method | stack the bands of that product (`lossy.md` section 10) |
-| `ValueError: relative error must be between 0% and 100%` | `"100%"` or more | use a smaller percentage |
-| `ValueError: error must not contain a NUL character` | NUL inside the recipe | pass the recipe without it |
-| `geozl._error._InvalidError: ... MAX_ERROR takes one number ending in N` | SQRT recipe without `N` | `SQRT:MAX_ERROR=0.5N` |
-| `geozl._error._InvalidError: ... A and B travel together` | only one of `A`, `B` | give both, or neither to fit |
-| `geozl._error._InvalidError: ... the local variance does not grow with the signal, so this is not shot noise` | SQRT fit on data without signal-dependent noise | use LINEAR or LOG, or give `A` and `B` |
-| `geozl._error._InvalidError: ... a shot bound is defined at or above -A/B, which is -4, and this raster reaches -10` | data below the SQRT model's domain | shift data or choose another family |
-| `geozl._error._InvalidError: ... is at or below what this type rebuilds to, which bottoms out near ...%` | LOG bound finer than float precision | loosen the bound or go lossless |
-| `TypeError: nodata must be a number` | string, bool or complex sentinel | pass a number or NaN |
-| `ValueError: nodata does not fit the dtype` | sentinel outside the dtype | choose a representable sentinel |
-| `ValueError: nodata 3.5 is not a whole number, it cannot be a sentinel on int16` | fractional sentinel on integers | use an integer sentinel |
-| `ValueError: a uint16 raster cannot use NaN as nodata` | NaN sentinel on an integer dtype | use an integer sentinel |
-| `ValueError: a half float carries no sentinel, NaN still works on one` | sentinel on `float16` | use NaN, or store as float32 |
-| `ValueError: nodata needs a dtype geozl knows` | sentinel on `bool` and similar | cast first |
+| `a chain takes the codecs of geozl, such as geozl.Planar(), got 'zstd'` | a text or a class in the list | `Zstd()`, with its parentheses |
+| `the chain has no codecs` | `geozl.chain()` | give at least a codec that ends it |
+| `a chain cannot end with Planar. Entropy, Zstd, ... can end it` | the last codec leaves numbers, not a frame | end it with `Zstd()` or another ending |
+| `Zstd ends a chain, and nothing goes after it` | a codec after the end | move it before or drop it |
+| `Nodata looks for a value of the tile, so it goes first` | `Nodata` after another codec | put it first |
+| `the error of QuantLinear is in units of the tile, so it goes first or right after Nodata` | a quantizer or an `Ec` codec after another one | put it in front |
+| `max_error must be a number, got '2'` | text in `QuantLinear` or `QuantSqrt` | pass a number |
+| `max_error is a percentage of each sample, such as "1%", got 1` | a number in `QuantLog` | `QuantLog("1%")` |
+| `max_error must be above 0% and below 100%`, `max_error must be a positive number` | bound out of range | use a valid bound; for lossless leave the quantizer out |
+| `QuantSqrt takes both a and b, or neither` | only one of them | take both from `geozl.lossy.fit_noise` |
+| `axis must be a whole number` | float, bool or text | pass an `int` |
+| `Planar.__init__() takes 1 positional argument but 2 were given` | `Planar(0)` | `Planar(axis=0)` |
+| `EcL2A.__init__() takes 1 positional argument but 2 were given` | `EcL2A(20)` | `EcL2A(rmse=20)` |
+| `nodata must be a number, got 'x'` | text, bool or complex | pass a number |
 
 ### Compressing
 
+`geozl.profile` skips the chains that a tile refuses. When none is left it raises the first
+reason, as `geozl.profile failed: ...`. The rows below without a class are both
+`GeoZLError` and `ValueError`, and read `geozl.compress failed: ... (ZL error code 30)`.
+
 | Message (excerpt) | Cause | Fix |
 | --- | --- | --- |
-| `TypeError: graph must be a geozl.Graph, got str` | recipe passed to `compress` | `compress(tile, geozl.graph(sample, recipe))` |
-| `ValueError: this graph was built for dtype uint16, got int16` | dtype differs, even only in sign | build a graph per dtype or cast |
-| `ValueError: ... does not apply to 4-byte elements; ... entropy needs 1 or 2 ...` at `graph()` | plain `entropy` terminal on 4 or 8 byte elements | pick a transpose, zstd, field_lz or pfor recipe |
-| `geozl._error._InvalidError: geozl.compress failed (...): N samples do not divide into rows of W` (ZL error code 21) with a predictor recipe | tile sample count not a multiple of the graph's row width | build a graph with this tile's column count |
-| `geozl._error._InvalidError: ... the lossy graph was built without negative samples, but this tile contains them; build the graph from the full product` | domain frozen at `graph()` | build from data spanning the product |
-| `geozl._error._InvalidError: ... built for magnitudes up to A, but this tile reaches B` | float LINEAR domain | same |
-| `geozl._error._InvalidError: ... built for values from lo to hi, but this tile reaches ...` | SQRT domain | same |
+| `TypeError: chain must come from geozl.chain, got [Zstd()]` | a list or a text | `geozl.chain(...)` |
+| `ValueError: dtype >u2 is not native byte order` | big-endian array | `arr.astype(arr.dtype.newbyteorder("="))` |
+| `ValueError: dtype complex128 is 16 bytes per element` | element width not 1, 2, 4 or 8 | view as components and use the low-level `Deinterleave` path |
+| `Planar works along an axis that a tile of 1 axis does not have. Reshape the tile or change the axis` | a flat tile, or an `axis` past the last one | give the tile with its shape, or another `axis` |
+| `Entropy takes samples of 1 or 2 bytes, and these have 4. Put Transpose before it` | wide samples in `Entropy` or `Categorical` | `Transpose()` in front, or another end |
+| `the tile has an infinity, and a quantizer cannot keep it. Mark it with Nodata or replace it` | `inf` under a quantizer | `Nodata(float("inf"))`, or clean the tile |
+| `ValueError: QuantLinear does not take samples of dtype bool` | a codec that reads values on `bool`, complex and similar | cast to one of the 11 geozl dtypes |
+| `a max_error of 1e-07% is finer than samples of this type can hold, which is about 5.96048e-06%` | `QuantLog` bound below float precision | loosen the bound or go lossless |
+| `a max_error of 1e-06 is finer than a sample of this type can hold at 1000` | `QuantLinear` bound below float precision at the largest magnitude | same |
+| `QuantSqrt takes samples from -a/b up, which is -4, and this tile reaches -10` | data below the domain of the noise model | shift the data or choose another quantizer |
+| `QuantSqrt could not fit a and b to this tile, because the local variance does not grow with the signal, so this is not shot noise. Give it both` | a fit on data without signal-dependent noise | give `a` and `b`, or use another quantizer |
+| `EcL2A takes a tile with the 12 bands of its product, and this one has 13` | the wrong product | stack the bands of that product (`lossy.md` section 9) |
+| `EcL2A takes uint16 samples` | another dtype | cast |
+| `ValueError: nodata does not fit the dtype` | sentinel outside the dtype | choose a representable sentinel |
+| `ValueError: nodata 3.5 is not a whole number, it cannot be a sentinel on int16` | fractional sentinel on integers | use an integer sentinel |
+| `ValueError: a uint16 tile has no NaN, so nodata needs a value` | `Nodata()` on an integer dtype | drop it, or give the sentinel |
+| `ValueError: a half float carries no sentinel, NaN still works on one` | sentinel on `float16` | use NaN, or store as float32 |
+| `ValueError: Nodata does not take samples of dtype complex64` | a dtype geozl has no code for | cast first |
 | `TypeError: coefficient is not an integer: 1.5` | float in `coeffs` | integers only |
 | `ValueError: coeffs exceeds the 10000-byte limit` | too much metadata | fewer or shorter vectors |
 
+In `profile`, `TypeError: reps must be a whole number`, `ValueError: reps must be from 1 to
+2147483647, got 0` and `TypeError: full must be a boolean` (or `verify`) name the argument.
+
 Silent outcomes with no error, worth checking when results look wrong:
 
-- NaN turned into `0.0`: lossy graph without NaN mode (pass `nodata=float("nan")`). SQRT
-  gives `-A/B`, clamped to 0 without negatives in the build raster.
-- `inf` turned into a large finite number: lossy graphs never treat infinity as a hole,
-  NaN mode included; replace it with a declared sentinel.
-- Lossy tiles with real negatives or out-of-range values accepted: the build raster
-  contained the sentinel, which widened the domain; build from valid samples only.
-- Poor ratio on edge tiles: the sample count was a multiple of a different row width, so
-  the tile was predicted with the wrong rows. Tiles narrower than one graph row, and all
-  `id` and `delta_1d` recipes, never trigger the width error at all.
+- A poor ratio after a predictor: `Zigzag()` is missing, or the tile went in flat with
+  `Delta()`, which then runs over the ends of the rows.
+- `Planar()` on `(Y, X, B)` samples: the last axis is the band there, so `W` is another band.
+  Move the bands first.
 - A `-1000` became `64536`: `.view` with the wrong dtype after `decompress`.
-- A different NaN payload after lossy compression: a quantizer cannot carry NaN, so NaN
-  mode restores every hole with the first payload found. Lossless graphs preserve each
-  payload exactly.
+- A different NaN payload after lossy compression: a quantizer cannot carry NaN, so the mask
+  restores every hole with the first payload found. Lossless chains preserve each payload.
+- `0` came back as `1.25` under `QuantSqrt`: its grid does not hold zero.
+- The same value differs between two tiles of a product: each tile cuts its own grid
+  (`lossy.md` section 5).
 
 ### Decompressing
 
@@ -114,7 +109,7 @@ Silent outcomes with no error, worth checking when results look wrong:
 | --- | --- |
 | `RuntimeError: OpenZL error code: 61` on `compress` | `CParam.FormatVersion` not set |
 | `RuntimeError: OpenZL error code: 1` with `disable ContentChecksum on the CCtx` in the traceback | quantizer under the default content checksum |
-| `ValueError: geozl.lossy.quant_sqrt: recipe '...' has no A and B, which a node cannot fit, so use Noise.recipe` | `QuantSqrt` with a recipe without `A` and `B` |
+| `ValueError: geozl.lossy.quant_linear: the stream holds ...` | a stream without a finite sample has no grid to cut |
 | `RuntimeError: OpenZL error code: 30`, `Custom decoder transform ... not found!` | `geozl.register_decoders(dctx)` missing, a C-only codec (read it with `geozl.decompress`), or a retired CTid |
 | `TypeError: ... got an unexpected keyword argument 'planes'` | `DeltaW(width, planes=...)` |
 
@@ -137,7 +132,7 @@ it up in `codecs.md`:
 | Message | Meaning |
 | --- | --- |
 | `OSError: libgeozl_kernels not found, set GEOZL_LIB to its path` | source checkout without staged libraries: run `make python FULL=ON` or `make lib` |
-| `OSError: libgeozl not found, set GEOZL_FULL_LIB to its path` | `FULL=OFF` build or missing full library; low-level nodes work, `geozl.graph` and friends do not |
+| `OSError: libgeozl not found, set GEOZL_FULL_LIB to its path` | `FULL=OFF` build or missing full library; low-level nodes work, `geozl.compress` and friends do not |
 | tests skipped with `libgeozl not built, rebuild with FULL=ON` | same cause, in pytest |
 
 Lookup order: environment variable, then `geozl/_lib/` inside the package, then the
@@ -168,12 +163,11 @@ def assert_lossless(tile, frame):
     bits = np.dtype(f"u{tile.dtype.itemsize}")
     assert np.array_equal(back.view(bits), tile.view(bits))
 
-def frame_matches_profile(tile, row, **graph_kwargs):
-    frame = geozl.compress(tile, graph=geozl.graph(tile, row["graph"], **graph_kwargs))
-    return len(frame) == row["bytes"]      # True: profile reports the exact frame size
+def frame_matches_profile(tile, row):
+    return len(geozl.compress(tile, row["chain"])) == row["bytes"]   # True, the size is exact
 ```
 
-For bounded error, see the checks in `lossy.md` section 9.
+For bounded error, see the check in `lossy.md` section 8.
 
 ## 6. Reproducing and reporting crashes
 
