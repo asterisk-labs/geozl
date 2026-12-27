@@ -9,12 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- The four lossless recipes a GPU decodes take the name of the one codec they write.
-  `id>pfor` is now `pfor`, `id>lanes` is `lanes`, `planar>zigzag>pfor` is
-  `planar_zigzag_pfor` and `planar>zigzag>lanes` is `planar_zigzag_lanes`.
-  An arrow in a recipe now always means a graph, which decodes on the CPU.
-  The old names raise an error that gives the new one. Frames do not store
-  the name, so they do not change.
+- Chains of codecs replace the text recipes in C and in every binding.
+  `geozl.chain(Planar(), Zigzag(), Entropy())` lists the codecs in order and
+  `geozl.compress(tile, chain)` runs them. `geozl.graph` and its `Graph` objects are
+  gone, and so are the `error=` texts, `width=`, `planes=` and `prior=`. The frame
+  format does not change. [From recipes to chains](docs/compatibility.md#from-recipes-to-chains)
+  gives the chain of each recipe.
+- In JavaScript, `compress` takes the `chain`, the `shape` of the tile and its `dtype`
+  as NumPy names it, such as `'uint16'`. `method`, `width`, `planes`, `error`,
+  `nodataMode` and `nodataBits` are gone, and so are `DType` and `NoData`. An option
+  that it does not know is an error.
+- A quantizer refuses a tile with an infinity, unless `Nodata` marks it. It used to
+  come back as a finite value.
+- A lossless tile with NaN gets a NoData mask only when its chain has `Nodata()`.
+  NaN comes back either way.
 - Remove `planar_zigzag` and `med_zigzag`, their C functions
   `geozl_node_planar_zigzag` and `geozl_node_med_zigzag`, and their Python
   classes `geozl.lossless.PlanarZigzag` and `geozl.lossless.MedZigzag`.
@@ -24,6 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A chain can combine codecs in ways that had no recipe.
+- `axis` in the codecs that compare neighbours, as in NumPy. `Planar(axis=0)`
+  predicts each band from the one before.
+- `profile` also tries the previous band and says which frames a GPU can decode.
 - AMD GPU decoding through HIP on Linux x86-64, including Python wheels and
   `GpuDecoder("hip")`. It needs ROCm 7 or later at run time.
 - GPU decoding builds on Windows with CUDA and Vulkan.
@@ -33,28 +45,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that another API, such as Level Zero, can import without a copy.
 - `wavelet` codec, CTid `0x72D784`. It codes the bands of a satellite image
   together, predicts coarse bands from finer ones and holds a root mean square
-  error. The recipes `ec-l1c`, `ec-l2a`, `ec-landsat-l1` and `ec-landsat-l2`
-  have the groups of Sentinel-2 and of Landsat 8 and 9, and take
-  `error="WAVELET:RMSE=V"`. `geozl.lossy.Wavelet` and `geozl_node_wavelet`
-  take any set of groups, and `geozl.lossy.WaveletDecoder` and
+  error. `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` use it with the groups
+  of Sentinel-2 and of Landsat 8 and 9. `geozl.lossy.Wavelet` and
+  `geozl_node_wavelet` take any set of groups, and `geozl.lossy.WaveletDecoder` and
   `geozl_register_wavelet` read some of them. GPUs decode its frames too.
 
 ### Changed
 
-- `planar>zigzag>...` and `med>zigzag>...` recipes write the predictor and
-  OpenZL's Zigzag as separate nodes. Readers on OpenZL 0.3 still decode the
-  frames these recipes write.
-- Printing a graph in Python, R or Julia shows the `nodata` and quantizer
-  codecs added by `nodata=` and `error=`, including `nodata` for detected NaNs.
-  A printed profile shows them once in the first column title. Its rows keep
-  the recipe names accepted by `graph`.
+- `Planar()` or `Med()` followed by `Zigzag()` is stored as two codecs, unless a GPU
+  can decode the chain. Readers on OpenZL 0.3 decode these frames.
+- The low-level quantizer nodes take numbers, as in
+  `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
 - Decompression contexts keep memory between tiles, a few times the size
   of recent tiles, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new
   memory from the system for each tile.
 - The OpenZL pin moves from `v0.3.0` to `dev` commit `b7f498b`. The frame
   format does not change, and readers on OpenZL 0.3 decode the frames.
-  The `entropy` terminal codes 2-byte data in larger chunks, so its frames
+  `Entropy` codes 2-byte data in larger chunks, so its frames
   carry fewer tables. The R package again turns OpenZL aborts into R errors
   and sends logs to the R console.
 - The C sources are in `core/src/api`, `codecs`, `runtime` and `common`, and
@@ -66,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- NaN came back as 0 when a tile was compressed with an error bound and a graph
+  built from another tile without NaN. A quantizer now keeps the NaN of every tile.
 - Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs
   with AVX-512 when part of the context's scratch memory had never been
   written.

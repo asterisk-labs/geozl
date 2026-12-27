@@ -79,12 +79,9 @@ Zigzag. The guide of [`core/src/legacy`](../core/src/legacy/README.md) says
 which releases and recipes wrote them, how to find their frames and how to
 compress the tiles again.
 
-The single-codec recipes are now `pfor`, `lanes`, `planar_zigzag_pfor` and
-`planar_zigzag_lanes`. The rename does not affect frames because recipe names
-are not stored in them. Other `planar>zigzag>...` and `med>zigzag>...` recipes
-now write `planar` or `med`, OpenZL's Zigzag, then the terminal. GeoZL 0.30
-through 0.38 use OpenZL 0.3 and read these new frames. Readers on an earlier
-OpenZL version refuse them.
+GeoZL now writes the predictor and OpenZL's Zigzag as two codecs. GeoZL 0.30
+through 0.38 use OpenZL 0.3 and read these frames. Readers on an earlier OpenZL
+version refuse them.
 
 ## APIs
 
@@ -92,11 +89,53 @@ The C source API in `geozl/geozl.h` and `geozl/gpu.h`, the C ABI and the Python
 API may change in any release before 1.0. Recompile C applications after an
 update. See [C API stability](c-api.md).
 
+### From recipes to chains
+
+GeoZL 0.38 named a graph with text and built it from the first tile. A chain lists
+codecs as objects, and the same one serves tiles of different shapes. The wire format
+stays the same.
+
+| GeoZL 0.38 | Chain |
+| --- | --- |
+| `"planar>zigzag>transpose>entropy"` | `chain(Planar(), Zigzag(), Transpose(), Entropy())` |
+| `"id>zstd"` | `chain(Zstd())` |
+| `"delta_w>zigzag>pfor"` | `chain(Delta(), Zigzag(), Pfor())` |
+| `"delta_n>zigzag>pfor"` | `chain(Delta(axis=-2), Zigzag(), Pfor())` |
+| `"delta_1d>pfor"` | none. `chain(Delta(), Zigzag(), Pfor())` on `tile.ravel()` is the closest |
+| `"tokenize>id>zstd"` | `chain(Tokenize(), Zstd())` |
+| `error=2` | `QuantLinear(2)` before the predictor |
+| `error="1%"` | `QuantLog("1%")` before the predictor |
+| `error=noise.recipe(1)` | `QuantSqrt(1, a=noise.a, b=noise.b)` before the predictor |
+| `nodata=-9999` | `Nodata(-9999)` at the front |
+| `width=Y * X, planes=1` | `axis=0` in the predictor |
+| `width=512` for a flat tile | `tile.reshape(-1, 512)` |
+| `profile(tile, prior=None)` | `profile(tile, full=True)` |
+| `profile(tile)[0]["graph"]` | `profile(tile)[0]["chain"]` |
+
+Some results change too.
+
+- A quantizer chooses a grid for each tile instead of keeping the one of the first
+  tile. The same float can come back slightly different in two tiles, always within the
+  bound. A tile with values outside the range of the first one is no longer refused.
+- `QuantSqrt` without `a` and `b` fits the noise of every tile. Fit it once with
+  `geozl.lossy.fit_noise` when the tiles are of one product.
+- NaN under a quantizer comes back as NaN in every tile. An infinity is refused unless
+  `Nodata` marks it.
+- A lossless chain stores NaN like any other sample. `Nodata()` puts them in a mask,
+  which GeoZL 0.38 did by itself.
+- On a tile of four axes, such as `(time, band, row, column)`, `Planar()` stays inside
+  each band. GeoZL 0.38 took only the first axis as planes, so the first row of a band
+  looked at the last one of the band before.
+
+In C, `geozl_2d_compress_c` takes the codecs as an array and replaces
+`geozl_2d_graph_open_c` and the three calls that used its graph. In JavaScript the
+chain is a list of objects, as in `{name: 'Planar', axis: -2}`.
+
 ## OpenZL
 
 GeoZL frames are OpenZL frames, so OpenZL container compatibility follows
 OpenZL. The Python package supports OpenZL 0.3.x.
 
-GeoZL writes OpenZL frame format 27 for every recipe, so its frames need a
-reader on OpenZL 0.3. `lanes` and `planar_zigzag_lanes` call the kernels of the pinned OpenZL,
-so a change to that bitstream would need another CTid here.
+GeoZL writes OpenZL frame format 27, so its frames need a reader on OpenZL 0.3.
+`lanes` and `planar_zigzag_lanes` call the kernels of the pinned OpenZL, so a change
+to that bitstream would need another CTid here.
