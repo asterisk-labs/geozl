@@ -332,10 +332,12 @@ function _decompress!(out::Array, frame::Vector{UInt8}, verify::Bool)
     rc = GC.@preserve dst frame @_long_ccall $(_sym(:geozl_2d_decompress_c))(
         frame::Ptr{UInt8}, length(frame)::Csize_t, dst::Ptr{Cvoid}, capacity::Csize_t,
         outsize::Ref{Csize_t}, verify::Cint, buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
+    notice = ccall(_sym(:geozl_legacy_notice), Cstring, ())
     rc == 0 || throw(GeoZLError(rc, "GeoZL.decompress failed: $(_errmsg(buf)) (ZL error code $rc)"))
     outsize[] == sizeof(out) ||
         throw(GeoZLError(nothing, "GeoZL.decompress: the frame held $(outsize[]) bytes, " *
                                   "not $(sizeof(out))"))
+    notice == C_NULL || @warn unsafe_string(notice) maxlog = 1
     return out
 end
 
@@ -347,6 +349,9 @@ Decompress a frame. A frame does not record its element type or shape, so keep
 them beside it. Without `T` the result is the raw native bytes; with it, an
 `Array{T}` shaped `dims`, decoded in place. `T` is any type [`graph`](@ref)
 takes. Samples equal to `nodata` become `missing`.
+
+A frame of a retired codec decodes with one warning per session. GeoZL 1.0
+will not read it, so compress its tile again.
 
 Set `verify = false` to skip checksum verification, and `max_output_size` when
 reading untrusted frames. A frame declaring more output, or one that `T` does

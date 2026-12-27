@@ -553,6 +553,15 @@ SEXP geozl_r_compress(SEXP ptr, SEXP bytes, SEXP coeffs_s, SEXP dtype_s,
   return out;
 }
 
+// Once per session, because R does not drop a repeated warning.
+static void show_notice(const char *notice) {
+  static int shown;
+  if (notice == NULL || shown)
+    return;
+  shown = 1;
+  Rf_warningcall(R_NilValue, "%s", notice);
+}
+
 SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
   const uint8_t *src = raw_arg(frame, "frame");
   size_t len = (size_t)XLENGTH(frame);
@@ -579,14 +588,16 @@ SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
   // Numeric output must be 8-byte aligned; R aligns vector data for double.
   rc = geozl_2d_decompress_c(src, len, RAW(out), capacity, &outSize,
                              Rf_asLogical(verify_s), err, sizeof err);
+  const char *notice = geozl_legacy_notice();
   if (rc != 0)
     refuse(FRAME, rc, "geozl_decompress failed: %s (ZL error code %d)", err,
            rc);
   if (outSize != dsize)
     refuse(FRAME, 0, "geozl_decompress: the frame held %.0f bytes, not %.0f",
            (double)outSize, (double)dsize);
-  SEXP result = shrink(out, outSize);
-  UNPROTECT(1);
+  SEXP result = PROTECT(shrink(out, outSize));
+  show_notice(notice);
+  UNPROTECT(2);
   return result;
 }
 

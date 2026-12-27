@@ -184,6 +184,8 @@ geozl_compress <- function(x, graph, coeffs = NULL) {
 #' declares more bytes than an R vector holds or decodes to fewer than it
 #' declares. A frame above `max_output_size` is a plain error. int64 and uint64
 #' samples read as double warn when a value does not convert exactly.
+#' A frame of a retired codec decodes with one warning per session. GeoZL 1.0
+#' will not read it, so compress its tile again.
 #'
 #' @param frame A frame, as a raw vector.
 #' @param dtype The storage type the frame was written with. Without it the

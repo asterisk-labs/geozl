@@ -48,4 +48,6 @@ A frame the library cannot read signals a \code{geozl_error}, as does one that
 declares more bytes than an R vector holds or decodes to fewer than it
 declares. A frame above \code{max_output_size} is a plain error. int64 and uint64
 samples read as double warn when a value does not convert exactly.
+A frame of a retired codec decodes with one warning per session. GeoZL 1.0
+will not read it, so compress its tile again.
 }

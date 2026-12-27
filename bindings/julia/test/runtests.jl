@@ -122,12 +122,14 @@ end
         # No JSON parser is a test dependency, so a pattern reads the manifest's
         # flat entries. The count below fails if the pattern skips a frame.
         text = read(manifest, String)
-        entries = collect(eachmatch(r"\"file\":\s*\"([^\"]+)\"[^{}]*?\"sha256_decoded\":\s*\"([0-9a-f]+)\"[^{}]*?\"sha256_frame\":\s*\"([0-9a-f]+)\"", text))
+        entries = collect(eachmatch(r"\"file\":\s*\"([^\"]+)\"[^{}]*?\"sha256_decoded\":\s*\"([0-9a-f]+)\"[^{}]*?\"sha256_frame\":\s*\"([0-9a-f]+)\"(,\s*\"legacy\")?", text))
         @test length(entries) == count(endswith(".zl"), readdir(joinpath(dir, "frames")))
         for m in entries
             frame = read(joinpath(dir, "frames", m[1]))
             @test bytes2hex(sha256(frame)) == m[3]
-            @test bytes2hex(sha256(GeoZL.decompress(frame))) == m[2]
+            decoded = m[4] === nothing ? (@test_logs GeoZL.decompress(frame)) :
+                      (@test_logs (:warn, r"GeoZL 1\.0") GeoZL.decompress(frame))
+            @test bytes2hex(sha256(decoded)) == m[2]
         end
     else
         @info "golden frames not found; set GEOZL_GOLDEN_DIR"
