@@ -211,11 +211,6 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none; }
 .gz-fig .orange { fill: #c2410c; }
 .gz-fig .mint { fill: #26745f; }
 
-/* The recipe under the graph of slide 3. */
-.recipe { align-self: center; margin: 0; padding: 10px 20px; background: var(--wash); font: 15px/1.5 var(--mono); }
-.recipe b { color: #492ae8; font-weight: 500; }
-.recipe i { color: var(--dim); font-style: normal; }
-
 /* The languages slide, five languages into one C core, and one code block that follows
    the language picked. */
 .lnx { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
@@ -375,8 +370,8 @@ code, pre { font-family: var(--mono); font-variant-ligatures: none; }
 .wr-slab .wr-top { left: 0; top: calc(-1 * var(--d)); width: calc(var(--fw) + var(--d)); height: var(--d); background: var(--lid); clip-path: polygon(0 100%, var(--d) 0, 100% 0, var(--fw) 100%); }
 .wr-slab .wr-side { left: var(--fw); top: calc(-1 * var(--d)); width: var(--d); height: calc(var(--fh) + var(--d)); background: var(--flank); clip-path: polygon(0 var(--d), 100% 0, 100% var(--fh), 0 100%); }
 .wr-stage[data-step="2"] .wr-slab { --edge: #8a8f98; }
-.wr-slab[data-recipe="med"] { --face: #ece9fd; --lid: #d9d3fb; --flank: #c4bbf7; }
-.wr-slab[data-recipe="pfor"] { --face: #ffeae1; --lid: #ffd8c6; --flank: #fcc4aa; }
+.wr-slab[data-ending="entropy"] { --face: #ece9fd; --lid: #d9d3fb; --flank: #c4bbf7; }
+.wr-slab[data-ending="pfor"] { --face: #ffeae1; --lid: #ffd8c6; --flank: #fcc4aa; }
 /* In the file the slabs lie flat, side by side, with an edge only where a frame starts. */
 .wr-stage[data-step="5"] .wr-slab .wr-front { box-shadow: inset 0 1.5px 0 #25231f, inset 0 -1.5px 0 #25231f; }
 .wr-stage[data-step="5"] .wr-slab.is-start .wr-front { box-shadow: inset 0 1.5px 0 #25231f, inset 0 -1.5px 0 #25231f, inset 1.5px 0 0 #25231f; }
