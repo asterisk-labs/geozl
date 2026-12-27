@@ -3,51 +3,17 @@
 #include "quant_linear_dtype.h"
 #include "quant_linear_half.h"
 
-#include "common/recipe_parse.h"
+#include "common/fail.h"
 
-#include <errno.h>
 #include <float.h>
-#include <locale.h>
 #include <math.h>
-#include <stdarg.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-int quant_linear_parse(const char *s, quant_linear_spec *out, char *err,
-                       size_t errSize) {
-  memset(out, 0, sizeof(*out));
-
-  if (s == NULL || strncmp(s, "LINEAR:", 7) != 0)
-    return geozl_recipe_fail(err, errSize,
-                "quant_linear takes \"LINEAR:MAX_ERROR=V\", got \"%s\"",
-                s == NULL ? "" : s);
-
-  const char *cur = s + 7;
-  const char *vb, *ve;
-  int haveError = 0;
-
-  for (;;) {
-    if (geozl_recipe_keyed(&cur, "MAX_ERROR", &vb, &ve) == 0) {
-      if (haveError || geozl_recipe_number(vb, ve, &out->max_error))
-        return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR takes one number", s);
-      if (out->max_error <= 0.0)
-        return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR must be positive", s);
-      haveError = 1;
-    } else {
-      return geozl_recipe_fail(err, errSize,
-                  "error \"%s\": unknown key, expected MAX_ERROR", s);
-    }
-    if (*cur == '\0')
-      break;
-    if (*cur != ',' || cur[1] == '\0')
-      return geozl_recipe_fail(err, errSize, "error \"%s\": a key has to follow every comma",
-                  s);
-    ++cur;
-  }
-  if (!haveError)
-    return geozl_recipe_fail(err, errSize, "error \"%s\": MAX_ERROR is required", s);
+int quant_linear_spec_refused(const quant_linear_spec *sp, char *err,
+                              size_t errSize) {
+  if (!(sp->max_error > 0.0) || !isfinite(sp->max_error))
+    return geozl_fail(err, errSize, "max_error must be a positive number");
   return 0;
 }
 
@@ -56,7 +22,8 @@ int quant_linear_resolve(const quant_linear_spec *sp, int dtype,
                          char *err, size_t errSize) {
   memset(out, 0, sizeof(*out));
   if (!QL_DTYPE_OK(dtype))
-    return geozl_recipe_fail(err, errSize, "dtype %d is not a type this codec knows", dtype);
+    return geozl_fail(err, errSize, "QuantLinear does not support dtype %d",
+                      dtype);
   const double maxAbs = sc->maxAbs;
   if (!sc->anyNegative)
     out->flags |= QUANT_LINEAR_FLAG_NONNEGATIVE;
@@ -65,9 +32,8 @@ int quant_linear_resolve(const quant_linear_spec *sp, int dtype,
   if (dtype <= QL_LAST_INT) {
     out->step = floor(2.0 * sp->max_error);
     if (!isfinite(out->step))
-      return geozl_recipe_fail(err, errSize,
-                  "a MAX_ERROR of %g makes the grid step too large",
-                  sp->max_error);
+      return geozl_fail(err, errSize, "a max_error of %g is too large",
+                        sp->max_error);
     if (!(out->step >= 1.0))
       out->step = 1.0; // a step of one is lossless, which is the floor
     // Integer division keeps |index| <= |sample|, including past 2^53.
@@ -82,19 +48,19 @@ int quant_linear_resolve(const quant_linear_spec *sp, int dtype,
   out->step = 2.0 * (sp->max_error - 2.0 * quant_linear_eps(dtype) * maxAbs -
                      quant_linear_sub_eps(dtype));
   if (!isfinite(out->step))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g makes the grid step too large",
-                sp->max_error);
+    return geozl_fail(err, errSize, "a max_error of %g is too large",
+                      sp->max_error);
   if (!(out->step >= DBL_MIN))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g is at or below the rounding of the output "
-                "type at %g",
-                sp->max_error, maxAbs);
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g is finer than a sample of this type can hold at %g",
+        sp->max_error, maxAbs);
   if (maxAbs / out->step > quant_linear_stream_max(dtype))
-    return geozl_recipe_fail(err, errSize,
-                "a MAX_ERROR of %g needs more levels than a %zu-byte stream "
-                "carries",
-                sp->max_error, quant_linear_width(dtype));
+    return geozl_fail(
+        err, errSize,
+        "a max_error of %g needs more steps than a sample of %zu bytes can "
+        "count",
+        sp->max_error, quant_linear_width(dtype));
   return 0;
 }
 

@@ -639,7 +639,7 @@ static void reject_frame(Pass *pass, size_t frame, const char *message) {
   pass->routes[frame] = ROUTE_FAILED;
 }
 
-// A GPU codec that follows another codec is not a GPU recipe, so its frame
+// The GPU decodes frames of a single codec. A frame with another one around it
 // falls back to the host. An invalid capture is bad codec metadata and must not
 // be handed to another decoder path.
 static void capture_frame(Pass *pass, Worker *worker, size_t i) {

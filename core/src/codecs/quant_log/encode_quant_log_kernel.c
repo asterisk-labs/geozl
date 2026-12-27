@@ -9,8 +9,8 @@
 #include <stdlib.h>
 
 // Table budget for the value grid. Above it each level is built on the spot,
-// which bounds what one call allocates without bounding what a recipe may ask
-// for. A tight bound on a wide type wants millions of levels.
+// which limits what one call allocates and not how tight a bound may be. A
+// tight bound on a wide type wants millions of levels.
 #define QLOG_LEV_BYTES (1u << 20)
 
 // Zero is the one sample no level describes, and so is a NaN, which has no

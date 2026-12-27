@@ -150,13 +150,14 @@ string(REPLACE _binding.c _kernel.c GEOZL_KERNELS "${GEOZL_BINDINGS}")
 list(APPEND GEOZL_BINDINGS src/codecs/lanes/pivco_lanes.c)
 # The rest of the kernels library, which the glob above cannot find because none
 # of it is a codec. It is here so a Python caller reaches it without OpenZL: the
-# coefficient blob's serializer, the wp_static trainer, the recipe parsers that
-# turn an error string into a bound, the noise fit the sqrt quantizer needs, and
-# the report of which vector paths this build carries.
+# rules of a chain, the coefficient blob's serializer, the wp_static trainer, the
+# grids that the quantizers cut, the noise fit the sqrt quantizer needs, and the
+# report of which vector paths this build carries.
 list(APPEND GEOZL_KERNELS
+    src/api/chain.c
     src/api/coeffs.c
+    src/api/quant.c
     src/codecs/wp_static/train_wp_static.c
-    src/api/lossy_recipe.c
     src/codecs/quant_linear/quant_linear_spec.c
     src/codecs/quant_log/quant_log_spec.c
     src/codecs/quant_sqrt/quant_sqrt_spec.c
@@ -214,6 +215,7 @@ if(GEOZL_BUILD_FULL)
         ${GEOZL_BINDINGS}
         ${GEOZL_KERNELS}
         src/api/2d.c
+        src/api/chain_graph.c
         src/api/dctx_pool.c
         src/api/products.c
         src/api/encoder_registry.c

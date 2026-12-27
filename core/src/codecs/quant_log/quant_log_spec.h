@@ -5,11 +5,10 @@
 
 #include <stddef.h>
 
-// Parse "LOG:MAX_ERROR=P%".
-int quant_log_parse(const char *s, quant_log_spec *out, char *err,
-                    size_t errSize);
+// Nonzero, with a message in err, unless rel_err is between 0 and 1.
+int quant_log_spec_refused(const quant_log_spec *sp, char *err, size_t errSize);
 
-// Resolve a parsed recipe using statistics from quant_log_scan.
+// Resolve a bound using statistics from quant_log_scan.
 int quant_log_resolve(const quant_log_spec *sp, int dtype,
                       const quant_log_stats *sc, quant_log_params *out,
                       char *err, size_t errSize);
