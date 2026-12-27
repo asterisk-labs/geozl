@@ -1,20 +1,40 @@
 # GeoZL.jl
 
-Julia bindings to GeoZL. They have the same graph, compress, decompress and
-profile calls as the Python and R packages and write the same frames.
+GeoZL makes rasters smaller. A tile goes through a chain of codecs, one after
+another. The first ones turn its samples into small numbers, and the last one
+stores them in few bits. This package writes the same frames as GeoZL for Python
+and R, and reads theirs.
 
 ```julia
 using GeoZL
+using GeoZL: Planar, Zigzag, Pfor
 
 tile = [UInt16(2000 + 5 * (x - 1) + 8 * (y - 1)) for x in 1:1024, y in 1:1024]
 
-GeoZL.profile(tile; reps = 1)
-
-g = GeoZL.graph(tile, "planar_zigzag_pfor")
-frame = GeoZL.compress(tile, g)
+chain = GeoZL.chain(Planar(), Zigzag(), Pfor())
+frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile)...)
 back == tile
 ```
+
+`Planar()` guesses each pixel from its neighbours and keeps the difference,
+`Zigzag()` writes those signed differences as small unsigned numbers, and `Pfor()`
+packs them in few bits.
+`?GeoZL.chain` lists the other codecs. If you do not know which ones suit your
+data, `GeoZL.profile` tries the usual chains on a tile and puts the one with the
+smallest frame first.
+
+```julia
+rows = GeoZL.profile(tile)
+frame = GeoZL.compress(tile, rows[1].chain)
+```
+
+A chain holds no data, so one serves tiles of different shapes and types, also from
+several tasks at once.
+
+The names of the codecs are not exported, because other packages have a
+`Transpose` or a `Categorical` too. Bring in the ones that you use, as above, or
+write `GeoZL.Planar()`.
 
 ## Install
 
@@ -33,36 +53,49 @@ The package calls `libgeozl` directly. It looks for the library in this order:
 
 ## Rasters
 
-- **Element types.** Julia's own `UInt8` to `UInt64`, `Int8` to `Int64`,
-  `Float16`, `Float32` and `Float64`, with no conversion. A lossless graph also
-  takes any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such
-  as `Bool` or `Char`, and a `Complex` of one.
-  `GeoZL.decompress(T, frame, dims...)` decodes straight into an `Array{T}`;
-  without `T` it returns the raw bytes. A `Graph{T}` names its type in `dtype`,
-  such as `"uint16"`, and `eltype(g)` returns `T`.
-- **Layout.** The fastest-varying dimension is the row. An array shaped
-  `(x, y)` or `(x, y, band)`, as Rasters.jl holds a raster, gives the same frame
-  as Python does for `(y, x)` or `(band, y, x)`. Views and transposes are
-  copied to dense samples first.
-- **NoData.** `missing` values are stored as `nodata`, or as NaN in a float
-  raster, and `GeoZL.decompress(T, frame, dims...; nodata = -9999)` turns the
-  sentinel back into `missing`. NaN holes in a float raster are found without
-  asking; a lossless frame keeps every NaN payload.
-- **Bounded error.** `error = 0.5` bounds the absolute error, `error = "1%"`
-  the relative error, and full `LINEAR`, `LOG` and `SQRT` recipes are accepted.
-  The `ec` recipes, such as `"ec-l2a"`, take a satellite image with all its
-  bands and `error = "WAVELET:RMSE=20"`.
-  A float is written as Python writes it, so `2.0` gives `LINEAR:MAX_ERROR=2.0`.
-- **Coefficients.** `GeoZL.compress(x, g; coeffs = [[1, 2, 3]])` attaches
-  integer vectors, given as a vector or a tuple, to a frame and
-  `GeoZL.coeffs(frame)` reads them back.
-- **Errors.** Bad arguments throw `ArgumentError`, and so does a request the
-  library refuses as invalid, such as an unknown recipe. Any other refusal
-  throws `GeoZLError(code, message)`, with the ZL error code or `nothing`.
+A tile keeps its element type, with no conversion. It can be `UInt8` to `UInt64`,
+`Int8` to `Int64`, `Float16`, `Float32` or `Float64`. `Nodata`, the quantizers and
+the `Ec` codecs read the values, so they need one of these. The others also take
+any primitive element of 1, 2, 4 or 8 bytes but a pointer, such as `Bool` or
+`Char`, and a `Complex` of one.
+`GeoZL.decompress(T, frame, dims...)` decodes straight into an `Array{T}`, and
+without `T` it returns the raw bytes.
 
-A frame does not record its element type or shape. Keep them beside it, as
-Rumi does. A `Graph` holds native state and is not thread-safe; build one per
-task.
+The first dimension of a tile runs along a row. An array shaped `(columns, rows)` or
+`(columns, rows, bands)`, as Rasters.jl holds a raster, gives the same frame as
+Python does for `(rows, columns)` or `(bands, rows, columns)`. Views and
+transposes are copied to dense samples first.
+
+Codecs that compare neighbours take the `axis` to look along, which counts the
+dimensions of the tile from 1. `Delta()` subtracts the pixel before it in the row,
+which is `axis = 1`. `Planar()` and the others look at the row above, which is
+`axis = 2`, and `Planar(axis = 3)` looks at the previous band.
+
+`Nodata(-9999)` at the start of a chain stores `missing` as -9999, and
+`GeoZL.decompress(T, frame, dims...; nodata = -9999)` turns it back into
+`missing`. A float tile does not need it, and stores its missing values as NaN. A
+lossless frame keeps the bits of every NaN, and a lossy one writes them all back
+as the first.
+
+A quantizer at the start of a chain rounds the samples to make the frame smaller,
+and the error has a bound. `QuantLinear(0.5)` keeps every sample within 0.5 of its
+value, and `QuantLog("1%")` within 1% of it. `QuantSqrt(1; a = 4, b = 1)` follows
+the noise of the sensor. `GeoZL.profile(tile; error = 0.5)` puts
+`QuantLinear(0.5)` in front of every chain that it tries. The `Ec` codecs, such as
+`EcL2A(rmse = 20)`, store a satellite image with all its bands and need no other
+codec.
+
+`GeoZL.compress(tile, chain; coeffs = [[1, 2, 3]])` attaches integer vectors to a
+frame, and `GeoZL.coeffs(frame)` reads them back.
+
+A frame does not record its element type or shape. Keep them beside it, as Rumi
+does.
+
+## Errors
+
+Bad arguments throw `ArgumentError`, and so does a tile that the chain cannot
+take. Any other refusal, such as a corrupt frame, throws
+`GeoZLError(code, message)`, with the ZL error code or `nothing`.
 
 ## Development
 
@@ -71,7 +104,6 @@ make julia    # build libgeozl, then Pkg.test() against it
 ```
 
 The tests decode every golden frame. When `GEOZL_PYTHON` names a Python with
-geozl, which `make julia` sets, they also compare frames, graph fields, error
-text and classes, profile rows and typed reads with Python's. A release
-attaches the `libgeozl` tarballs and a matching `Artifacts.toml` generated by
-`make-artifacts-toml.jl`.
+geozl, which `make julia` sets, they also compare frames, errors, profile rows and
+typed reads with Python's. A release attaches the `libgeozl` tarballs and a
+matching `Artifacts.toml` generated by `make-artifacts-toml.jl`.

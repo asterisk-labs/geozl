@@ -5,18 +5,15 @@ const _CODES = Dict{DataType,Cint}(
     Float16 => 8, Float32 => 9, Float64 => 10)
 
 """
-The eleven element types lossy graphs and sentinels take, 8 to 64 bit integers
-and 16 to 64 bit floats. A lossless graph takes any primitive element of 1, 2,
-4 or 8 bytes other than a pointer, or a `Complex` of one.
+The eleven element types whose values GeoZL reads, 8 to 64 bit integers and 16
+to 64 bit floats. [`Nodata`](@ref), the quantizers and the `Ec` codecs need one of
+them. The others also take any primitive element of 1, 2, 4 or 8 bytes other than
+a pointer, or a `Complex` of one.
 """
 const Sample = Union{UInt8,UInt16,UInt32,UInt64,Int8,Int16,Int32,Int64,
                      Float16,Float32,Float64}
 
 const _FLOAT = Union{Float16,Float32,Float64}
-
-const _NODATA_NONE = Cint(0)
-const _NODATA_NAN = Cint(1)
-const _NODATA_VALUE = Cint(2)
 
 const _ERR_SIZE = 256
 
@@ -38,20 +35,17 @@ _storable(T) = (_primitive(T) || T isa DataType && T <: Complex &&
 const _NOT_STORABLE = "GeoZL stores primitive elements of 1, 2, 4 or 8 bytes other than " *
                       "pointers, or complex numbers of them, not"
 
-_isint(value) = value isa Integer && !(value isa Bool)
-
 function _flag(value, name)
     value isa Bool || throw(ArgumentError("`$name` must be true or false, got $(repr(value))"))
     return value
 end
 
 function _convert_nodata(::Type{T}, nodata) where {T}
-    nodata isa Real && !(nodata isa Bool) ||
-        throw(ArgumentError("`nodata` must be a number, got $(repr(nodata))"))
+    _number(nodata, "nodata")
     name = _dtype_name(T)
     T <: Sample || throw(ArgumentError("nodata needs an element type GeoZL knows, got $name"))
     if nodata isa AbstractFloat && isnan(nodata) && !(T <: AbstractFloat)
-        throw(ArgumentError("a $name raster cannot use NaN as nodata"))
+        throw(ArgumentError("a $name tile has no NaN, so nodata needs a value"))
     end
     value = try
         convert(T, nodata)
@@ -71,183 +65,57 @@ function _sentinel(::Type{T}, nodata) where {T}
     return value
 end
 
-# Dense samples of x. Missing values take the sentinel, or NaN in a float
-# raster, so an array with missing values reads like a Rasters.jl one.
-function _samples(x::AbstractArray, nodata)
+_nodata_bits(::Type{T}, nodata) where {T} =
+    UInt64(reinterpret(_bits_type(T), _sentinel(T, nodata)))
+
+# Dense samples of x. Missing values take the value of Nodata, or NaN in a float
+# tile, so an array with missing values reads like a Rasters.jl one.
+function _samples(x::AbstractArray, codecs)
     T = nonmissingtype(eltype(x))
     _storable(T) ||
         throw(ArgumentError("$_NOT_STORABLE $(eltype(x))"))
     eltype(x) === T && return x isa Array ? x : Array{T}(x)
     any(ismissing, x) || return Array{T}(x)
-    if nodata === nothing && !(T <: _FLOAT)
-        throw(ArgumentError("`x` has missing values; a $(_dtype_name(T)) raster needs " *
-                            "`nodata` to mark them"))
-    end
-    fill = nodata === nothing ? T(NaN) : _convert_nodata(T, nodata)
+    marked = !isempty(codecs) && codecs[1] isa Nodata
+    marked || T <: _FLOAT ||
+        throw(ArgumentError("`x` has missing values, which $(_dtype_name(T)) cannot hold. Put " *
+                            "Nodata(value) in the chain, or give `nodata` to GeoZL.profile"))
+    fill = marked ? _convert_nodata(T, codecs[1].value) : T(NaN)
     return T[ismissing(v) ? fill : v for v in x]
 end
 
-# The nodata mode and the sentinel's bits at T, as the C API takes them.
-function _nodata(::Type{T}, a::Array{T}, nodata) where {T}
-    if nodata === nothing
-        mode = T <: _FLOAT && any(isnan, a) ? _NODATA_NAN : _NODATA_NONE
-        return mode, UInt64(0)
-    end
-    value = _sentinel(T, nodata)
-    value isa AbstractFloat && isnan(value) && return _NODATA_NAN, UInt64(0)
-    return _NODATA_VALUE, UInt64(reinterpret(_bits_type(T), value))
-end
+# A type outside Sample goes as the unsigned integer of its size, which is right
+# for the codecs that only move bits.
+_dtype_code(::Type{T}) where {T} = _CODES[T <: Sample ? T : _bits_type(T)]
 
-# The codecs that nodata and error put in front of a recipe, as show prints them.
-function _added_codecs(nodata_mode, error)
-    quantizer = error === nothing || startswith(error, "WAVELET:") ? "" :
-                "quant_" * lowercase(first(split(error, ':'))) * ">"
-    return (nodata_mode == _NODATA_NONE ? "" : "nodata>") * quantizer
-end
-
-# The C API uses 0 for lossless types outside Sample.
-function _dtype_code(::Type{T}, recipe) where {T}
-    T <: Sample && return _CODES[T]
-    recipe === nothing ||
-        throw(ArgumentError("the quantizers do not support $(_dtype_name(T))"))
-    return Cint(0)
-end
-
-function _method(method::AbstractString)
-    isempty(method) && throw(ArgumentError("`method` must be a recipe such as \"planar_zigzag_pfor\""))
-    '\0' in method && throw(ArgumentError("`method` must not contain a NUL character"))
-    return String(method)
-end
-
-function _u32(value, name)
-    _isint(value) && 1 <= value <= typemax(UInt32) ||
-        throw(ArgumentError("`$name` must be an integer from 1 to 4294967295, got $(repr(value))"))
-    return UInt32(value)
-end
-
-# Row width and plane count. The fastest-varying dimension is the row, so an
-# array shaped (x, y) or (x, y, band) holds the same samples in the same order
-# as Python's (y, x) or (band, y, x).
-function _geometry(x::AbstractArray, width, planes)
-    n = length(x)
-    if width === nothing
-        ndims(x) >= 2 || throw(ArgumentError("give `width` for a vector"))
-        # An empty first dimension gives 0, which C reads as one row of nothing.
-        w = size(x, 1) == 0 ? UInt32(0) : _u32(size(x, 1), "width")
-    else
-        w = _u32(width, "width")
-    end
-    planes === nothing && (planes = ndims(x) >= 3 ? size(x, ndims(x)) : 1)
-    p = _u32(planes, "planes")
-    if p > 1 && (w == 0 || n % p != 0 || (n ÷ p) % w != 0)
-        throw(ArgumentError("$p planes do not split $n samples into whole rows of $w"))
-    end
-    return w, p
-end
+# The dimensions of a tile in C order.
+_c_shape(dims) = Csize_t[reverse(dims)...]
 
 """
-    Graph{T}
+    compress(x, chain; coeffs=nothing) -> Vector{UInt8}
 
-A reusable compression graph from [`graph`](@ref) for samples of type `T`,
-which `eltype(g)` returns. `dtype` holds the name of `T`, such as `"uint16"`,
-and `itemsize` its bytes per sample. It holds native state, so it is not
-thread-safe; build one per task.
-"""
-mutable struct Graph{T}
-    ptr::Ptr{Cvoid}
-    method::String
-    width::Int
-    planes::Int
-    dtype::String
-    itemsize::Int
-    error::Union{Nothing,String}
-    nodata::Any
-    _added::String
+Compress the tile `x` with a [`chain`](@ref) and return the frame.
 
-    function Graph{T}(ptr, method, width, planes, error, nodata, added) where {T}
-        g = new{T}(ptr, method, width, planes, _dtype_name(T), sizeof(T), error, nodata, added)
-        return finalizer(g) do g
-            g.ptr == C_NULL || ccall(_sym(:geozl_2d_graph_close_c), Cvoid, (Ptr{Cvoid},), g.ptr)
-            g.ptr = C_NULL
-        end
-    end
-end
+The first dimension of `x` runs along a row. An array shaped `(columns, rows)` or
+`(columns, rows, bands)`, as Rasters.jl holds a raster, gives the same frame as
+Python does for `(rows, columns)` or `(bands, rows, columns)`. A vector is a
+single row, so it has no row above for [`Planar`](@ref).
 
-Base.eltype(::Type{Graph{T}}) where {T} = T
-
-function Base.show(io::IO, g::Graph)
-    plane_word = g.planes == 1 ? "plane" : "planes"
-    print(io, "GeoZL.Graph(", g._added, g.method, ", ", g.dtype, ", row width ", g.width, ", ",
-          g.planes, " ", plane_word, ", ", something(g.error, "lossless"), ")")
-end
-
-"""
-    graph(x, method; width=nothing, planes=nothing, error=nothing, nodata=nothing)
-
-Build a reusable graph for `method`, such as `"planar_zigzag_pfor"`, from the
-raster `x`. The graph fixes the element type and the geometry for every tile
-compressed with it. A lossless graph takes any primitive element of 1, 2, 4 or
-8 bytes other than a pointer, or a `Complex` of one, and a lossy one or a
-sentinel the eleven [`Sample`](@ref) types.
-
-`width` defaults to `size(x, 1)` and `planes` to the last dimension of an array
-with three or more, each an integer from 1 to 4294967295. Row-based predictors
-reset at each plane; use `width = nx * ny, planes = 1` to predict across bands.
-
-`error` is `nothing` or `0` for lossless, a positive number for an absolute
-bound (LINEAR), a percentage such as `"1%"` (LOG), or a full `LINEAR`, `LOG` or
-`SQRT` recipe. The methods `"ec-l1c"`, `"ec-l2a"`, `"ec-landsat-l1"` and
-`"ec-landsat-l2"` need `"WAVELET:RMSE=V"`, a root mean square error, and a
-`UInt16` raster with one plane for each band. For any other lossy graph `x` fixes
-the domain later tiles are checked against, so use data spanning the product.
-
-`nodata` sets a sentinel, a number or NaN; `missing` values in `x` are stored as
-it. NaN holes in a float raster are found without asking.
-
-A recipe the library refuses as invalid throws `ArgumentError`, and any other
-refusal [`GeoZLError`](@ref).
-"""
-function graph(x::AbstractArray, method::AbstractString; width=nothing, planes=nothing,
-               error=nothing, nodata=nothing)
-    method = _method(method)
-    recipe = _normalize_error(error)
-    a = _samples(x, nodata)
-    T = eltype(a)
-    code = _dtype_code(T, recipe)
-    mode, bits = _nodata(T, a, nodata)
-    w, p = _geometry(x, width, planes)
-    out = Ref{Ptr{Cvoid}}(C_NULL)
-    buf = zeros(UInt8, _ERR_SIZE)
-    rc = GC.@preserve a @_long_ccall $(_sym(:geozl_2d_graph_open_c))(
-        out::Ref{Ptr{Cvoid}}, method::Cstring, w::UInt32, p::UInt32,
-        (recipe === nothing ? C_NULL : recipe)::Ptr{UInt8}, code::Cint, mode::Cint,
-        bits::UInt64, a::Ptr{Cvoid}, length(a)::Csize_t, sizeof(T)::Csize_t,
-        buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
-    rc == 0 || throw(_refusal(rc, "GeoZL.graph failed (method = $(repr(method))): " *
-                                  "$(_errmsg(buf)) (ZL error code $rc)"))
-    return Graph{T}(out[], method, Int(w), Int(p), recipe, nodata, _added_codecs(mode, recipe))
-end
-
-"""
-    compress(x, graph::Graph; coeffs=nothing) -> Vector{UInt8}
-    compress(x; graph::Graph, coeffs=nothing) -> Vector{UInt8}
-
-Compress the tile `x` with `graph` and return the frame. Its element type must
-be the graph's. Its shape is not checked, but a row predictor refuses a tile
-longer than one row that is not whole rows of the graph's width. A lossy tile
-outside the domain the graph was built from is refused with `ArgumentError`,
-but NaN and infinity are not checked. A tile holding them may be accepted, and
-they then decode to finite values. Only a graph with NaN nodata, set or found at
-build, keeps NaN.
+`missing` is stored as the value of the [`Nodata`](@ref) in the chain. Without
+one a float tile stores it as NaN, and an integer tile is refused. A quantizer
+cuts its grid for each tile. It keeps NaN as NaN, and refuses an infinity that
+`Nodata` does not mark.
 
 `coeffs`, a vector or tuple of integer vectors, is attached to this frame. Read
 it back with [`coeffs`](@ref); GeoZL assigns it no meaning.
+
+A tile that the chain cannot take throws `ArgumentError`, and any other refusal
+[`GeoZLError`](@ref).
 """
-function compress(x::AbstractArray, graph::Graph; coeffs=nothing)
-    graph.ptr == C_NULL && throw(ArgumentError("this graph is closed"))
-    a = _samples(x, graph.nodata)
-    eltype(a) === eltype(graph) ||
-        throw(ArgumentError("this graph was built for $(graph.dtype), got $(_dtype_name(eltype(a)))"))
+function compress(x::AbstractArray, chain::Chain; coeffs=nothing)
+    a = _samples(x, chain.codecs)
+    codecs = _c_chain(eltype(a), chain.codecs)
+    shape = _c_shape(size(a))
     bytes = sizeof(a)
     blob = coeffs === nothing ? UInt8[] : _pack_coeffs(coeffs)
     cap = ccall(_sym(:geozl_2d_compress_bound_c), Csize_t, (Csize_t, Csize_t),
@@ -256,26 +124,15 @@ function compress(x::AbstractArray, graph::Graph; coeffs=nothing)
     dst = Vector{UInt8}(undef, cap)
     outsize = Ref{Csize_t}(0)
     buf = zeros(UInt8, _ERR_SIZE)
-    rc = GC.@preserve graph a dst blob begin
-        if coeffs === nothing
-            @_long_ccall $(_sym(:geozl_2d_compress_graph_c))(
-                graph.ptr::Ptr{Cvoid}, a::Ptr{Cvoid}, length(a)::Csize_t, dst::Ptr{UInt8},
-                cap::Csize_t, outsize::Ref{Csize_t}, buf::Ptr{UInt8},
-                length(buf)::Csize_t)::Cint
-        else
-            @_long_ccall $(_sym(:geozl_2d_compress_coeffs_c))(
-                graph.ptr::Ptr{Cvoid}, a::Ptr{Cvoid}, length(a)::Csize_t, blob::Ptr{UInt8},
-                length(blob)::Csize_t, dst::Ptr{UInt8}, cap::Csize_t,
-                outsize::Ref{Csize_t}, buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
-        end
-    end
-    rc == 0 || throw(_refusal(rc, "GeoZL.compress failed (method = $(repr(graph.method))): " *
-                                  "$(_errmsg(buf)) (ZL error code $rc)"))
+    rc = GC.@preserve a dst blob @_long_ccall $(_sym(:geozl_2d_compress_c))(
+        codecs::Ptr{_CCodec}, length(codecs)::Csize_t, _dtype_code(eltype(a))::Cint,
+        shape::Ptr{Csize_t}, length(shape)::Csize_t, a::Ptr{Cvoid},
+        (isempty(blob) ? C_NULL : blob)::Ptr{UInt8}, length(blob)::Csize_t, dst::Ptr{UInt8},
+        cap::Csize_t, outsize::Ref{Csize_t}, buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
+    rc == 0 || throw(_refusal(rc, "GeoZL.compress failed: $(_errmsg(buf)) (ZL error code $rc)"))
     # A copy, so the frame does not keep the whole bound alive.
     return dst[1:outsize[]]
 end
-
-compress(x::AbstractArray; graph, coeffs=nothing) = compress(x, graph; coeffs)
 
 function _frame_size(frame::Vector{UInt8}, max_output_size)
     if max_output_size !== nothing
@@ -347,7 +204,7 @@ end
 
 Decompress a frame. A frame does not record its element type or shape, so keep
 them beside it. Without `T` the result is the raw native bytes; with it, an
-`Array{T}` shaped `dims`, decoded in place. `T` is any type [`graph`](@ref)
+`Array{T}` shaped `dims`, decoded in place. `T` is any type [`compress`](@ref)
 takes. Samples equal to `nodata` become `missing`.
 
 A frame of a retired codec decodes with one warning per session. GeoZL 1.0

@@ -2,9 +2,9 @@
     GeoZL
 
 Julia bindings to libgeozl, the geospatial codec extensions for OpenZL.
-Build a graph once with [`GeoZL.graph`](@ref), compress tiles with
-[`GeoZL.compress`](@ref), and read them back with [`GeoZL.decompress`](@ref).
-[`GeoZL.profile`](@ref) ranks recipes on a sample.
+[`GeoZL.chain`](@ref) lists the codecs that a tile goes through,
+[`GeoZL.compress`](@ref) runs them and [`GeoZL.decompress`](@ref) reads the tile
+back. [`GeoZL.profile`](@ref) tries the usual chains on a tile.
 """
 module GeoZL
 
@@ -18,6 +18,7 @@ export GeoZLError
 
 include("lib.jl")
 include("error.jl")
+include("chain.jl")
 include("api.jl")
 include("profile.jl")
 

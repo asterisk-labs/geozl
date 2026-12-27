@@ -1,27 +1,21 @@
-const PRIORS = ("planar", "med", "delta_w", "delta_n", "average", "wp_static", "delta_1d", "none")
-
-const ProfileRow = NamedTuple{(:graph, :bytes, :ratio, :encode_mbps, :decode_mbps, :shannon_pct),
-                              Tuple{String,Int,Float64,Float64,Float64,Float64}}
+const ProfileRow = NamedTuple{(:chain, :bytes, :ratio, :encode_mbps, :decode_mbps, :shannon_pct, :gpu),
+                              Tuple{Chain,Int,Float64,Float64,Float64,Float64,Bool}}
 
 """
     Profile{T}
 
 The rows [`profile`](@ref) returns, best ratio first, with the input and the
-settings that made them. It is a vector of named tuples with fields `graph`,
-`bytes`, `ratio`, `encode_mbps`, `decode_mbps` and `shannon_pct`. `T` is the
-element type of the input, and `dtype` its name.
+settings that made them. It is a vector of named tuples with fields `chain`,
+`bytes`, `ratio`, `encode_mbps`, `decode_mbps`, `shannon_pct` and `gpu`. `T` is
+the type of the samples, and `dtype` its name.
 """
 struct Profile{T} <: AbstractVector{ProfileRow}
     rows::Vector{ProfileRow}
     dims::Tuple
     dtype::String
     raw_bytes::Int
-    width::Int
-    planes::Int
-    prior::Union{Nothing,String}
     reps::Int
-    error::Union{Nothing,String}
-    _added::String
+    _front::Tuple{Vararg{Codec}}
 end
 
 Base.size(p::Profile) = size(p.rows)
@@ -30,25 +24,27 @@ Base.getindex(p::Profile, i::Int) = p.rows[i]
 function Base.show(io::IO, ::MIME"text/plain", p::Profile{T}) where {T}
     axes = get(Dict(1 => "samples", 2 => "columns, rows", 3 => "columns, rows, planes"),
                length(p.dims), "columns, rows, ..., planes")
-    predictors = p.prior === nothing ? "all predictors" :
-                 p.prior == "none" ? "no predictor" : "$(p.prior) + id"
     println(io, "input")
     println(io, "  dims     ", p.dims, "  [", axes, "]")
     println(io, "  dtype    ", p.dtype, "  [", sizeof(T), " bytes/sample]")
     @printf(io, "  raw      %.2f MB\n", p.raw_bytes / 1e6)
-    println(io, "  profile  ", p.planes, p.planes == 1 ? " plane" : " planes", " · row width ",
-            p.width, " · ", predictors, " · ", p.reps, p.reps == 1 ? " rep" : " reps", " · ",
-            something(p.error, "lossless"))
+    println(io, "  profile  ", p.reps, p.reps == 1 ? " rep" : " reps")
     println(io)
     if isempty(p.rows)
-        print(io, "no compatible graphs")
+        print(io, "no compatible chains")
         return
     end
-    title = isempty(p._added) ? "graph" : "graph  $(p._added)..."
-    @printf(io, "%-32s %6s %9s %9s %6s", title, "ratio", "enc MB/s", "dec MB/s", "shan%")
-    for r in p.rows
-        @printf(io, "\n%-32s %6.2f %9.1f %9.1f %6.0f", r.graph, r.ratio, r.encode_mbps,
-                r.decode_mbps, r.shannon_pct)
+    # Without the module, which would double the width of the table.
+    names(codecs) = join((sprint(show, c; context = :module => @__MODULE__) for c in codecs), ", ")
+    # Every chain starts with the same codecs, so only the title has them.
+    title = isempty(p._front) ? "chain" : "chain  $(names(p._front)), ..."
+    chains = [names(r.chain.codecs[length(p._front)+1:end]) for r in p.rows]
+    width = maximum(length, [title; chains])
+    @printf(io, "%s %6s %9s %9s %6s %4s", rpad(title, width), "ratio", "enc MB/s", "dec MB/s",
+            "shan%", "gpu")
+    for (name, r) in zip(chains, p.rows)
+        @printf(io, "\n%s %6.2f %9.1f %9.1f %6.0f%s", rpad(name, width), r.ratio, r.encode_mbps,
+                r.decode_mbps, r.shannon_pct, r.gpu ? "  yes" : "")
     end
 end
 
@@ -66,55 +62,71 @@ function _order0_bits(a::Array)
     return -sum(p .* log2.(p))
 end
 
-# GEOZL_2D_NAME_MAX in geozl.h, the slot that holds any recipe name.
-const _NAME_MAX = 48
+# The quantizer that `error` asks for, or nothing for a lossless profile.
+_quantizer(::Nothing) = ()
+_quantizer(error::_Quantizer) = (error,)
+_quantizer(error::AbstractString) = (QuantLog(error),)
+_quantizer(error) = iszero(_number(error, "error")) ? () : (QuantLinear(error),)
 
-function _grid(prior, itemsize)
-    p = something(prior, "")
-    grid(names, cap, count) = ccall(_sym(:geozl_2d_grid_c), Cint,
-        (Cstring, Csize_t, Ptr{UInt8}, Csize_t, Csize_t, Ref{Csize_t}),
-        p, itemsize, names, _NAME_MAX, cap, count)
-    unknown() = ArgumentError("prior $(repr(prior)) is not one of $PRIORS or nothing")
-    # Count first, so no grid is cut to a fixed number of slots.
-    count = Ref{Csize_t}(0)
-    grid(C_NULL, 0, count) == 0 || throw(unknown())
-    n = Int(count[])
-    names = zeros(UInt8, _NAME_MAX * max(n, 1))
-    n == 0 || grid(names, n, Ref{Csize_t}(0)) == 0 || throw(unknown())
-    return [_errmsg(names[(i-1)*_NAME_MAX+1:i*_NAME_MAX]) for i in 1:n]
+# GEOZL_CHAIN_MAX in geozl/chain.h.
+const _CHAIN_MAX = 64
+
+# The lossless chains that are worth a try on a tile, each a tuple of codecs.
+function _candidates(full, code, dims)
+    found = Vector{_CCodec}(undef, _CHAIN_MAX)
+    shape = _c_shape(dims)
+    out = Tuple[]
+    while true
+        n = ccall(_sym(:geozl_2d_candidate_c), Csize_t,
+                  (Csize_t, Cint, Cint, Ptr{Csize_t}, Csize_t, Ptr{_CCodec}, Csize_t),
+                  length(out), full, code, shape, length(shape), found, length(found))
+        n == 0 && return out
+        push!(out, Tuple(map(found[1:n]) do c
+            T = _CODECS[c.kind+1]
+            # C counts an axis from the last one when negative, or from 0.
+            T <: _Predictor ? T(axis = c.axis < 0 ? -c.axis : length(dims) - c.axis) : T()
+        end))
+    end
 end
 
 """
-    profile(x; prior="planar", width=nothing, planes=nothing, error=nothing,
-            reps=5, nodata=nothing, verify=false) -> Profile
+    profile(x; full=false, error=nothing, nodata=nothing, reps=5, verify=false) -> Profile
 
-Compress and decompress `x` with every recipe `prior` allows and rank them by
-ratio. `prior` is one predictor plus the identity path: `"planar"`, `"med"`,
-`"delta_w"`, `"delta_n"`, `"average"`, `"wp_static"` or `"delta_1d"`;
-`nothing` tries every predictor and `"none"` only the no-predictor path.
-Recipes that do not apply to the input are left out. When every recipe fails,
-the first failure is thrown as [`graph`](@ref) would throw it. `reps` is an
-integer from 1 to 2147483647. Other arguments match [`graph`](@ref); `verify`,
-true or false, checks checksums while timing decode.
+Compress and decompress `x` with the chains that suit it and rank them by ratio.
+By default it tries [`Planar`](@ref) with each ending, from the row above and from
+the previous band, and the endings alone. A vector gets [`Delta`](@ref) in its
+place. `full = true` tries the other predictors too. A chain that cannot take the
+tile is left out, and when none can, the first failure is thrown as
+[`compress`](@ref) would throw it.
+
+`error` puts a quantizer in front of every chain. A number is
+[`QuantLinear`](@ref), a text such as `"1%"` is [`QuantLog`](@ref), and any of the
+three quantizers can be given as it is. `nodata` puts [`Nodata`](@ref) with that
+value before it.
+
+The best chain is `rows[1].chain`, ready for [`compress`](@ref). `shannon_pct` is
+the order-0 entropy bound as a percentage of the frame size, and `gpu` says
+whether GeoZL can decode the frame on a GPU. `reps` is the number of round trips,
+an integer from 1 to 2147483647, and the best time is kept. `verify`, true or
+false, checks checksums while timing decode.
 """
-function profile(x::AbstractArray; prior="planar", width=nothing, planes=nothing,
-                 error=nothing, reps=5, nodata=nothing, verify=false)
-    prior === nothing || prior isa AbstractString && !isempty(prior) ||
-        throw(ArgumentError("`prior` must be a non-empty string or nothing"))
-    _isint(reps) && 1 <= reps <= typemax(Int32) ||
-        throw(ArgumentError("`reps` must be an integer from 1 to 2147483647, got $(repr(reps))"))
+function profile(x::AbstractArray; full=false, error=nothing, nodata=nothing, reps=5,
+                 verify=false)
+    full = _flag(full, "full")
     verify = _flag(verify, "verify")
-    recipe = _normalize_error(error)
-    a = _samples(x, nodata)
+    reps = _whole(reps, "reps")
+    front = ((nodata === nothing ? () : (Nodata(nodata),))..., _quantizer(error)...)
+    a = _samples(x, front)
     T = eltype(a)
-    code = _dtype_code(T, recipe)
-    mode, bits = _nodata(T, a, nodata)
-    w, p = _geometry(x, width, planes)
+    code = _dtype_code(T)
+    shape = _c_shape(size(a))
     raw = sizeof(a)
     ideal = raw * _order0_bits(a) / 8
     rows = ProfileRow[]
     failure = nothing
-    for name in _grid(prior, sizeof(T))
+    for candidate in _candidates(full, code, size(a))
+        chain = Chain((front..., candidate...))
+        codecs = _c_chain(T, chain.codecs)
         comp = Ref{Csize_t}(0)
         enc = Ref{Cdouble}(0)
         dec = Ref{Cdouble}(0)
@@ -122,27 +134,25 @@ function profile(x::AbstractArray; prior="planar", width=nothing, planes=nothing
         # Checksums on, so the size is the frame compress writes.
         GC.safepoint()
         rc = GC.@preserve a @_long_ccall $(_sym(:geozl_2d_bench_c))(
-            name::Cstring, w::UInt32, p::UInt32,
-            (recipe === nothing ? C_NULL : recipe)::Ptr{UInt8}, code::Cint, mode::Cint,
-            bits::UInt64, a::Ptr{Cvoid}, length(a)::Csize_t, sizeof(T)::Csize_t,
-            reps::Csize_t, 1::Cint, verify::Cint, comp::Ref{Csize_t}, enc::Ref{Cdouble},
-            dec::Ref{Cdouble}, buf::Ptr{UInt8}, length(buf)::Csize_t)::Cint
+            codecs::Ptr{_CCodec}, length(codecs)::Csize_t, code::Cint, shape::Ptr{Csize_t},
+            length(shape)::Csize_t, a::Ptr{Cvoid}, reps::Csize_t, 1::Cint, verify::Cint,
+            comp::Ref{Csize_t}, enc::Ref{Cdouble}, dec::Ref{Cdouble}, buf::Ptr{UInt8},
+            length(buf)::Csize_t)::Cint
         GC.safepoint()
         if rc != 0
             failure === nothing && (failure = (rc, "$(_errmsg(buf)) (ZL error code $rc)"))
             continue
         end
+        gpu = ccall(_sym(:geozl_2d_chain_on_gpu_c), Cint, (Ptr{_CCodec}, Csize_t, Cint),
+                    codecs, length(codecs), code)
         nbytes = Int(comp[])
-        push!(rows, (graph = name, bytes = nbytes, ratio = raw / nbytes,
+        push!(rows, (chain = chain, bytes = nbytes, ratio = raw / nbytes,
                      encode_mbps = _mbps(raw, enc[]), decode_mbps = _mbps(raw, dec[]),
-                     shannon_pct = 100 * ideal / nbytes))
+                     shannon_pct = 100 * ideal / nbytes, gpu = gpu != 0))
     end
     if failure !== nothing && isempty(rows)
         throw(_refusal(failure[1], "GeoZL.profile failed: " * failure[2]))
     end
     sort!(rows; by = r -> r.ratio, rev = true)
-    return Profile{T}(rows, size(x), _dtype_name(T), raw, Int(w), Int(p),
-                      # "id" names the no-predictor path, which Python reports as "none".
-                      prior === nothing ? nothing : prior == "id" ? "none" : String(prior),
-                      Int(reps), recipe, _added_codecs(mode, recipe))
+    return Profile{T}(rows, size(x), _dtype_name(T), raw, reps, front)
 end

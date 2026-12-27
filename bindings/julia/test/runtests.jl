@@ -1,4 +1,7 @@
 using GeoZL
+using GeoZL: Average, Categorical, Delta, EcL1C, EcL2A, EcLandsatL1, EcLandsatL2, Entropy, FieldLz,
+             Lanes, Med, Nodata, Pfor, Planar, QuantLinear, QuantLog, QuantSqrt, Sparse, Tokenize,
+             Transpose, WpStatic, Zigzag, Zstd
 using SHA
 using Test
 
@@ -35,34 +38,29 @@ struct Padded
     b::UInt16
 end
 
-roundtrip(x, method; kw...) =
-    GeoZL.decompress(eltype(x), GeoZL.compress(x, GeoZL.graph(x, method; kw...)), size(x)...)
+roundtrip(x, codecs...) =
+    GeoZL.decompress(eltype(x), GeoZL.compress(x, GeoZL.chain(codecs...)), size(x)...)
+
+# The message of the ArgumentError that f throws.
+message(f) = try f(); "" catch e; e isa ArgumentError ? e.msg : rethrow() end
 
 @testset "round trips" begin
     for (T, make) in cases
         x = make(base)
-        @test roundtrip(x, "id>zstd") == x
-    end
-    for T in (UInt8, Int8, UInt16, Int16)
-        x = cases[T](base)
-        for method in ("planar_zigzag_pfor", "planar_zigzag_lanes", "planar>zigzag>entropy", "med>zigzag>entropy")
-            @test roundtrip(x, method) == x
-        end
-    end
-    for T in (UInt32, Int32, UInt64, Int64)
-        x = cases[T](base)
-        @test roundtrip(x, "planar>zigzag>transpose>entropy") == x
+        @test roundtrip(x, Zstd()) == x
+        @test roundtrip(x, Planar(), Zigzag(), Pfor()) == x
+        @test roundtrip(x, Med(), Zigzag(), Transpose(), Entropy()) == x
     end
     # Float bits, not values: -0.0 and every NaN payload are samples too.
     x = cases[Float32](base)
     x[1] = -0.0f0
-    back = roundtrip(x, "planar>zigzag>transpose>entropy")
+    back = roundtrip(x, Planar(), Zigzag(), Transpose(), Entropy())
     @test reinterpret(UInt32, back) == reinterpret(UInt32, x)
 end
 
 @testset "raw bytes" begin
     x = cases[Int16](base)
-    frame = GeoZL.compress(x, GeoZL.graph(x, "planar_zigzag_pfor"))
+    frame = GeoZL.compress(x, GeoZL.chain(Planar(), Zigzag(), Pfor()))
     bytes = GeoZL.decompress(frame)
     @test bytes isa Vector{UInt8}
     @test bytes == reinterpret(UInt8, vec(x))
@@ -72,46 +70,42 @@ end
 
 @testset "frames own only their bytes" begin
     x = cases[UInt16](smooth(256, 256, 0.0, 0.01))
-    frame = GeoZL.compress(x, GeoZL.graph(x, "planar_zigzag_pfor"))
+    frame = GeoZL.compress(x, GeoZL.chain(Planar(), Zigzag(), Pfor()))
     @test length(frame) < sizeof(x) ÷ 4
     # Not the compress bound the frame was written into.
     @test Base.summarysize(frame) == Base.summarysize(Vector{UInt8}(undef, length(frame)))
 end
 
 @testset "empty frames" begin
-    x = Array{Int16}(undef, 8, 0)
-    frame = GeoZL.compress(x, GeoZL.graph(x, "id>zstd"))
-    @test isempty(GeoZL.decompress(frame; max_output_size = 0))
-    @test isempty(GeoZL.decompress(frame; verify = false))
-    @test GeoZL.decompress(Int16, frame, size(x)...) == x
-    # An empty first dimension defaults the width to 0, as Python's last axis does.
-    y = Array{Int16}(undef, 0, 8)
-    g = GeoZL.graph(y, "id>zstd")
-    @test g.width == 0
-    @test GeoZL.decompress(Int16, GeoZL.compress(y, g), size(y)...) == y
-    @test_throws ArgumentError GeoZL.graph(y, "id>zstd"; width = 0)
-    @test_throws ArgumentError GeoZL.graph(Array{Int16}(undef, 0, 4, 3), "id>zstd")
+    for x in (Array{Int16}(undef, 8, 0), Array{Int16}(undef, 0, 8))
+        frame = GeoZL.compress(x, GeoZL.chain(Planar(), Zigzag(), Zstd()))
+        @test isempty(GeoZL.decompress(frame; max_output_size = 0))
+        @test isempty(GeoZL.decompress(frame; verify = false))
+        @test GeoZL.decompress(Int16, frame, size(x)...) == x
+    end
 end
 
 @testset "layout" begin
     x = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar_zigzag_pfor")
-    @test (g.width, g.planes) == (48, 1)
-    explicit = GeoZL.graph(vec(x), "planar_zigzag_pfor"; width = 48)
-    @test GeoZL.compress(x, g) == GeoZL.compress(vec(x), explicit)
-
     cube = reshape(cases[UInt16](smooth(16, 36, 0.0, 1.0)), 16, 12, 3)
-    gc = GeoZL.graph(cube, "planar_zigzag_pfor")
-    @test (gc.width, gc.planes) == (16, 3)
-    @test roundtrip(cube, "planar_zigzag_pfor") == cube
+    frame(x, first) = GeoZL.compress(x, GeoZL.chain(first, Zigzag(), Zstd()))
+    # A row that holds a whole band has the previous band above it.
+    bands = reshape(cube, 16 * 12, 3)
+    @test frame(cube, Planar(axis = 3)) == frame(bands, Planar())
+    @test frame(cube, Delta()) == frame(reshape(cube, 16, 36), Delta(axis = 1))
+    @test frame(cube, Planar()) != frame(cube, Planar(axis = 3))
+    @test_throws ArgumentError frame(bands, Planar(axis = 3))
+    @test_throws ArgumentError frame(vec(cube), Planar())
+
+    # One chain serves tiles of different shapes and types.
+    chain = GeoZL.chain(Planar(), Zigzag(), Transpose(), Zstd())
+    for tile in (x, cube, Float32.(x))
+        @test GeoZL.decompress(eltype(tile), GeoZL.compress(tile, chain), size(tile)...) == tile
+    end
 
     # A view or a transpose is copied to dense samples first.
-    @test roundtrip(view(x, 1:16, :), "planar_zigzag_pfor") == x[1:16, :]
-    @test roundtrip(permutedims(x), "planar_zigzag_pfor") == permutedims(x)
-
-    @test_throws ArgumentError GeoZL.graph(collect(UInt16, 1:64), "id>zstd")
-    @test_throws ArgumentError GeoZL.graph(collect(UInt16, 1:64), "id>zstd"; width = 8, planes = 3)
-    @test_throws ArgumentError GeoZL.decompress(UInt16, GeoZL.compress(x, g), 5, 5)
+    @test roundtrip(view(x, 1:16, :), Planar(), Zigzag(), Pfor()) == x[1:16, :]
+    @test roundtrip(permutedims(x), Planar(), Zigzag(), Pfor()) == permutedims(x)
 end
 
 @testset "golden frames" begin
@@ -119,130 +113,128 @@ end
               joinpath(@__DIR__, "..", "..", "python", "test", "golden"))
     manifest = joinpath(dir, "manifest.json")
     if isfile(manifest)
-        # No JSON parser is a test dependency, so a pattern reads the manifest's
-        # flat entries. The count below fails if the pattern skips a frame.
+        # No JSON parser is a test dependency, so a pattern reads each field in the
+        # order of the entries. The counts below fail if it skips a frame.
         text = read(manifest, String)
-        entries = collect(eachmatch(r"\"file\":\s*\"([^\"]+)\"[^{}]*?\"sha256_decoded\":\s*\"([0-9a-f]+)\"[^{}]*?\"sha256_frame\":\s*\"([0-9a-f]+)\"(,\s*\"legacy\")?", text))
-        @test length(entries) == count(endswith(".zl"), readdir(joinpath(dir, "frames")))
-        for m in entries
-            frame = read(joinpath(dir, "frames", m[1]))
-            @test bytes2hex(sha256(frame)) == m[3]
-            decoded = m[4] === nothing ? (@test_logs GeoZL.decompress(frame)) :
-                      (@test_logs (:warn, r"GeoZL 1\.0") GeoZL.decompress(frame))
-            @test bytes2hex(sha256(decoded)) == m[2]
+        field(name) = [m[1] for m in eachmatch(Regex("\"$name\":\\s*\"([^\"]+)\""), text)]
+        files, decoded, stored = field.(("file", "sha256_decoded", "sha256_frame"))
+        @test length(files) == count(endswith(".zl"), readdir(joinpath(dir, "frames")))
+        @test length(files) == length(decoded) == length(stored)
+        # Some of them use retired codecs, and a session warns once.
+        @test_logs (:warn, r"GeoZL 1\.0") match_mode = :any for (i, file) in enumerate(files)
+            frame = read(joinpath(dir, "frames", file))
+            @test bytes2hex(sha256(frame)) == stored[i]
+            @test bytes2hex(sha256(GeoZL.decompress(frame))) == decoded[i]
         end
     else
         @info "golden frames not found; set GEOZL_GOLDEN_DIR"
     end
 end
 
-@testset "graph fields" begin
-    x = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar_zigzag_pfor")
-    @test g isa GeoZL.Graph{UInt16}
-    @test eltype(g) === UInt16
-    @test (g.method, g.width, g.planes, g.dtype, g.itemsize, g.error, g.nodata) ==
-          ("planar_zigzag_pfor", 48, 1, "uint16", 2, nothing, nothing)
-    @test repr(g) == "GeoZL.Graph(planar_zigzag_pfor, uint16, row width 48, 1 plane, lossless)"
-    f = GeoZL.graph(Float32.(x), "planar>zigzag>transpose>entropy"; error = 2.0, planes = 2)
-    @test (f.dtype, f.itemsize, f.planes, f.error) == ("float32", 4, 2, "LINEAR:MAX_ERROR=2.0")
-    @test repr(f) == "GeoZL.Graph(quant_linear>planar>zigzag>transpose>entropy, float32, " *
-                     "row width 48, 2 planes, LINEAR:MAX_ERROR=2.0)"
-    h = GeoZL.graph(x, "pfor"; error = "1%", nodata = 0)
-    @test h.method == "pfor"
-    @test startswith(repr(h), "GeoZL.Graph(nodata>quant_log>pfor, uint16,")
-    p = GeoZL.graph(ones(UInt16, 16, 16, 8), "ec-landsat-l2"; error = "WAVELET:RMSE=20")
-    @test startswith(repr(p), "GeoZL.Graph(ec-landsat-l2, uint16,")
-    hole = Float32.(x)
-    hole[3, 4] = NaN
-    @test startswith(repr(GeoZL.graph(hole, "lanes")), "GeoZL.Graph(nodata>lanes, float32,")
+@testset "chains" begin
+    for code in ("Nodata()", "Nodata(-9999)", "QuantLinear(2)", "QuantLinear(0.1)", "QuantLog(\"1%\")",
+                 "QuantSqrt(1)", "QuantSqrt(1; a = 4, b = 1)", "Tokenize()", "Delta()",
+                 "Delta(axis = 2)", "Planar()", "Planar(axis = 3)", "Med()", "Average()",
+                 "WpStatic()", "Zigzag()", "Transpose()", "Entropy()", "Zstd()", "FieldLz()",
+                 "Categorical()", "Sparse()", "Pfor()", "Lanes()", "EcL1C(rmse = 20)",
+                 "EcL2A(rmse = 20)", "EcLandsatL1(rmse = 20)", "EcLandsatL2(rmse = 20)")
+        @test repr(eval(Meta.parse(code))) == code
+    end
+    chain = GeoZL.chain(Nodata(NaN32), Planar(axis = 2), Zigzag(), Pfor())
+    @test chain == GeoZL.chain(Nodata(), Planar(), Zigzag(), Pfor())
+    @test repr(chain) == "GeoZL.chain(Nodata(), Planar(), Zigzag(), Pfor())"
+    # A name that the session did not bring in prints with its module.
+    @test sprint(show, Planar(); context = :module => Base) == "GeoZL.Planar()"
+
+    @test occursin("no codecs", message(() -> GeoZL.chain()))
+    @test occursin("cannot end with Zigzag", message(() -> GeoZL.chain(Planar(), Zigzag())))
+    @test occursin("Zstd ends a chain", message(() -> GeoZL.chain(Zstd(), Pfor())))
+    @test occursin("goes first", message(() -> GeoZL.chain(Planar(), QuantLinear(2), Zstd())))
+    @test occursin("positive number", message(() -> GeoZL.chain(QuantLinear(-1), Zstd())))
+    @test occursin("such as Planar()", message(() -> GeoZL.chain(Planar, Zigzag(), Pfor())))
 end
 
 @testset "element types" begin
-    # Lossless graphs take any primitive element of 1, 2, 4 or 8 bytes but a
-    # pointer, and complex numbers of them, as Python takes any native dtype.
+    # The codecs that only move bits take any primitive element of 1, 2, 4 or 8
+    # bytes but a pointer, and complex numbers of them, as Python takes any native
+    # dtype.
+    store = GeoZL.chain(Zstd())
     flags = [isodd(i + j) for i in 1:16, j in 1:8]
-    @test roundtrip(flags, "id>zstd") == flags
-    g = GeoZL.graph(flags, "id>zstd")
-    @test (eltype(g), g.dtype, g.itemsize) == (Bool, "bool", 1)
+    @test roundtrip(flags, Zstd()) == flags
     z = ComplexF32[complex(i, -j) for i in 1:16, j in 1:8]
-    @test roundtrip(z, "planar>zigzag>transpose>entropy") == z
-    @test GeoZL.graph(z, "id>zstd").dtype == "ComplexF32"
+    @test roundtrip(z, Planar(), Zigzag(), Transpose(), Entropy()) == z
     c = Char['a' + (i + j) % 26 for i in 1:16, j in 1:8]
-    @test roundtrip(c, "id>zstd") == c
+    @test roundtrip(c, Zstd()) == c
     w = [reinterpret(Word32, UInt32(i * j)) for i in 1:16, j in 1:8]
-    @test roundtrip(w, "planar>zigzag>transpose>entropy") == w
-    @test GeoZL.decompress(Word32, GeoZL.compress(w, GeoZL.graph(w, "id>zstd")), 16, 8) == w
+    @test roundtrip(w, Planar(), Zigzag(), Transpose(), Entropy()) == w
     h = ComplexF16[complex(i, j) for i in 1:16, j in 1:8]
-    @test roundtrip(h, "id>zstd") == h
-    @test length(GeoZL.profile(flags; reps = 1)) > 0
-    @test_throws ArgumentError GeoZL.graph(fill(1 + 2im, 8, 8), "id>zstd")
-    @test_throws ArgumentError GeoZL.graph(fill((1, 2, 3), 8, 8), "id>zstd")
-    @test_throws ArgumentError GeoZL.graph(Any[1 2; 3 4], "id>zstd")
-    @test_throws ArgumentError GeoZL.graph(fill(Ptr{Cvoid}(1), 8, 8), "id>zstd")
-    @test_throws ArgumentError GeoZL.graph(fill(Padded(1, 2), 8, 8), "id>zstd")
+    @test roundtrip(h, Zstd()) == h
+    @test GeoZL.profile(flags; reps = 1).dtype == "bool"
+    @test GeoZL.profile(z; reps = 1).dtype == "ComplexF32"
+    @test_throws ArgumentError GeoZL.compress(fill(1 + 2im, 8, 8), store)
+    @test_throws ArgumentError GeoZL.compress(fill((1, 2, 3), 8, 8), store)
+    @test_throws ArgumentError GeoZL.compress(Any[1 2; 3 4], store)
+    @test_throws ArgumentError GeoZL.compress(fill(Ptr{Cvoid}(1), 8, 8), store)
+    @test_throws ArgumentError GeoZL.compress(fill(Padded(1, 2), 8, 8), store)
     @test_throws ArgumentError GeoZL.decompress(Ptr{Cvoid}, UInt8[])
     @test_throws ArgumentError GeoZL.decompress(Padded, UInt8[])
-    @test_throws ArgumentError GeoZL.graph(fill(Complex(true, false), 8, 8), "id>zstd")
-    bytes = UInt8[0, 1, 2, 255]
-    read_bool = GeoZL.decompress(Bool, GeoZL.compress(bytes, GeoZL.graph(bytes, "id>zstd"; width = 4)), 2, 2)
+    @test_throws ArgumentError GeoZL.compress(fill(Complex(true, false), 8, 8), store)
+    read_bool = GeoZL.decompress(Bool, GeoZL.compress(UInt8[0, 1, 2, 255], store), 2, 2)
     @test read_bool == [false true; true true] && read_bool isa Matrix{Bool}
     @test_throws ArgumentError GeoZL.profile(fill(Padded(1, 2), 8, 8))
-    # Lossy graphs and sentinels keep the eleven sample types.
-    @test_throws ArgumentError GeoZL.graph(z, "id>zstd"; error = 1)
-    @test_throws ArgumentError GeoZL.graph(flags, "id>zstd"; nodata = 0)
-    @test_throws ArgumentError GeoZL.decompress(ComplexF32, GeoZL.compress(z, GeoZL.graph(z, "id>zstd"));
-                                                nodata = 0)
+    # Those that read the values take the eleven sample types.
+    @test message(() -> GeoZL.compress(z, GeoZL.chain(QuantLinear(1), Zstd()))) ==
+          "QuantLinear does not take ComplexF32 samples"
+    @test_throws ArgumentError GeoZL.compress(flags, GeoZL.chain(Nodata(0), Zstd()))
+    @test_throws ArgumentError GeoZL.decompress(ComplexF32, GeoZL.compress(z, store); nodata = 0)
     @test_throws ArgumentError GeoZL.decompress(Union{Missing,Int16}, UInt8[])
     @test_throws ArgumentError GeoZL.decompress(NTuple{3,UInt8}, UInt8[])
 end
 
 @testset "arguments" begin
     t = cases[UInt16](smooth(48, 32, 0.0, 1.0))
-    m = "planar_zigzag_pfor"
-    message(f) = try f(); "" catch e; e isa ArgumentError ? e.msg : rethrow() end
-    for bad in (3.7, 48.0, "48", true, 0, -1, 2^33, typemax(UInt32) + 1)
-        @test_throws ArgumentError GeoZL.graph(vec(t), m; width = bad)
-        @test_throws ArgumentError GeoZL.graph(t, m; planes = bad)
-        @test_throws ArgumentError GeoZL.profile(vec(t); width = bad, reps = 1)
-    end
-    @test message(() -> GeoZL.graph(vec(t), m; width = 3.7)) ==
-          "`width` must be an integer from 1 to 4294967295, got 3.7"
-    @test GeoZL.graph(vec(t), m; width = UInt8(48)).width == 48
-    @test GeoZL.graph(vec(t), m; width = big(48), planes = Int8(2)).planes == 2
-    @test_throws ArgumentError GeoZL.graph(t, "id>zstd\0junk")
-    @test_throws ArgumentError GeoZL.graph(Float32.(t), m; error = "LINEAR:MAX_ERROR=2\0junk")
-    for bad in (true, "5", missing, [1], 1 + 2im, π, Inf, 1.5, -1)
-        @test_throws ArgumentError GeoZL.graph(t, m; nodata = bad)
-    end
-    @test message(() -> GeoZL.graph(t, m; nodata = NaN)) == "a uint16 raster cannot use NaN as nodata"
-    @test message(() -> GeoZL.graph(t, m; nodata = 70000)) == "nodata 70000 does not fit uint16"
-    @test message(() -> GeoZL.graph(Float16.(t), m; nodata = -1)) ==
-          "a half float carries no sentinel, NaN still works on one"
-    for bad in (1, 0, "no", nothing)
-        @test_throws ArgumentError GeoZL.decompress(GeoZL.compress(t, GeoZL.graph(t, m)); verify = bad)
-        @test_throws ArgumentError GeoZL.profile(t; verify = bad, reps = 1)
-    end
-    for bad in (0, -1, 1.5, true, "5", 2^31)
+    for bad in (0, -1, 1.5, 2.0, true, "5", 2^31)
+        @test_throws ArgumentError Planar(axis = bad)
         @test_throws ArgumentError GeoZL.profile(t; reps = bad)
     end
-    @test_throws ArgumentError GeoZL.profile(t; prior = 5)
+    @test message(() -> Planar(axis = 3.7)) == "`axis` must be an integer from 1 to 2147483647, got 3.7"
+    @test Planar(axis = Int8(3)) == Planar(axis = big(3)) == Planar(axis = 3)
+    for bad in (true, "5", missing, [1], 1 + 2im)
+        @test_throws ArgumentError Nodata(bad)
+        @test_throws ArgumentError QuantLinear(bad)
+        @test_throws ArgumentError EcL1C(rmse = bad)
+    end
+    for bad in (1, "1", "x%")
+        @test occursin("such as \"1%\"", message(() -> QuantLog(bad)))
+    end
+    @test_throws ArgumentError QuantSqrt(1; a = 4)
+    @test_throws ArgumentError QuantSqrt(1; b = 1)
+    @test_throws ArgumentError QuantSqrt(1; a = 4, b = 0)
+    marked(x, value) = GeoZL.compress(x, GeoZL.chain(Nodata(value), Zstd()))
+    for bad in (π, Inf, 1.5, -1)
+        @test_throws ArgumentError marked(t, bad)
+    end
+    @test message(() -> marked(t, NaN)) == "a uint16 tile has no NaN, so nodata needs a value"
+    @test message(() -> marked(t, 70000)) == "nodata 70000 does not fit uint16"
+    @test message(() -> marked(Float16.(t .÷ 2), -1)) ==
+          "a half float carries no sentinel, NaN still works on one"
+    frame = GeoZL.compress(t, GeoZL.chain(Zstd()))
+    for bad in (1, 0, "no", nothing)
+        @test_throws ArgumentError GeoZL.decompress(frame; verify = bad)
+        @test_throws ArgumentError GeoZL.profile(t; verify = bad, reps = 1)
+        @test_throws ArgumentError GeoZL.profile(t; full = bad, reps = 1)
+    end
 end
 
 @testset "errors" begin
     tile = cases[UInt16](smooth(32, 32, 0.0, 1.0))
     # ZL's parameter_invalid and graph_invalid are invalid requests.
-    @test_throws ArgumentError GeoZL.graph(tile, "planar>nothing")
-    err = try GeoZL.graph(tile, "planar>nothing") catch e; e end
-    @test err.msg == "GeoZL.graph failed (method = \"planar>nothing\"): unknown method " *
-                     "\"planar>nothing\" (ZL error code 21)"
-    @test_throws ArgumentError GeoZL.graph(tile, "")
-    @test_throws ArgumentError GeoZL.graph(fill(missing, 8, 8), "id>zstd"; nodata = 0)
+    @test occursin(r"^GeoZL\.compress failed: Entropy takes .* \(ZL error code 30\)$",
+                   message(() -> GeoZL.compress(Float32.(tile), GeoZL.chain(Entropy()))))
+    @test_throws ArgumentError GeoZL.compress(fill(missing, 8, 8), GeoZL.chain(Nodata(0), Zstd()))
     with_missing = Union{Missing,UInt8}[missing, 1]
-    @test_throws ArgumentError GeoZL.graph(with_missing, "id>zstd"; nodata = -1, width = 2)
-    g = GeoZL.graph(tile, "planar_zigzag_pfor")
-    @test_throws ArgumentError GeoZL.compress(Int16.(tile .÷ 2), g)
-    frame = GeoZL.compress(tile, g)
+    @test_throws ArgumentError GeoZL.compress(with_missing, GeoZL.chain(Nodata(-1), Zstd()))
+    frame = GeoZL.compress(tile, GeoZL.chain(Planar(), Zigzag(), Pfor()))
     @test_throws GeoZLError GeoZL.decompress(frame[1:end÷2])
     junk = try GeoZL.decompress(collect(UInt8, 0:63)) catch e; e end
     @test junk isa GeoZLError && junk.code == 10
@@ -279,8 +271,8 @@ end
     @test invalid !== nothing
     @test invalid[2] isa GeoZLError && invalid[2].code == 30
     @test_throws GeoZLError GeoZL.decompress(UInt16, invalid[1], 32, 32)
-    @test_throws ArgumentError GeoZL.decompress(Float32, GeoZL.compress(tile[1:3, 1:1],
-                                                GeoZL.graph(tile[1:3, 1:1], "id>zstd")))
+    @test_throws ArgumentError GeoZL.decompress(Float32, GeoZL.compress(tile[1:3], GeoZL.chain(Zstd())))
+    @test_throws ArgumentError GeoZL.decompress(UInt16, frame, 5, 5)
     @test_throws ArgumentError GeoZL.decompress(UInt16, frame, -32, -32)
     coeffs_junk = try GeoZL.coeffs(collect(UInt8, 0:63)) catch e; e end
     @test coeffs_junk isa GeoZLError && startswith(coeffs_junk.message, "GeoZL.coeffs: ")
@@ -292,8 +284,7 @@ varint(v::UInt64) = v < 0x80 ? UInt8[v] : vcat(UInt8(v & 0x7f | 0x80), varint(v 
 # 300. The header checksum after the size is found by trying every byte until
 # the size reads back.
 function declaring(size::UInt64)
-    x = ones(UInt8, 300)
-    frame = GeoZL.compress(x, GeoZL.graph(x, "id>zstd"; width = 300))
+    frame = GeoZL.compress(ones(UInt8, 300), GeoZL.chain(Zstd()))
     # Bytes 7 and 8 are the varint of 301, the size plus one, and byte 9 the checksum.
     @assert frame[7:8] == varint(UInt64(301))
     for check in 0x00:0xff
@@ -320,70 +311,39 @@ end
     e = try GeoZL.decompress(UInt16, declaring(UInt64(2)^62)) catch e; e end
     @test e isa GeoZLError && e.code === nothing
     # dims whose product wraps are the caller's mistake, not the frame's.
-    x = UInt8[1, 2, 3, 4]
-    f = GeoZL.compress(x, GeoZL.graph(x, "id>zstd"; width = 4))
+    f = GeoZL.compress(UInt8[1, 2, 3, 4], GeoZL.chain(Zstd()))
     @test_throws ArgumentError GeoZL.decompress(UInt8, f, 2^62 + 1, 4)
-    empty = GeoZL.compress(UInt8[], GeoZL.graph(UInt8[], "id>zstd"; width = 1))
+    empty = GeoZL.compress(UInt8[], GeoZL.chain(Zstd()))
     @test_throws ArgumentError GeoZL.decompress(UInt8, empty, 2^32, 2^32)
 end
 
 @testset "bounded error" begin
-    normalize = GeoZL._normalize_error
-    @test normalize(nothing) === nothing
-    @test normalize(0) === nothing
-    @test normalize("0%") === nothing
-    @test normalize("LINEAR:MAX_ERROR=0") === nothing
-    @test normalize(2) == "LINEAR:MAX_ERROR=2"
-    @test normalize(0.5) == "LINEAR:MAX_ERROR=0.5"
-    @test normalize(1 // 2) == "LINEAR:MAX_ERROR=0.5"
-    # Floats are spelled as Python's repr and NumPy's str spell them.
-    @test normalize(2.0) == "LINEAR:MAX_ERROR=2.0"
-    @test normalize(1e20) == "LINEAR:MAX_ERROR=1e+20"
-    @test normalize(1e-5) == "LINEAR:MAX_ERROR=1e-05"
-    @test normalize(1e15) == "LINEAR:MAX_ERROR=1000000000000000.0"
-    @test normalize(1e16) == "LINEAR:MAX_ERROR=1e+16"
-    @test normalize(1e-4) == "LINEAR:MAX_ERROR=0.0001"
-    @test normalize(1.2345678901234568e17) == "LINEAR:MAX_ERROR=1.2345678901234568e+17"
-    @test normalize(5e-324) == "LINEAR:MAX_ERROR=5e-324"
-    @test normalize(0.1f0) == "LINEAR:MAX_ERROR=0.1"
-    @test normalize(1f6) == "LINEAR:MAX_ERROR=1e+06"
-    @test normalize(1f-4) == "LINEAR:MAX_ERROR=1e-04"
-    @test normalize(Float16(1000)) == "LINEAR:MAX_ERROR=1e+03"
-    @test normalize(big"0.25") == "LINEAR:MAX_ERROR=0.25"
-    @test normalize("1%") == "LOG:MAX_ERROR=1%"
-    @test normalize("SQRT:MAX_ERROR=2N") == "SQRT:MAX_ERROR=2N"
-    @test_throws ArgumentError normalize(-1)
-    @test_throws ArgumentError normalize(Inf)
-    @test_throws ArgumentError normalize(true)
-    @test_throws ArgumentError normalize("100%")
-    @test_throws ArgumentError normalize("abc")
-
+    rest = (Planar(), Zigzag(), Transpose(), Entropy())
     x = Float32.(smooth(64, 48, 200.0, 3000.0) .+ 3 .* sin.(reshape(1:64*48, 64, 48)))
-    back = roundtrip(x, "planar>zigzag>transpose>entropy"; error = 0.5)
+    back = roundtrip(x, QuantLinear(0.5), rest...)
     @test maximum(abs.(back .- x)) <= 0.5
     y = Float64.(x)
-    back = roundtrip(y, "planar>zigzag>transpose>entropy"; error = "1%")
+    back = roundtrip(y, QuantLog("1%"), rest...)
     @test all(abs.(back .- y) .<= 0.01 .* abs.(y))
-    g = GeoZL.graph(x, "planar>zigzag>transpose>entropy"; error = 0.5)
-    # The library refuses a tile outside the domain as an invalid request.
-    @test_throws ArgumentError GeoZL.compress(x .* 1f6, g)
-    err = try GeoZL.compress(x .* 1f6, g) catch e; e end
-    @test startswith(err.msg, "GeoZL.compress failed (method = \"planar>zigzag>transpose>entropy\"): ")
+    # A quantizer refuses an infinity that Nodata does not mark.
+    y[7] = Inf
+    @test occursin("infinity", message(() -> GeoZL.compress(y, GeoZL.chain(QuantLinear(0.5), rest...))))
+    back = roundtrip(y, Nodata(Inf), QuantLinear(0.5), rest...)
+    @test all((back .== y) .| (abs.(back .- y) .<= 0.5))
 end
 
 @testset "nodata" begin
     x = Union{Missing,Int16}[round(Int16, v) for v in smooth(40, 30, -2000.0, 2000.0)]
     x[[5, 77, 1200]] .= missing
-    g = GeoZL.graph(x, "planar_zigzag_pfor"; nodata = -9999)
-    frame = GeoZL.compress(x, g)
+    frame = GeoZL.compress(x, GeoZL.chain(Nodata(-9999), Planar(), Zigzag(), Pfor()))
     back = GeoZL.decompress(Int16, frame, size(x)...; nodata = -9999)
     @test isequal(back, x)
     @test GeoZL.decompress(Int16, frame, size(x)...)[[5, 77, 1200]] == fill(Int16(-9999), 3)
-    @test_throws ArgumentError GeoZL.graph(x, "planar_zigzag_pfor")
+    @test occursin("Put Nodata(value) in the chain", message(() -> GeoZL.compress(x, GeoZL.chain(Zstd()))))
 
     # The eltype allows missing but no sample is, so no sentinel is needed.
     full = Union{Missing,Int16}[1 2; 3 4]
-    back = GeoZL.decompress(Int16, GeoZL.compress(full, GeoZL.graph(full, "id>zstd")), 2, 2)
+    back = GeoZL.decompress(Int16, GeoZL.compress(full, GeoZL.chain(Zstd())), 2, 2)
     @test back == full
 
     # Lossless keeps every NaN payload; a lossy frame writes them all back as
@@ -391,82 +351,75 @@ end
     f = smooth(40, 30, 0.0, 1.0)
     f[2] = NaN
     f[300] = reinterpret(Float64, 0x7FF00000000007A2)
-    back = roundtrip(f, "planar>zigzag>transpose>entropy")
+    back = roundtrip(f, Planar(), Zigzag(), Transpose(), Entropy())
     @test reinterpret(UInt64, back) == reinterpret(UInt64, f)
-    lossy = roundtrip(Float32.(f), "planar>zigzag>transpose>entropy"; error = 0.01)
-    @test findall(isnan, lossy) == findall(isnan, f)
+    chain = GeoZL.chain(QuantLinear(0.01), Planar(), Zigzag(), Transpose(), Entropy())
+    # A chain keeps the NaN of every tile, also after a clean one.
+    for tile in (smooth(40, 30, 0.0, 1.0), f)
+        lossy = GeoZL.decompress(Float64, GeoZL.compress(tile, chain), size(tile)...)
+        @test findall(isnan, lossy) == findall(isnan, tile)
+    end
 
     m = Union{Missing,Float32}[v for v in Float32.(smooth(20, 20, 0.0, 100.0))]
     m[[3, 50]] .= missing
-    back = GeoZL.decompress(Float32, GeoZL.compress(m, GeoZL.graph(m, "id>zstd")), 20, 20;
-                            nodata = NaN)
+    back = GeoZL.decompress(Float32, GeoZL.compress(m, GeoZL.chain(Zstd())), 20, 20; nodata = NaN)
     @test findall(ismissing, back) == findall(ismissing, m)
 
-    @test_throws ArgumentError GeoZL.graph(fill(Float16(1), 8, 8), "id>zstd"; nodata = -1)
-    half = GeoZL.compress(fill(Float16(1), 8, 8), GeoZL.graph(fill(Float16(1), 8, 8), "id>zstd"))
+    half = GeoZL.compress(fill(Float16(1), 8, 8), GeoZL.chain(Zstd()))
     @test_throws ArgumentError GeoZL.decompress(Float16, half, 8, 8; nodata = -1)
     @test count(ismissing, GeoZL.decompress(Float16, half, 8, 8; nodata = NaN)) == 0
-    @test_throws ArgumentError GeoZL.graph(fill(UInt16(1), 8, 8), "id>zstd"; nodata = NaN)
-    @test_throws ArgumentError GeoZL.graph(fill(UInt16(1), 8, 8), "id>zstd"; nodata = 70000)
 end
 
 @testset "profile" begin
-    x = cases[UInt16](smooth(64, 64, 0.0, 0.06))
+    x = cases[UInt16](smooth(64, 48, 0.0, 0.06))
     p = GeoZL.profile(x; reps = 1)
-    @test p isa GeoZL.Profile
-    @test length(p) > 5
-    @test issorted([r.ratio for r in p]; rev = true)
-    arrows = [r.graph for r in p if '>' in r.graph]
-    @test all(name -> startswith(name, "planar>") || startswith(name, "id>"), arrows)
-    @test Set(r.graph for r in p if !('>' in r.graph)) ==
-          Set(["pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"])
-    @test length(GeoZL.compress(x, GeoZL.graph(x, p[1].graph))) == p[1].bytes
     @test p isa GeoZL.Profile{UInt16}
-    @test (p.dims, p.dtype, p.raw_bytes, p.width, p.planes, p.prior, p.reps, p.error) ==
-          ((64, 64), "uint16", 8192, 64, 1, "planar", 1, nothing)
-    text = sprint(show, MIME"text/plain"(), p)
-    @test occursin("dec MB/s", text)
-    @test occursin("  dtype    uint16  [2 bytes/sample]\n", text)
-    @test occursin("  profile  1 plane · row width 64 · planar + id · 1 rep · lossless\n", text)
-    # The title shows the codecs error and nodata add, and the rows the names graph takes.
-    @test occursin("\n\ngraph   ", text)
+    @test issorted([r.ratio for r in p]; rev = true)
+    @test Set(repr(r.chain) for r in p if r.gpu) ==
+          Set(["GeoZL.chain(Pfor())", "GeoZL.chain(Lanes())",
+               "GeoZL.chain(Planar(), Zigzag(), Pfor())", "GeoZL.chain(Planar(), Zigzag(), Lanes())"])
+    @test length(GeoZL.compress(x, p[1].chain)) == p[1].bytes
+    @test (p.dims, p.dtype, p.raw_bytes, p.reps) == ((64, 48), "uint16", 6144, 1)
+    @test length(GeoZL.profile(x; full = true, reps = 1)) > length(p)
+
+    lines = split(sprint(show, MIME"text/plain"(), p), '\n')
+    @test lines[1:6] == ["input", "  dims     (64, 48)  [columns, rows]",
+                         "  dtype    uint16  [2 bytes/sample]", "  raw      0.01 MB",
+                         "  profile  1 rep", ""]
+    @test occursin(r"^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$", lines[7])
+    @test any(contains(r"^Planar\(\), Zigzag\(\), Pfor\(\) .* yes$"), lines)
+    # Every chain starts with nodata and error, so only the title has them.
     lossy = GeoZL.profile(x; error = 2, nodata = 0, reps = 1)
-    title, table... = split(split(sprint(show, MIME"text/plain"(), lossy), "\n\n")[2], '\n')
-    @test startswith(title, "graph  nodata>quant_linear>...   ")
-    @test [first(split(line)) for line in table] == [r.graph for r in lossy]
-    # When every recipe fails, the first reason is thrown.
-    err = try GeoZL.profile(x; error = "NOPE:1", reps = 1) catch e; e end
-    @test err isa ArgumentError
-    @test startswith(err.msg, "GeoZL.profile failed: error \"NOPE:1\": ")
-    @test any(r -> startswith(r.graph, "med>"), GeoZL.profile(x; prior = nothing, reps = 1))
-    # "id" is the no-predictor path, reported as Python reports it.
-    q = GeoZL.profile(x; prior = "id", reps = 1)
-    @test q.prior == "none"
-    @test occursin("no predictor", sprint(show, MIME"text/plain"(), q))
-    @test_throws ArgumentError GeoZL.profile(x; prior = "bogus")
-    @test_throws ArgumentError GeoZL.profile(x; prior = "")
-    @test_throws ArgumentError GeoZL.profile(x; reps = 0)
+    @test all(r -> r.chain.codecs[1:2] == (Nodata(0), QuantLinear(2)), lossy)
+    lines = split(sprint(show, MIME"text/plain"(), lossy), '\n')
+    @test startswith(lines[7], "chain  Nodata(0), QuantLinear(2), ... ")
+    @test any(startswith("Planar(), Zigzag(), Zstd() "), lines)
+    @test GeoZL.profile(x; error = "1%", reps = 1)[1].chain.codecs[1] == QuantLog("1%")
+    noise = QuantSqrt(1; a = 4, b = 1)
+    @test GeoZL.profile(x; error = noise, reps = 1)[1].chain.codecs[1] == noise
+    @test_throws ArgumentError GeoZL.profile(x; error = Planar())
+    # When every chain fails, the first reason is thrown.
+    @test startswith(message(() -> GeoZL.profile(fill(Inf, 8, 8); error = 1, reps = 1)),
+                     "GeoZL.profile failed: ")
 end
 
 @testset "coefficients" begin
     x = cases[UInt16](smooth(32, 32, 0.0, 1.0))
-    g = GeoZL.graph(x, "planar_zigzag_pfor")
+    chain = GeoZL.chain(Planar(), Zigzag(), Pfor())
     vectors = [[1, 2, 3], [-5, 7], [typemax(Int32)]]
-    frame = GeoZL.compress(x, g; coeffs = vectors)
+    frame = GeoZL.compress(x, chain; coeffs = vectors)
     @test GeoZL.coeffs(frame) == vectors
     @test GeoZL.coeffs(frame) isa Vector{Vector{Int32}}
     @test GeoZL.decompress(UInt16, frame, size(x)...) == x
-    @test GeoZL.coeffs(GeoZL.compress(x, g)) === nothing
-    @test GeoZL.compress(x, g; coeffs = ([1, 2, 3], [-5, 7], [typemax(Int32)])) == frame
-    @test GeoZL.compress(x; graph = g, coeffs = vectors) == frame
-    @test GeoZL.compress(x; graph = g) == GeoZL.compress(x, g)
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = ())
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = Int[])
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = [Int[]])
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = [[1.5]])
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = [[2^31]])
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = fill([1], 256))
-    @test_throws ArgumentError GeoZL.compress(x, g; coeffs = [collect(1:3000)])
+    @test GeoZL.coeffs(GeoZL.compress(x, chain)) === nothing
+    @test GeoZL.compress(x, chain; coeffs = ([1, 2, 3], [-5, 7], [typemax(Int32)])) == frame
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = ())
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = Int[])
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = [Int[]])
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = [[1.5]])
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = [[2^31]])
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = fill([1], 256))
+    @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = [collect(1:3000)])
 end
 
 const PYTHON = get(ENV, "GEOZL_PYTHON", "")
@@ -476,6 +429,7 @@ const PYTHON = get(ENV, "GEOZL_PYTHON", "")
 function python(script)
     prelude = """
     import numpy as np, geozl
+    from geozl import *
     def outcome(f):
         try:
             f()
@@ -494,8 +448,7 @@ function python_outcomes(script)
     map(split(python(script), '\x1e')[1:end-1]) do record
         head, message = split(record, '\n'; limit = 2)
         kind, code = split(head)
-        message = replace(message, r"^geozl\." => "GeoZL.",
-                          r"\(method='([^']*)'\)" => s"(method = \"\1\")")
+        message = replace(message, r"^geozl\." => "GeoZL.")
         (kind, kind == "library" && code != "None" ? parse(Int, code) : nothing, message)
     end
 end
@@ -513,33 +466,14 @@ end
 
 numpy_name(T) = get(Dict(Bool => "bool", ComplexF32 => "complex64"), T, lowercase(string(T)))
 
-# A Python literal for an argument. Float32 and Float16 values keep their bits.
-pyarg(v) = v === nothing ? "None" : v isa AbstractString ? repr(v) :
-           v isa Float64 && isnan(v) ? "float('nan')" :
-           v isa Float32 ? "np.uint32($(reinterpret(UInt32, v))).view(np.float32)" :
-           v isa Float16 ? "np.uint16($(reinterpret(UInt16, v))).view(np.float16)" : repr(v)
-
 pyfile(bytes) = (path = tempname(); write(path, bytes); repr(path))
 
 # The samples of x as Python holds them, missing values marked as GeoZL does.
-python_array(x, nodata = nothing) = (a = GeoZL._samples(x, nodata);
+python_array(x, codecs = ()) = (a = GeoZL._samples(x, codecs);
     "np.fromfile($(pyfile(a)), '$(numpy_name(eltype(a)))').reshape($(Tuple(reverse(size(a)))))")
 
-# Python's frame for the same samples and settings, and its graph's fields.
-function python_graph(x, method; width = nothing, planes = nothing, error = nothing, nodata = nothing)
-    frame = tempname()
-    printed = python("""
-    a = $(python_array(x, nodata))
-    g = geozl.graph(a, $(repr(method)), width=$(pyarg(width)), planes=$(pyarg(planes)),
-                    error=$(pyarg(error)), nodata=$(pyarg(nodata)))
-    open($(repr(frame)), 'wb').write(geozl.compress(a, graph=g))
-    print(g.method, g.width, g.planes, g.dtype, g.itemsize, g.error, sep='\\n')
-    """)
-    return read(frame), split(chomp(printed), '\n')
-end
-
-fields(g) = [g.method, string(g.width), string(g.planes), g.dtype, string(g.itemsize),
-             something(g.error, "None")]
+# The chain as Python writes it, where an axis counts back from the last one.
+python_chain(chain) = replace(repr(chain), "GeoZL." => "", "axis = " => "axis=-", ";" => ",")
 
 if isempty(PYTHON)
     @info "GEOZL_PYTHON not set; skipping the comparison with Python"
@@ -549,90 +483,63 @@ else
         holes[[2, 300, 400]] .= (NaN, reinterpret(Float64, 0x7FF00000000007A2), NaN)
         withmissing = Union{Missing,Int16}[round(Int16, v) for v in smooth(30, 30, -100.0, 100.0)]
         withmissing[[4, 9]] .= missing
-        compare = [
-            (cases[UInt16](smooth(64, 48, 0.0, 0.06)), "planar_zigzag_pfor", nothing, nothing),
-            (reshape(cases[UInt16](smooth(32, 72, 0.0, 0.01)), 32, 24, 3), "planar_zigzag_lanes", nothing, nothing),
-            (cases[UInt8](smooth(40, 40, 0.0, 1.0)), "med>zigzag>entropy", nothing, nothing),
-            (Float32.(smooth(48, 40, 0.0, 500.0)), "planar>zigzag>transpose>entropy", 0.5, nothing),
-            (smooth(48, 40, 1.0, 500.0), "planar>zigzag>transpose>entropy", "1%", nothing),
-            (withmissing, "planar_zigzag_pfor", nothing, -9999),
-            (Float16.(smooth(16, 16, -3.0, 3.0)), "id>zstd", nothing, nothing),
-            (holes, "planar>zigzag>transpose>entropy", nothing, nothing),
-            (ComplexF32[complex(i, -j) for i in 1:16, j in 1:8], "planar>zigzag>transpose>entropy", nothing, nothing),
+        cube = reshape(cases[UInt16](smooth(32, 72, 0.0, 0.01)), 32, 24, 3)
+        float = Float32.(smooth(48, 40, 1.0, 500.0))
+        for (x, chain) in [
+            (cases[UInt16](smooth(64, 48, 0.0, 0.06)), GeoZL.chain(Planar(), Zigzag(), Pfor())),
+            (cube, GeoZL.chain(Planar(), Zigzag(), Lanes())),
+            (cube, GeoZL.chain(Planar(axis = 3), Zigzag(), Pfor())),
+            (cube, GeoZL.chain(Delta(), Zigzag(), Entropy())),
+            (cube, GeoZL.chain(Delta(axis = 3), Med(), Zigzag(), Zstd())),
+            (vec(cube), GeoZL.chain(Delta(), Zigzag(), FieldLz())),
+            (cases[UInt8](smooth(40, 40, 0.0, 1.0)), GeoZL.chain(Tokenize(), Categorical())),
+            (float, GeoZL.chain(QuantLinear(0.1), Average(), Zigzag(), Transpose(), Entropy())),
+            (Float64.(float), GeoZL.chain(QuantLog("1%"), WpStatic(), Zigzag(), Transpose(), Zstd())),
+            (float, GeoZL.chain(QuantSqrt(1; a = 4, b = 1), Planar(), Zigzag(), Sparse())),
+            (withmissing, GeoZL.chain(Nodata(-9999), Planar(), Zigzag(), Pfor())),
+            (holes, GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())),
+            (holes, GeoZL.chain(Nodata(), QuantLinear(0.01), Planar(), Zigzag(), Zstd())),
+            (Float16.(smooth(16, 16, -3.0, 3.0)), GeoZL.chain(Zstd())),
+            ([isodd(i + j) for i in 1:16, j in 1:8], GeoZL.chain(Zstd())),
+            (ComplexF32[complex(i, -j) for i in 1:16, j in 1:8],
+             GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())),
+            (Array{UInt16}(undef, 0, 8), GeoZL.chain(Zstd())),
         ]
-        for (x, method, error, nodata) in compare
-            g = GeoZL.graph(x, method; error, nodata)
-            @test GeoZL.compress(x, g) == first(python_graph(x, method; error, nodata))
+            path = tempname()
+            python("""
+            a = $(python_array(x, chain.codecs))
+            open($(repr(path)), 'wb').write(geozl.compress(a, $(python_chain(chain))))
+            """)
+            @test GeoZL.compress(x, chain) == read(path)
         end
-    end
-
-    @testset "graphs match Python" begin
-        flat = cases[UInt16](smooth(48, 32, 0.0, 0.06))
-        cube = reshape(cases[UInt16](smooth(16, 36, 0.0, 1.0)), 16, 12, 3)
-        float = Float32.(smooth(48, 40, 0.0, 500.0))
-        compare = [
-            (vec(flat), "planar_zigzag_pfor", (width = 48,)),
-            (vec(flat), "planar_zigzag_pfor", (width = 48, planes = 2)),
-            (flat, "planar_zigzag_pfor", (planes = 4,)),
-            (cube, "planar_zigzag_lanes", (;)),
-            (cube, "planar_zigzag_lanes", (width = 16 * 12, planes = 1)),
-            (cube, "planar_zigzag_pfor", (width = 16, planes = 6)),
-            (float, "planar>zigzag>transpose>entropy", (error = 0.5,)),
-            (float, "planar>zigzag>transpose>entropy", (error = 2.0,)),
-            (float, "planar>zigzag>transpose>entropy", (error = 2,)),
-            (Float64.(float) .+ 1, "planar>zigzag>transpose>entropy", (error = "1%",)),
-            ([isodd(i + j) for i in 1:16, j in 1:8], "id>zstd", (;)),
-            (Array{UInt16}(undef, 0, 8), "id>zstd", (;)),
-            (Array{Float32}(undef, 0, 8), "planar>zigzag>transpose>entropy", (;)),
-        ]
-        for (x, method, kw) in compare
-            g = GeoZL.graph(x, method; kw...)
-            frame, python_fields = python_graph(x, method; kw...)
-            @test fields(g) == python_fields
-            @test GeoZL.compress(x, g) == frame
-        end
-    end
-
-    @testset "error text matches Python" begin
-        errors = Any[2, 2.0, 0.5, 1e-5, 1e20, 0.1, 1e15, 1e16, 9999999999999998.0, 123456.789,
-                     2.5e-7, 5e-324, floatmax(Float64), 0.1f0, 1f6, 1f-4, 999999.94f0,
-                     Float16(0.1), Float16(1000), "1%", "+5%", "LINEAR:MAX_ERROR=0",
-                     "SQRT:MAX_ERROR=2N", 0, 0.0]
-        out = python("from geozl._2d import _normalize_error\n" *
-                     join(["print(_normalize_error($(pyarg(e))))" for e in errors], "\n"))
-        @test split(chomp(out), '\n') == [something(GeoZL._normalize_error(e), "None") for e in errors]
     end
 
     @testset "errors match Python" begin
         tile = cases[UInt16](smooth(32, 32, 0.0, 1.0))
-        float = Float32.(smooth(64, 48, 200.0, 3000.0))
-        lossy = GeoZL.graph(float, "planar>zigzag>transpose>entropy"; error = 0.5)
-        frame = GeoZL.compress(tile, GeoZL.graph(tile, "planar_zigzag_pfor"))
+        frame = GeoZL.compress(tile, GeoZL.chain(Planar(), Zigzag(), Pfor()))
         flipped = copy(frame)
         flipped[end-4] ⊻= 0x01
         julia = [
-            outcome(() -> GeoZL.graph(tile, "planar>nothing")),
-            outcome(() -> GeoZL.compress(float .* 1f6, lossy)),
+            outcome(() -> GeoZL.chain(Planar(), Zigzag())),
+            outcome(() -> GeoZL.compress(Float32.(tile), GeoZL.chain(Entropy()))),
             outcome(() -> GeoZL.decompress(frame; max_output_size = 100)),
             outcome(() -> GeoZL.decompress(flipped)),
             outcome(() -> GeoZL.decompress(frame[1:end÷2])),
             outcome(() -> GeoZL.decompress(collect(UInt8, 0:63))),
-            outcome(() -> GeoZL.profile(tile; error = "NOPE:1", reps = 1)),
+            outcome(() -> GeoZL.profile(fill(Inf, 8, 8); error = 1, reps = 1)),
         ]
         py = python_outcomes("""
         t = $(python_array(tile))
-        x = $(python_array(float))
-        g = geozl.graph(x, 'planar>zigzag>transpose>entropy', error=0.5)
         f = open($(pyfile(frame)), 'rb').read()
         flipped = open($(pyfile(flipped)), 'rb').read()
         junk = bytes(range(64))
-        outcome(lambda: geozl.graph(t, 'planar>nothing'))
-        outcome(lambda: geozl.compress(x * np.float32(1e6), graph=g))
+        outcome(lambda: geozl.chain(Planar(), Zigzag()))
+        outcome(lambda: geozl.compress(np.float32(t), geozl.chain(Entropy())))
         outcome(lambda: geozl.decompress(f, max_output_size=100))
         outcome(lambda: geozl.decompress(flipped))
         outcome(lambda: geozl.decompress(f[:len(f) // 2]))
         outcome(lambda: geozl.decompress(junk))
-        outcome(lambda: geozl.profile(t, error='NOPE:1', reps=1))
+        outcome(lambda: geozl.profile(np.full((8, 8), np.inf), error=1, reps=1))
         """)
         @test length(py) == length(julia)
         for (j, p) in zip(julia, py)
@@ -643,29 +550,23 @@ else
     @testset "profiles match Python" begin
         tile = cases[UInt16](smooth(48, 32, 0.0, 0.06))
         float = Float32.(smooth(48, 40, 0.0, 500.0))
-        for (x, kw) in ((tile, (prior = "planar",)), (tile, (prior = nothing,)),
-                        (float, (prior = "planar", error = 0.5)))
-            p = GeoZL.profile(x; reps = 1, kw...)
+        for (x, options, python_options) in ((tile, (;), ""), (tile, (full = true,), "full=True"),
+                                             (float, (error = 0.5,), "error=0.5"))
+            p = GeoZL.profile(x; reps = 1, options...)
             out = python("""
-            p = geozl.profile($(python_array(x)), prior=$(pyarg(kw.prior)),
-                              error=$(pyarg(get(kw, :error, nothing))), reps=1)
-            print(p.dtype, p.raw_bytes, p.width, p.planes, p.prior, p.reps, p.error)
-            for r in p:
-                print(r['graph'], r['bytes'])
+            for r in geozl.profile($(python_array(x)), reps=1, $python_options):
+                print(r['bytes'], int(r['gpu']), r['chain'])
             """)
-            settings, rows... = split(chomp(out), '\n')
-            @test split(settings) == string.([p.dtype, p.raw_bytes, p.width, p.planes,
-                                               something(p.prior, "None"), p.reps,
-                                               something(p.error, "None")])
-            @test [(r.graph, string(r.bytes)) for r in p] == [Tuple(split(r)) for r in rows]
+            @test ["$(r.bytes) $(Int(r.gpu)) $(python_chain(r.chain))" for r in p] ==
+                  split(chomp(out), '\n')
         end
     end
 
     @testset "typed reads match Python" begin
         for x in (Int64[typemin(Int64), typemax(Int64), 0, -1, 2^53 + 1, -(2^53 + 1), 2^62],
                   UInt64[0, typemax(UInt64), UInt64(2)^63, UInt64(2)^53 + 1, typemax(UInt64) - 1])
-            for method in ("id>zstd", "planar>zigzag>transpose>entropy")
-                frame = GeoZL.compress(x, GeoZL.graph(x, method; width = length(x)))
+            for chain in (GeoZL.chain(Zstd()), GeoZL.chain(Delta(), Zigzag(), Transpose(), Entropy()))
+                frame = GeoZL.compress(x, chain)
                 out = python("""
                 f = open($(pyfile(frame)), 'rb').read()
                 print(*geozl.decompress(f).view('$(numpy_name(eltype(x)))').tolist())
@@ -673,8 +574,7 @@ else
                 @test GeoZL.decompress(eltype(x), frame) == parse.(eltype(x), split(out)) == x
             end
         end
-        bytes = collect(UInt8, 0:255)
-        frame = GeoZL.compress(bytes, GeoZL.graph(bytes, "id>zstd"; width = 256))
+        frame = GeoZL.compress(collect(UInt8, 0:255), GeoZL.chain(Zstd()))
         out = python("""
         f = open($(pyfile(frame)), 'rb').read()
         print(*geozl.decompress(f).view(np.bool_).tolist())
