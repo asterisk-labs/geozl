@@ -7,7 +7,7 @@ import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import _2d  # noqa: E402  after importorskip, on purpose
+from geozl import Lanes, Planar, Zigzag, _2d  # noqa: E402  after importorskip, on purpose
 
 try:
     _2d._load_lib_full()
@@ -15,7 +15,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-METHOD = "planar_zigzag_lanes"
+CHAIN = geozl.chain(Planar(), Zigzag(), Lanes())
 
 
 def _tile(shape=(48, 37), dtype=np.uint16, seed=0):
@@ -26,7 +26,7 @@ def _tile(shape=(48, 37), dtype=np.uint16, seed=0):
 
 
 def _roundtrip(arr):
-    frame = geozl.compress(arr, graph=geozl.graph(arr, METHOD))
+    frame = geozl.compress(arr, CHAIN)
     out = geozl.decompress(frame).view(arr.dtype).reshape(arr.shape)
     return frame, out
 
@@ -88,6 +88,6 @@ def test_a_flipped_payload_is_refused_or_decodes_to_the_same_size():
         assert out.nbytes == arr.nbytes
 
 
-def test_profile_offers_it_beyond_one_byte():
-    rows = geozl.profile(_tile((32, 32), np.int16), prior="planar", reps=1)
-    assert any(r["graph"] == METHOD for r in rows)
+def test_profile_tries_it():
+    rows = geozl.profile(_tile((32, 32), np.int16), reps=1)
+    assert any(r["chain"] == CHAIN for r in rows)

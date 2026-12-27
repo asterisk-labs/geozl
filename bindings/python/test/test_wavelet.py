@@ -1,11 +1,18 @@
-"""The wavelet codec from Python, as a node with groups and as the ec recipes."""
+"""The wavelet codec from Python, as a node with groups and as the Ec codecs."""
 import numpy as np
 import pytest
 
 zl = pytest.importorskip("openzl.ext")
 geozl = pytest.importorskip("geozl")
 
-from geozl import _2d  # noqa: E402  after importorskip, on purpose
+from geozl import (  # noqa: E402  after importorskip, on purpose
+    EcL1C,
+    EcL2A,
+    EcLandsatL1,
+    EcLandsatL2,
+    Nodata,
+    _2d,
+)
 from geozl.lossy import Group, Wavelet, WaveletDecoder  # noqa: E402
 
 try:
@@ -15,14 +22,13 @@ except OSError:  # pragma: no cover - depends on how the build was configured
                 allow_module_level=True)
 
 _DISABLE = 2  # ZL_TernaryParam_disable
-_ERROR = "WAVELET:RMSE=20"
 
-# Planes of each recipe that repeat their pixels, and how many times.
-_RECIPES = {
-    "ec-l1c": (13, {2: (4, 5, 6, 8, 11, 12), 6: (0, 9, 10)}),
-    "ec-l2a": (12, {2: (4, 5, 6, 8, 10, 11), 6: (0, 9)}),
-    "ec-landsat-l1": (11, {2: (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)}),
-    "ec-landsat-l2": (8, {}),
+# Planes of each product that repeat their pixels, and how many times.
+_PRODUCTS = {
+    EcL1C: (13, {2: (4, 5, 6, 8, 11, 12), 6: (0, 9, 10)}),
+    EcL2A: (12, {2: (4, 5, 6, 8, 10, 11), 6: (0, 9)}),
+    EcLandsatL1: (11, {2: (0, 1, 2, 3, 4, 5, 6, 8, 9, 10)}),
+    EcLandsatL2: (8, {}),
 }
 
 
@@ -44,7 +50,7 @@ def _scene(planes, repeats, size=72):
 
 
 def _l2a():
-    return _scene(*_RECIPES["ec-l2a"])
+    return _scene(*_PRODUCTS[EcL2A])
 
 
 def _l2a_groups(rmse=20):
@@ -66,6 +72,10 @@ def _write(raster, groups):
     return bytes(cc.compress([zl.Input(zl.Type.Numeric, flat)]))
 
 
+def _frame(raster, *codecs):
+    return geozl.compress(raster, geozl.chain(*codecs))
+
+
 def _read(frame, *decoders):
     d = zl.DCtx()
     for decoder in decoders:
@@ -79,10 +89,10 @@ def _rmse(a, b):
     return np.sqrt(np.mean((a[valid].astype(float) - b[valid]) ** 2))
 
 
-@pytest.mark.parametrize("method", _RECIPES)
-def test_a_recipe_holds_its_error_and_keeps_the_zeros(method):
-    raster = _scene(*_RECIPES[method])
-    frame = geozl.compress(raster, geozl.graph(raster, method, error=_ERROR))
+@pytest.mark.parametrize("codec", _PRODUCTS)
+def test_an_ec_codec_holds_its_error_and_keeps_the_zeros(codec):
+    raster = _scene(*_PRODUCTS[codec])
+    frame = _frame(raster, codec(rmse=20))
     assert len(frame) < raster.nbytes / 8
     back = geozl.decompress(frame).view(np.uint16).reshape(raster.shape)
     assert np.array_equal(raster == 0, back == 0)
@@ -90,11 +100,10 @@ def test_a_recipe_holds_its_error_and_keeps_the_zeros(method):
     assert np.array_equal(_read(frame).reshape(raster.shape), back)
 
 
-def test_a_recipe_writes_the_frame_of_its_groups():
+def test_an_ec_codec_writes_the_frame_of_its_groups():
     raster = _l2a()
-    graph = geozl.graph(raster, "ec-l2a", error=_ERROR)
     frame = _write(raster, _l2a_groups())
-    assert geozl.compress(raster, graph) == frame
+    assert _frame(raster, EcL2A(rmse=20)) == frame
     assert np.array_equal(geozl.decompress(frame).view(np.uint16), _read(frame))
 
 
@@ -123,8 +132,7 @@ def test_the_decoder_reads_some_groups_and_leaves_the_rest_as_0():
 def test_a_sentinel_other_than_0_comes_back():
     raster = _l2a()
     raster[:, 50:60, 3:20] = 65535
-    graph = geozl.graph(raster, "ec-l2a", error=_ERROR, nodata=65535)
-    back = geozl.decompress(geozl.compress(raster, graph))
+    back = geozl.decompress(_frame(raster, Nodata(65535), EcL2A(rmse=20)))
     back = back.view(np.uint16).reshape(raster.shape)
     for hole in 0, 65535:
         assert np.array_equal(raster == hole, back == hole)
@@ -134,10 +142,8 @@ def test_a_sentinel_other_than_0_comes_back():
 
 def test_a_sentinel_of_0_needs_no_mask_of_its_own():
     raster = _l2a()
-    plain, declared = (
-        geozl.compress(raster, geozl.graph(raster, "ec-l2a", error=_ERROR, **kw))
-        for kw in ({}, {"nodata": 0}))
-    assert plain == declared
+    assert (_frame(raster, Nodata(0), EcL2A(rmse=20))
+            == _frame(raster, EcL2A(rmse=20)))
 
 
 def test_an_empty_stream_round_trips():
@@ -147,28 +153,14 @@ def test_an_empty_stream_round_trips():
     assert geozl.decompress(frame).size == 0
 
 
-@pytest.mark.parametrize("change,reason", [
-    (lambda x: (x, "ec-l2a", None), "needs the error \"WAVELET:RMSE=V\""),
-    (lambda x: (x, "ec-l2a", 20), "needs the error \"WAVELET:RMSE=V\""),
-    (lambda x: (x, "planar_zigzag_pfor", _ERROR), "only the ec methods do"),
-    (lambda x: (x[:11], "ec-l2a", _ERROR), "takes 12 planes.*has 11"),
-    (lambda x: (x.astype(np.int16), "ec-l2a", _ERROR), "takes uint16"),
-    (lambda x: (x.astype(np.float32), "ec-l2a", _ERROR), "takes uint16"),
-    (lambda x: (x, "ec-l2a", "WAVELET:RMSE=0"), "must be positive"),
-    (lambda x: (x, "ec-l2a", "WAVELET:RMSE=65536"), "at most 65535"),
-    (lambda x: (x, "ec-l2a", "WAVELET:RMSE=nan"), "takes one number"),
-    (lambda x: (x, "ec-l2a", "WAVELET:RMSE=2,"), "the one key"),
-    (lambda x: (x, "ec-l2a", "WAVELET:MAX_ERROR=2"), "the one key"),
-])
-def test_a_recipe_refuses(change, reason):
-    raster, method, error = change(_l2a())
+@pytest.mark.parametrize("tile,reason", [
+    (np.ones((11, 64, 64), np.uint16), "EcL2A.*12 bands.*11"),
+    (np.ones((12, 64, 64), np.int16), "EcL2A.*uint16"),
+    (np.ones((12, 64, 64), np.float32), "EcL2A.*uint16"),
+], ids=["bands", "int16", "float32"])
+def test_an_ec_codec_refuses_a_tile_of_another_product(tile, reason):
     with pytest.raises(ValueError, match=reason):
-        geozl.graph(raster, method, error=error)
-
-
-def test_profile_has_no_recipe_for_a_wavelet_error():
-    with pytest.raises(ValueError, match="only the ec methods do"):
-        geozl.profile(_l2a(), error=_ERROR, reps=1)
+        _frame(tile, EcL2A(rmse=20))
 
 
 @pytest.mark.parametrize("groups,reason", [

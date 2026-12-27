@@ -20,7 +20,7 @@ SKILL = ROOT / ".claude" / "skills" / "geozl"
 CODEX_SKILL = ROOT / ".agents" / "skills" / "geozl"
 PUBLIC_HEADERS = [
     ROOT / "core" / "include" / "geozl" / name
-    for name in ("geozl.h", "coeffs.h", "gpu.h", "version.h")
+    for name in ("geozl.h", "chain.h", "coeffs.h", "gpu.h", "version.h")
 ]
 
 
@@ -48,6 +48,11 @@ def _sig_lines(body: str, kind: str) -> list[str]:
     return [html.unescape(block) for block in blocks]
 
 
+def _codec_rows(html_text: str) -> list[str]:
+    """The codecs of a chain, which a page shows in a table, one in a row."""
+    return re.findall(r"<tr><th>(\w+\(.*?\))</th>", html_text)
+
+
 def _plain_signature(obj: object, *, drop_self: bool) -> str:
     sig = inspect.signature(obj)
     params = list(sig.parameters.values())
@@ -58,7 +63,9 @@ def _plain_signature(obj: object, *, drop_self: bool) -> str:
                            return_annotation=inspect.Signature.empty))
     # a constructor's "-> None" says nothing about the class
     if not inspect.isclass(obj) and sig.return_annotation is not inspect.Signature.empty:
-        returns = inspect.formatannotation(sig.return_annotation)
+        returns = sig.return_annotation
+        if not isinstance(returns, str):
+            returns = inspect.formatannotation(returns)
         text += " -> " + re.sub(r"\b(?:\w+\.)+(\w+)", r"\1", returns)
     return text
 
@@ -75,12 +82,14 @@ def _resolve(dotted: str) -> tuple[object, bool]:
 def test_api_page_python_signatures_match_the_code():
     pytest.importorskip("openzl")
     shown = []
-    for block in _sig_lines(PYTHON_API.read_text(encoding="utf-8"), "sig"):
+    body = PYTHON_API.read_text(encoding="utf-8")
+    for block in _sig_lines(body, "sig"):
         for line in block.splitlines():
             if line[:1].isspace():  # a long signature wraps onto indented lines
                 shown[-1] += " " + line.strip()
             elif line.strip():
                 shown.append(line)
+    shown += [f"geozl.{codec}" for codec in _codec_rows(body)]
     assert shown, "api-python.html shows no Python signatures"
 
     failures = []
@@ -104,9 +113,9 @@ def test_api_page_python_signatures_match_the_code():
     assert expected <= names, f"undocumented: {sorted(expected - names)}"
 
 
-# Exported for isinstance and annotations, but only graph() and profile() make
+# Exported for isinstance and annotations, but only chain() and profile() make
 # them, so the page shows them under a heading and without a call signature.
-RETURNED_TYPES = ("Graph", "ProfileResults")
+RETURNED_TYPES = ("Chain", "ProfileResults")
 
 
 def test_api_page_lists_the_returned_types_without_a_constructor():
@@ -176,8 +185,9 @@ def test_binding_pages_name_every_exported_function(page, exports):
     functions, others = exports()
     assert functions, f"found no exported functions for {page}"
     body = (DOCS / page).read_text(encoding="utf-8")
-    signatures = "\n".join(_sig_lines(body, "sig"))
+    signatures = "\n".join(_sig_lines(body, "sig") + _codec_rows(body))
     code = "\n".join(html.unescape(c) for c in re.findall(r"<code[^>]*>(.*?)</code>", body, re.S))
+    code += signatures
     missing = sorted(name for name in functions if not re.search(rf"\b{name}\(", signatures))
     missing += sorted(name for name in others if not re.search(rf"\b{name}\b", code))
     assert not missing, f"{page} does not show: {missing}"
@@ -190,7 +200,7 @@ def test_notebook_describes_the_current_four_step_workflow():
         for cell in notebook["cells"]
         if cell["cell_type"] == "markdown"
     ).lower()
-    for call in ("profile", "graph", "compress", "decompress"):
+    for call in ("profile", "chain", "compress", "decompress"):
         assert f"`{call}`" in markdown
 
 

@@ -25,8 +25,10 @@ def libgeozl():
                        or ctypes.util.find_library("geozl"))
 
 
-def test_the_api_is_exported(libgeozl):
-    assert hasattr(libgeozl, "geozl_2d_compress_c")
+@pytest.mark.parametrize("symbol", ["geozl_2d_compress_c", "geozl_2d_chain_check_c",
+                                    "geozl_2d_chain_on_gpu_c", "geozl_2d_candidate_c"])
+def test_the_api_is_exported(libgeozl, symbol):
+    assert hasattr(libgeozl, symbol)
 
 
 # An installed OpenZL exports its own symbols, and libgeozl links it as it is.

@@ -8,7 +8,7 @@ import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import _2d, _error  # noqa: E402  after importorskip, on purpose
+from geozl import Pfor, Planar, Zigzag, _2d, _error  # noqa: E402  after importorskip, on purpose
 
 try:
     _2d._load_lib_full()
@@ -22,15 +22,16 @@ _PARAMETER_INVALID = 21
 _GRAPH_INVALID = 30
 _FORMAT_UNSUPPORTED = 60
 
+CHAIN = geozl.chain(Planar(), Zigzag(), Pfor())
+
 
 def _tile(dtype=np.uint16):
     y, x = np.mgrid[0:32, 0:48]
     return (1000 + 3 * x + 2 * y).astype(dtype)
 
 
-def _frame(tile=None):
-    tile = _tile() if tile is None else tile
-    return geozl.compress(tile, geozl.graph(tile, "planar_zigzag_pfor"))
+def _frame():
+    return geozl.compress(_tile(), CHAIN)
 
 
 def _invalid(exc):
@@ -57,38 +58,12 @@ def test_an_invalid_parameter_or_graph_is_also_a_value_error(code, invalid):
     assert _invalid(exc) is invalid
 
 
-def test_an_unknown_method_is_an_invalid_request():
-    with pytest.raises(geozl.GeoZLError) as caught:
-        geozl.graph(_tile(), "planar>nothing")
-    assert caught.value.code == _PARAMETER_INVALID
-    assert _invalid(caught.value)
-    assert str(caught.value).endswith(f"(ZL error code {_PARAMETER_INVALID})")
-
-
-def test_a_method_the_sample_width_refuses_is_an_invalid_graph():
-    with pytest.raises(ValueError, match="1-byte elements") as caught:
-        geozl.graph(_tile(np.uint8), "id>transpose>entropy")
+def test_a_tile_the_chain_cannot_take_is_an_invalid_graph():
+    with pytest.raises(ValueError, match="^geozl.compress failed: Planar ") as caught:
+        geozl.compress(_tile().ravel(), CHAIN)
     assert isinstance(caught.value, geozl.GeoZLError)
     assert caught.value.code == _GRAPH_INVALID
-
-
-def test_a_lossy_tile_outside_the_grid_is_an_invalid_request():
-    tile = _tile(np.float32)
-    g = geozl.graph(tile, "planar>zigzag>transpose>entropy", error=1)
-    with pytest.raises(ValueError, match=r"^geozl.compress failed \(method=") as caught:
-        geozl.compress(-tile, g)
-    assert isinstance(caught.value, geozl.GeoZLError)
-    assert caught.value.code == _PARAMETER_INVALID
-
-
-def test_a_tile_of_partial_rows_is_an_invalid_request():
-    tile = _tile()
-    g = geozl.graph(tile, "planar_zigzag_pfor")
-    with pytest.raises(ValueError, match="1535 samples do not divide into rows of 48") as caught:
-        geozl.compress(tile.ravel()[:-1], g)
-    assert caught.value.code == _PARAMETER_INVALID
-    # no predictor, so no rows to read
-    geozl.compress(tile.ravel()[:-1], geozl.graph(tile, "id>zstd"))
+    assert str(caught.value).endswith(f"(ZL error code {_GRAPH_INVALID})")
 
 
 def test_an_openzl_refusal_is_one_line_without_build_paths():
@@ -99,10 +74,12 @@ def test_an_openzl_refusal_is_one_line_without_build_paths():
     assert "\n" not in message and "Stack Trace" not in message
 
 
-def test_a_profile_where_every_recipe_fails_keeps_the_first_reason():
-    with pytest.raises(geozl.GeoZLError, match="families are LINEAR") as caught:
-        geozl.profile(_tile(), error="NOPE:1", reps=1)
-    assert caught.value.code == _PARAMETER_INVALID
+def test_a_profile_where_every_chain_fails_keeps_the_first_reason():
+    tile = _tile(np.float32)
+    tile[3, 4] = np.inf
+    with pytest.raises(geozl.GeoZLError, match="infinity") as caught:
+        geozl.profile(tile, error=2, reps=1)
+    assert caught.value.code == _GRAPH_INVALID
     assert _invalid(caught.value)
 
 
@@ -172,7 +149,7 @@ def test_an_exceeded_limit_stays_an_argument_error():
 
 def test_a_refusal_survives_pickling_with_its_class_and_code():
     with pytest.raises(geozl.GeoZLError) as caught:
-        geozl.graph(_tile(), "planar>nothing")
+        geozl.compress(_tile().ravel(), CHAIN)
     back = pickle.loads(pickle.dumps(caught.value))
     assert type(back) is type(caught.value)
-    assert back.code == _PARAMETER_INVALID and str(back) == str(caught.value)
+    assert back.code == _GRAPH_INVALID and str(back) == str(caught.value)

@@ -101,11 +101,4 @@ def test_a_refused_header_leaves_no_notice(codec, header):
         warnings.simplefilter("error")
         with pytest.raises(geozl.GeoZLError):
             geozl.decompress(frame)
-        geozl.decompress(geozl.compress(tile, geozl.graph(tile, "planar>zigzag>zstd")))
-
-
-def test_no_recipe_writes_them():
-    tile = _tile(np.uint16)
-    for codec in CODECS:
-        with pytest.raises(ValueError, match=codec):
-            geozl.graph(tile, f"{codec}>zstd")
+        geozl.decompress(geozl.compress(tile, geozl.chain(geozl.Zstd())))

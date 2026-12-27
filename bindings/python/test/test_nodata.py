@@ -1,9 +1,20 @@
+from decimal import Decimal
+
 import numpy as np
 import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import _2d  # noqa: E402  after importorskip, on purpose
+from geozl import (  # noqa: E402  after importorskip, on purpose
+    FieldLz,
+    Nodata,
+    Planar,
+    QuantLinear,
+    QuantLog,
+    QuantSqrt,
+    Zigzag,
+    _2d,
+)
 
 # The 2d entries live in libgeozl, which a FULL=OFF build does not produce.
 try:
@@ -12,10 +23,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-# entropy wants 1 or 2 bytes per element, field_lz takes any of the four, so the
-# float tiles below go through field_lz.
-GRAPH = "planar>zigzag>entropy"
-GRAPH_WIDE = "planar>zigzag>field_lz"
+CHAIN = geozl.chain(Planar(), Zigzag(), FieldLz())
 
 ROWS, COLS = 48, 64
 
@@ -23,6 +31,9 @@ ROWS, COLS = 48, 64
 # canonical NaN is what keeps the round trip lossless, so the tests use one no
 # hardware operation would produce.
 ODD_NAN = np.array(0x7FC0BEEF, dtype=np.uint32).view(np.float32)
+
+# A second one, signaling.
+OTHER_NAN = np.array(0x7FA00042, dtype=np.uint32).view(np.float32)
 
 
 def _smooth(dtype, shape=(ROWS, COLS)):
@@ -37,93 +48,51 @@ def _holes(shape=(ROWS, COLS)):
     return ((y - 16) ** 2 + (x - 20) ** 2 < 120) | (y == shape[0] - 1)
 
 
-def _frame(arr, **kw):
-    return geozl.compress(arr, graph=geozl.graph(arr, **kw))
+def _frame(arr, *codecs):
+    return geozl.compress(arr, geozl.chain(*codecs))
 
 
-def _roundtrip(arr, **kw):
-    frame = _frame(arr, **kw)
+def _roundtrip(arr, *codecs):
+    frame = _frame(arr, *codecs)
     out = geozl.decompress(frame).view(arr.dtype).reshape(arr.shape)
     return frame, out
 
 
-def test_nan_round_trips_with_its_payload():
-    tile = _smooth(np.float32)
-    tile[_holes()] = ODD_NAN
-    _, out = _roundtrip(tile, method=GRAPH_WIDE)
+def test_nan_in_one_band_round_trips_with_its_payload():
+    cube = np.stack([_smooth(np.float32)] * 3)
+    cube[1, _holes()] = ODD_NAN
+    _, out = _roundtrip(cube, Nodata(), *CHAIN)
     # Bitwise, since NaN != NaN and equal_nan would ignore the payload.
-    assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
+    assert np.array_equal(out.view(np.uint32), cube.view(np.uint32))
 
 
-def test_a_second_nan_payload_is_a_hole_too():
+@pytest.mark.parametrize("front", [(), (Nodata(),)], ids=repr)
+def test_every_nan_is_a_hole_under_a_quantizer(front):
     """Matching bits instead of testing for NaN left every payload but the
     first for whatever ran next, and a quantizer has no answer for one."""
     tile = _smooth(np.float32)
-    holes = _holes()
-    tile[holes] = ODD_NAN
-    other = np.array(0x7FA00042, dtype=np.uint32).view(np.float32)
-    tile[3, 3] = other
-    _, out = _roundtrip(tile, method=GRAPH_WIDE, error="LINEAR:MAX_ERROR=2")
-    assert np.isnan(out[3, 3])
-    assert np.isnan(out[holes]).all()
-    assert not np.isnan(out[0, 0])
-
-
-# A second payload, and the default NaN arithmetic produces.
-OTHER_NAN = np.array(0x7FA00042, dtype=np.uint32).view(np.float32)
-
-
-@pytest.mark.parametrize("nan", [
-    float("nan"), np.float64("nan"), np.float32("nan"), np.float16("nan"),
-    np.array(np.nan, dtype=np.float32),
-], ids=["float", "float64", "float32", "float16", "0d"])
-def test_every_spelling_of_nan_selects_nan_mode(nan):
-    assert (_2d._nodata_args(_smooth(np.float32), nan) ==
-            (_2d._NODATA_NAN, 0))
-
-
-def test_a_numpy_nan_declares_every_payload_a_hole():
-    tile = _smooth(np.float32)
     tile[_holes()] = ODD_NAN
     tile[3, 3] = OTHER_NAN
-    _, out = _roundtrip(tile, method=GRAPH_WIDE, error=2,
-                        nodata=np.float32("nan"))
-    assert np.isnan(out[3, 3])
-    assert np.isnan(out[_holes()]).all()
+    _, out = _roundtrip(tile, *front, QuantLinear(2), *CHAIN)
+    holes = np.isnan(tile)
+    assert np.array_equal(np.isnan(out), holes)
+    assert np.abs(out[~holes] - tile[~holes]).max() <= 2
 
 
-def test_a_half_float_takes_its_own_nan():
-    tile = _smooth(np.float16)
-    tile[_holes()] = np.nan
-    _, out = _roundtrip(tile, method="id>zstd", nodata=np.float16("nan"))
-    assert np.array_equal(out.view(np.uint16), tile.view(np.uint16))
-
-
-@pytest.mark.parametrize("method", [GRAPH_WIDE, "id>zstd",
-                                    "planar>zigzag>transpose>entropy",
-                                    "med>zigzag>transpose>entropy"])
-def test_lossless_keeps_every_nan_payload(method):
-    """Masking every NaN wrote them all back with the first payload, so the
-    content checksum refused the frame."""
-    tile = _smooth(np.float32)
-    tile[_holes()] = ODD_NAN
-    tile[3, 3] = OTHER_NAN
-    tile[40, 60] = np.float32(np.nan)
-    _, out = _roundtrip(tile, method=method)
-    assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
-
-
+@pytest.mark.parametrize("front", [(), (Nodata(),)], ids=repr)
 @pytest.mark.parametrize("dtype, uint, first, second", [
     (np.float16, np.uint16, 0x7E01, 0x7C10),
+    (np.float32, np.uint32, 0x7FC0BEEF, 0x7FA00042),
     # R's NA beside the NaN arithmetic produces, as an R raster holds them.
     (np.float64, np.uint64, 0x7FF00000000007A2, 0x7FF8000000000000),
 ])
-def test_lossless_keeps_every_nan_payload_at_every_width(dtype, uint, first,
-                                                         second):
+def test_lossless_keeps_every_nan_payload(front, dtype, uint, first, second):
+    """Masking every NaN wrote them all back with the first payload, so the
+    content checksum refused the frame."""
     tile = _smooth(dtype)
     tile[_holes()] = np.array(first, dtype=uint).view(dtype)
     tile[3, 3] = np.array(second, dtype=uint).view(dtype)
-    _, out = _roundtrip(tile, method="id>zstd")
+    _, out = _roundtrip(tile, *front, *CHAIN)
     assert np.array_equal(out.view(uint), tile.view(uint))
 
 
@@ -133,7 +102,7 @@ def test_a_declared_nan_hole_leaves_zeros_alone():
     pytest.importorskip("openzl.ext")
     tile = _smooth(np.float32)
     tile[:4] = 0.0
-    frame, out = _roundtrip(tile, method=GRAPH_WIDE, nodata=np.nan)
+    frame, out = _roundtrip(tile, Nodata(), *CHAIN)
     assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
     assert (_nodata_streams(frame)[1] != 0).all()
 
@@ -142,37 +111,23 @@ def test_a_clean_tile_round_trips():
     """Declaring a sentinel the tile does not contain is a mask of all valid.
     It costs a stream that codes to nothing, and it still round trips."""
     tile = _smooth(np.uint16)
-    frame, out = _roundtrip(tile, method=GRAPH, nodata=40000)
+    frame, out = _roundtrip(tile, Nodata(40000), *CHAIN)
     assert np.array_equal(out, tile)
-    assert len(frame) < 2 * len(_frame(tile, method=GRAPH))
+    assert len(frame) < 2 * len(_frame(tile, *CHAIN))
 
 
 def test_tile_that_is_all_holes_round_trips():
     """No shape of its own. The fill leaves both streams constant and the
     backends collapse them."""
     tile = np.full((ROWS, COLS), -9999, dtype=np.int32)
-    frame, out = _roundtrip(tile, method=GRAPH_WIDE, nodata=-9999)
+    frame, out = _roundtrip(tile, Nodata(-9999), *CHAIN)
     assert np.array_equal(out, tile)
     assert len(frame) < 400
 
 
 def test_all_nan_tile_round_trips():
     tile = np.full((ROWS, COLS), ODD_NAN, dtype=np.float32)
-    _, out = _roundtrip(tile, method=GRAPH_WIDE)
-    assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
-
-
-def test_sentinel_round_trips():
-    tile = _smooth(np.int32)
-    tile[_holes()] = -9999
-    _, out = _roundtrip(tile, method=GRAPH_WIDE, nodata=-9999)
-    assert np.array_equal(out, tile)
-
-
-def test_float_sentinel_round_trips():
-    tile = _smooth(np.float32)
-    tile[_holes()] = -9999.0
-    _, out = _roundtrip(tile, method=GRAPH_WIDE, nodata=-9999.0)
+    _, out = _roundtrip(tile, Nodata(), *CHAIN)
     assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
 
 
@@ -181,46 +136,29 @@ def test_float_sentinel_round_trips():
 def test_sentinel_every_dtype(dtype):
     tile = _smooth(dtype)
     tile[_holes()] = 7
-    graph = GRAPH if np.dtype(dtype).itemsize <= 2 else GRAPH_WIDE
-    _, out = _roundtrip(tile, method=graph, nodata=7)
+    _, out = _roundtrip(tile, Nodata(7), *CHAIN)
     assert np.array_equal(out, tile)
 
 
 def test_holes_do_not_blow_up_the_frame():
     tile = _smooth(np.float32)
     tile[_holes()] = -9999.0
-    with_codec = len(_frame(tile, method=GRAPH_WIDE, nodata=-9999.0))
-    without = len(_frame(tile, method=GRAPH_WIDE))
+    with_codec = len(_frame(tile, Nodata(-9999), *CHAIN))
+    without = len(_frame(tile, *CHAIN))
     assert with_codec < without * 1.5
 
 
-def test_an_undeclared_tile_without_nan_gets_no_codec():
-    """The node is only in the graph when a mode is set, and nothing sets one
-    for a float raster that holds no NaN."""
+def test_infinity_is_a_value_unless_it_is_the_sentinel():
     tile = _smooth(np.float32)
-    assert _2d._nodata_args(tile, None) == (_2d._NODATA_NONE, 0)
-
-
-def test_nan_detected_only_on_float():
-    ints = _smooth(np.int32)
-    assert _2d._nodata_args(ints, None) == (_2d._NODATA_NONE, 0.0)
-    floats = _smooth(np.float32)
-    floats[0, 0] = np.nan
-    assert _2d._nodata_args(floats, None) == (_2d._NODATA_NAN, 0.0)
-
-
-def test_infinity_is_a_value_not_a_hole():
-    tile = _smooth(np.float32)
-    tile[_holes()] = np.inf
-    _, out = _roundtrip(tile, method=GRAPH_WIDE)
-    assert np.array_equal(out.view(np.uint32), tile.view(np.uint32))
-
-
-def test_sentinel_needs_a_known_dtype():
-    tile = _smooth(np.float32).astype(np.dtype("f4"))
-    # A dtype geozl has no code for cannot carry a sentinel.
-    with pytest.raises(ValueError):
-        geozl.graph(tile.view(np.dtype("V4")), method=GRAPH_WIDE, nodata=1)
+    holes = _holes()
+    tile[holes] = np.inf
+    _, out = _roundtrip(tile, *CHAIN)
+    assert np.array_equal(out, tile)
+    with pytest.raises(ValueError, match="Nodata"):
+        _frame(tile, QuantLinear(2), *CHAIN)
+    _, out = _roundtrip(tile, Nodata(np.inf), QuantLinear(2), *CHAIN)
+    assert (out[holes] == np.inf).all()
+    assert np.abs(out[~holes] - tile[~holes]).max() <= 2
 
 
 def _low_level_roundtrip(node, arr):
@@ -287,7 +225,7 @@ def test_low_level_default_marks_every_nan_before_a_quantizer():
     tile[3, 3] = OTHER_NAN
     c = zl.Compressor()
     backend = zl.graphs.Compress()(c)
-    q = geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=2", np.float32)(c, backend)
+    q = geozl.lossy.QuantLinear(2, np.float32)(c, backend)
     c.select_starting_graph(geozl.lossless.Nodata(COLS)(c, q, backend))
     cc = zl.CCtx()
     cc.ref_compressor(c)
@@ -366,14 +304,6 @@ def test_a_sentinel_needs_a_type_that_can_carry_one():
         geozl.lossless.Nodata(COLS, value=1, dtype=np.complex64)
 
 
-@pytest.mark.parametrize("value", [
-    np.int64(300), np.int64(-1), np.float64(300.0), np.array(300),
-], ids=["int64 over", "int64 under", "float64", "0d"])
-def test_a_numpy_sentinel_outside_the_dtype_is_refused(value):
-    with pytest.raises(ValueError, match="does not fit"):
-        geozl.graph(_smooth(np.uint8), method=GRAPH, nodata=value)
-
-
 def test_a_numpy_sentinel_that_fits_keeps_its_value():
     from geozl._dtype import nodata_bits
     assert nodata_bits(np.int64(-9999), np.int32) == 0xFFFFD8F1
@@ -389,7 +319,14 @@ def test_a_sentinel_of_the_raster_dtype_keeps_its_bits():
     assert nodata_bits(OTHER_NAN[()], np.float32) == 0x7FA00042
 
 
-# Sentinel guards around lossy stages.
+@pytest.mark.parametrize("sign", ["", "-"])
+def test_a_signaling_decimal_nan_has_the_bits_of_a_quiet_one(sign):
+    from geozl._dtype import nodata_bits
+    assert (nodata_bits(Decimal(f"{sign}sNaN"), np.float32) ==
+            nodata_bits(Decimal(f"{sign}NaN"), np.float32))
+
+
+# Sentinel guards around a quantizer.
 
 def _bits(a):
     return a.view(f"u{a.itemsize}")
@@ -399,27 +336,13 @@ def _sentinel_bits(value, dtype):
     return np.array(value, dtype=dtype).view(f"u{np.dtype(dtype).itemsize}")
 
 
-def _lossy(arr, sentinel, error, method="planar>zigzag>transpose>entropy"):
-    valid = arr[_bits(arr) != _sentinel_bits(sentinel, arr.dtype)]
-    g = geozl.graph(valid, method, width=arr.shape[1], planes=1, error=error,
-                    nodata=sentinel)
-    frame = geozl.compress(arr, graph=g)
-    return frame, geozl.decompress(frame).view(arr.dtype).reshape(arr.shape)
-
-
-def _bound(error, x):
+def _bound(quantizer, x):
     x = x.astype(np.float64)
-    if isinstance(error, (int, float)):
-        return np.full_like(x, float(error))
-    if error.startswith("LINEAR"):
-        return np.full_like(x, float(error.split("=")[1].split(",")[0]))
-    if error.startswith("LOG") or error.endswith("%"):
-        pct = float(error.split("=")[-1].rstrip("%")) if "=" in error \
-            else float(error.rstrip("%"))
-        return pct / 100.0 * np.abs(x)
-    fields = dict(kv.split("=") for kv in error.split(":")[1].split(","))
-    k = float(fields["MAX_ERROR"].rstrip("N"))
-    return k * np.sqrt(float(fields["A"]) + float(fields["B"]) * x)
+    if isinstance(quantizer, QuantLinear):
+        return np.full_like(x, quantizer.max_error)
+    if isinstance(quantizer, QuantLog):
+        return float(quantizer.max_error[:-1]) / 100.0 * np.abs(x)
+    return quantizer.max_error * np.sqrt(quantizer.a + quantizer.b * x)
 
 
 def _rng():
@@ -468,28 +391,36 @@ def _both_sides_f64():
     return a
 
 
+def _far_below_f32():
+    a = _smooth(np.float32)
+    a[_holes()] = np.finfo(np.float32).min
+    return a
+
+
 _COLLISIONS = [
-    ("u16 zero, LINEAR", _dark_u16, 0, 2),
-    ("u16 zero, LINEAR wide", _dark_u16, 0, 5),
-    ("u16 zero, LOG", _dark_u16, 0, "LOG:MAX_ERROR=20%"),
-    ("u16 zero, SQRT", _dark_u16, 0, "SQRT:MAX_ERROR=1N,A=1,B=1"),
-    ("u16 top, LINEAR", _near_top_u16, 65535, 8),
-    ("u16 top, LINEAR wide", _near_top_u16, 65535, 64),
-    ("i16 bottom, LINEAR", _near_bottom_i16, -32768, 8),
-    ("i16 inside the data", _both_sides_i16, 0, 5),
-    ("f32 zero", _around_zero_f32, 0.0, 0.5),
-    ("f64 inside the data", _both_sides_f64, -9999.0, 1.0),
-    ("u16 inside, LOG", _around_hundred_u16, 100, "LOG:MAX_ERROR=5%"),
-    ("u16 inside, SQRT", _around_hundred_u16, 100, "SQRT:MAX_ERROR=1N,A=1,B=1"),
+    ("u16 zero, linear", _dark_u16, 0, QuantLinear(2)),
+    ("u16 zero, linear wide", _dark_u16, 0, QuantLinear(5)),
+    ("u16 zero, log", _dark_u16, 0, QuantLog("20%")),
+    ("u16 zero, sqrt", _dark_u16, 0, QuantSqrt(1, a=1, b=1)),
+    ("u16 top, linear", _near_top_u16, 65535, QuantLinear(8)),
+    ("u16 top, linear wide", _near_top_u16, 65535, QuantLinear(64)),
+    ("i16 bottom, linear", _near_bottom_i16, -32768, QuantLinear(8)),
+    ("i16 inside the data", _both_sides_i16, 0, QuantLinear(5)),
+    ("f32 zero", _around_zero_f32, 0.0, QuantLinear(0.5)),
+    # a grid that reached this sentinel would have no step of 0.01
+    ("f32 far below the data", _far_below_f32, np.finfo(np.float32).min, QuantLinear(0.01)),
+    ("f64 inside the data", _both_sides_f64, -9999.0, QuantLinear(1)),
+    ("u16 inside, log", _around_hundred_u16, 100, QuantLog("5%")),
+    ("u16 inside, sqrt", _around_hundred_u16, 100, QuantSqrt(1, a=1, b=1)),
 ]
 
 
-@pytest.mark.parametrize("make,sentinel,error",
+@pytest.mark.parametrize("make,sentinel,quantizer",
                          [c[1:] for c in _COLLISIONS],
                          ids=[c[0] for c in _COLLISIONS])
-def test_no_valid_sample_decodes_to_the_sentinel(make, sentinel, error):
+def test_no_valid_sample_decodes_to_the_sentinel(make, sentinel, quantizer):
     arr = make()
-    _, out = _lossy(arr, sentinel, error)
+    _, out = _roundtrip(arr, Nodata(sentinel), quantizer, *CHAIN)
     s = _sentinel_bits(sentinel, arr.dtype)
     hole = _bits(arr) == s
     assert hole.any() and (~hole).any()
@@ -497,12 +428,12 @@ def test_no_valid_sample_decodes_to_the_sentinel(make, sentinel, error):
     assert not (_bits(out)[~hole] == s).any()
     x = arr[~hole].astype(np.float64)
     err = np.abs(out[~hole].astype(np.float64) - x)
-    assert (err <= _bound(error, arr[~hole])).all(), err.max()
+    assert (err <= _bound(quantizer, x)).all(), err.max()
 
 
 def test_the_guard_actually_fires():
     arr = _dark_u16()
-    _, out = _lossy(arr, 0, 5)
+    _, out = _roundtrip(arr, Nodata(0), QuantLinear(5), *CHAIN)
     hole = arr == 0
     # 1 to 2 rebuild as 0 on a step of 10; the guard turns them into 1.
     assert ((arr[~hole] <= 2) & (out[~hole] == 1)).sum() > 100
@@ -512,19 +443,19 @@ def test_the_other_signed_zero_comes_back_exactly():
     arr = _smooth(np.float32)
     arr[_holes()] = 0.0
     arr[::5, ::3] = -0.0
-    _, out = _lossy(arr, 0.0, "LOG:MAX_ERROR=5%")
+    _, out = _roundtrip(arr, Nodata(0), QuantLog("5%"), *CHAIN)
     neg_zero = _bits(arr) == np.uint32(0x80000000)
     assert neg_zero.any()
     assert (_bits(out)[neg_zero] == np.uint32(0x80000000)).all()
 
 
-def test_an_undeclared_nan_is_kept_off_the_sentinel():
+def test_an_undeclared_nan_stays_nan_beside_a_sentinel():
     arr = _smooth(np.float32)
     arr[_holes()] = 0.0
     arr[2, 2] = np.nan
-    _, out = _lossy(arr, 0.0, 0.5)
-    assert _bits(out)[2, 2] != 0
-    assert _bits(out)[2, 2] == 1  # the smallest positive subnormal
+    _, out = _roundtrip(arr, Nodata(0), QuantLinear(0.5), *CHAIN)
+    assert np.array_equal(np.isnan(out), np.isnan(arr))
+    assert np.array_equal(out == 0, arr == 0)
 
 
 def _nodata_streams(frame):
@@ -560,7 +491,7 @@ def test_lossless_sentinel_is_guarded_too():
     pytest.importorskip("openzl.ext")
     tile = _smooth(np.uint16)
     tile[_holes()] = 7
-    header = _nodata_header(_frame(tile, method=GRAPH, nodata=7))
+    header = _nodata_header(_frame(tile, Nodata(7), *CHAIN))
     assert header == bytes([7, 0, 8, 0, 6, 0, 7, 0])
 
 
@@ -568,15 +499,15 @@ def test_lossy_nan_mode_keeps_the_plain_form():
     pytest.importorskip("openzl.ext")
     tile = _smooth(np.float32)
     tile[_holes()] = ODD_NAN
-    frame = _frame(tile, method=GRAPH_WIDE, error="LINEAR:MAX_ERROR=2")
+    frame = _frame(tile, QuantLinear(2), *CHAIN)
     assert _nodata_header(frame) == np.uint32(0x7FC0BEEF).tobytes()
 
 
 def test_lossy_sentinel_writes_the_guarded_form():
     pytest.importorskip("openzl.ext")
-    frame, _ = _lossy(_dark_u16(), 0, 2)
+    frame = _frame(_dark_u16(), Nodata(0), QuantLinear(2), *CHAIN)
     assert _nodata_header(frame) == bytes([0, 0, 1, 0, 0, 0, 0, 0])
-    frame, _ = _lossy(_both_sides_f64(), -9999.0, 1.0)
+    frame = _frame(_both_sides_f64(), Nodata(-9999), QuantLinear(1), *CHAIN)
     s = np.float64(-9999.0)
     assert _nodata_header(frame) == b"".join([
         s.tobytes(), np.nextafter(s, np.inf).tobytes(),
@@ -646,47 +577,44 @@ def test_a_radius_keeps_the_guarded_mask_as_cheap_as_the_plain_one():
     assert every > zero + 100
 
 
-def _level_with_the_widest_preimage(ramp, error, near):
-    g = geozl.graph(ramp, "planar>zigzag>transpose>zstd" if ramp.itemsize > 2
-                    else "planar>zigzag>transpose>entropy",
-                    width=ramp.shape[1], planes=1, error=error)
-    back = geozl.decompress(geozl.compress(ramp, graph=g)).view(ramp.dtype)
+def _level_with_the_widest_preimage(back, near):
     levels, counts = np.unique(back, return_counts=True)
     order = np.argsort(np.abs(levels.astype(np.float64) - near))[:9]
-    return levels[order][np.argmax(counts[order])], back.reshape(ramp.shape)
+    return levels[order][np.argmax(counts[order])]
 
 
 _RADIUS = [
-    ("u16 LINEAR", np.uint16, 5, 1000, 1.0),
-    ("i16 LINEAR at zero", np.int16, 3, 0, 1.0),
-    ("f32 LINEAR at zero", np.float32, 0.5, 0.0, 0.01),
-    ("u16 LOG", np.uint16, "LOG:MAX_ERROR=5%", 100, 1.0),
-    ("f32 LOG", np.float32, "LOG:MAX_ERROR=1%", 50.0, 0.01),
-    ("u16 SQRT", np.uint16, "SQRT:MAX_ERROR=1N,A=1,B=1", 100, 1.0),
+    ("u16 linear", np.uint16, QuantLinear(5), 1000, 1.0),
+    ("i16 linear at zero", np.int16, QuantLinear(3), 0, 1.0),
+    ("f32 linear at zero", np.float32, QuantLinear(0.5), 0.0, 0.01),
+    ("u16 log", np.uint16, QuantLog("5%"), 100, 1.0),
+    ("f32 log", np.float32, QuantLog("1%"), 50.0, 0.01),
+    ("u16 sqrt", np.uint16, QuantSqrt(1, a=1, b=1), 100, 1.0),
 ]
 
 
-@pytest.mark.parametrize("dtype,error,near,unit", [c[1:] for c in _RADIUS],
+@pytest.mark.parametrize("dtype,quantizer,near,unit", [c[1:] for c in _RADIUS],
                          ids=[c[0] for c in _RADIUS])
 def test_the_radius_covers_every_sample_a_quantizer_lands_on_the_sentinel(
-        dtype, error, near, unit):
+        dtype, quantizer, near, unit):
     span = 64 * unit
     ramp = (near + np.linspace(-span, span, ROWS * COLS)).astype(dtype)
     ramp = ramp.reshape(ROWS, COLS)
-    s, plain = _level_with_the_widest_preimage(ramp, error, near)
+    _, plain = _roundtrip(ramp, quantizer, *CHAIN)
+    s = _level_with_the_widest_preimage(plain, near)
     s_bits = _sentinel_bits(s, dtype)
     landed = (plain == s) & (_bits(ramp) != s_bits)
     assert (ramp[landed] < s).any() and (ramp[landed] > s).any()
 
     tile = ramp.copy()
     tile[_holes()] = s
-    _, out = _lossy(tile, s.item(), error)
+    _, out = _roundtrip(tile, Nodata(s), quantizer, *CHAIN)
     hole = _bits(tile) == s_bits
     assert (_bits(out)[hole] == s_bits).all()
     assert not (_bits(out)[~hole] == s_bits).any()
     x = tile[~hole].astype(np.float64)
     err = np.abs(out[~hole].astype(np.float64) - x)
-    assert (err <= _bound(error, tile[~hole])).all(), err.max()
+    assert (err <= _bound(quantizer, x)).all(), err.max()
 
 
 @pytest.mark.parametrize("value, dtype, bits", [

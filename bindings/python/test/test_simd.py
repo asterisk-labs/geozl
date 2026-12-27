@@ -98,8 +98,9 @@ def test_capped_and_default_paths_agree_byte_for_byte():
         "t = (1200 + rng.normal(0, 40, (256, 256))).round().astype(np.int16)\n"
         "t[40:90, 10:200] = -9999\n"
         "t[::7, ::11] = -9999\n"
-        "g = geozl.graph(t, 'planar>zigzag>entropy', nodata=-9999)\n"
-        "f = geozl.compress(t, graph=g)\n"
+        "chain = geozl.chain(geozl.Nodata(-9999), geozl.Planar(), geozl.Zigzag(),\n"
+        "                    geozl.Entropy())\n"
+        "f = geozl.compress(t, chain)\n"
         "print(hashlib.sha256(f).hexdigest())\n"
         "print(hashlib.sha256(geozl.decompress(f)).hexdigest())\n"
     )

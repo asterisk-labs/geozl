@@ -15,11 +15,9 @@ _NODES = [
     ("med", lambda: geozl.lossless.Med(8)),
     ("wp_static", lambda: geozl.lossless.WpStatic(8)),
     ("deinterleave", lambda: geozl.lossless.Deinterleave()),
-    ("quant_linear",
-     lambda: geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.float32)),
-    ("quant_log", lambda: geozl.lossy.QuantLog("LOG:MAX_ERROR=1%", np.float32)),
-    ("quant_sqrt",
-     lambda: geozl.lossy.QuantSqrt("SQRT:MAX_ERROR=0.5N,A=4,B=1", np.float32)),
+    ("quant_linear", lambda: geozl.lossy.QuantLinear(0.5, np.float32)),
+    ("quant_log", lambda: geozl.lossy.QuantLog("1%", np.float32)),
+    ("quant_sqrt", lambda: geozl.lossy.QuantSqrt(0.5, 4, 1, np.float32)),
 ]
 _MAKERS = [m for _, m in _NODES]
 _IDS = [n for n, _ in _NODES]

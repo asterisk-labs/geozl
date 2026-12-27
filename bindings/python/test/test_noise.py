@@ -8,10 +8,6 @@ geozl = pytest.importorskip("geozl")
 # reaches and moves several fold, which is why nothing here pins it tightly.
 _A, _B = 100.0, 1.0
 
-# recipe reads only a and b
-_CURVE = geozl.lossy.Noise(a=_A, b=_B, blocks=0, bins=0, range=0.0, colin=0.0,
-                           resid=0.0)
-
 
 def _scene(n, lo, hi, seed=0):
     """A raster whose local variance really is _A + _B*x, sorted so the
@@ -57,42 +53,8 @@ def test_a_sequence_and_a_stack_agree():
     assert (a.a, a.b) == (b.a, b.b)
 
 
-def test_recipe_round_trips_the_curve():
-    noise = geozl.lossy.fit_noise(_scene(256, 50, 4000))
-    recipe = noise.recipe(0.5)
-    assert recipe.startswith("SQRT:MAX_ERROR=0.5N,A=")
-    # Full precision, so the recipe resolves to the grid the fit produced rather
-    # than to a nearby one.
-    a = float(recipe.split("A=")[1].split(",")[0])
-    b = float(recipe.split("B=")[1])
-    assert (a, b) == (noise.a, noise.b)
-
-
-def test_recipe_refuses_what_the_codec_would():
-    noise = geozl.lossy.fit_noise(_scene(256, 50, 4000))
-    with pytest.raises(ValueError):
-        noise.recipe(0)
-
-
-@pytest.mark.parametrize("bound, reason", [
-    (True, "boolean"), (np.True_, "boolean"), (False, "boolean"),
-    (float("inf"), "finite"), (float("nan"), "finite"), (-1.0, "positive"),
-])
-def test_recipe_refuses_a_bound_that_is_not_a_positive_number(bound, reason):
-    """True printed as 1 and wrote a recipe for one sigma."""
-    with pytest.raises(ValueError, match=reason):
-        _CURVE.recipe(bound)
-
-
-@pytest.mark.parametrize("bound, text", [
-    (2, "2"), (np.int64(2), "2"), (np.float32(0.5), "0.5"), (0.25, "0.25"),
-])
-def test_recipe_takes_python_and_numpy_numbers(bound, text):
-    assert _CURVE.recipe(bound) == f"SQRT:MAX_ERROR={text}N,A=100,B=1"
-
-
 def test_a_flat_raster_has_no_curve():
-    with pytest.raises(geozl.GeoZLError, match="dynamic range") as caught:
+    with pytest.raises(geozl.GeoZLError, match="the same mean") as caught:
         geozl.lossy.fit_noise(np.zeros((64, 64), np.float32))
     # still a RuntimeError, which callers caught before
     assert isinstance(caught.value, RuntimeError) and caught.value.code is None

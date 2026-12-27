@@ -1,9 +1,31 @@
+import struct
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import _2d  # noqa: E402  after importorskip, on purpose
+from geozl import (  # noqa: E402  after importorskip, on purpose
+    Average,
+    Delta,
+    Entropy,
+    Lanes,
+    Med,
+    Nodata,
+    Pfor,
+    Planar,
+    QuantLinear,
+    QuantLog,
+    QuantSqrt,
+    Sparse,
+    Tokenize,
+    Transpose,
+    WpStatic,
+    Zigzag,
+    Zstd,
+    _2d,
+)
 
 # The 2d entries live in libgeozl, which a FULL=OFF build does not produce.
 try:
@@ -13,16 +35,15 @@ except OSError:  # pragma: no cover - depends on how the build was configured
                 allow_module_level=True)
 
 # Wins on smooth integer rasters, and what the docs lead with.
-GRAPH = "planar>zigzag>transpose>entropy"
+CHAIN = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
 
-# transpose needs 2 to 8 bytes per element, so 1-byte tiles need this instead.
-GRAPH_1B = "planar>zigzag>entropy"
+PREDICTORS = [Delta, Planar, Med, Average, WpStatic]
 
 
 def _tile(shape=(32, 32), dtype=np.int16):
     """A smooth ramp with a little noise: compressible, but not trivially so."""
     rng = np.random.default_rng(0)
-    y, x = np.indices(shape)
+    y, x = np.indices(shape)[-2:]
     return ((x * 3 + y * 5) % 400 + rng.integers(0, 4, shape)).astype(dtype)
 
 
@@ -35,17 +56,17 @@ def _ftile(shape=(32, 32), lo=1e-6, hi=1e6, dtype=np.float32):
     return (v * rng.uniform(0.9, 1.1, n)).reshape(shape).astype(dtype)
 
 
-def _frame(arr, **kw):
-    return geozl.compress(arr, graph=geozl.graph(arr, **kw))
+def _frame(arr, *codecs):
+    return geozl.compress(arr, geozl.chain(*codecs))
 
 
-def _roundtrip(arr, **kw):
-    return geozl.decompress(_frame(arr, **kw)).view(arr.dtype).reshape(arr.shape)
+def _roundtrip(arr, *codecs):
+    return geozl.decompress(_frame(arr, *codecs)).view(arr.dtype).reshape(arr.shape)
 
 
 def test_rejects_non_native_byte_order():
     with pytest.raises(ValueError, match="native byte order"):
-        geozl.graph(_tile().astype(">i2"), method=GRAPH)
+        geozl.compress(_tile().astype(">i2"), CHAIN)
 
 
 @pytest.mark.parametrize("raster", [
@@ -54,221 +75,158 @@ def test_rejects_non_native_byte_order():
 ], ids=["object", "structured"])
 def test_rejects_arrays_that_hold_references(raster):
     with pytest.raises(ValueError, match="references, not samples"):
-        geozl.graph(raster, method=GRAPH)
+        geozl.compress(raster, CHAIN)
     with pytest.raises(ValueError, match="references, not samples"):
         geozl.profile(raster, reps=1)
-    g = geozl.graph(np.zeros((2, 2), np.int64), method=GRAPH)
-    with pytest.raises(ValueError, match="references, not samples"):
-        geozl.compress(raster, graph=g)
-
-
-def test_rejects_1d_without_width():
-    with pytest.raises(ValueError, match="width"):
-        geozl.graph(np.arange(64, dtype=np.int16), method=GRAPH)
-
-
-def test_1d_with_width_encodes_like_the_2d_tile():
-    arr = _tile()
-    flat = _frame(arr.reshape(-1), method=GRAPH, width=arr.shape[1])
-    assert flat == _frame(arr, method=GRAPH)
 
 
 def test_rejects_an_element_width_openzl_cannot_stream():
     # complex128 is 16 bytes, a numeric stream is 1, 2, 4 or 8
     with pytest.raises(ValueError, match="bytes per element"):
-        geozl.graph(np.zeros((4, 4), np.complex128), method=GRAPH)
+        geozl.compress(np.zeros((4, 4), np.complex128), CHAIN)
 
 
-def test_method_is_required():
-    with pytest.raises(TypeError):
-        geozl.graph(_tile())
+def test_rejects_a_dtype_the_codec_cannot_read():
+    mask = np.zeros((4, 4), np.bool_)
+    with pytest.raises(ValueError, match="QuantLinear"):
+        _frame(mask, QuantLinear(2), *CHAIN)
+    with pytest.raises(ValueError, match="Nodata"):
+        geozl.profile(mask, nodata=1)
 
 
-@pytest.mark.parametrize("bad", [None, "", 123, b"planar>zigzag>entropy"])
-def test_method_must_be_a_recipe_string(bad):
-    with pytest.raises(ValueError, match="must be a recipe name"):
-        geozl.graph(_tile(), method=bad)
-
-
-def test_unknown_recipe_is_rejected_by_the_library():
-    with pytest.raises(RuntimeError, match="unknown method"):
-        geozl.graph(_tile(), method="nope>zigzag>entropy")
-
-
-def test_recipe_that_does_not_fit_the_element_width_fails():
-    # A misfit recipe raises; nothing is substituted.
-    with pytest.raises(RuntimeError, match="1-byte elements"):
-        geozl.graph(_tile(dtype=np.uint8), method=GRAPH)
-
-
-def test_compress_is_deterministic():
-    arr = _tile()
-    assert _frame(arr, method=GRAPH) == _frame(arr, method=GRAPH)
-
-
-def test_compress_actually_compresses():
-    arr = _tile()
-    assert len(_frame(arr, method=GRAPH)) < arr.nbytes
-
-
-def test_no_error_is_lossless():
-    arr = _tile()
-    assert np.array_equal(_roundtrip(arr, method=GRAPH, error=None), arr)
-
-
-@pytest.mark.parametrize("error", [
-    0, 0.0, -0.0, np.int64(0), np.float32(0), "0%",
-    "LINEAR:MAX_ERROR=0", "LOG:MAX_ERROR=0%", "SQRT:MAX_ERROR=0N",
+@pytest.mark.parametrize("dtype", [
+    np.uint8, np.int8, np.uint16, np.int16, np.uint32, np.int32,
+    np.uint64, np.int64, np.float16, np.float32, np.float64, np.bool_, np.complex64,
 ])
-def test_zero_error_is_lossless(error):
-    arr = _tile()
-    g = geozl.graph(arr, method=GRAPH, error=error)
-    assert g.error is None
-    assert geozl.compress(arr, graph=g) == _frame(arr, method=GRAPH)
-
-
-@pytest.mark.parametrize("error,recipe", [
-    (10, "LINEAR:MAX_ERROR=10"),
-    (0.4, "LINEAR:MAX_ERROR=0.4"),
-    (np.int64(10), "LINEAR:MAX_ERROR=10"),
-    (np.float32(0.4), "LINEAR:MAX_ERROR=0.4"),
-])
-def test_a_number_is_linear_shorthand(error, recipe):
-    arr = _tile()
-    short = geozl.graph(arr, method=GRAPH, error=error)
-    assert short.error == recipe
-    assert geozl.compress(arr, graph=short) == _frame(
-        arr, method=GRAPH, error=recipe)
-
-
-@pytest.mark.parametrize("error,recipe", [
-    ("10%", "LOG:MAX_ERROR=10%"),
-    ("0.4%", "LOG:MAX_ERROR=0.4%"),
-])
-def test_a_percentage_is_log_shorthand(error, recipe):
-    arr = _ftile()
-    short = geozl.graph(arr, method=GRAPH, error=error)
-    assert short.error == recipe
-    assert geozl.compress(arr, graph=short) == _frame(
-        arr, method=GRAPH, error=recipe)
-
-
-@pytest.mark.parametrize("error", [
-    -1, -0.4, np.float32(-1), float("nan"), float("inf"),
-    float("-inf"), True, np.bool_(False), "", "10", "-1%", "100%",
-])
-def test_invalid_short_error_is_rejected(error):
-    with pytest.raises(ValueError):
-        geozl.graph(_tile(), method=GRAPH, error=error)
-
-
-def test_graph_rejects_a_dtype_no_quantizer_has_a_kernel_for():
-    with pytest.raises(ValueError, match="do not support"):
-        geozl.graph(np.zeros((4, 4), np.bool_), method=GRAPH_1B,
-                    error="LINEAR:MAX_ERROR=2")
-
-
-@pytest.mark.parametrize("dtype", [np.uint8, np.int16, np.uint32, np.float64])
 def test_round_trip_is_bit_exact(dtype):
-    arr = _tile(dtype=np.int32).astype(dtype)
-    graph = GRAPH_1B if arr.dtype.itemsize == 1 else GRAPH
-    out = _roundtrip(arr, method=graph)
-    assert out.dtype == arr.dtype
-    assert np.array_equal(out, arr)
+    arr = _tile().astype(dtype)
+    assert np.array_equal(_roundtrip(arr, *CHAIN), arr)
+
+
+@pytest.mark.parametrize("chain", ["planar", (Planar(), Zigzag(), Pfor())])
+def test_compress_takes_a_chain_and_nothing_else(chain):
+    with pytest.raises(TypeError, match="geozl.chain"):
+        geozl.compress(_tile(), chain)
+
+
+@pytest.mark.parametrize("codecs", [
+    (Planar(), Entropy()),
+    (Zigzag(), Planar(), Zstd()),
+    (Delta(axis=-2), Delta(), Zigzag(), Pfor()),
+    (Transpose(), Planar(), Zigzag(), Zstd()),
+    (Tokenize(), Transpose(), Tokenize(), Entropy()),
+], ids=repr)
+def test_the_codecs_take_any_order(codecs):
+    arr = _tile()
+    assert np.array_equal(_roundtrip(arr, *codecs), arr)
+
+
+def test_one_chain_serves_every_tile_and_every_thread():
+    # a quantizer cuts a grid for each tile, and none may reach another tile
+    chain = geozl.chain(Nodata(0), QuantLinear(2), *CHAIN)
+    tiles = [_tile(shape, dtype) for dtype in (np.uint8, np.int16, np.float32)
+             for shape in [(96, 96), (96, 40), (3, 24, 32)]]
+    frames = [geozl.compress(tile, chain) for tile in tiles]
+    for tile, frame in zip(tiles, frames, strict=True):
+        out = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
+        assert np.abs(out.astype(np.float64) - tile).max() <= 2
+    with ThreadPoolExecutor(8) as pool:
+        again = pool.map(lambda tile: geozl.compress(tile, chain), tiles * 16)
+        assert list(again) == frames * 16
+
+
+@pytest.mark.parametrize("predictor", PREDICTORS)
+@pytest.mark.parametrize("shape", [(32, 48), (3, 16, 24), (2, 3, 8, 12), (2, 1, 16),
+                                   (2, 16, 1)])
+def test_a_predictor_takes_every_axis(predictor, shape):
+    arr = _tile(shape)
+    for axis in range(len(shape)):
+        codecs = predictor(axis=axis), Zigzag(), Zstd()
+        assert np.array_equal(_roundtrip(arr, *codecs), arr)
+        from_the_end = predictor(axis=axis - len(shape)), Zigzag(), Zstd()
+        assert _frame(arr, *codecs) == _frame(arr, *from_the_end)
+
+
+@pytest.mark.parametrize("predictor", PREDICTORS)
+def test_the_first_axis_of_a_cube_is_the_band_before(predictor):
+    cube = _tile((4, 16, 24))
+    # one band in each row, so the row above is the band before
+    assert (_frame(cube, predictor(axis=0), Zigzag(), Zstd()) ==
+            _frame(cube.reshape(4, -1), predictor(axis=-2), Zigzag(), Zstd()))
+
+
+@pytest.mark.parametrize("predictor", [Planar, Med, Average, WpStatic])
+def test_the_first_row_of_a_band_does_not_read_the_band_before(predictor):
+    stripes = np.tile(np.random.default_rng(0).integers(0, 2**16, 256, np.uint16), (8, 1))
+    cube = np.stack([stripes, np.zeros_like(stripes)])
+    # in a single band the first row of zeros comes under a row of noise
+    assert (len(_frame(cube, predictor(), Zigzag(), Zstd())) <
+            len(_frame(cube.reshape(-1, 256), predictor(), Zigzag(), Zstd())))
+
+
+def test_a_flat_tile_has_no_row_above():
+    flat = _tile().reshape(-1)
+    with pytest.raises(ValueError, match="Planar"):
+        _frame(flat, Planar(), Zigzag(), Pfor())
+    assert np.array_equal(_roundtrip(flat, Delta(), Zigzag(), Pfor()), flat)
+
+
+@pytest.mark.parametrize("codecs, ctid", [
+    ((Planar(), Zigzag(), Pfor()), 0x72D710),
+    ((QuantLinear(2), Planar(axis=0), Zigzag(), Pfor()), 0x72D710),
+    ((Planar(), Zigzag(), Lanes()), 0x72D712),
+    ((Med(), Zigzag(), Lanes()), 0x72D713),
+    ((Planar(), Lanes()), 0x72D713),
+], ids=repr)
+def test_planar_zigzag_and_a_gpu_ending_are_one_codec(codecs, ctid):
+    # the header of a frame has the CTid of each codec in LEB128
+    leb128 = bytes(ctid >> bits & 0x7F | 0x80 * (bits < 21) for bits in (0, 7, 14, 21))
+    assert leb128 in _frame(_tile((64, 64)), *codecs)[:64]
 
 
 def test_decompress_returns_flat_bytes():
     # the frame names its codecs but not the caller's type or shape, so
     # decompress hands back the bytes and the caller finishes the job
     arr = _tile()
-    back = geozl.decompress(_frame(arr, method=GRAPH))
+    back = geozl.decompress(geozl.compress(arr, CHAIN))
     assert back.dtype == np.uint8
     assert back.ndim == 1
     assert back.nbytes == arr.nbytes
     assert np.array_equal(back.view(arr.dtype).reshape(arr.shape), arr)
 
 
-def test_frames_use_the_openzl_0_3_format():
+@pytest.mark.parametrize("ending", [Entropy, Sparse, Lanes])
+def test_frames_use_the_openzl_0_3_format(ending):
     # the magic number is a base plus the format version
-    frame = _frame(_tile(), method=GRAPH)
-    assert int.from_bytes(bytes(frame[:4]), "little") - 0xD7B1A5C0 == 27
-
-
-@pytest.mark.parametrize(("method", "dtype"), [
-    ("planar_zigzag_lanes", np.uint8),
-    ("planar_zigzag_lanes", np.int16),
-    ("planar_zigzag_lanes", np.uint32),
-    ("planar_zigzag_lanes", np.float64),
-    ("lanes", np.uint8),
-    ("lanes", np.int16),
-    ("lanes", np.uint32),
-    ("lanes", np.float64),
-])
-def test_lanes_frames_use_the_openzl_0_3_format_and_round_trip(method, dtype):
-    arr = _tile(dtype=dtype)
-    frame = _frame(arr, method=method)
-    assert int.from_bytes(bytes(frame[:4]), "little") - 0xD7B1A5C0 == 27
-    assert np.array_equal(_roundtrip(arr, method=method), arr)
-
-
-@pytest.mark.parametrize(("method", "dtype", "ctid"), [
-    ("lanes", np.uint8, 0x72D713),
-    ("delta_1d>lanes", np.uint8, 0x72D713),
-    ("delta_w>zigzag>lanes", np.uint8, 0x72D713),
-    ("delta_n>zigzag>lanes", np.uint8, 0x72D713),
-    ("med>zigzag>lanes", np.uint8, 0x72D713),
-    ("average>zigzag>lanes", np.uint8, 0x72D713),
-    ("wp_static>zigzag>lanes", np.uint8, 0x72D713),
-    ("lanes", np.uint16, 0x72D713),
-    ("planar_zigzag_lanes", np.uint8, 0x72D712),
-    ("planar_zigzag_lanes", np.uint16, 0x72D712),
-])
-def test_lanes_recipes_write_their_fixed_ctid(method, dtype, ctid):
-    arr = np.zeros((256, 256), dtype=dtype)
-    arr[::17, ::19] = 3
-    frame = bytes(_frame(arr, method=method))
-    encoded = bytearray()
-    while ctid >= 0x80:
-        encoded.append((ctid & 0x7F) | 0x80)
-        ctid >>= 7
-    encoded.append(ctid)
-    assert bytes(encoded) in frame[:64]
-
-
-@pytest.mark.parametrize("dtype", [np.uint8, np.int16, np.uint32, np.float64])
-@pytest.mark.parametrize("method", ["med>zigzag>lanes", "planar_zigzag_lanes"])
-def test_lanes_takes_every_element_width(method, dtype):
-    arr = _tile(dtype=dtype)
-    assert np.array_equal(_roundtrip(arr, method=method), arr)
+    frame = _frame(_tile(), Planar(), Zigzag(), ending())
+    assert int.from_bytes(frame[:4], "little") - 0xD7B1A5C0 == 27
 
 
 def test_a_dominated_lane_stays_in_the_gpu_codec():
     rng = np.random.default_rng(1)
     arr = np.where(rng.random((256, 256)) < 0.1, rng.integers(1, 9, (256, 256)),
                    0).astype(np.int16)
-    assert np.array_equal(_roundtrip(arr, method="lanes"), arr)
+    assert np.array_equal(_roundtrip(arr, Lanes()), arr)
 
 
 @pytest.mark.parametrize(
     ("dtype", "fill"),
     [(np.uint8, 200), (np.int16, -1), (np.uint32, 70000), (np.float64, 0.5)],
 )
-def test_sparse_frames_need_openzl_0_3_and_round_trip(dtype, fill):
+def test_sparse_round_trips_a_tile_of_mostly_one_value(dtype, fill):
     rng = np.random.default_rng(2)
     arr = np.where(
         rng.random((64, 64)) < 0.1,
         rng.integers(1, 9, (64, 64)),
         fill,
     ).astype(dtype)
-    frame = _frame(arr, method="id>sparse")
-    assert int.from_bytes(bytes(frame[:4]), "little") - 0xD7B1A5C0 == 27
-    assert np.array_equal(_roundtrip(arr, method="id>sparse"), arr)
+    assert np.array_equal(_roundtrip(arr, Sparse()), arr)
 
 
 def test_sparse_leaves_a_stream_without_a_majority_to_entropy():
     arr = _tile()
-    sparse = _frame(arr, method="planar>zigzag>sparse")
-    entropy = _frame(arr, method="planar>zigzag>entropy")
+    sparse = _frame(arr, Planar(), Zigzag(), Sparse())
+    entropy = _frame(arr, Planar(), Zigzag(), Entropy())
     assert len(sparse) <= len(entropy) + 16
 
 
@@ -279,56 +237,34 @@ def test_unreadable_frame_is_reported(junk):
         geozl.decompress(junk)
 
 
-@pytest.mark.parametrize("shape", [(0, 8), (8, 0), (2, 0, 8)])
-def test_an_empty_raster_round_trips(shape):
-    arr = np.zeros(shape, np.int16)
-    frame = _frame(arr, method=GRAPH)
+@pytest.mark.parametrize("shape", [(0, 8), (8, 0), (2, 0, 8), (2, 8, 0)])
+@pytest.mark.parametrize("front", [(), (Nodata(0), QuantLinear(2))], ids=repr)
+def test_an_empty_raster_round_trips(shape, front):
+    frame = _frame(np.zeros(shape, np.int16), *front, *CHAIN)
     for kw in ({}, {"verify": False}, {"max_output_size": 0}):
         out = geozl.decompress(frame, **kw)
         assert out.size == 0
         assert out.dtype == np.uint8
 
 
-def test_planes_over_rows_of_no_samples_are_refused():
-    with pytest.raises(ValueError, match="do not split"):
-        geozl.graph(np.zeros((2, 8, 0), np.int16), method=GRAPH)
-
-
-def test_corrupt_payload_is_reported():
-    frame = bytearray(_frame(_tile(), method=GRAPH))
-    frame[-8] ^= 0xFF  # past the header, so the size still reads
-    with pytest.raises(RuntimeError, match="decompress failed"):
-        geozl.decompress(bytes(frame))
-
-
 def test_max_output_size_refuses_before_allocating():
     # the declared size is the frame's word, so untrusted bytes need a ceiling
     arr = _tile()
-    frame = _frame(arr, method=GRAPH)
+    frame = geozl.compress(arr, CHAIN)
     with pytest.raises(ValueError, match="above the .* allowed"):
         geozl.decompress(frame, max_output_size=arr.nbytes - 1)
-
-
-def test_max_output_size_allows_an_exact_fit():
-    arr = _tile()
-    out = geozl.decompress(_frame(arr, method=GRAPH), max_output_size=arr.nbytes)
-    assert np.array_equal(out.view(arr.dtype).reshape(arr.shape), arr)
+    assert geozl.decompress(frame, max_output_size=arr.nbytes).nbytes == arr.nbytes
 
 
 @pytest.mark.parametrize("limit", [float("nan"), float("inf"), -1, "1024", True])
 def test_max_output_size_rejects_invalid_limits(limit):
     with pytest.raises(ValueError, match="finite, non-negative"):
-        geozl.decompress(_frame(_tile(), method=GRAPH), max_output_size=limit)
-
-
-def test_no_ceiling_is_the_default():
-    arr = _tile()
-    assert geozl.decompress(_frame(arr, method=GRAPH)).nbytes == arr.nbytes
+        geozl.decompress(geozl.compress(_tile(), CHAIN), max_output_size=limit)
 
 
 def test_verification_off_still_round_trips():
     arr = _tile()
-    out = geozl.decompress(_frame(arr, method=GRAPH), verify=False)
+    out = geozl.decompress(geozl.compress(arr, CHAIN), verify=False)
     assert np.array_equal(out.view(arr.dtype).reshape(arr.shape), arr)
 
 
@@ -338,7 +274,7 @@ def test_verification_is_what_reads_the_checksums():
     that landed on a checksum and nowhere else, and the rest come back holding a
     different raster with no error."""
     arr = _tile()
-    frame = _frame(arr, method=GRAPH)
+    frame = geozl.compress(arr, CHAIN)
     intact = quiet = 0
     for pos in range(2, 64):
         bad = bytearray(frame)
@@ -357,235 +293,157 @@ def test_verification_is_what_reads_the_checksums():
     assert intact and quiet
 
 
-@pytest.mark.parametrize("error,bound", [(1, 1), (2.0, 2.0), (7, 7)])
-def test_error_bound_holds(error, bound):
-    arr = _tile()
-    out = _roundtrip(arr, method=GRAPH, error=error)
-    assert np.abs(out.astype(np.int64) - arr.astype(np.int64)).max() <= bound
+def test_a_corrupt_plane_count_is_refused():
+    """The count rides in the codec header, so a bad one is corruption rather
+    than a caller mistake. Three planes do not split the stream, and verify=False
+    leaves the refusal to the codec."""
+    frame = bytearray(_frame(_tile((4, 16, 16)), Planar(), Zigzag(), Zstd()))
+    anchor = struct.pack("<II", 16, 4)
+    assert frame.count(anchor) == 1
+    at = frame.find(anchor)
+    frame[at + 4:at + 8] = struct.pack("<I", 3)
+    with pytest.raises(RuntimeError, match="Corruption"):
+        geozl.decompress(bytes(frame), verify=False)
+
+
+def test_no_flipped_byte_decodes_to_different_data():
+    arr = _tile((4, 16, 16))
+    frame = _frame(arr, Planar(), Zigzag(), Zstd())
+    for pos in range(len(frame)):
+        bad = bytearray(frame)
+        bad[pos] ^= 0xFF
+        try:
+            out = geozl.decompress(bytes(bad))
+        except RuntimeError:
+            continue
+        assert out.tobytes() == arr.tobytes(), pos
 
 
 def test_lossy_beats_lossless_on_size():
     arr = _tile()
-    assert len(_frame(arr, method=GRAPH, error=8)) < \
-           len(_frame(arr, method=GRAPH))
+    lossless = geozl.compress(arr, CHAIN)
+    assert len(_frame(arr, QuantLinear(8), *CHAIN)) < len(lossless) < arr.nbytes
 
 
-def test_profile_returns_one_row_per_graph_sorted_by_ratio():
+def test_profile_returns_one_row_per_chain_sorted_by_ratio():
     rows = geozl.profile(_tile(), reps=1)
-    keys = {"graph", "ratio", "encode_mbps", "decode_mbps", "shannon_pct"}
-    assert isinstance(rows, list)
+    keys = {"chain", "bytes", "ratio", "encode_mbps", "decode_mbps", "shannon_pct", "gpu"}
     assert isinstance(rows, geozl.ProfileResults)
-    assert rows and all(keys <= set(r) for r in rows)
+    assert rows and all(set(r) == keys for r in rows)
     ratios = [r["ratio"] for r in rows]
     assert ratios == sorted(ratios, reverse=True)
-    assert len({r["graph"] for r in rows}) == len(rows)
+    assert len({r["chain"] for r in rows}) == len(rows)
 
 
-def test_print_profile_includes_the_input_and_table(capsys):
-    tile = np.stack([_tile(shape=(8, 8))] * 3)
-    rows = geozl.profile(tile, prior=None, reps=1, error=0)
-    print(rows)
-    out = capsys.readouterr().out
-    assert "shape    (3, 8, 8)  [planes, rows, columns]" in out
-    assert "dtype    int16  [2 bytes/sample]" in out
-    assert "raw      0.00 MB" in out
-    assert ("profile  3 planes · row width 8 · all predictors · 1 rep · "
-            "lossless") in out
-    assert "graph" in out and "ratio" in out and "enc MB/s" in out
+def test_print_profile_includes_the_input():
+    assert str(geozl.profile(_tile((3, 8, 8)), reps=1)).split("\n\n")[0].splitlines() == [
+        "input",
+        "  shape    (3, 8, 8)  [bands, rows, columns]",
+        "  dtype    int16  [2 bytes/sample]",
+        "  raw      0.00 MB",
+        "  profile  1 rep",
+    ]
 
 
-def test_print_profile_shows_the_normalized_error():
-    rows = geozl.profile(_tile(), reps=1, error=2)
-    assert "planar + id · 1 rep · LINEAR:MAX_ERROR=2" in str(rows)
-
-
-def test_print_profile_shows_the_codecs_error_and_nodata_add():
-    def table(**kwargs):
-        rows = geozl.profile(_tile(), reps=1, **kwargs)
-        title, *lines = str(rows).split("\n\n")[1].splitlines()
-        # the rows keep the names graph() takes
-        assert [line.split()[0] for line in lines] == [r["graph"] for r in rows]
-        assert title.endswith(" ratio  enc MB/s  dec MB/s  shan%")
-        return title[:33].rstrip()
-
-    assert table() == "graph"
-    assert table(error=2) == "graph  quant_linear>..."
-    assert table(error=2, nodata=0) == "graph  nodata>quant_linear>..."
-
-
-def test_the_id_prior_is_the_none_path_and_prints_as_it():
-    by_id = geozl.profile(_tile(), prior="id", reps=1)
-    by_none = geozl.profile(_tile(), prior="none", reps=1)
-    assert by_id.prior == by_none.prior == "none"
-    assert {r["graph"] for r in by_id} == {r["graph"] for r in by_none}
-    # the header, which holds no timings
-    assert str(by_id).split("\n\n")[0] == str(by_none).split("\n\n")[0]
-    assert "row width 32 · no predictor · 1 rep" in str(by_id)
-
-
-def test_profile_names_graphs_compress_accepts():
-    arr = _tile()
-    best = geozl.profile(arr, reps=1)[0]["graph"]
-    assert np.array_equal(_roundtrip(arr, method=best), arr)
-
-
-def test_profile_reports_the_frame_compress_writes_to_the_byte():
-    """profile keeps the content checksum on, so `bytes` matches compress."""
-    arr = _tile()
-    for row in geozl.profile(arr, prior=None, reps=1):
-        frame = _frame(arr, method=row["graph"])
-        assert len(frame) == row["bytes"], row["graph"]
-        assert row["ratio"] == arr.nbytes / len(frame)
-
-
-def test_unbiased_prior_sweeps_more_graphs_than_a_named_one():
-    arr = _tile()
-    assert len(geozl.profile(arr, prior=None, reps=1)) > \
-           len(geozl.profile(arr, prior="planar", reps=1))
-
-
-def test_unbiased_prior_is_the_whole_grid():
-    # 8 predictors x 9 terminals
-    assert len(geozl.profile(_tile(), prior=None, reps=1)) == 72
-
-
-@pytest.mark.parametrize("elt_width", [1, 2, 4, 8])
-def test_every_grid_width_has_one_lanes_recipe_per_predictor(elt_width):
-    names = _2d._grid_names(None, elt_width)
-    assert sum(name.endswith("lanes") for name in names) == 8
-
-
-@pytest.mark.parametrize("elt_width", [1, 2, 4, 8])
-def test_only_the_single_codecs_have_no_arrow(elt_width):
-    names = _2d._grid_names(None, elt_width)
-    assert {name for name in names if ">" not in name} == {
-        "pfor", "lanes", "planar_zigzag_pfor", "planar_zigzag_lanes"}
-
-
-@pytest.mark.parametrize("method, name", [
-    ("id>pfor", "pfor"),
-    ("id>lanes", "lanes"),
-    ("planar>zigzag>pfor", "planar_zigzag_pfor"),
-    ("planar>zigzag>lanes", "planar_zigzag_lanes"),
-    ("tokenize>id>lanes", "tokenize>lanes"),
+@pytest.mark.parametrize("kwargs, title", [
+    ({}, "chain"),
+    ({"error": 2}, "chain  QuantLinear(2), ..."),
+    ({"error": "1%", "nodata": 0}, "chain  Nodata(0), QuantLog('1%'), ..."),
 ])
-def test_a_single_codec_spelled_with_arrows_is_refused_with_its_name(method, name):
-    with pytest.raises(ValueError, match=f'"{method}" is now "{name}"'):
-        geozl.graph(_tile(), method)
+def test_print_profile_has_a_line_for_each_chain(kwargs, title):
+    rows = geozl.profile(_tile(), reps=1, **kwargs)
+    header, *lines = str(rows).split("\n\n")[1].splitlines()
+    assert header.startswith(f"{title} ")
+    assert header.endswith(" ratio  enc MB/s  dec MB/s  shan%  gpu")
+    for row, line in zip(rows, lines, strict=True):
+        # the title has the codecs that every chain starts with
+        codecs = ", ".join(map(repr, row["chain"][len(kwargs):]))
+        assert line.startswith(f"{codecs} ")
+        assert line.endswith(" yes") is row["gpu"]
 
 
-def test_a_grid_longer_than_the_first_buffer_is_read_whole(monkeypatch):
-    whole = _2d._grid_names(None, 2)
-    monkeypatch.setattr(_2d, "_GRID_SLOTS", 5)
-    assert len(whole) > 5
-    assert _2d._grid_names(None, 2) == whole
+@pytest.mark.parametrize("kwargs, front", [
+    ({"error": 0}, ()),
+    ({"error": 2}, (QuantLinear(2),)),
+    ({"error": "1%"}, (QuantLog("1%"),)),
+    ({"error": QuantSqrt(1, a=4, b=1)}, (QuantSqrt(1, a=4, b=1),)),
+    ({"error": 2, "nodata": 0}, (Nodata(0), QuantLinear(2))),
+], ids=repr)
+def test_profile_puts_nodata_and_the_quantizer_in_front(kwargs, front):
+    arr = _tile()
+    rows = geozl.profile(arr, reps=1, **kwargs)
+    assert {r["chain"] for r in rows} == {
+        geozl.chain(*front, *r["chain"]) for r in geozl.profile(arr, reps=1)}
+    for row in rows:
+        assert len(geozl.compress(arr, row["chain"])) == row["bytes"], row["chain"]
 
 
-def test_the_grid_at_one_byte_keeps_categorical_and_drops_the_rest():
-    # The transpose terminals require at least two bytes.
-    rows = geozl.profile(_tile(dtype=np.uint8), prior=None, reps=1)
-    assert len(rows) == 56
-    assert any(r["graph"].endswith("categorical") for r in rows)
-    assert any(r["graph"].endswith("pfor") for r in rows)
+@pytest.mark.parametrize("error", [
+    -1, float("nan"), float("inf"), "10", "-1%", "100%", True, np.bool_(False),
+])
+def test_profile_rejects_an_invalid_error(error):
+    with pytest.raises((TypeError, ValueError)):
+        geozl.profile(_tile(), error=error)
 
 
-def test_transpose_terminals_drop_out_on_1_byte_elements():
-    rows = geozl.profile(_tile(dtype=np.uint8), prior=None, reps=1)
-    assert rows
-    assert not any(">transpose>" in r["graph"] for r in rows)
+@pytest.mark.parametrize("dtype, endings", [
+    (np.uint8, 7), (np.int16, 9), (np.uint32, 7), (np.float64, 7),
+])
+def test_every_chain_of_the_full_profile_works_in_compress(dtype, endings):
+    """profile keeps the content checksum on, so `bytes` matches compress."""
+    arr = _tile(dtype=dtype)
+    rows = geozl.profile(arr, full=True, reps=1)
+    assert len(rows) == 7 * endings  # six predictors and none
+    for row in rows:
+        frame = geozl.compress(arr, row["chain"])
+        assert len(frame) == row["bytes"], row["chain"]
+        assert row["ratio"] == arr.nbytes / len(frame)
+        back = geozl.decompress(frame).view(dtype).reshape(arr.shape)
+        assert np.array_equal(back, arr), row["chain"]
 
 
-def test_profile_rejects_an_unknown_prior():
-    with pytest.raises(ValueError, match="not one of"):
-        geozl.profile(_tile(), prior="not_a_predictor")
+def test_profile_tries_each_axis_of_a_predictor():
+    def predictors(tile, **kwargs):
+        rows = geozl.profile(tile, reps=1, **kwargs)
+        return {r["chain"][0] for r in rows if Zigzag() in r["chain"]}
+
+    cube = _tile((3, 16, 16))
+    assert predictors(cube) == {Planar(), Planar(axis=0)}
+    assert predictors(cube, full=True) == {Delta()} | {
+        predictor(axis=axis) for predictor in PREDICTORS for axis in (-2, 0)}
+    assert predictors(cube.reshape(-1)) == {Delta()}
 
 
-def test_profile_rejects_an_empty_prior():
-    with pytest.raises(ValueError, match="not one of"):
-        geozl.profile(_tile(), prior="")
-
-
-def test_profile_raises_the_reason_when_every_graph_fails():
-    with pytest.raises(RuntimeError, match="families are LINEAR, LOG, SQRT and WAVELET"):
-        geozl.profile(_tile(), error="NOPE:1", reps=1)
-
-
-def test_categorical_drops_out_past_two_bytes():
-    # its entropy arm tops out at 2, and a terminal that applies or not by what
-    # the tile happens to hold would be worse than one that never applies
-    rows = geozl.profile(_tile(dtype=np.uint32), prior=None, reps=1)
-    assert rows and not any("categorical" in r["graph"] for r in rows)
-
-
-@pytest.mark.parametrize("dtype", [np.uint32, np.float64])
-def test_plain_entropy_drops_out_past_two_bytes(dtype):
-    # OpenZL's entropy graph refuses wider elements on every tile at compress
-    names = _2d._grid_names(None, np.dtype(dtype).itemsize)
-    assert len(names) == 56
-    assert not any(n.endswith(">entropy") and ">transpose>" not in n for n in names)
-    with pytest.raises(ValueError, match="entropy needs 1 or 2"):
-        geozl.graph(_tile(dtype=dtype), "planar>zigzag>entropy")
-
-
-@pytest.mark.parametrize("method", ["lanes", "planar_zigzag_lanes"])
-def test_lanes_names_its_size_limit(method):
+@pytest.mark.parametrize("codecs", [(Lanes(),), (Planar(), Zigzag(), Lanes())], ids=repr)
+def test_lanes_names_its_size_limit(codecs):
     # zeros stay unmapped: the encoder refuses before it reads a sample
     tile = np.zeros(((256 << 20) // 4096 + 1, 4096), np.uint8)
-    g = geozl.graph(tile[:1], method)
-    with pytest.raises(RuntimeError, match="at most 256 MiB"):
-        geozl.compress(tile, graph=g)
+    with pytest.raises(RuntimeError, match="256 MiB"):
+        _frame(tile, *codecs)
 
 
 def test_verify_moves_the_clock_and_never_the_frame():
     arr = _tile()
-    on = geozl.profile(arr, prior=None, reps=1, verify=True)
-    off = geozl.profile(arr, prior=None, reps=1, verify=False)
-    assert {r["graph"]: r["bytes"] for r in on} == \
-           {r["graph"]: r["bytes"] for r in off}
-
-
-def test_profile_needs_at_least_one_rep():
-    # reps=0 failed every bench call and came back as an empty table
-    with pytest.raises(ValueError, match="at least 1"):
-        geozl.profile(_tile(), reps=0)
+    on = geozl.profile(arr, reps=1, verify=True)
+    off = geozl.profile(arr, reps=1, verify=False)
+    assert {r["chain"]: r["bytes"] for r in on} == \
+           {r["chain"]: r["bytes"] for r in off}
 
 
 def test_a_tile_too_small_to_time_still_profiles():
     """One rep over a kilobyte can finish inside a clock tick, and macOS ticks
     at a microsecond, so the rate has to survive a time of zero."""
-    rows = geozl.profile(np.zeros((8, 8), np.uint8), prior=None, reps=1)
+    rows = geozl.profile(np.zeros((8, 8), np.uint8), full=True, reps=1)
     assert rows
     assert all(r["encode_mbps"] > 0 and r["decode_mbps"] > 0 for r in rows)
 
 
-def test_profile_lossy_beats_profile_lossless():
-    arr = _tile()
-    assert geozl.profile(arr, reps=1, error=8)[0]["ratio"] > \
-           geozl.profile(arr, reps=1)[0]["ratio"]
-
-
-def test_profile_zero_error_is_lossless():
-    arr = _tile()
-    lossless = geozl.profile(arr, prior=None, reps=1)
-    zero = geozl.profile(
-        arr, prior=None, reps=1, error="LINEAR:MAX_ERROR=0")
-    assert {r["graph"]: r["bytes"] for r in zero} == \
-           {r["graph"]: r["bytes"] for r in lossless}
-
-
-def test_profile_rejects_a_dtype_no_quantizer_has_a_kernel_for():
-    with pytest.raises(ValueError, match="do not support"):
-        geozl.profile(np.zeros((4, 4), np.bool_), error="LINEAR:MAX_ERROR=2")
-
-
-def test_profile_skips_a_graph_that_fails_on_this_tile(monkeypatch):
-    # a 1-byte tile cannot run transpose, so a grid offering it must skip that
-    # row rather than abort the whole profile
-    arr = _tile(dtype=np.uint8)
-    grid = _2d._grid_names
-    monkeypatch.setattr(_2d, "_grid_names", lambda m, e: [GRAPH] + grid(m, e))
-    rows = _2d.profile(arr, reps=1)
-    assert rows and all(r["graph"] != GRAPH for r in rows)
+def test_profile_skips_a_chain_that_fails_on_this_tile(monkeypatch):
+    # Lanes refuses a large tile, and the rest of the table is still useful
+    monkeypatch.setattr(_2d, "candidates",
+                        lambda *args: [(Planar(axis=2), Pfor()), (Pfor(),)])
+    rows = geozl.profile(_tile(), reps=1)
+    assert [r["chain"] for r in rows] == [geozl.chain(Pfor())]
 
 
 def test_shannon_pct_passes_100_when_structure_is_found():
@@ -596,43 +454,6 @@ def test_shannon_pct_passes_100_when_structure_is_found():
 
 def test_order0_bits_of_a_constant_tile_is_zero():
     assert _2d._order0_bits(np.zeros((8, 8), np.uint8)) == 0.0
-
-
-# nodata. The behaviour of the codec itself lives in test_nodata.py, what
-# belongs here is the argument surface of _2d and, above all, that a tile with
-# nothing missing is untouched by any of it.
-
-def _holed(dtype=np.float32, hole=np.nan):
-    """Bigger than _tile on purpose, so the mask stream weighs something against
-    the raster."""
-    arr = _tile(shape=(64, 64), dtype=np.int32).astype(dtype)
-    arr[8:24, 12:40] = hole
-    return arr
-
-
-def test_a_tile_without_holes_never_reaches_the_codec():
-    """A tile without holes selects no nodata mode."""
-    arr = _tile()
-    assert _2d._nodata_args(arr, None) == (_2d._NODATA_NONE, 0.0)
-    assert _2d._nodata_args(arr.astype(np.float32), None) == \
-        (_2d._NODATA_NONE, 0.0)
-
-
-def test_nan_only_triggers_on_float():
-    assert _2d._nodata_args(_holed(), None) == (_2d._NODATA_NAN, 0.0)
-    # an integer tile has no NaN to find, whatever it holds
-    assert _2d._nodata_args(_tile(), None) == (_2d._NODATA_NONE, 0.0)
-
-
-def test_a_declared_sentinel_wins_over_the_automatic_path():
-    arr = _holed()
-    # the float32 bits of -9999.0, not the number
-    assert _2d._nodata_args(arr, -9999) == (_2d._NODATA_VALUE, 0xC61C3C00)
-
-
-def test_a_nan_sentinel_takes_the_automatic_path():
-    """As bits it would match one payload, not every NaN in the tile."""
-    assert _2d._nodata_args(_holed(), float("nan")) == (_2d._NODATA_NAN, 0)
 
 
 @pytest.mark.parametrize("dtype,hole", [
@@ -646,69 +467,32 @@ def test_a_wide_sentinel_reaches_the_codec(dtype, hole):
     """A sentinel scattered through a smooth raster is filled away when it
     matches and left as a cliff when it misses, so the two sizes are the
     witness. Carried through a double the wide ones would miss."""
-    n = 128
-    arr = _tile((n, n)).astype(dtype)
+    arr = _tile((128, 128)).astype(dtype)
     arr.reshape(-1)[::7] = dtype(hole)
-    matched = _frame(arr, method=GRAPH, nodata=hole)
+    matched = _frame(arr, Nodata(hole), *CHAIN)
     # 1000 is past the ramp, so the miss really misses
-    missed = _frame(arr, method=GRAPH, nodata=dtype(1000))
+    missed = _frame(arr, Nodata(1000), *CHAIN)
     assert len(matched) * 2 < len(missed)
     assert np.array_equal(
-        geozl.decompress(matched).view(arr.dtype).reshape(n, n), arr)
+        geozl.decompress(matched).view(arr.dtype).reshape(arr.shape), arr)
 
 
-def test_a_sentinel_outside_the_dtype_is_refused():
-    arr = _tile(shape=(8, 8), dtype=np.int32).astype(np.uint64)
-    with pytest.raises(ValueError, match="does not fit"):
-        geozl.graph(arr, method=GRAPH, nodata=-1)
+# Through compress, which scans the whole raster to cut the grid. A node placed
+# by hand is in test_codecs.py.
 
 
-def test_a_fractional_sentinel_on_an_integer_tile_is_refused():
-    with pytest.raises(ValueError, match="whole number"):
-        geozl.graph(_tile(), method=GRAPH, nodata=3.5)
-
-
-def test_nodata_needs_a_dtype_geozl_knows():
-    arr = np.zeros((4, 4), np.bool_)
-    with pytest.raises(ValueError, match="nodata needs a dtype"):
-        geozl.graph(arr, method=GRAPH_1B, nodata=1)
-
-
-def test_nodata_survives_a_round_trip_through_the_2d_api():
-    arr = _holed(np.int32, hole=-9999)
-    out = _roundtrip(arr, method=GRAPH, nodata=-9999)
-    assert np.array_equal(out, arr)
-
-
-def test_profile_and_compress_agree_when_the_tile_holds_nan():
-    """profile picks a recipe by timing it, so it has to time the graph compress
-    will actually build. Without nodata reaching the bench the two disagree."""
-    arr = _holed()
-    row = geozl.profile(arr, reps=1)[0]
-    assert len(_frame(arr, method=row["graph"])) == row["bytes"]
-
-
-def test_profile_takes_a_sentinel_too():
-    arr = _holed(np.int32, hole=-9999)
-    row = geozl.profile(arr, reps=1, nodata=-9999)[0]
-    frame = _frame(arr, method=row["graph"], nodata=-9999)
-    assert len(frame) == row["bytes"]
-
-
-def test_profile_rejects_a_sentinel_on_a_dtype_geozl_cannot_read():
-    with pytest.raises(ValueError, match="nodata needs a dtype"):
-        geozl.profile(np.zeros((4, 4), np.bool_), nodata=1)
-
-# Through the high level entry, which fits a SQRT recipe with no curve and
-# scans the whole raster. A node placed by hand is in test_codecs.py.
+@pytest.mark.parametrize("bound", [1, 2.0, 7])
+def test_linear_bound_holds_through_compress(bound):
+    arr = _tile()
+    out = _roundtrip(arr, QuantLinear(bound), *CHAIN)
+    assert np.abs(out.astype(np.int64) - arr).max() <= bound
 
 
 @pytest.mark.parametrize("pct", [0.5, 1.0, 10.71])
-@pytest.mark.parametrize("dtype", [np.float32, np.float64],
-                         ids=lambda d: np.dtype(d).name)
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_relative_bound_holds_through_compress(pct, dtype):
     arr = _ftile(dtype=dtype)
-    out = _roundtrip(arr, method=GRAPH, error=f"LOG:MAX_ERROR={pct}%")
+    out = _roundtrip(arr, QuantLog(f"{pct}%"), *CHAIN)
     x = arr.astype(np.float64)
     assert (np.abs(out.astype(np.float64) - x) <= (pct / 100.0) * x).all()
 
@@ -723,8 +507,8 @@ def test_relative_bound_does_not_anchor_on_the_tile():
     arr = _ftile()
     low = arr.copy()
     low.reshape(-1)[0] = np.float32(1e-20)  # far under the rest of the tile
-    a = _roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=1%").reshape(-1)
-    b = _roundtrip(low, method=GRAPH, error="LOG:MAX_ERROR=1%").reshape(-1)
+    a = _roundtrip(arr, QuantLog("1%"), *CHAIN).reshape(-1)
+    b = _roundtrip(low, QuantLog("1%"), *CHAIN).reshape(-1)
     assert np.array_equal(a[1:], b[1:])
 
 
@@ -736,8 +520,7 @@ def test_a_non_negative_tile_decodes_to_nothing_negative():
     # cover the crossing.
     arr = _ftile(lo=1e-6, hi=1.0)
     arr.reshape(-1)[:16] = 0.0
-    out = _roundtrip(arr, method=GRAPH,
-                     error="SQRT:MAX_ERROR=0.5N,A=1e-12,B=1e-6").reshape(-1)
+    out = _roundtrip(arr, QuantSqrt(0.5, a=1e-12, b=1e-6), *CHAIN).reshape(-1)
     assert out.min() >= 0.0
     assert np.all(out[:16] == 0.0)  # and an exact zero comes back exact
 
@@ -745,18 +528,22 @@ def test_a_non_negative_tile_decodes_to_nothing_negative():
 def test_relative_bound_gives_zero_back_exactly():
     arr = _ftile()
     arr[0] = 0.0
-    out = _roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=1%")
-    assert (out.reshape(arr.shape)[0] == 0.0).all()
+    assert (_roundtrip(arr, QuantLog("1%"), *CHAIN)[0] == 0.0).all()
 
 
-def test_relative_bound_on_an_all_zero_tile():
-    arr = np.zeros((32, 32), dtype=np.float32)
-    assert np.array_equal(_roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=1%"), arr)
+@pytest.mark.parametrize("front", [(), (Nodata(0),)], ids=repr)
+@pytest.mark.parametrize("quantizer", [
+    QuantLinear(10), QuantLog("1%"), QuantSqrt(1, a=4, b=1)], ids=repr)
+def test_a_quantizer_takes_a_tile_with_no_range(quantizer, front):
+    for arr in (np.zeros((32, 32), np.uint16), np.zeros((32, 32), np.float32),
+                np.full((32, 32), np.nan, np.float32)):
+        out = _roundtrip(arr, *front, quantizer, *CHAIN)
+        assert np.array_equal(out, arr, equal_nan=True), arr[0, 0]
 
 
 def test_shot_bound_holds_through_compress():
     arr = np.linspace(0.0, 10000.0, 1024, dtype=np.float32).reshape(32, 32)
-    out = _roundtrip(arr, method=GRAPH, error="SQRT:MAX_ERROR=0.5N,A=4,B=1")
+    out = _roundtrip(arr, QuantSqrt(0.5, a=4, b=1), *CHAIN)
     x = arr.astype(np.float64)
     assert (np.abs(out.astype(np.float64) - x) <= 0.5 * np.sqrt(4.0 + x)).all()
 
@@ -766,7 +553,7 @@ def test_shot_bound_holds_through_compress():
 # would wrap instead of saturating.
 def test_shot_bound_holds_on_an_unsigned_raster():
     arr = (np.arange(1024, dtype=np.uint16) * 5).reshape(32, 32)
-    out = _roundtrip(arr, method=GRAPH, error="SQRT:MAX_ERROR=0.5N,A=100,B=1")
+    out = _roundtrip(arr, QuantSqrt(0.5, a=100, b=1), *CHAIN)
     x = arr.astype(np.float64)
     assert (np.abs(out.astype(np.float64) - x) <= 0.5 * np.sqrt(100.0 + x)).all()
 
@@ -775,7 +562,7 @@ def test_shot_bound_holds_on_an_unsigned_raster():
 def test_relative_bound_keeps_the_sign():
     arr = _ftile()
     arr[::3] *= -1.0
-    out = _roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=1%").reshape(arr.shape)
+    out = _roundtrip(arr, QuantLog("1%"), *CHAIN)
     assert (np.sign(out) == np.sign(arr)).all()
     x = arr.astype(np.float64)
     assert (np.abs(out.astype(np.float64) - x) <= 0.01 * np.abs(x)).all()
@@ -785,21 +572,37 @@ def test_relative_bound_keeps_the_sign():
 # decoder falls back to evaluating the curve per sample.
 def test_relative_bound_beyond_the_reconstruction_table():
     arr = _ftile()
-    out = _roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=0.01%")
+    out = _roundtrip(arr, QuantLog("0.01%"), *CHAIN)
     x = arr.astype(np.float64)
     assert (np.abs(out.astype(np.float64) - x) <= 0.0001 * x).all()
 
 
+def test_shot_bound_fits_the_noise_of_a_tile_around_its_holes():
+    mu = np.linspace(50, 4000, 256 * 256).reshape(256, 256)
+    arr = (mu + np.random.default_rng(0).normal(0, np.sqrt(100 + mu))).astype(np.float32)
+    noise = geozl.lossy.fit_noise(arr)
+    assert (_frame(arr, QuantSqrt(1), *CHAIN) ==
+            _frame(arr, QuantSqrt(1, a=noise.a, b=noise.b), *CHAIN))
+
+    arr[3::37, 5::41] = -9999
+    out = _roundtrip(arr, Nodata(-9999), QuantSqrt(1), *CHAIN)
+    hole = arr == -9999
+    assert (out[hole] == -9999).all()
+    x = arr[~hole].astype(np.float64)
+    # drawn at a=100, b=1; the fitted curve sits near it
+    assert (np.abs(out[~hole] - x) <= 2 * np.sqrt(100 + x)).all()
+
+
 def test_shot_refuses_a_raster_reaching_below_the_anchor():
     arr = _ftile()
-    arr[0] = -10.0  # under the -A/B of -4 where the curve stops being defined
-    with pytest.raises(RuntimeError, match="at or above"):
-        geozl.graph(arr, method=GRAPH, error="SQRT:MAX_ERROR=0.5N,A=4,B=1")
+    arr[0] = -10.0  # under the -a/b of -4 where the curve stops being defined
+    with pytest.raises(ValueError, match="-10"):
+        _frame(arr, QuantSqrt(0.5, a=4, b=1), *CHAIN)
 
 
 def test_a_bound_finer_than_the_output_type_is_refused():
-    with pytest.raises(RuntimeError, match="what this type rebuilds to"):
-        geozl.graph(_ftile(), method=GRAPH, error="LOG:MAX_ERROR=1e-7%")
+    with pytest.raises(ValueError, match="1e-07%"):
+        _frame(_ftile(), QuantLog("0.0000001%"), *CHAIN)
 
 
 def test_a_relative_bound_no_grid_can_serve_is_lossless_not_wrong():
@@ -808,7 +611,7 @@ def test_a_relative_bound_no_grid_can_serve_is_lossless_not_wrong():
     # that range exactly. A tight bound on uint16 puts the whole type in there,
     # which costs ratio but never the bound.
     arr = _tile(dtype=np.uint16)
-    assert np.array_equal(_roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=0.01%"), arr)
+    assert np.array_equal(_roundtrip(arr, QuantLog("0.01%"), *CHAIN), arr)
 
 
 # nodata runs in front of the quantizer but the scan it needs reads
@@ -819,17 +622,9 @@ def test_a_relative_bound_no_grid_can_serve_is_lossless_not_wrong():
 def test_relative_bound_keeps_nodata_exact(row):
     arr = _ftile()
     arr[row, :] = -9999.0
-    out = _roundtrip(arr, method=GRAPH, error="LOG:MAX_ERROR=1%", nodata=-9999.0)
-    out = out.reshape(arr.shape)
+    out = _roundtrip(arr, Nodata(-9999), QuantLog("1%"), *CHAIN)
     assert (out[row] == -9999.0).all()
     keep = np.ones(arr.shape, bool)
     keep[row] = False
     x = arr[keep].astype(np.float64)
     assert (np.abs(out[keep].astype(np.float64) - x) <= 0.01 * np.abs(x)).all()
-
-
-@pytest.mark.parametrize("recipe", ["LOG:MAX_ERROR=1%",
-                                   "SQRT:MAX_ERROR=0.5N,A=4,B=1"])
-def test_profile_accepts_the_warped_recipes(recipe):
-    rows = geozl.profile(_ftile(), reps=1, error=recipe)
-    assert rows and all(r["ratio"] > 0 for r in rows)

@@ -113,21 +113,20 @@ def _quant_case(make, decoder, offset, replace):
 # reaches past the end of the output the decoder sized
 def _case_quant_dtype():
     return _quant_case(
-        lambda: geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.uint16),
+        lambda: geozl.lossy.QuantLinear(0.5, np.uint16),
         geozl.lossy.QuantLinearDecoder, 0, lambda h: bytes([10]))
 
 
 def _case_quant_flags():
     return _quant_case(
-        lambda: geozl.lossy.QuantLog("LOG:MAX_ERROR=5%", np.uint16),
+        lambda: geozl.lossy.QuantLog("5%", np.uint16),
         geozl.lossy.QuantLogDecoder, 1, lambda h: bytes([h[1] | 0x80]))
 
 
 # the sqrt curve anchor, negative puts the grid below the decoder's floor
 def _case_quant_offset():
     return _quant_case(
-        lambda: geozl.lossy.QuantSqrt("SQRT:MAX_ERROR=0.5N,A=100,B=1",
-                                      np.uint16),
+        lambda: geozl.lossy.QuantSqrt(0.5, 100, 1, np.uint16),
         geozl.lossy.QuantSqrtDecoder, 10, lambda h: struct.pack("<d", -1.0))
 
 

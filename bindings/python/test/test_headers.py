@@ -155,16 +155,16 @@ def _codec_header(decoder_cls, frame):
     return seen[0]
 
 
-# uint16 keeps every curve off the raster, so one recipe writes one header.
+# uint16 keeps every curve off the raster, so one quantizer writes one header.
 _QUANTIZERS = [
     ("quant_linear",
-     lambda: geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.uint16),
+     lambda: geozl.lossy.QuantLinear(0.5, np.uint16),
      geozl.lossy.QuantLinearDecoder),
     ("quant_log",
-     lambda: geozl.lossy.QuantLog("LOG:MAX_ERROR=5%", np.uint16),
+     lambda: geozl.lossy.QuantLog("5%", np.uint16),
      geozl.lossy.QuantLogDecoder),
     ("quant_sqrt",
-     lambda: geozl.lossy.QuantSqrt("SQRT:MAX_ERROR=0.5N,A=100,B=1", np.uint16),
+     lambda: geozl.lossy.QuantSqrt(0.5, 100, 1, np.uint16),
      geozl.lossy.QuantSqrtDecoder),
 ]
 _QUANT_ARGS = [(m, d) for _, m, d in _QUANTIZERS]

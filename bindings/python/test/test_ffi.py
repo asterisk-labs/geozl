@@ -174,7 +174,8 @@ def test_hints_resolve_at_run_time():
     import typing
 
     import geozl
-    for fn in (geozl.decompress, geozl.coeffs, geozl.compress, geozl.graph):
+    for fn in (geozl.decompress, geozl.coeffs, geozl.compress, geozl.chain,
+               geozl.profile):
         typing.get_type_hints(fn)
 
 
@@ -192,25 +193,23 @@ def test_all_promises_only_what_the_package_has_without_openzl():
 _SCENE = (
     "import numpy as np\n"
     "import geozl\n"
-    "from geozl.lossy import fit_noise\n"
     "rng = np.random.default_rng(0)\n"
     "mu = np.sort(rng.uniform(50, 4000, 256 * 256)).reshape(256, 256)\n"
     "scene = (mu + rng.normal(0, np.sqrt(100 + mu))).astype(np.float32)\n"
-    "recipe = fit_noise(scene).recipe(1)\n"
-    "g = geozl.graph(scene, 'planar_zigzag_pfor', width=64, planes=1,\n"
-    "                error=recipe)\n"
-    "frame = geozl.compress(np.ascontiguousarray(scene[:64, :64]), g)\n"
-    "print(recipe, frame.hex())\n"
+    "noise = geozl.lossy.fit_noise(scene)\n"
+    "chain = geozl.chain(geozl.QuantSqrt(1, a=noise.a, b=noise.b), geozl.Planar(),\n"
+    "                    geozl.Zigzag(), geozl.Pfor())\n"
+    "print(chain, geozl.compress(scene[:64, :64], chain).hex())\n"
 )
 
 
 @needs_full
 def test_the_noise_fit_shares_a_curve_across_tiles_without_openzl():
-    """A tiled SQRT graph needs A and B from fit_noise, and fit_noise needs
-    only the kernels, so it has to work where OpenZL has no wheel, and give
-    the curve and frame it gives with OpenZL."""
+    """Tiles that share a curve take its a and b from fit_noise, and fit_noise
+    needs only the kernels, so it has to work where OpenZL has no wheel, and
+    give the curve and frame it gives with OpenZL."""
     out = _python(_SCENE, openzl=False)
-    assert out.startswith("SQRT:MAX_ERROR=1N,A=")
+    assert out.startswith("chain(QuantSqrt(1, a=")
     assert out == _python(_SCENE, openzl=True)
 
 
