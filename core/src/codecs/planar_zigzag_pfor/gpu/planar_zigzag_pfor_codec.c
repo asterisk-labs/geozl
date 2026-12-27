@@ -156,7 +156,7 @@ static int check(const uint32_t *status, char *error, size_t errorCapacity) {
 
 const GeozlGpuCodec geozl_planar_zigzag_pfor_gpu_codec = {
     .program = "planar_zigzag_pfor",
-    .ctids = {GEOZL_CTID_PLANAR_ZIGZAG_PFOR},
+    .ctid = GEOZL_CTID_PLANAR_ZIGZAG_PFOR,
     .kernels = kernels,
     .kernelCount = KERNELS,
     .widths = 1 | 2,

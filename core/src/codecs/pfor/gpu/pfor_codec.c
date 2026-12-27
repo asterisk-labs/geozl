@@ -129,7 +129,7 @@ static int build(GeozlGpuJob *job, char *error, size_t errorCapacity) {
 
 const GeozlGpuCodec geozl_pfor_gpu_codec = {
     .program = "pfor",
-    .ctids = {GEOZL_CTID_PFOR},
+    .ctid = GEOZL_CTID_PFOR,
     .kernels = kernels,
     .kernelCount = sizeof(kernels) / sizeof(kernels[0]),
     .widths = 1 | 2,

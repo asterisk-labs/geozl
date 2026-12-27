@@ -479,20 +479,9 @@ static int has_kernels(size_t width) {
   return (widths & width) != 0;
 }
 
-static int decodes(const GeozlGpuCodec *codec, uint32_t ctid) {
-  const size_t capacity = sizeof(codec->ctids) / sizeof(codec->ctids[0]);
-  for (size_t i = 0; i < capacity && codec->ctids[i] != 0; ++i) {
-    if (codec->ctids[i] == ctid)
-      return 1;
-  }
-  return 0;
-}
-
-// Sets ctid when the route is a GPU codec. The caller passes the same header
-// for every frame.
+// The caller passes the same header for every frame.
 static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
-                    size_t sampleBytes, GeozlGpuBackendId backend,
-                    uint32_t *ctid) {
+                    size_t sampleBytes, GeozlGpuBackendId backend) {
   const ZL_Report frameHeader =
       DFH_decodeFrameHeader(header, frame->data, frame->size);
   if (ZL_isError(frameHeader) ||
@@ -514,15 +503,14 @@ static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
   const DFH_NodeInfo *node = &VECTOR_AT(header->nodes, count - 1);
   if (node->trpid.trt != trt_custom)
     return ROUTE_HOST;
-  *ctid = node->trpid.trid;
   size_t c = 0;
-  while (c < CODECS && !decodes(codecs[c], *ctid))
+  while (c < CODECS && codecs[c]->ctid != node->trpid.trid)
     ++c;
   if (c == CODECS || (codecs[c]->widths & sampleBytes) == 0)
     return ROUTE_HOST;
   if (codecs[c]->needs_host != NULL && node->trhStart <= header->totalTHSize &&
       node->trhSize <= header->totalTHSize - node->trhStart &&
-      codecs[c]->needs_host(*ctid, codecHeaders + node->trhStart, node->trhSize,
+      codecs[c]->needs_host(codecHeaders + node->trhStart, node->trhSize,
                             sampleBytes, frame->decodedBytes, backend))
     return ROUTE_HOST;
   return ROUTE_DEVICE + (int)c;
@@ -1006,10 +994,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   DFH_init(&header);
   for (size_t i = 0; i < frameCount; ++i) {
     const GeozlGpuFrame *frame = &frames[i];
-    uint32_t ctid = 0;
     if (device && (forceHost == NULL || forceHost[i] == 0))
-      routes[i] =
-          (uint8_t)route_of(&header, frame, sampleBytes, gpu->backend, &ctid);
+      routes[i] = (uint8_t)route_of(&header, frame, sampleBytes, gpu->backend);
     if (routes[i] != ROUTE_HOST) {
       GeozlGpuJob *job = &jobs[routes[i] - ROUTE_DEVICE];
       const size_t slot = round_up(frame->size, 16);
@@ -1022,7 +1008,6 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
         members[i] = job->frameCount++;
         job->frames[members[i]] =
             (GeozlGpuJobFrame){.frame = frame,
-                               .ctid = ctid,
                                .slot = members[i],
                                .payloadOffset = job->payloadBytes,
                                .payloadCapacity = slot};

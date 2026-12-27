@@ -6,10 +6,9 @@
 
 static const char *const kernels[] = {LANES_GPU_KERNEL_NAMES};
 
-static int needs_host(uint32_t ctid, const uint8_t *header, size_t headerSize,
+static int needs_host(const uint8_t *header, size_t headerSize,
                       size_t elementBytes, size_t decodedBytes,
                       GeozlGpuBackendId backend) {
-  (void)ctid;
   (void)backend;
   return lanes_header_check(header, headerSize, LANES_HEADER_FIXED,
                             elementBytes, decodedBytes) == 2;
@@ -28,7 +27,7 @@ static GeozlGpuCapture capture(GeozlGpuJob *job, size_t i, void *reader,
 
 const GeozlGpuCodec geozl_lanes_gpu_codec = {
     .program = "lanes",
-    .ctids = {GEOZL_CTID_LANES},
+    .ctid = GEOZL_CTID_LANES,
     .kernels = kernels,
     .kernelCount = LANES_GPU_KERNELS,
     .widths = 1 | 2 | 4,

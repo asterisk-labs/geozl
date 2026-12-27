@@ -23,8 +23,7 @@
 // outputBase is the first element of the frame in the output buffer.
 typedef struct {
   const GeozlGpuFrame *frame;
-  uint32_t ctid; // capture must find the CTid chosen during routing
-  size_t slot;   // index before host fallbacks remove frames
+  size_t slot; // index before host fallbacks remove frames
   size_t payloadOffset;
   size_t payloadCapacity;
   size_t outputBase;
@@ -73,14 +72,14 @@ typedef enum {
 
 typedef struct {
   const char *program; // module name without its element width
+  uint32_t ctid;
   const char *const *kernels;
   size_t kernelCount;
-  unsigned widths;   // bitwise OR of supported element widths
-  uint32_t ctids[4]; // unused entries are 0
+  unsigned widths; // bitwise OR of supported element widths
 
   // Optional. Return nonzero only for valid frames the kernels cannot handle.
   // Let capture reject a header that disagrees with its frame.
-  int (*needs_host)(uint32_t ctid, const uint8_t *header, size_t headerSize,
+  int (*needs_host)(const uint8_t *header, size_t headerSize,
                     size_t elementBytes, size_t decodedBytes,
                     GeozlGpuBackendId backend);
   // Each host thread keeps one reader per codec across its frames.

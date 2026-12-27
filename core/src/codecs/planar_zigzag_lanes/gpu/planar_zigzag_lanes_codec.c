@@ -32,10 +32,9 @@ static int read_planes(GeozlGpuFrameShape *shape, const uint8_t *header) {
 }
 
 // Route valid frames with unsupported block sizes or plane shapes to the host.
-static int needs_host(uint32_t ctid, const uint8_t *header, size_t headerSize,
+static int needs_host(const uint8_t *header, size_t headerSize,
                       size_t elementBytes, size_t decodedBytes,
                       GeozlGpuBackendId backend) {
-  (void)ctid;
   const int checked =
       lanes_header_check(header, headerSize, PLANAR_ZIGZAG_LANES_HEADER_FIXED,
                          elementBytes, decodedBytes);
@@ -98,7 +97,7 @@ static int build(GeozlGpuJob *job, char *error, size_t errorCapacity) {
 
 const GeozlGpuCodec geozl_planar_zigzag_lanes_gpu_codec = {
     .program = "planar_zigzag_lanes",
-    .ctids = {GEOZL_CTID_PLANAR_ZIGZAG_LANES},
+    .ctid = GEOZL_CTID_PLANAR_ZIGZAG_LANES,
     .kernels = kernels,
     .kernelCount = KERNELS,
     .widths = 1 | 2 | 4,
