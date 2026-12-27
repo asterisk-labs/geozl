@@ -1,4 +1,4 @@
-#include "codecs/lanes/gpu/planar_scan.h"
+#include "codecs/planar_zigzag_lanes/gpu/planar_scan.h"
 
 #include <stdint.h>
 #include <stdio.h>

@@ -34,7 +34,7 @@ HIP_PRELUDE = SHARED / "hip_prelude.h"
 FIXED_FLAGS = ("-line-directive-mode", "none")
 CHECK = ROOT / "tools" / "check_slang_layout.py"
 FEATURES = ROOT / "tools" / "check_vulkan_features.py"
-SCAN = ["scan_planes", "scan_rows", "scan_columns"]
+LANES = ["decode_symbols", "unpack_lane_blocks", "join_lanes"]
 # Each program, its entry points and the element widths it is built for.
 MODULES = {
     "pfor": ("codecs/pfor/gpu/pfor.slang", ["unpack_blocks"], [1, 2]),
@@ -43,10 +43,10 @@ MODULES = {
         ["size_chunks", "plan_blocks", "decode_strips"],
         [1, 2],
     ),
-    "pivco": (
-        "codecs/lanes/gpu/pivco.slang",
-        ["decode_symbols", "unpack_lane_blocks", "join_lanes", *SCAN,
-         "copy_raw"],
+    "lanes": ("codecs/lanes/gpu/lanes.slang", LANES, [1, 2, 4]),
+    "planar_zigzag_lanes": (
+        "codecs/planar_zigzag_lanes/gpu/planar_zigzag_lanes.slang",
+        [*LANES, "scan_planes", "scan_rows", "scan_columns"],
         [1, 2, 4],
     ),
     "place": ("runtime/slang/place.slang", ["place"], [1, 2, 4, 8, 16]),

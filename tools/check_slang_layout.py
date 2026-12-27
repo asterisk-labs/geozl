@@ -5,6 +5,18 @@ import sys
 
 # The buffers of each program in binding order.
 SAMPLES = ["payload", "output", "outputBytes"]
+LANES = [
+    *SAMPLES,
+    "symbols",
+    "trees",
+    "nodes",
+    "pivcoBlocks",
+    "lanes",
+    "laneBytes",
+    "scratch",
+    "laneBlocks",
+    "joins",
+]
 LAYOUTS = {
     "pfor": [*SAMPLES, "blocks"],
     "planar_zigzag_pfor": [
@@ -16,23 +28,8 @@ LAYOUTS = {
         "blockChunks",
         "chunkSizes",
     ],
-    "pivco": [
-        "payload",
-        "symbols",
-        "trees",
-        "nodes",
-        "pivcoBlocks",
-        "lanes",
-        "laneBytes",
-        "laneBlocks",
-        "joins",
-        "planes",
-        "output",
-        "outputBytes",
-        "scratch",
-        "rawValues",
-        "rawCopies",
-    ],
+    "lanes": LANES,
+    "planar_zigzag_lanes": [*LANES, "planes"],
     "place": ["source", "copies", "target"],
 }
 

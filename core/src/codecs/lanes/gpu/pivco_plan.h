@@ -2,7 +2,7 @@
 #define GEOZL_GPU_PIVCO_PLAN_H
 
 #include "pivco_capture.h"
-#include "planar_scan.h"
+#include "runtime/frame_shape.h"
 #include "runtime/host_alloc.h"
 
 #include <stddef.h>
@@ -27,7 +27,7 @@ typedef struct {
 } GpuLaneBlock;
 
 typedef struct {
-  uint32_t laneBase, laneStride, count, outputBase, start, transform;
+  uint32_t laneBase, laneStride, count, outputBase, start;
 } GpuJoinTask;
 
 typedef struct {
@@ -59,7 +59,7 @@ typedef struct {
 // GeoZL writes 32768-symbol blocks.
 #define GEOZL_GPU_PIVCO_MIN_BLOCK 1024
 
-// Builds the immutable task lists consumed by pivco.slang.
+// Builds the immutable task lists consumed by lanes.slang.
 // The capture step validates the outer frame, but this planner is responsible
 // for validating the PivCo and PFOR streams that the CPU decoder did not run.
 int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,

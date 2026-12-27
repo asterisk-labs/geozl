@@ -42,8 +42,4 @@ int gpu_run(const char *modules, const char *name, size_t elementBytes,
 
 extern const char *gpu_backend_name;
 
-// Reads the same module. It prints the path when it cannot.
-void *gpu_load_module(const char *modules, const char *name,
-                      size_t elementBytes, size_t *size);
-
 #endif // GEOZL_GPU_PROTO_GPU_H

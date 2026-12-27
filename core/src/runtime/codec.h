@@ -1,7 +1,6 @@
 #ifndef GEOZL_GPU_CODEC_H
 #define GEOZL_GPU_CODEC_H
 
-#include "frame_batch.h"
 #include "runtime.h"
 #include "staging_arena.h"
 
@@ -16,6 +15,9 @@
 // The decoder may ask needs_host before routing a frame. For each codec with
 // device frames it calls begin, capture for each frame, build and end. It calls
 // check once the kernels finish, which on CUDA and HIP is after the call.
+
+// Kernels may read this far past the payload.
+#define GEOZL_GPU_PAYLOAD_PADDING 64
 
 // One frame in a job. The payload offset and capacity are in bytes, and
 // outputBase is the first element of the frame in the output buffer.

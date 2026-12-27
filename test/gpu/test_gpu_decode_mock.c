@@ -48,7 +48,7 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 #define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
 #define INVALID_EXPORT "invalid GPU export"
 
-enum { PLACE, PFOR, PIVCO };
+enum { PLACE, PFOR, LANES };
 
 typedef struct {
   GeozlGpuProgram base;
@@ -68,9 +68,9 @@ typedef struct {
 
 // refuse makes PFOR batches report frame 0. failPlace fails place batches.
 // failWait marks new batches to fail on wait. hold parks the next PFOR batch
-// until released is set. pivcoBatches counts batches that reached PivCo.
+// until released is set. lanesBatches counts the batches of lanes.
 static int refuse, failPlace, failWait, hold, held, released;
-static size_t pivcoBatches;
+static size_t lanesBatches;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static int failures;
@@ -90,7 +90,7 @@ static GeozlGpuProgram *program_create(const void *module, size_t moduleSize,
   }
   program->kind = strcmp(kernels[0], "place") == 0         ? PLACE
                   : strcmp(kernels[0], "size_chunks") == 0 ? PFOR
-                                                           : PIVCO;
+                                                           : LANES;
   return &program->base;
 }
 
@@ -136,7 +136,7 @@ static GeozlGpuBatch *batch_create(GeozlGpuProgram *program,
   }
   geozl_gpu_batch_init(&batch->base, program, buffers, bufferCount);
   batch->failWait = failWait;
-  pivcoBatches += ((MockProgram *)program)->kind == PIVCO;
+  lanesBatches += ((MockProgram *)program)->kind == LANES;
   return &batch->base;
 }
 
@@ -290,7 +290,7 @@ static const unsigned char module[1] = {0};
       {"place4", kind, module, 1}, {"place8", kind, module, 1},                \
       {"place16", kind, module, 1}, {"planar_zigzag_pfor2", kind, module, 1},  \
   {                                                                            \
-    "pivco4", kind, module, 1                                                  \
+    "lanes4", kind, module, 1                                                  \
   }
 const GeozlGpuModule geozl_gpu_modules[] = {
     MOCK_MODULES("ptx"), MOCK_MODULES("metal"), MOCK_MODULES("spv"),
@@ -504,9 +504,9 @@ static void check_overlap(const Run *run) {
   synchronize_expect(run, "synchronize after it", NULL);
 }
 
-// A 4-byte lanes frame is planned on the host and queued for the PivCo kernels.
+// A 4-byte lanes frame is planned on the host and queued for its kernels.
 static void check_lanes(const Run *run) {
-  const size_t before = pivcoBatches;
+  const size_t before = lanesBatches;
   const GeozlGpuCopy copy = {.frame = 0,
                              .sourceRow = FRAME_BYTES,
                              .sourceStep = 4,
@@ -520,7 +520,7 @@ static void check_lanes(const Run *run) {
                          NULL, NULL, error, sizeof(error)),
         error, NULL);
   synchronize_expect(run, "synchronize after lanes", NULL);
-  if (pivcoBatches == before) {
+  if (lanesBatches == before) {
     fprintf(stderr, "test_gpu_decode_mock: %s: lanes stayed on the host\n",
             run->device);
     ++failures;

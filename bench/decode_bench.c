@@ -1,12 +1,13 @@
-// Times the GPU decoders on the path a reader calls, from OpenZL frames to
-// samples in device memory. Every call captures the frames, plans on the host,
-// uploads and runs the kernels. The first call sizes the decoder's staging and
-// the last reuses it; both are checked against the source.
+// Times one GPU codec from OpenZL frames to samples in device memory. Every
+// call captures the frames, plans on the host, uploads and runs the kernels.
+// The first call sizes the staging and the last reuses it; both are checked
+// against the source.
 
 #include "bench.h"
 #include "codec_runner.h"
-#include "codecs/lanes/gpu/pivco_decode.h"
 #include "gpu.h"
+
+#include "api/codec_list.h"
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
@@ -41,21 +42,16 @@ static int decode_range(void *ctx, size_t begin, size_t end) {
   return 0;
 }
 
-extern const GeozlGpuCodec geozl_planar_zigzag_pfor_gpu_codec;
+#define DECLARE(codec) extern const GeozlGpuCodec geozl_##codec##_gpu_codec;
+GEOZL_GPU_CODECS(DECLARE)
 
-typedef struct {
-  CodecRunner *pfor;
-  GeozlPivcoGpuDecoder *pivco;
-} Decoder;
-
-static GeozlGpuMemory *gpu_decode(const Decoder *d, const Frames *fr, size_t n,
-                                  size_t *outputBytes, char *error,
-                                  size_t errorCapacity) {
-  if (d->pfor != NULL)
-    return codec_runner_decode(d->pfor, fr->frames, fr->frameSizes, n,
-                               outputBytes, error, errorCapacity);
-  return geozl_pivco_gpu_decode(d->pivco, fr->frames, fr->frameSizes, n, 0,
-                                outputBytes, error, errorCapacity);
+static const GeozlGpuCodec *find_codec(const char *name) {
+#define ADDRESS(codec) &geozl_##codec##_gpu_codec,
+  static const GeozlGpuCodec *const codecs[] = {GEOZL_GPU_CODECS(ADDRESS)};
+  for (size_t c = 0; c < sizeof(codecs) / sizeof(codecs[0]); ++c)
+    if (strcmp(name, codecs[c]->program) == 0)
+      return codecs[c];
+  return NULL;
 }
 
 static int compare_doubles(const void *a, const void *b) {
@@ -64,7 +60,7 @@ static int compare_doubles(const void *a, const void *b) {
 }
 
 int main(int argc, char **argv) {
-  const char *codec = arg(argc, argv, "--codec", "pfor");
+  const char *recipe = arg(argc, argv, "--codec", "planar_zigzag_pfor");
   const char *input = arg(argc, argv, "--input", NULL);
   const char *modules = arg(argc, argv, "--modules", NULL);
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "0"));
@@ -74,11 +70,11 @@ int main(int argc, char **argv) {
   const int wholeCells = strcmp(arg(argc, argv, "--mode", "tile"), "cell") == 0;
   const int reps = atoi(arg(argc, argv, "--reps", "20"));
   const int u8 = flag(argc, argv, "--u8");
-  const int pivco = strcmp(codec, "pivco") == 0;
+  const GeozlGpuCodec *codec = find_codec(recipe);
   if (!input || !modules || cells == 0 || tile == 0 || side % tile != 0 ||
-      reps <= 0 || (!pivco && strcmp(codec, "pfor") != 0)) {
+      reps <= 0 || codec == NULL) {
     fprintf(stderr,
-            "usage: --codec pfor|pivco --input raw.u16|synthetic --cells N "
+            "usage: --codec NAME --input raw.u16|synthetic --cells N "
             "--modules FOLDER [--bands 4 --side 1056 --tile 176 "
             "--mode tile|cell --u8 --reps 20]\n");
     return 2;
@@ -95,8 +91,6 @@ int main(int argc, char **argv) {
 
   char err[512];
   geozl_2d_graph *g = NULL;
-  const char *recipe =
-      pivco ? "planar_zigzag_lanes" : "planar_zigzag_pfor";
   if (geozl_2d_graph_open_c(
           &g, recipe, (uint32_t)shapes[0].width, shapes[0].planes, NULL,
           u8 ? GEOZL_DT_U8 : GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, orig,
@@ -145,23 +139,9 @@ int main(int argc, char **argv) {
   printf("cpu       geozl frames, %2d threads  %8.2f ms  %7.1f GB/s\n", cores,
          cpuN * 1e3, rawMB / 1e3 / cpuN);
 
-  Decoder decoder = {0};
-  if (pivco) {
-    size_t moduleSize;
-    void *module = gpu_load_module(modules, codec, W, &moduleSize);
-    if (module == NULL)
-      return 1;
-    const char *deviceEnv = getenv("GPU");
-    const int device = deviceEnv == NULL ? 0 : atoi(deviceEnv);
-    decoder.pivco = geozl_pivco_gpu_decoder_create(
-        GPU_BACKEND, module, moduleSize, W, device, err, sizeof err);
-    free(module);
-  } else {
-    decoder.pfor =
-        codec_runner_open(&geozl_planar_zigzag_pfor_gpu_codec, GPU_BACKEND,
-                          modules, W, err, sizeof err);
-  }
-  if (decoder.pfor == NULL && decoder.pivco == NULL) {
+  CodecRunner *runner =
+      codec_runner_open(codec, GPU_BACKEND, modules, W, err, sizeof err);
+  if (runner == NULL) {
     fprintf(stderr, "%s\n", err);
     return 1;
   }
@@ -175,7 +155,8 @@ int main(int argc, char **argv) {
     size_t outputBytes = 0;
     const double t0 = now_seconds();
     GeozlGpuMemory *memory =
-        gpu_decode(&decoder, &fr, nFrames, &outputBytes, err, sizeof err);
+        codec_runner_decode(runner, framePointers, frameSizes, nFrames,
+                            &outputBytes, err, sizeof err);
     times[r] = now_seconds() - t0;
     if (memory == NULL) {
       fprintf(stderr, "%s\n", err);
@@ -199,7 +180,6 @@ int main(int argc, char **argv) {
          times[0] * 1e3, times[reps / 2] * 1e3, rawMB / 1e3 / times[0]);
   printf("check     %s\n", mismatch ? "MISMATCH against the source samples"
                                     : "bit-identical to the source samples");
-  codec_runner_close(decoder.pfor);
-  geozl_pivco_gpu_decoder_destroy(decoder.pivco);
+  codec_runner_close(runner);
   return mismatch;
 }

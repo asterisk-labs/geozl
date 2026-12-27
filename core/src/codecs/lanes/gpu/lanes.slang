@@ -1,22 +1,9 @@
-// GPU decoder program for PivCo-backed GeoZL graphs.
+// GPU decoder for the lanes codec. planar_zigzag_lanes.slang builds on it.
 
-#ifndef ELT_BYTES
-#define ELT_BYTES 2
-#endif
-
-#if ELT_BYTES == 1
-typedef uint8_t Elt;
-#elif ELT_BYTES == 2
-typedef uint16_t Elt;
-#elif ELT_BYTES == 4
-typedef uint32_t Elt;
-#else
-#error "ELT_BYTES must be 1, 2 or 4"
-#endif
-
-#define PFOR_BYTES 1
 #include "../../../runtime/slang/payload.slang"
+#include "../../../runtime/slang/samples.slang"
 #include "../../../runtime/slang/group.slang"
+#define PFOR_BYTES 1
 #include "../../pfor/gpu/pfor_blocks.slang"
 #include "pivco_tree.slang"
 
@@ -31,33 +18,10 @@ struct join_task {
   uint count;
   uint outBase;
   uint start;
-  uint transform;
-};
-
-struct plane_task {
-  uint outBase;
-  uint width;
-  uint rows;
 };
 
 StructuredBuffer<lane_block> laneBlocks;
 StructuredBuffer<join_task> joins;
-StructuredBuffer<plane_task> planes;
-RWStructuredBuffer<Elt> output;
-RWByteAddressBuffer outputBytes;
-globallycoherent RWByteAddressBuffer scratch;
-
-struct raw_copy {
-  uint source;
-  uint destination;
-  uint count;
-};
-
-StructuredBuffer<Elt> rawValues;
-StructuredBuffer<raw_copy> rawCopies;
-
-#include "../../pfor/gpu/planar_zigzag.slang"
-#include "planar_scan.slang"
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
@@ -92,10 +56,11 @@ void join_lanes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
       v[4 + c] |= ((w.y >> (c * 8u)) & 0xFFu) << (8u * k);
     }
   }
-  if (f.transform != 0)
-    [ForceUnroll]
-    for (uint c = 0; c < CPT; ++c)
-      v[c] = unzigzag(v[c]);
+#ifdef JOIN_UNZIGZAG
+  [ForceUnroll]
+  for (uint c = 0; c < CPT; ++c)
+    v[c] = unzigzag(v[c]);
+#endif
   uint elt = f.outBase + i0;
   if (i0 + CPT <= f.count && aligned_run(elt))
     store_run(elt, v);
@@ -104,12 +69,4 @@ void join_lanes(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
     for (uint c = 0; c < CPT; ++c)
       if (i0 + c < f.count)
         output[elt + c] = Elt(v[c]);
-}
-
-[shader("compute")]
-[numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]
-void copy_raw(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
-  raw_copy task = rawCopies[GROUP_X(group)];
-  for (uint i = thread.x; i < task.count; i += WAVES_PER_GROUP * WAVE)
-    output[task.destination + i] = rawValues[task.source + i];
 }

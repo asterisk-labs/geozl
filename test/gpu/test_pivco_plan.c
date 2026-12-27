@@ -1,6 +1,8 @@
 #include "codecs/lanes/gpu/pivco_plan.h"
 #include "codecs/pfor/gpu/pfor_plan.h"
 
+#include "codecs/lanes/graph_lanes.h"
+#include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"
 #include "openzl/codecs/pivco_huffman/encode_pivco_kernel.h"
@@ -38,23 +40,17 @@ static void make_frame(CapturedFrame *frame, size_t count, size_t blockSize,
                        const uint8_t *weights, size_t weightsSize,
                        size_t payloadSize) {
   *frame = (CapturedFrame){0};
-  frame->headerSize = PLANAR_ZIGZAG_LANES_HEADER_FIXED +
-                      PLANAR_ZIGZAG_LANES_HEADER_LANE;
+  frame->fixedHeader = LANES_HEADER_FIXED;
+  frame->headerSize = LANES_HEADER_FIXED + GEOZL_PIVCO_LANE_HEADER_SIZE;
   geozl_st_le64(frame->header, count);
   frame->header[8] = 1;
-  geozl_st_le32(frame->header + 9, (uint32_t)count);
-  geozl_st_le32(frame->header + 13, 1);
-  geozl_st_le32(frame->header + 17, (uint32_t)blockSize);
-  frame->header[PLANAR_ZIGZAG_LANES_HEADER_FIXED] =
-      PLANAR_ZIGZAG_LANES_LANE_PIVCO;
-  geozl_st_le16(frame->header + PLANAR_ZIGZAG_LANES_HEADER_FIXED + 1,
-                (uint16_t)weightsSize);
-  geozl_st_le32(frame->header + PLANAR_ZIGZAG_LANES_HEADER_FIXED + 3,
-                (uint32_t)payloadSize);
+  geozl_st_le32(frame->header + 9, (uint32_t)blockSize);
+  frame->header[LANES_HEADER_FIXED] = GEOZL_PIVCO_LANE_PIVCO;
+  geozl_st_le16(frame->header + LANES_HEADER_FIXED + 1, (uint16_t)weightsSize);
+  geozl_st_le32(frame->header + LANES_HEADER_FIXED + 3, (uint32_t)payloadSize);
   memcpy(frame->weights, weights, weightsSize);
   frame->weightsSize = weightsSize;
   frame->bitsSize = payloadSize;
-  frame->kind = PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG;
   frame->seen = 1;
 }
 
@@ -119,7 +115,7 @@ static int check_rejections(const CapturedFrame *valid,
   if (longer == NULL)
     return fail("allocation failed");
   memcpy(longer, payload, payloadSize);
-  const size_t lane = PLANAR_ZIGZAG_LANES_HEADER_FIXED;
+  const size_t lane = LANES_HEADER_FIXED;
 
   CapturedFrame frame = *valid;
   frame.bitsSize = payloadSize + 1;

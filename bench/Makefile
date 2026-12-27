@@ -40,16 +40,12 @@ CFLAGS += -fsanitize=address,undefined,float-cast-overflow \
 endif
 
 # The tests of the kernels and the benchmarks run on one backend and read their
-# modules from a folder, or from the files named for the PivCo tests.
+# modules from a folder.
 BACKENDS := metal cuda vulkan hip
 BACKEND_metal := GEOZL_GPU_BACKEND_METAL
 BACKEND_cuda := GEOZL_GPU_BACKEND_CUDA
 BACKEND_vulkan := GEOZL_GPU_BACKEND_VULKAN
 BACKEND_hip := GEOZL_GPU_BACKEND_HIP
-MODULE_metal := metal
-MODULE_cuda := ptx
-MODULE_vulkan := spv
-MODULE_hip := hip
 MODULES := build/modules
 KERNEL_TESTS := test_pfor_decode test_pfor_list test_pivco_decode test_pivco_e2e
 BENCHES := pfor pivco decode
@@ -104,10 +100,8 @@ check-kernels-hip: MODULES := $(CORE)/modules
 
 define BACKEND_RULES
 check-kernels-$(1): $(KERNEL_TESTS:%=build/%_$(1))
-	./build/test_pfor_decode_$(1) $$(MODULES)
-	./build/test_pfor_list_$(1) $$(MODULES)
-	./build/test_pivco_decode_$(1) $$(MODULES)/pivco1.$(MODULE_$(1))
-	./build/test_pivco_e2e_$(1) $$(foreach w,1 2 4,$$(MODULES)/pivco$$(w).$(MODULE_$(1)))
+	@set -e; for test in $(KERNEL_TESTS); do \
+		./build/$$$${test}_$(1) $$(MODULES); done
 $(KERNEL_TESTS:%=build/%_$(1)): build/%_$(1): $(TESTS)/%.c \
 		$(TESTS)/codec_runner.c geozl-static | build
 	$(CC) $(CFLAGS) -DGPU_BACKEND=$(BACKEND_$(1)) $$(filter %.c,$$^) \
@@ -149,8 +143,7 @@ build/test_vulkan_memory: $(TESTS)/test_vulkan_memory.c \
 
 # Replaces the four backends, so it builds the decoder again without them.
 build/test_gpu_decode_mock: $(TESTS)/test_gpu_decode_mock.c \
-		$(CORE)/src/api/gpu_decode.c $(RUNTIME)/codec.c \
-		$(RUNTIME)/frame_batch.c $(RUNTIME)/runtime.c \
+		$(CORE)/src/api/gpu_decode.c $(RUNTIME)/codec.c $(RUNTIME)/runtime.c \
 		$(RUNTIME)/staging_arena.c $(wildcard $(CORE)/src/codecs/*/gpu/*.c) \
 		geozl-static | build
 	$(CC) $(CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \

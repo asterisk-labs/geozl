@@ -149,7 +149,6 @@ struct join_task_0
     uint count_1;
     uint outBase_2;
     uint start_0;
-    uint transform_0;
 };
 
 struct plane_task_0
@@ -159,30 +158,21 @@ struct plane_task_0
     uint rows_0;
 };
 
-struct raw_copy_0
-{
-    uint source_0;
-    uint destination_0;
-    uint count_2;
-};
-
 struct GlobalParams_0
 {
     ByteAddressBuffer payload_0;
+    RWStructuredBuffer<uint> output_1;
+    RWByteAddressBuffer outputBytes_0;
     ByteAddressBuffer symbols_0;
     StructuredBuffer<tree_node_0> trees_0;
     StructuredBuffer<node_bits_0> nodes_0;
     StructuredBuffer<pivco_block_0> pivcoBlocks_0;
     RWByteAddressBuffer lanes_0;
     RWStructuredBuffer<uchar> laneBytes_0;
+    RWByteAddressBuffer scratch_0;
     StructuredBuffer<lane_block_0> laneBlocks_0;
     StructuredBuffer<join_task_0> joins_0;
     StructuredBuffer<plane_task_0> planes_0;
-    RWStructuredBuffer<uint> output_1;
-    RWByteAddressBuffer outputBytes_0;
-    RWByteAddressBuffer scratch_0;
-    StructuredBuffer<uint> rawValues_0;
-    StructuredBuffer<raw_copy_0> rawCopies_0;
 };
 
 extern "C" { __constant__ GlobalParams_0 SLANG_globalParams; }
@@ -286,11 +276,11 @@ static __device__ uint4  WaveActiveBallot_0(bool condition_0, uint _S25)
     return make_uint4 (_S26);
 }
 
-static __device__ uint2  part_range_0(uint count_3, uint wave_0)
+static __device__ uint2  part_range_0(uint count_2, uint wave_0)
 {
-    uint size_0 = ((count_3 + 4U - 1U) / 4U + 256U - 1U) / 256U * 256U;
-    uint _S27 = (U32_min((wave_0 * size_0), (count_3)));
-    return make_uint2 (_S27, (U32_min((_S27 + size_0), (count_3))));
+    uint size_0 = ((count_2 + 4U - 1U) / 4U + 256U - 1U) / 256U * 256U;
+    uint _S27 = (U32_min((wave_0 * size_0), (count_2)));
+    return make_uint2 (_S27, (U32_min((_S27 + size_0), (count_2))));
 }
 
 static __device__ uint load32_0(uint a_1)
@@ -1895,9 +1885,8 @@ static __device__ join_task_0 slang_ldg_4(join_task_0 * ptr_4)
     uint _S452 = __ldg(&ptr_4->count_1);
     uint _S453 = __ldg(&ptr_4->outBase_2);
     uint _S454 = __ldg(&ptr_4->start_0);
-    uint _S455 = __ldg(&ptr_4->transform_0);
-    join_task_0 _S456 = { _S450, _S451, _S452, _S453, _S454, _S455 };
-    return _S456;
+    join_task_0 _S455 = { _S450, _S451, _S452, _S453, _S454 };
+    return _S455;
 }
 
 static __device__ uint unzigzag_0(uint v_6)
@@ -1912,32 +1901,32 @@ static __device__ bool aligned_run_0(uint elt_0)
 
 static __device__ void store_run_0(uint elt_1, FixedArray<uint, 8>  * v_7)
 {
-    uint _S457 = elt_1 * 4U;
-    uint _S458 = (*v_7)[int(1)];
-    uint _S459 = (*v_7)[int(2)];
-    uint _S460 = (*v_7)[int(3)];
-    RWByteAddressBuffer _S461 = globalParams_0->outputBytes_0;
-    globalParams_0->outputBytes_0.Store(_S457,(*v_7)[int(0)]);
-    _S461.Store(_S457 + 4U,_S458);
-    _S461.Store(_S457 + 8U,_S459);
-    _S461.Store(_S457 + 12U,_S460);
-    uint _S462 = _S457 + 16U;
-    uint _S463 = (*v_7)[int(5)];
-    uint _S464 = (*v_7)[int(6)];
-    uint _S465 = (*v_7)[int(7)];
-    RWByteAddressBuffer _S466 = globalParams_0->outputBytes_0;
-    globalParams_0->outputBytes_0.Store(_S462,(*v_7)[int(4)]);
-    _S466.Store(_S462 + 4U,_S463);
-    _S466.Store(_S462 + 8U,_S464);
-    _S466.Store(_S462 + 12U,_S465);
+    uint _S456 = elt_1 * 4U;
+    uint _S457 = (*v_7)[int(1)];
+    uint _S458 = (*v_7)[int(2)];
+    uint _S459 = (*v_7)[int(3)];
+    RWByteAddressBuffer _S460 = globalParams_0->outputBytes_0;
+    globalParams_0->outputBytes_0.Store(_S456,(*v_7)[int(0)]);
+    _S460.Store(_S456 + 4U,_S457);
+    _S460.Store(_S456 + 8U,_S458);
+    _S460.Store(_S456 + 12U,_S459);
+    uint _S461 = _S456 + 16U;
+    uint _S462 = (*v_7)[int(5)];
+    uint _S463 = (*v_7)[int(6)];
+    uint _S464 = (*v_7)[int(7)];
+    RWByteAddressBuffer _S465 = globalParams_0->outputBytes_0;
+    globalParams_0->outputBytes_0.Store(_S461,(*v_7)[int(4)]);
+    _S465.Store(_S461 + 4U,_S462);
+    _S465.Store(_S461 + 8U,_S463);
+    _S465.Store(_S461 + 12U,_S464);
     return;
 }
 
 extern "C" __global__ void join_lanes()
 {
-    join_task_0 _S467 = slang_ldg_4((&(globalParams_0->joins_0)[blockIdx.x]));
-    uint i0_1 = _S467.start_0 + threadIdx.x * 8U;
-    if(i0_1 >= (_S467.count_1))
+    join_task_0 _S466 = slang_ldg_4((&(globalParams_0->joins_0)[blockIdx.x]));
+    uint i0_1 = _S466.start_0 + threadIdx.x * 8U;
+    if(i0_1 >= (_S466.count_1))
     {
         return;
     }
@@ -1950,111 +1939,107 @@ extern "C" __global__ void join_lanes()
     v_8[5U] = 0U;
     v_8[6U] = 0U;
     v_8[7U] = 0U;
-    uint _S468 = _S467.laneBase_0 + i0_1;
-    RWByteAddressBuffer _S469 = globalParams_0->lanes_0;
-    uint _S470 = (globalParams_0->lanes_0).Load<uint >(_S468);
-    uint _S471 = (_S469).Load<uint >(_S468 + 4U);
-    v_8[0U] = (v_8[0U]) | (((_S470 >> 0U) & 255U) << 0U);
-    v_8[4U] = (v_8[4U]) | (((_S471 >> 0U) & 255U) << 0U);
-    v_8[1U] = (v_8[1U]) | (((_S470 >> 8U) & 255U) << 0U);
-    v_8[5U] = (v_8[5U]) | (((_S471 >> 8U) & 255U) << 0U);
-    v_8[2U] = (v_8[2U]) | (((_S470 >> 16U) & 255U) << 0U);
-    v_8[6U] = (v_8[6U]) | (((_S471 >> 16U) & 255U) << 0U);
-    v_8[3U] = (v_8[3U]) | (((_S470 >> 24U) & 255U) << 0U);
-    v_8[7U] = (v_8[7U]) | (((_S471 >> 24U) & 255U) << 0U);
-    uint _S472 = _S467.laneBase_0 + _S467.laneStride_0 + i0_1;
-    RWByteAddressBuffer _S473 = globalParams_0->lanes_0;
-    uint _S474 = (globalParams_0->lanes_0).Load<uint >(_S472);
-    uint _S475 = (_S473).Load<uint >(_S472 + 4U);
-    v_8[0U] = (v_8[0U]) | (((_S474 >> 0U) & 255U) << 8U);
-    v_8[4U] = (v_8[4U]) | (((_S475 >> 0U) & 255U) << 8U);
-    v_8[1U] = (v_8[1U]) | (((_S474 >> 8U) & 255U) << 8U);
-    v_8[5U] = (v_8[5U]) | (((_S475 >> 8U) & 255U) << 8U);
-    v_8[2U] = (v_8[2U]) | (((_S474 >> 16U) & 255U) << 8U);
-    v_8[6U] = (v_8[6U]) | (((_S475 >> 16U) & 255U) << 8U);
-    v_8[3U] = (v_8[3U]) | (((_S474 >> 24U) & 255U) << 8U);
-    v_8[7U] = (v_8[7U]) | (((_S475 >> 24U) & 255U) << 8U);
-    uint _S476 = _S467.laneBase_0 + 2U * _S467.laneStride_0 + i0_1;
-    RWByteAddressBuffer _S477 = globalParams_0->lanes_0;
-    uint _S478 = (globalParams_0->lanes_0).Load<uint >(_S476);
-    uint _S479 = (_S477).Load<uint >(_S476 + 4U);
-    v_8[0U] = (v_8[0U]) | (((_S478 >> 0U) & 255U) << 16U);
-    v_8[4U] = (v_8[4U]) | (((_S479 >> 0U) & 255U) << 16U);
-    v_8[1U] = (v_8[1U]) | (((_S478 >> 8U) & 255U) << 16U);
-    v_8[5U] = (v_8[5U]) | (((_S479 >> 8U) & 255U) << 16U);
-    v_8[2U] = (v_8[2U]) | (((_S478 >> 16U) & 255U) << 16U);
-    v_8[6U] = (v_8[6U]) | (((_S479 >> 16U) & 255U) << 16U);
-    v_8[3U] = (v_8[3U]) | (((_S478 >> 24U) & 255U) << 16U);
-    v_8[7U] = (v_8[7U]) | (((_S479 >> 24U) & 255U) << 16U);
-    uint _S480 = _S467.laneBase_0 + 3U * _S467.laneStride_0 + i0_1;
-    RWByteAddressBuffer _S481 = globalParams_0->lanes_0;
-    uint _S482 = (globalParams_0->lanes_0).Load<uint >(_S480);
-    uint _S483 = (_S481).Load<uint >(_S480 + 4U);
-    v_8[0U] = (v_8[0U]) | (((_S482 >> 0U) & 255U) << 24U);
-    v_8[4U] = (v_8[4U]) | (((_S483 >> 0U) & 255U) << 24U);
-    v_8[1U] = (v_8[1U]) | (((_S482 >> 8U) & 255U) << 24U);
-    v_8[5U] = (v_8[5U]) | (((_S483 >> 8U) & 255U) << 24U);
-    v_8[2U] = (v_8[2U]) | (((_S482 >> 16U) & 255U) << 24U);
-    v_8[6U] = (v_8[6U]) | (((_S483 >> 16U) & 255U) << 24U);
-    v_8[3U] = (v_8[3U]) | (((_S482 >> 24U) & 255U) << 24U);
-    v_8[7U] = (v_8[7U]) | (((_S483 >> 24U) & 255U) << 24U);
-    if((_S467.transform_0) != 0U)
+    uint _S467 = _S466.laneBase_0 + i0_1;
+    RWByteAddressBuffer _S468 = globalParams_0->lanes_0;
+    uint _S469 = (globalParams_0->lanes_0).Load<uint >(_S467);
+    uint _S470 = (_S468).Load<uint >(_S467 + 4U);
+    v_8[0U] = (v_8[0U]) | (((_S469 >> 0U) & 255U) << 0U);
+    v_8[4U] = (v_8[4U]) | (((_S470 >> 0U) & 255U) << 0U);
+    v_8[1U] = (v_8[1U]) | (((_S469 >> 8U) & 255U) << 0U);
+    v_8[5U] = (v_8[5U]) | (((_S470 >> 8U) & 255U) << 0U);
+    v_8[2U] = (v_8[2U]) | (((_S469 >> 16U) & 255U) << 0U);
+    v_8[6U] = (v_8[6U]) | (((_S470 >> 16U) & 255U) << 0U);
+    v_8[3U] = (v_8[3U]) | (((_S469 >> 24U) & 255U) << 0U);
+    v_8[7U] = (v_8[7U]) | (((_S470 >> 24U) & 255U) << 0U);
+    uint _S471 = _S466.laneBase_0 + _S466.laneStride_0 + i0_1;
+    RWByteAddressBuffer _S472 = globalParams_0->lanes_0;
+    uint _S473 = (globalParams_0->lanes_0).Load<uint >(_S471);
+    uint _S474 = (_S472).Load<uint >(_S471 + 4U);
+    v_8[0U] = (v_8[0U]) | (((_S473 >> 0U) & 255U) << 8U);
+    v_8[4U] = (v_8[4U]) | (((_S474 >> 0U) & 255U) << 8U);
+    v_8[1U] = (v_8[1U]) | (((_S473 >> 8U) & 255U) << 8U);
+    v_8[5U] = (v_8[5U]) | (((_S474 >> 8U) & 255U) << 8U);
+    v_8[2U] = (v_8[2U]) | (((_S473 >> 16U) & 255U) << 8U);
+    v_8[6U] = (v_8[6U]) | (((_S474 >> 16U) & 255U) << 8U);
+    v_8[3U] = (v_8[3U]) | (((_S473 >> 24U) & 255U) << 8U);
+    v_8[7U] = (v_8[7U]) | (((_S474 >> 24U) & 255U) << 8U);
+    uint _S475 = _S466.laneBase_0 + 2U * _S466.laneStride_0 + i0_1;
+    RWByteAddressBuffer _S476 = globalParams_0->lanes_0;
+    uint _S477 = (globalParams_0->lanes_0).Load<uint >(_S475);
+    uint _S478 = (_S476).Load<uint >(_S475 + 4U);
+    v_8[0U] = (v_8[0U]) | (((_S477 >> 0U) & 255U) << 16U);
+    v_8[4U] = (v_8[4U]) | (((_S478 >> 0U) & 255U) << 16U);
+    v_8[1U] = (v_8[1U]) | (((_S477 >> 8U) & 255U) << 16U);
+    v_8[5U] = (v_8[5U]) | (((_S478 >> 8U) & 255U) << 16U);
+    v_8[2U] = (v_8[2U]) | (((_S477 >> 16U) & 255U) << 16U);
+    v_8[6U] = (v_8[6U]) | (((_S478 >> 16U) & 255U) << 16U);
+    v_8[3U] = (v_8[3U]) | (((_S477 >> 24U) & 255U) << 16U);
+    v_8[7U] = (v_8[7U]) | (((_S478 >> 24U) & 255U) << 16U);
+    uint _S479 = _S466.laneBase_0 + 3U * _S466.laneStride_0 + i0_1;
+    RWByteAddressBuffer _S480 = globalParams_0->lanes_0;
+    uint _S481 = (globalParams_0->lanes_0).Load<uint >(_S479);
+    uint _S482 = (_S480).Load<uint >(_S479 + 4U);
+    uint _S483 = (v_8[4U]) | (((_S482 >> 0U) & 255U) << 24U);
+    uint _S484 = (v_8[1U]) | (((_S481 >> 8U) & 255U) << 24U);
+    uint _S485 = (v_8[5U]) | (((_S482 >> 8U) & 255U) << 24U);
+    uint _S486 = (v_8[2U]) | (((_S481 >> 16U) & 255U) << 24U);
+    uint _S487 = (v_8[6U]) | (((_S482 >> 16U) & 255U) << 24U);
+    uint _S488 = (v_8[3U]) | (((_S481 >> 24U) & 255U) << 24U);
+    uint _S489 = (v_8[7U]) | (((_S482 >> 24U) & 255U) << 24U);
+    v_8[0U] = unzigzag_0((v_8[0U]) | (((_S481 >> 0U) & 255U) << 24U));
+    v_8[1U] = unzigzag_0(_S484);
+    v_8[2U] = unzigzag_0(_S486);
+    v_8[3U] = unzigzag_0(_S488);
+    v_8[4U] = unzigzag_0(_S483);
+    v_8[5U] = unzigzag_0(_S485);
+    v_8[6U] = unzigzag_0(_S487);
+    v_8[7U] = unzigzag_0(_S489);
+    uint elt_2 = _S466.outBase_2 + i0_1;
+    bool _S490;
+    if((i0_1 + 8U) <= (_S466.count_1))
     {
-        v_8[0U] = unzigzag_0(v_8[0U]);
-        v_8[1U] = unzigzag_0(v_8[1U]);
-        v_8[2U] = unzigzag_0(v_8[2U]);
-        v_8[3U] = unzigzag_0(v_8[3U]);
-        v_8[4U] = unzigzag_0(v_8[4U]);
-        v_8[5U] = unzigzag_0(v_8[5U]);
-        v_8[6U] = unzigzag_0(v_8[6U]);
-        v_8[7U] = unzigzag_0(v_8[7U]);
-    }
-    uint elt_2 = _S467.outBase_2 + i0_1;
-    bool _S484;
-    if((i0_1 + 8U) <= (_S467.count_1))
-    {
-        _S484 = aligned_run_0(elt_2);
+        _S490 = aligned_run_0(elt_2);
     }
     else
     {
-        _S484 = false;
+        _S490 = false;
     }
-    if(_S484)
+    if(_S490)
     {
-        FixedArray<uint, 8>  _S485 = v_8;
-        store_run_0(elt_2, &_S485);
+        FixedArray<uint, 8>  _S491 = v_8;
+        store_run_0(elt_2, &_S491);
     }
     else
     {
-        if(i0_1 < (_S467.count_1))
+        if(i0_1 < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2]) = v_8[0U];
         }
-        if((i0_1 + 1U) < (_S467.count_1))
+        if((i0_1 + 1U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 1U]) = v_8[1U];
         }
-        if((i0_1 + 2U) < (_S467.count_1))
+        if((i0_1 + 2U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 2U]) = v_8[2U];
         }
-        if((i0_1 + 3U) < (_S467.count_1))
+        if((i0_1 + 3U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 3U]) = v_8[3U];
         }
-        if((i0_1 + 4U) < (_S467.count_1))
+        if((i0_1 + 4U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 4U]) = v_8[4U];
         }
-        if((i0_1 + 5U) < (_S467.count_1))
+        if((i0_1 + 5U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 5U]) = v_8[5U];
         }
-        if((i0_1 + 6U) < (_S467.count_1))
+        if((i0_1 + 6U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 6U]) = v_8[6U];
         }
-        if((i0_1 + 7U) < (_S467.count_1))
+        if((i0_1 + 7U) < (_S466.count_1))
         {
             *(&(globalParams_0->output_1)[elt_2 + 7U]) = v_8[7U];
         }
@@ -2064,144 +2049,144 @@ extern "C" __global__ void join_lanes()
 
 static __device__ plane_task_0 slang_ldg_5(plane_task_0 * ptr_5)
 {
-    uint _S486 = __ldg(&ptr_5->outBase_3);
-    uint _S487 = __ldg(&ptr_5->width_0);
-    uint _S488 = __ldg(&ptr_5->rows_0);
-    plane_task_0 _S489 = { _S486, _S487, _S488 };
-    return _S489;
+    uint _S492 = __ldg(&ptr_5->outBase_3);
+    uint _S493 = __ldg(&ptr_5->width_0);
+    uint _S494 = __ldg(&ptr_5->rows_0);
+    plane_task_0 _S495 = { _S492, _S493, _S494 };
+    return _S495;
 }
 
 static __device__ void load_run_0(uint elt_3, FixedArray<uint, 8>  * v_9)
 {
-    uint _S490 = elt_3 * 4U;
-    RWByteAddressBuffer _S491 = globalParams_0->outputBytes_0;
-    uint _S492 = (globalParams_0->outputBytes_0).Load<uint >(_S490);
-    uint _S493 = (_S491).Load<uint >(_S490 + 4U);
-    uint _S494 = (_S491).Load<uint >(_S490 + 8U);
-    uint _S495 = (_S491).Load<uint >(_S490 + 12U);
-    uint _S496 = _S490 + 16U;
+    uint _S496 = elt_3 * 4U;
     RWByteAddressBuffer _S497 = globalParams_0->outputBytes_0;
     uint _S498 = (globalParams_0->outputBytes_0).Load<uint >(_S496);
     uint _S499 = (_S497).Load<uint >(_S496 + 4U);
     uint _S500 = (_S497).Load<uint >(_S496 + 8U);
     uint _S501 = (_S497).Load<uint >(_S496 + 12U);
-    (*v_9)[int(0)] = _S492;
-    (*v_9)[int(1)] = _S493;
-    (*v_9)[int(2)] = _S494;
-    (*v_9)[int(3)] = _S495;
-    (*v_9)[int(4)] = _S498;
-    (*v_9)[int(5)] = _S499;
-    (*v_9)[int(6)] = _S500;
-    (*v_9)[int(7)] = _S501;
+    uint _S502 = _S496 + 16U;
+    RWByteAddressBuffer _S503 = globalParams_0->outputBytes_0;
+    uint _S504 = (globalParams_0->outputBytes_0).Load<uint >(_S502);
+    uint _S505 = (_S503).Load<uint >(_S502 + 4U);
+    uint _S506 = (_S503).Load<uint >(_S502 + 8U);
+    uint _S507 = (_S503).Load<uint >(_S502 + 12U);
+    (*v_9)[int(0)] = _S498;
+    (*v_9)[int(1)] = _S499;
+    (*v_9)[int(2)] = _S500;
+    (*v_9)[int(3)] = _S501;
+    (*v_9)[int(4)] = _S504;
+    (*v_9)[int(5)] = _S505;
+    (*v_9)[int(6)] = _S506;
+    (*v_9)[int(7)] = _S507;
     return;
 }
 
 static __device__ void load_row_0(uint o0_0, uint x0_0, uint width_1, FixedArray<uint, 8>  * r_4)
 {
-    bool _S502;
+    bool _S508;
     if((x0_0 + 8U) <= width_1)
     {
-        _S502 = aligned_run_0(o0_0 + x0_0);
+        _S508 = aligned_run_0(o0_0 + x0_0);
     }
     else
     {
-        _S502 = false;
+        _S508 = false;
     }
-    if(_S502)
+    if(_S508)
     {
         load_run_0(o0_0 + x0_0, r_4);
     }
     else
     {
-        uint _S503;
+        uint _S509;
         if(x0_0 < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[0U] = _S503;
+        (*r_4)[0U] = _S509;
         if((x0_0 + 1U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 1U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 1U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[1U] = _S503;
+        (*r_4)[1U] = _S509;
         if((x0_0 + 2U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 2U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 2U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[2U] = _S503;
+        (*r_4)[2U] = _S509;
         if((x0_0 + 3U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 3U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 3U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[3U] = _S503;
+        (*r_4)[3U] = _S509;
         if((x0_0 + 4U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 4U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 4U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[4U] = _S503;
+        (*r_4)[4U] = _S509;
         if((x0_0 + 5U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 5U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 5U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[5U] = _S503;
+        (*r_4)[5U] = _S509;
         if((x0_0 + 6U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 6U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 6U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[6U] = _S503;
+        (*r_4)[6U] = _S509;
         if((x0_0 + 7U) < width_1)
         {
-            _S503 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 7U]);
+            _S509 = *(&(globalParams_0->output_1)[o0_0 + x0_0 + 7U]);
         }
         else
         {
-            _S503 = 0U;
+            _S509 = 0U;
         }
-        (*r_4)[7U] = _S503;
+        (*r_4)[7U] = _S509;
     }
     return;
 }
 
 static __device__ void store_row_0(uint o0_1, uint x0_1, uint width_2, FixedArray<uint, 8>  * r_5)
 {
-    bool _S504;
+    bool _S510;
     if((x0_1 + 8U) <= width_2)
     {
-        _S504 = aligned_run_0(o0_1 + x0_1);
+        _S510 = aligned_run_0(o0_1 + x0_1);
     }
     else
     {
-        _S504 = false;
+        _S510 = false;
     }
-    if(_S504)
+    if(_S510)
     {
         store_run_0(o0_1 + x0_1, r_5);
     }
@@ -2245,37 +2230,37 @@ static __device__ void store_row_0(uint o0_1, uint x0_1, uint width_2, FixedArra
 
 extern "C" __global__ void scan_planes()
 {
-    uint _S505 = __ballot_sync(4294967295U, true);
-    uint _S506 = threadIdx.x;
-    uint t_2 = _S506 % 32U;
-    plane_task_0 _S507 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x * 4U + _S506 / 32U]));
-    bool _S508 = (_S507.width_0) > 256U;
-    uint _S509 = __ballot_sync(_S505, _S508);
-    bool _S510;
+    uint _S511 = __ballot_sync(4294967295U, true);
+    uint _S512 = threadIdx.x;
+    uint t_2 = _S512 % 32U;
+    plane_task_0 _S513 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x * 4U + _S512 / 32U]));
+    bool _S514 = (_S513.width_0) > 256U;
+    uint _S515 = __ballot_sync(_S511, _S514);
+    bool _S516;
     uint y_0;
-    if(_S508)
+    if(_S514)
     {
-        uint _S511 = __ballot_sync(_S505, true);
-        _S510 = true;
-        y_0 = _S511;
+        uint _S517 = __ballot_sync(_S511, true);
+        _S516 = true;
+        y_0 = _S517;
     }
     else
     {
-        bool _S512 = (_S507.rows_0) == 0U;
-        uint _S513 = __ballot_sync(_S505, true);
-        _S510 = _S512;
-        y_0 = _S513;
+        bool _S518 = (_S513.rows_0) == 0U;
+        uint _S519 = __ballot_sync(_S511, true);
+        _S516 = _S518;
+        y_0 = _S519;
     }
-    uint _S514 = 0U;
-    uint _S515 = __ballot_sync(y_0, _S510);
-    if(_S510)
+    uint _S520 = 0U;
+    uint _S521 = __ballot_sync(y_0, _S516);
+    if(_S516)
     {
         return;
     }
     else
     {
-        uint _S516 = __ballot_sync(y_0, true);
-        _S514 = _S516;
+        uint _S522 = __ballot_sync(y_0, true);
+        _S520 = _S522;
     }
     uint x0_2 = t_2 * 8U;
     FixedArray<uint, 8>  column_0;
@@ -2288,27 +2273,27 @@ extern "C" __global__ void scan_planes()
     column_0[5U] = 0U;
     column_0[6U] = 0U;
     column_0[7U] = 0U;
-    uint _S517 = __ballot_sync(_S514, false);
-    uint _S518 = __ballot_sync(_S514, false);
-    uint _S519 = __ballot_sync(_S514, true);
-    load_row_0(_S507.outBase_3, x0_2, _S507.width_0, &next_0);
+    uint _S523 = __ballot_sync(_S520, false);
+    uint _S524 = __ballot_sync(_S520, false);
+    uint _S525 = __ballot_sync(_S520, true);
+    load_row_0(_S513.outBase_3, x0_2, _S513.width_0, &next_0);
     y_0 = 0U;
-    uint _S520 = _S519;
+    uint _S526 = _S525;
     for(;;)
     {
-        uint _S521 = 0U;
-        bool _S522 = y_0 < (_S507.rows_0);
-        uint _S523 = __ballot_sync(_S520, _S522);
-        if(_S522)
+        uint _S527 = 0U;
+        bool _S528 = y_0 < (_S513.rows_0);
+        uint _S529 = __ballot_sync(_S526, _S528);
+        if(_S528)
         {
-            uint _S524 = __ballot_sync(_S520, true);
-            _S521 = _S524;
+            uint _S530 = __ballot_sync(_S526, true);
+            _S527 = _S530;
         }
         else
         {
             break;
         }
-        uint o0_2 = _S507.outBase_3 + y_0 * _S507.width_0;
+        uint o0_2 = _S513.outBase_3 + y_0 * _S513.width_0;
         FixedArray<uint, 8>  r_6;
         r_6[0U] = next_0[0U];
         r_6[1U] = next_0[1U];
@@ -2318,23 +2303,23 @@ extern "C" __global__ void scan_planes()
         r_6[5U] = next_0[5U];
         r_6[6U] = next_0[6U];
         r_6[7U] = next_0[7U];
-        uint _S525 = __ballot_sync(_S521, false);
-        uint _S526 = __ballot_sync(_S521, false);
-        uint _S527 = __ballot_sync(_S521, true);
-        uint _S528 = y_0 + 1U;
-        bool _S529 = _S528 < (_S507.rows_0);
-        uint _S530 = __ballot_sync(_S527, _S529);
-        uint _S531;
-        if(_S529)
+        uint _S531 = __ballot_sync(_S527, false);
+        uint _S532 = __ballot_sync(_S527, false);
+        uint _S533 = __ballot_sync(_S527, true);
+        uint _S534 = y_0 + 1U;
+        bool _S535 = _S534 < (_S513.rows_0);
+        uint _S536 = __ballot_sync(_S533, _S535);
+        uint _S537;
+        if(_S535)
         {
-            load_row_0(o0_2 + _S507.width_0, x0_2, _S507.width_0, &next_0);
-            uint _S532 = __ballot_sync(_S527, true);
-            _S531 = _S532;
+            load_row_0(o0_2 + _S513.width_0, x0_2, _S513.width_0, &next_0);
+            uint _S538 = __ballot_sync(_S533, true);
+            _S537 = _S538;
         }
         else
         {
-            uint _S533 = __ballot_sync(_S527, true);
-            _S531 = _S533;
+            uint _S539 = __ballot_sync(_S533, true);
+            _S537 = _S539;
         }
         uint local_0 = r_6[0U] + r_6[1U];
         r_6[1U] = local_0;
@@ -2350,104 +2335,104 @@ extern "C" __global__ void scan_planes()
         r_6[6U] = local_5;
         uint local_6 = local_5 + r_6[7U];
         r_6[7U] = local_6;
-        uint _S534 = __ballot_sync(_S531, false);
-        uint _S535 = __ballot_sync(_S531, false);
-        uint _S536 = __ballot_sync(_S531, true);
-        uint _S537 = WavePrefixSum_0(local_6, _S536);
-        uint _S538 = column_0[0U] + (r_6[0U] + _S537);
-        column_0[0U] = _S538;
-        r_6[0U] = _S538;
-        uint _S539 = column_0[1U] + (r_6[1U] + _S537);
-        column_0[1U] = _S539;
-        r_6[1U] = _S539;
-        uint _S540 = column_0[2U] + (r_6[2U] + _S537);
-        column_0[2U] = _S540;
-        r_6[2U] = _S540;
-        uint _S541 = column_0[3U] + (r_6[3U] + _S537);
-        column_0[3U] = _S541;
-        r_6[3U] = _S541;
-        uint _S542 = column_0[4U] + (r_6[4U] + _S537);
-        column_0[4U] = _S542;
-        r_6[4U] = _S542;
-        uint _S543 = column_0[5U] + (r_6[5U] + _S537);
-        column_0[5U] = _S543;
-        r_6[5U] = _S543;
-        uint _S544 = column_0[6U] + (r_6[6U] + _S537);
-        column_0[6U] = _S544;
-        r_6[6U] = _S544;
-        uint _S545 = column_0[7U] + (r_6[7U] + _S537);
-        column_0[7U] = _S545;
-        r_6[7U] = _S545;
-        uint _S546 = __ballot_sync(_S536, false);
-        uint _S547 = __ballot_sync(_S536, false);
-        uint _S548 = __ballot_sync(_S536, true);
-        FixedArray<uint, 8>  _S549 = r_6;
-        store_row_0(o0_2, x0_2, _S507.width_0, &_S549);
-        uint _S550 = __ballot_sync(_S520, true);
-        y_0 = _S528;
-        _S520 = _S550;
+        uint _S540 = __ballot_sync(_S537, false);
+        uint _S541 = __ballot_sync(_S537, false);
+        uint _S542 = __ballot_sync(_S537, true);
+        uint _S543 = WavePrefixSum_0(local_6, _S542);
+        uint _S544 = column_0[0U] + (r_6[0U] + _S543);
+        column_0[0U] = _S544;
+        r_6[0U] = _S544;
+        uint _S545 = column_0[1U] + (r_6[1U] + _S543);
+        column_0[1U] = _S545;
+        r_6[1U] = _S545;
+        uint _S546 = column_0[2U] + (r_6[2U] + _S543);
+        column_0[2U] = _S546;
+        r_6[2U] = _S546;
+        uint _S547 = column_0[3U] + (r_6[3U] + _S543);
+        column_0[3U] = _S547;
+        r_6[3U] = _S547;
+        uint _S548 = column_0[4U] + (r_6[4U] + _S543);
+        column_0[4U] = _S548;
+        r_6[4U] = _S548;
+        uint _S549 = column_0[5U] + (r_6[5U] + _S543);
+        column_0[5U] = _S549;
+        r_6[5U] = _S549;
+        uint _S550 = column_0[6U] + (r_6[6U] + _S543);
+        column_0[6U] = _S550;
+        r_6[6U] = _S550;
+        uint _S551 = column_0[7U] + (r_6[7U] + _S543);
+        column_0[7U] = _S551;
+        r_6[7U] = _S551;
+        uint _S552 = __ballot_sync(_S542, false);
+        uint _S553 = __ballot_sync(_S542, false);
+        uint _S554 = __ballot_sync(_S542, true);
+        FixedArray<uint, 8>  _S555 = r_6;
+        store_row_0(o0_2, x0_2, _S513.width_0, &_S555);
+        uint _S556 = __ballot_sync(_S526, true);
+        y_0 = _S534;
+        _S526 = _S556;
     }
     return;
 }
 
 extern "C" __global__ void scan_rows()
 {
-    uint _S551 = __ballot_sync(4294967295U, true);
-    uint _S552 = threadIdx.x;
-    uint _S553 = _S552 % 32U;
-    plane_task_0 _S554 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x]));
-    uint y_1 = blockIdx.y * 4U + _S552 / 32U;
-    bool _S555 = (_S554.width_0) <= 256U;
-    uint _S556 = __ballot_sync(_S551, _S555);
-    bool _S557;
+    uint _S557 = __ballot_sync(4294967295U, true);
+    uint _S558 = threadIdx.x;
+    uint _S559 = _S558 % 32U;
+    plane_task_0 _S560 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x]));
+    uint y_1 = blockIdx.y * 4U + _S558 / 32U;
+    bool _S561 = (_S560.width_0) <= 256U;
+    uint _S562 = __ballot_sync(_S557, _S561);
+    bool _S563;
     uint segment_0;
-    if(_S555)
+    if(_S561)
     {
-        uint _S558 = __ballot_sync(_S551, true);
-        _S557 = true;
-        segment_0 = _S558;
+        uint _S564 = __ballot_sync(_S557, true);
+        _S563 = true;
+        segment_0 = _S564;
     }
     else
     {
-        bool _S559 = y_1 >= (_S554.rows_0);
-        uint _S560 = __ballot_sync(_S551, true);
-        _S557 = _S559;
-        segment_0 = _S560;
+        bool _S565 = y_1 >= (_S560.rows_0);
+        uint _S566 = __ballot_sync(_S557, true);
+        _S563 = _S565;
+        segment_0 = _S566;
     }
-    uint _S561 = 0U;
-    uint _S562 = __ballot_sync(segment_0, _S557);
-    if(_S557)
+    uint _S567 = 0U;
+    uint _S568 = __ballot_sync(segment_0, _S563);
+    if(_S563)
     {
         return;
     }
     else
     {
-        uint _S563 = __ballot_sync(segment_0, true);
-        _S561 = _S563;
+        uint _S569 = __ballot_sync(segment_0, true);
+        _S567 = _S569;
     }
-    uint _S564 = _S554.outBase_3 + y_1 * _S554.width_0;
-    uint _S565 = (_S554.width_0 + 256U - 1U) / 256U;
+    uint _S570 = _S560.outBase_3 + y_1 * _S560.width_0;
+    uint _S571 = (_S560.width_0 + 256U - 1U) / 256U;
     segment_0 = 0U;
-    uint _S566;
-    _S566 = _S561;
+    uint _S572;
+    _S572 = _S567;
     uint rowCarry_0 = 0U;
     for(;;)
     {
-        uint _S567 = 0U;
-        bool _S568 = segment_0 < _S565;
-        uint _S569 = __ballot_sync(_S566, _S568);
-        if(_S568)
+        uint _S573 = 0U;
+        bool _S574 = segment_0 < _S571;
+        uint _S575 = __ballot_sync(_S572, _S574);
+        if(_S574)
         {
-            uint _S570 = __ballot_sync(_S566, true);
-            _S567 = _S570;
+            uint _S576 = __ballot_sync(_S572, true);
+            _S573 = _S576;
         }
         else
         {
             break;
         }
-        uint xs_0 = segment_0 * 256U + _S553 * 8U;
+        uint xs_0 = segment_0 * 256U + _S559 * 8U;
         FixedArray<uint, 8>  r_7;
-        load_row_0(_S564, xs_0, _S554.width_0, &r_7);
+        load_row_0(_S570, xs_0, _S560.width_0, &r_7);
         uint local_7 = r_7[0U] + r_7[1U];
         r_7[1U] = local_7;
         uint local_8 = local_7 + r_7[2U];
@@ -2462,29 +2447,29 @@ extern "C" __global__ void scan_rows()
         r_7[6U] = local_12;
         uint local_13 = local_12 + r_7[7U];
         r_7[7U] = local_13;
-        uint _S571 = __ballot_sync(_S567, false);
-        uint _S572 = __ballot_sync(_S567, false);
-        uint _S573 = __ballot_sync(_S567, true);
-        uint _S574 = WavePrefixSum_0(local_13, _S573);
-        uint _S575 = _S574 + rowCarry_0;
-        uint _S576 = WaveActiveSum_0(local_13, _S573);
-        uint rowCarry_1 = rowCarry_0 + _S576;
-        r_7[0U] = r_7[0U] + _S575;
-        r_7[1U] = r_7[1U] + _S575;
-        r_7[2U] = r_7[2U] + _S575;
-        r_7[3U] = r_7[3U] + _S575;
-        r_7[4U] = r_7[4U] + _S575;
-        r_7[5U] = r_7[5U] + _S575;
-        r_7[6U] = r_7[6U] + _S575;
-        r_7[7U] = r_7[7U] + _S575;
         uint _S577 = __ballot_sync(_S573, false);
         uint _S578 = __ballot_sync(_S573, false);
         uint _S579 = __ballot_sync(_S573, true);
-        FixedArray<uint, 8>  _S580 = r_7;
-        store_row_0(_S564, xs_0, _S554.width_0, &_S580);
-        uint _S581 = __ballot_sync(_S566, true);
+        uint _S580 = WavePrefixSum_0(local_13, _S579);
+        uint _S581 = _S580 + rowCarry_0;
+        uint _S582 = WaveActiveSum_0(local_13, _S579);
+        uint rowCarry_1 = rowCarry_0 + _S582;
+        r_7[0U] = r_7[0U] + _S581;
+        r_7[1U] = r_7[1U] + _S581;
+        r_7[2U] = r_7[2U] + _S581;
+        r_7[3U] = r_7[3U] + _S581;
+        r_7[4U] = r_7[4U] + _S581;
+        r_7[5U] = r_7[5U] + _S581;
+        r_7[6U] = r_7[6U] + _S581;
+        r_7[7U] = r_7[7U] + _S581;
+        uint _S583 = __ballot_sync(_S579, false);
+        uint _S584 = __ballot_sync(_S579, false);
+        uint _S585 = __ballot_sync(_S579, true);
+        FixedArray<uint, 8>  _S586 = r_7;
+        store_row_0(_S570, xs_0, _S560.width_0, &_S586);
+        uint _S587 = __ballot_sync(_S572, true);
         segment_0 = segment_0 + 1U;
-        _S566 = _S581;
+        _S572 = _S587;
         rowCarry_0 = rowCarry_1;
     }
     return;
@@ -2492,18 +2477,18 @@ extern "C" __global__ void scan_rows()
 
 extern "C" __global__ void scan_columns()
 {
-    plane_task_0 _S582 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x]));
+    plane_task_0 _S588 = slang_ldg_5((&(globalParams_0->planes_0)[blockIdx.x]));
     uint x_0 = blockIdx.y * 128U + threadIdx.x;
-    bool _S583;
-    if((_S582.width_0) <= 256U)
+    bool _S589;
+    if((_S588.width_0) <= 256U)
     {
-        _S583 = true;
+        _S589 = true;
     }
     else
     {
-        _S583 = x_0 >= (_S582.width_0);
+        _S589 = x_0 >= (_S588.width_0);
     }
-    if(_S583)
+    if(_S589)
     {
         return;
     }
@@ -2511,48 +2496,18 @@ extern "C" __global__ void scan_columns()
     uint carry_4 = 0U;
     for(;;)
     {
-        if(y_2 < (_S582.rows_0))
+        if(y_2 < (_S588.rows_0))
         {
         }
         else
         {
             break;
         }
-        uint o_0 = _S582.outBase_3 + y_2 * _S582.width_0 + x_0;
+        uint o_0 = _S588.outBase_3 + y_2 * _S588.width_0 + x_0;
         uint carry_5 = carry_4 + *(&(globalParams_0->output_1)[o_0]);
         *(&(globalParams_0->output_1)[o_0]) = carry_5;
         y_2 = y_2 + 1U;
         carry_4 = carry_5;
-    }
-    return;
-}
-
-static __device__ raw_copy_0 slang_ldg_6(raw_copy_0 * ptr_6)
-{
-    uint _S584 = __ldg(&ptr_6->source_0);
-    uint _S585 = __ldg(&ptr_6->destination_0);
-    uint _S586 = __ldg(&ptr_6->count_2);
-    raw_copy_0 _S587 = { _S584, _S585, _S586 };
-    return _S587;
-}
-
-extern "C" __global__ void copy_raw()
-{
-    raw_copy_0 _S588 = slang_ldg_6((&(globalParams_0->rawCopies_0)[blockIdx.x]));
-    uint i_1 = threadIdx.x;
-    for(;;)
-    {
-        if(i_1 < (_S588.count_2))
-        {
-        }
-        else
-        {
-            break;
-        }
-        uint * _S589 = (&(globalParams_0->output_1)[_S588.destination_0 + i_1]);
-        uint _S590 = __ldg((&(globalParams_0->rawValues_0)[_S588.source_0 + i_1]));
-        *_S589 = _S590;
-        i_1 = i_1 + 128U;
     }
     return;
 }

@@ -28,6 +28,7 @@
 #define GEOZL_GPU_CODECS(X)                                                    \
   X(pfor)                                                                      \
   X(planar_zigzag_pfor)                                                        \
-  X(lanes)
+  X(lanes)                                                                     \
+  X(planar_zigzag_lanes)
 
 #endif // GEOZL_CODEC_LIST_H

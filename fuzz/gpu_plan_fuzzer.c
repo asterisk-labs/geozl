@@ -6,10 +6,12 @@
 #include "codecs/pfor/gpu/pfor_plan.h"
 #include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 
+#include "codecs/lanes/graph_lanes.h"
 #include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/decode_pfor_kernel.h"
 #include "codecs/pfor/encode_pfor_kernel.h"
 #include "codecs/pfor/pfor_check.h"
+#include "codecs/planar_zigzag_lanes/graph_planar_zigzag_lanes.h"
 #include "codecs/planar_zigzag_pfor/planar_zigzag_pfor_layout.h"
 #include "common/endian.h"
 #include "openzl/codecs/pivco_huffman/decode_pivco_kernel.h"
@@ -454,8 +456,7 @@ static void make_pivco_frame(Input *in, Payload *payload, CapturedFrame *frame,
                                     : LANES_HEADER_FIXED;
 
   *frame = (CapturedFrame){0};
-  frame->kind =
-      planar ? PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG : PIVCO_CAPTURE_KIND_ID;
+  frame->fixedHeader = fixedHeader;
   frame->headerSize = fixedHeader + elementBytes * GEOZL_PIVCO_LANE_HEADER_SIZE;
   frame->bitsOffset = payload->size;
   geozl_st_le64(frame->header, count);
@@ -602,10 +603,8 @@ static void check_pivco_same(const PivcoGpuPlan *a, const PivcoGpuPlan *b) {
 static void check_pivco_cpu(const CapturedFrame *frame,
                             const GeozlGpuFrameShape *shape,
                             const uint8_t *payload, size_t elementBytes) {
-  const int planar = frame->kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG;
-  const size_t fixedHeader = planar ? PLANAR_ZIGZAG_LANES_HEADER_FIXED
-                                    : LANES_HEADER_FIXED;
-  const size_t blockSize = geozl_ld_le32(frame->header + (planar ? 17 : 9));
+  const size_t fixedHeader = frame->fixedHeader;
+  const size_t blockSize = geozl_ld_le32(frame->header + fixedHeader - 4);
   const size_t count = shape->nbElts;
   const size_t scratchSize =
       ZL_PivCoHuffmanDecode_scratchBytes(count, blockSize);
@@ -684,16 +683,6 @@ static void fuzz_pivco(Input *in, unsigned flags, size_t elementBytes) {
         frame->bitsSize -= change;
       }
       break;
-    }
-  }
-
-  // Use the possibly mutated header shape in half the cases.
-  if ((next_u8(in) & 1u) != 0) {
-    for (size_t i = 0; i < frameCount; ++i) {
-      if (frames[i].kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG) {
-        shapes[i].width = geozl_ld_le32(frames[i].header + 9);
-        shapes[i].planes = geozl_ld_le32(frames[i].header + 13);
-      }
     }
   }
 

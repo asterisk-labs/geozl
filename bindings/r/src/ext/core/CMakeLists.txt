@@ -246,7 +246,6 @@ if(GEOZL_BUILD_FULL)
             src/api/gpu_decode.c
             ${GEOZL_CODEC_GPU}
             src/runtime/codec.c
-            src/runtime/frame_batch.c
             src/runtime/runtime.c
             src/runtime/staging_arena.c)
         target_link_libraries(geozl PRIVATE Threads::Threads)

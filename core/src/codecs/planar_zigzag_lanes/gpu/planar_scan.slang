@@ -1,4 +1,31 @@
-// In-place inverse planar scan for the lanes codec.
+// In-place inverse planar prediction. Include after lanes.slang.
+
+struct plane_task {
+  uint outBase;
+  uint width;
+  uint rows;
+};
+
+StructuredBuffer<plane_task> planes;
+
+void load_row(uint o0, uint x0, uint width, out uint r[CPT]) {
+  if (x0 + CPT <= width && aligned_run(o0 + x0))
+    load_run(o0 + x0, r);
+  else
+    [ForceUnroll]
+    for (uint c = 0; c < CPT; ++c)
+      r[c] = (x0 + c < width) ? uint(output[o0 + x0 + c]) : 0u;
+}
+
+void store_row(uint o0, uint x0, uint width, uint r[CPT]) {
+  if (x0 + CPT <= width && aligned_run(o0 + x0))
+    store_run(o0 + x0, r);
+  else
+    [ForceUnroll]
+    for (uint c = 0; c < CPT; ++c)
+      if (x0 + c < width)
+        output[o0 + x0 + c] = Elt(r[c]);
+}
 
 [shader("compute")]
 [numthreads(WAVES_PER_GROUP * WAVE, 1, 1)]

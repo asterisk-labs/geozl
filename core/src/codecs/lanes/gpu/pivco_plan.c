@@ -1,5 +1,6 @@
 #include "pivco_plan.h"
 
+#include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/gpu/pfor_plan.h"
 #include "codecs/pfor/pfor_check.h"
 #include "common/endian.h"
@@ -13,7 +14,7 @@ _Static_assert(sizeof(GpuTreeNode) == 8, "GpuTreeNode must match Slang");
 _Static_assert(sizeof(GpuNodeBits) == 12, "GpuNodeBits must match Slang");
 _Static_assert(sizeof(GpuPivcoBlock) == 24, "GpuPivcoBlock must match Slang");
 _Static_assert(sizeof(GpuLaneBlock) == 8, "GpuLaneBlock must match Slang");
-_Static_assert(sizeof(GpuJoinTask) == 24, "GpuJoinTask must match Slang");
+_Static_assert(sizeof(GpuJoinTask) == 20, "GpuJoinTask must match Slang");
 
 typedef struct {
   GpuTreeNode nodes[ZL_PIVCO_MAX_TREE_NODES];
@@ -292,21 +293,13 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
       return fail(plan, "element count exceeds the host size", frameIndex,
                   SIZE_MAX);
     const size_t count = (size_t)encodedCount;
-    const int planar = captured->kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG;
-    const size_t fixedHeader = planar
-                                   ? PLANAR_ZIGZAG_LANES_HEADER_FIXED
-                                   : LANES_HEADER_FIXED;
-    const size_t blockSize = geozl_ld_le32(header + (planar ? 17 : 9));
-    const size_t expectedHeader =
-        fixedHeader + elementBytes * GEOZL_PIVCO_LANE_HEADER_SIZE;
+    const size_t fixedHeader = captured->fixedHeader;
+    const size_t blockSize = geozl_ld_le32(header + fixedHeader - 4);
     if (count == 0 ||
-        (captured->kind != PIVCO_CAPTURE_KIND_ID &&
-         captured->kind != PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG) ||
-        captured->headerSize != expectedHeader || header[8] != elementBytes ||
-        count != shape->nbElts ||
-        (planar && (geozl_ld_le32(header + 9) != shape->width ||
-                    geozl_ld_le32(header + 13) != shape->planes)) ||
-        blockSize == 0 || blockSize > ZL_PIVCO_MAX_BLOCK_SIZE ||
+        captured->headerSize !=
+            fixedHeader + elementBytes * GEOZL_PIVCO_LANE_HEADER_SIZE ||
+        header[8] != elementBytes || count != shape->nbElts || blockSize == 0 ||
+        blockSize > ZL_PIVCO_MAX_BLOCK_SIZE ||
         (blockSize < GEOZL_GPU_PIVCO_MIN_BLOCK && blockSize < count))
       return fail(plan, "unexpected codec header", frameIndex, SIZE_MAX);
     if (captured->bitsOffset > payloadSize ||
@@ -329,10 +322,8 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
       uint32_t start;
       if (as_u32(group * 1024, &start))
         return fail(plan, "GPU offset exceeds 32 bits", frameIndex, SIZE_MAX);
-      plan->joins[plan->joinCount++] = (GpuJoinTask){
-          laneBase,     laneStride,
-          frameCount32, outputBase,
-          start,        captured->kind == PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG};
+      plan->joins[plan->joinCount++] =
+          (GpuJoinTask){laneBase, laneStride, frameCount32, outputBase, start};
     }
 
     size_t weightsOffset = 0;
@@ -352,7 +343,7 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
                     laneIndex);
       const size_t laneOutput = plan->laneBytes + laneIndex * stride;
 
-      if (laneHeader[0] == PLANAR_ZIGZAG_LANES_LANE_PFOR) {
+      if (laneHeader[0] == GEOZL_PIVCO_LANE_PFOR) {
         if (weightsSize != 0)
           return fail(plan, "PFOR lane has Huffman weights", frameIndex,
                       laneIndex);
@@ -381,7 +372,7 @@ int pivco_gpu_plan_build(PivcoGpuPlan *plan, const CapturedFrame *frames,
         if (blockOffset != bitsSize)
           return fail(plan, "PFOR lane has trailing bytes", frameIndex,
                       laneIndex);
-      } else if (laneHeader[0] == PLANAR_ZIGZAG_LANES_LANE_PIVCO) {
+      } else if (laneHeader[0] == GEOZL_PIVCO_LANE_PIVCO) {
         if (weightsSize == 0)
           return fail(plan, "PivCo lane has no weights", frameIndex, laneIndex);
         ++plan->pivcoLaneCount;

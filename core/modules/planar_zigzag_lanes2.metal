@@ -53,7 +53,6 @@ struct join_task_0
     uint count_1;
     uint outBase_2;
     uint start_0;
-    uint transform_0;
 };
 
 struct plane_task_0
@@ -61,13 +60,6 @@ struct plane_task_0
     uint outBase_3;
     uint width_0;
     uint rows_0;
-};
-
-struct raw_copy_0
-{
-    uint source_0;
-    uint destination_0;
-    uint count_2;
 };
 
 struct KernelContext_0
@@ -84,8 +76,6 @@ struct KernelContext_0
     uint32_t device* outputBytes_0;
     ushort device* output_1;
     plane_task_0 device* planes_0;
-    raw_copy_0 device* rawCopies_0;
-    ushort device* rawValues_0;
     array<uint, int(13)> threadgroup* levelFirst_0;
     array<uint, int(13)> threadgroup* levelEnd_0;
     array<uint, int(511)> threadgroup* treeLinks_0;
@@ -121,11 +111,11 @@ uint4 WaveActiveBallot_0(bool condition_0)
     return uint4(uint(_S4 & 4294967295ULL), uint(_S4 >> 32U), 0U, 0U);
 }
 
-uint2 part_range_0(uint count_3, uint wave_0)
+uint2 part_range_0(uint count_2, uint wave_0)
 {
-    uint size_0 = ((count_3 + 4U - 1U) / 4U + 256U - 1U) / 256U * 256U;
-    uint _S5 = min(wave_0 * size_0, count_3);
-    return uint2(_S5, min(_S5 + size_0, count_3));
+    uint size_0 = ((count_2 + 4U - 1U) / 4U + 256U - 1U) / 256U * 256U;
+    uint _S5 = min(wave_0 * size_0, count_2);
+    return uint2(_S5, min(_S5 + size_0, count_2));
 }
 
 uint load32_0(uint a_1, KernelContext_0 thread* kernelContext_3)
@@ -616,7 +606,7 @@ void decode_range_0(uint node_4, uint begin_4, uint end_4, uint onesStart_0, uin
     return;
 }
 
-[[kernel]] void decode_symbols(uint3 group_0 [[threadgroup_position_in_grid]], uint3 thread_0 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_1 [[buffer(4)]], tree_node_0 device* trees_1 [[buffer(2)]], node_bits_0 device* nodes_1 [[buffer(3)]], uint32_t device* symbols_1 [[buffer(1)]], uint32_t device* payload_1 [[buffer(0)]], uint32_t device* scratch_1 [[buffer(12)]], uint32_t device* lanes_1 [[buffer(5)]], lane_block_0 device* laneBlocks_1 [[buffer(7)]], join_task_0 device* joins_1 [[buffer(8)]], uint32_t device* outputBytes_1 [[buffer(11)]], ushort device* output_2 [[buffer(10)]], plane_task_0 device* planes_1 [[buffer(9)]], raw_copy_0 device* rawCopies_1 [[buffer(14)]], ushort device* rawValues_1 [[buffer(13)]])
+[[kernel]] void decode_symbols(uint3 group_0 [[threadgroup_position_in_grid]], uint3 thread_0 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_1 [[buffer(6)]], tree_node_0 device* trees_1 [[buffer(4)]], node_bits_0 device* nodes_1 [[buffer(5)]], uint32_t device* symbols_1 [[buffer(3)]], uint32_t device* payload_1 [[buffer(0)]], uint32_t device* scratch_1 [[buffer(9)]], uint32_t device* lanes_1 [[buffer(7)]], lane_block_0 device* laneBlocks_1 [[buffer(10)]], join_task_0 device* joins_1 [[buffer(11)]], uint32_t device* outputBytes_1 [[buffer(2)]], ushort device* output_2 [[buffer(1)]], plane_task_0 device* planes_1 [[buffer(12)]])
 {
     uint _S74;
     bool hit_0;
@@ -634,8 +624,6 @@ void decode_range_0(uint node_4, uint begin_4, uint end_4, uint onesStart_0, uin
     (&kernelContext_13)->outputBytes_0 = outputBytes_1;
     (&kernelContext_13)->output_1 = output_2;
     (&kernelContext_13)->planes_0 = planes_1;
-    (&kernelContext_13)->rawCopies_0 = rawCopies_1;
-    (&kernelContext_13)->rawValues_0 = rawValues_1;
     threadgroup array<uint, int(13)> levelFirst_1;
     (&kernelContext_13)->levelFirst_0 = &levelFirst_1;
     threadgroup array<uint, int(13)> levelEnd_1;
@@ -1354,7 +1342,7 @@ void pfor_lane_0(uint base_3, uint t_0, array<uint, int(8)> thread* v_3, KernelC
     return;
 }
 
-[[kernel]] void unpack_lane_blocks(uint3 group_1 [[threadgroup_position_in_grid]], uint3 thread_1 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_2 [[buffer(4)]], tree_node_0 device* trees_2 [[buffer(2)]], node_bits_0 device* nodes_2 [[buffer(3)]], uint32_t device* symbols_2 [[buffer(1)]], uint32_t device* payload_2 [[buffer(0)]], uint32_t device* scratch_2 [[buffer(12)]], uint32_t device* lanes_2 [[buffer(5)]], lane_block_0 device* laneBlocks_2 [[buffer(7)]], join_task_0 device* joins_2 [[buffer(8)]], uint32_t device* outputBytes_2 [[buffer(11)]], ushort device* output_3 [[buffer(10)]], plane_task_0 device* planes_2 [[buffer(9)]], raw_copy_0 device* rawCopies_2 [[buffer(14)]], ushort device* rawValues_2 [[buffer(13)]])
+[[kernel]] void unpack_lane_blocks(uint3 group_1 [[threadgroup_position_in_grid]], uint3 thread_1 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_2 [[buffer(6)]], tree_node_0 device* trees_2 [[buffer(4)]], node_bits_0 device* nodes_2 [[buffer(5)]], uint32_t device* symbols_2 [[buffer(3)]], uint32_t device* payload_2 [[buffer(0)]], uint32_t device* scratch_2 [[buffer(9)]], uint32_t device* lanes_2 [[buffer(7)]], lane_block_0 device* laneBlocks_2 [[buffer(10)]], join_task_0 device* joins_2 [[buffer(11)]], uint32_t device* outputBytes_2 [[buffer(2)]], ushort device* output_3 [[buffer(1)]], plane_task_0 device* planes_2 [[buffer(12)]])
 {
     thread KernelContext_0 kernelContext_16;
     (&kernelContext_16)->pivcoBlocks_0 = pivcoBlocks_2;
@@ -1369,8 +1357,6 @@ void pfor_lane_0(uint base_3, uint t_0, array<uint, int(8)> thread* v_3, KernelC
     (&kernelContext_16)->outputBytes_0 = outputBytes_2;
     (&kernelContext_16)->output_1 = output_3;
     (&kernelContext_16)->planes_0 = planes_2;
-    (&kernelContext_16)->rawCopies_0 = rawCopies_2;
-    (&kernelContext_16)->rawValues_0 = rawValues_2;
     threadgroup array<uint, int(13)> levelFirst_2;
     (&kernelContext_16)->levelFirst_0 = &levelFirst_2;
     threadgroup array<uint, int(13)> levelEnd_2;
@@ -1426,7 +1412,7 @@ void store_run_0(uint elt_1, const array<uint, int(8)> thread* v_6, KernelContex
     return;
 }
 
-[[kernel]] void join_lanes(uint3 group_2 [[threadgroup_position_in_grid]], uint3 thread_2 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_3 [[buffer(4)]], tree_node_0 device* trees_3 [[buffer(2)]], node_bits_0 device* nodes_3 [[buffer(3)]], uint32_t device* symbols_3 [[buffer(1)]], uint32_t device* payload_3 [[buffer(0)]], uint32_t device* scratch_3 [[buffer(12)]], uint32_t device* lanes_3 [[buffer(5)]], lane_block_0 device* laneBlocks_3 [[buffer(7)]], join_task_0 device* joins_3 [[buffer(8)]], uint32_t device* outputBytes_3 [[buffer(11)]], ushort device* output_4 [[buffer(10)]], plane_task_0 device* planes_3 [[buffer(9)]], raw_copy_0 device* rawCopies_3 [[buffer(14)]], ushort device* rawValues_3 [[buffer(13)]])
+[[kernel]] void join_lanes(uint3 group_2 [[threadgroup_position_in_grid]], uint3 thread_2 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_3 [[buffer(6)]], tree_node_0 device* trees_3 [[buffer(4)]], node_bits_0 device* nodes_3 [[buffer(5)]], uint32_t device* symbols_3 [[buffer(3)]], uint32_t device* payload_3 [[buffer(0)]], uint32_t device* scratch_3 [[buffer(9)]], uint32_t device* lanes_3 [[buffer(7)]], lane_block_0 device* laneBlocks_3 [[buffer(10)]], join_task_0 device* joins_3 [[buffer(11)]], uint32_t device* outputBytes_3 [[buffer(2)]], ushort device* output_4 [[buffer(1)]], plane_task_0 device* planes_3 [[buffer(12)]])
 {
     thread KernelContext_0 kernelContext_18;
     (&kernelContext_18)->pivcoBlocks_0 = pivcoBlocks_3;
@@ -1441,8 +1427,6 @@ void store_run_0(uint elt_1, const array<uint, int(8)> thread* v_6, KernelContex
     (&kernelContext_18)->outputBytes_0 = outputBytes_3;
     (&kernelContext_18)->output_1 = output_4;
     (&kernelContext_18)->planes_0 = planes_3;
-    (&kernelContext_18)->rawCopies_0 = rawCopies_3;
-    (&kernelContext_18)->rawValues_0 = rawValues_3;
     threadgroup array<uint, int(13)> levelFirst_3;
     (&kernelContext_18)->levelFirst_0 = &levelFirst_3;
     threadgroup array<uint, int(13)> levelEnd_3;
@@ -1492,39 +1476,35 @@ void store_run_0(uint elt_1, const array<uint, int(8)> thread* v_6, KernelContex
     uint _S186 = f_0.laneBase_0 + f_0.laneStride_0 + i0_1;
     uint _S187 = as_type<uint>((&kernelContext_18)->lanes_0[(_S186)>>2]);
     uint _S188 = as_type<uint>((&kernelContext_18)->lanes_0[(_S186 + 4U)>>2]);
-    v_7[0U] = (v_7[0U]) | (((_S187 >> 0U) & 255U) << 8U);
-    v_7[4U] = (v_7[4U]) | (((_S188 >> 0U) & 255U) << 8U);
-    v_7[1U] = (v_7[1U]) | (((_S187 >> 8U) & 255U) << 8U);
-    v_7[5U] = (v_7[5U]) | (((_S188 >> 8U) & 255U) << 8U);
-    v_7[2U] = (v_7[2U]) | (((_S187 >> 16U) & 255U) << 8U);
-    v_7[6U] = (v_7[6U]) | (((_S188 >> 16U) & 255U) << 8U);
-    v_7[3U] = (v_7[3U]) | (((_S187 >> 24U) & 255U) << 8U);
-    v_7[7U] = (v_7[7U]) | (((_S188 >> 24U) & 255U) << 8U);
-    if((f_0.transform_0) != 0U)
-    {
-        v_7[0U] = unzigzag_0(v_7[0U]);
-        v_7[1U] = unzigzag_0(v_7[1U]);
-        v_7[2U] = unzigzag_0(v_7[2U]);
-        v_7[3U] = unzigzag_0(v_7[3U]);
-        v_7[4U] = unzigzag_0(v_7[4U]);
-        v_7[5U] = unzigzag_0(v_7[5U]);
-        v_7[6U] = unzigzag_0(v_7[6U]);
-        v_7[7U] = unzigzag_0(v_7[7U]);
-    }
+    uint _S189 = (v_7[4U]) | (((_S188 >> 0U) & 255U) << 8U);
+    uint _S190 = (v_7[1U]) | (((_S187 >> 8U) & 255U) << 8U);
+    uint _S191 = (v_7[5U]) | (((_S188 >> 8U) & 255U) << 8U);
+    uint _S192 = (v_7[2U]) | (((_S187 >> 16U) & 255U) << 8U);
+    uint _S193 = (v_7[6U]) | (((_S188 >> 16U) & 255U) << 8U);
+    uint _S194 = (v_7[3U]) | (((_S187 >> 24U) & 255U) << 8U);
+    uint _S195 = (v_7[7U]) | (((_S188 >> 24U) & 255U) << 8U);
+    v_7[0U] = unzigzag_0((v_7[0U]) | (((_S187 >> 0U) & 255U) << 8U));
+    v_7[1U] = unzigzag_0(_S190);
+    v_7[2U] = unzigzag_0(_S192);
+    v_7[3U] = unzigzag_0(_S194);
+    v_7[4U] = unzigzag_0(_S189);
+    v_7[5U] = unzigzag_0(_S191);
+    v_7[6U] = unzigzag_0(_S193);
+    v_7[7U] = unzigzag_0(_S195);
     uint elt_2 = f_0.outBase_2 + i0_1;
-    bool _S189;
+    bool _S196;
     if((i0_1 + 8U) <= (f_0.count_1))
     {
-        _S189 = aligned_run_0(elt_2);
+        _S196 = aligned_run_0(elt_2);
     }
     else
     {
-        _S189 = false;
+        _S196 = false;
     }
-    if(_S189)
+    if(_S196)
     {
-        thread array<uint, int(8)> _S190 = v_7;
-        store_run_0(elt_2, &_S190, &kernelContext_18);
+        thread array<uint, int(8)> _S197 = v_7;
+        store_run_0(elt_2, &_S197, &kernelContext_18);
     }
     else
     {
@@ -1566,128 +1546,128 @@ void store_run_0(uint elt_1, const array<uint, int(8)> thread* v_6, KernelContex
 
 void load_run_0(uint elt_3, array<uint, int(8)> thread* v_8, KernelContext_0 thread* kernelContext_19)
 {
-    uint _S191 = elt_3 * 2U;
-    uint _S192 = as_type<uint>(kernelContext_19->outputBytes_0[(_S191)>>2]);
-    uint _S193 = as_type<uint>(kernelContext_19->outputBytes_0[(_S191 + 4U)>>2]);
-    uint _S194 = as_type<uint>(kernelContext_19->outputBytes_0[(_S191 + 8U)>>2]);
-    uint _S195 = as_type<uint>(kernelContext_19->outputBytes_0[(_S191 + 12U)>>2]);
-    (*v_8)[int(0)] = _S192 & 65535U;
-    (*v_8)[int(1)] = _S192 >> 16U;
-    (*v_8)[int(2)] = _S193 & 65535U;
-    (*v_8)[int(3)] = _S193 >> 16U;
-    (*v_8)[int(4)] = _S194 & 65535U;
-    (*v_8)[int(5)] = _S194 >> 16U;
-    (*v_8)[int(6)] = _S195 & 65535U;
-    (*v_8)[int(7)] = _S195 >> 16U;
+    uint _S198 = elt_3 * 2U;
+    uint _S199 = as_type<uint>(kernelContext_19->outputBytes_0[(_S198)>>2]);
+    uint _S200 = as_type<uint>(kernelContext_19->outputBytes_0[(_S198 + 4U)>>2]);
+    uint _S201 = as_type<uint>(kernelContext_19->outputBytes_0[(_S198 + 8U)>>2]);
+    uint _S202 = as_type<uint>(kernelContext_19->outputBytes_0[(_S198 + 12U)>>2]);
+    (*v_8)[int(0)] = _S199 & 65535U;
+    (*v_8)[int(1)] = _S199 >> 16U;
+    (*v_8)[int(2)] = _S200 & 65535U;
+    (*v_8)[int(3)] = _S200 >> 16U;
+    (*v_8)[int(4)] = _S201 & 65535U;
+    (*v_8)[int(5)] = _S201 >> 16U;
+    (*v_8)[int(6)] = _S202 & 65535U;
+    (*v_8)[int(7)] = _S202 >> 16U;
     return;
 }
 
 void load_row_0(uint o0_0, uint x0_0, uint width_1, array<uint, int(8)> thread* r_3, KernelContext_0 thread* kernelContext_20)
 {
-    bool _S196;
+    bool _S203;
     if((x0_0 + 8U) <= width_1)
     {
-        _S196 = aligned_run_0(o0_0 + x0_0);
+        _S203 = aligned_run_0(o0_0 + x0_0);
     }
     else
     {
-        _S196 = false;
+        _S203 = false;
     }
-    if(_S196)
+    if(_S203)
     {
         load_run_0(o0_0 + x0_0, r_3, kernelContext_20);
     }
     else
     {
-        uint _S197;
+        uint _S204;
         if(x0_0 < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[0U] = _S197;
+        (*r_3)[0U] = _S204;
         if((x0_0 + 1U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 1U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 1U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[1U] = _S197;
+        (*r_3)[1U] = _S204;
         if((x0_0 + 2U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 2U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 2U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[2U] = _S197;
+        (*r_3)[2U] = _S204;
         if((x0_0 + 3U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 3U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 3U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[3U] = _S197;
+        (*r_3)[3U] = _S204;
         if((x0_0 + 4U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 4U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 4U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[4U] = _S197;
+        (*r_3)[4U] = _S204;
         if((x0_0 + 5U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 5U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 5U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[5U] = _S197;
+        (*r_3)[5U] = _S204;
         if((x0_0 + 6U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 6U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 6U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[6U] = _S197;
+        (*r_3)[6U] = _S204;
         if((x0_0 + 7U) < width_1)
         {
-            _S197 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 7U)));
+            _S204 = uint(*(kernelContext_20->output_1+(o0_0 + x0_0 + 7U)));
         }
         else
         {
-            _S197 = 0U;
+            _S204 = 0U;
         }
-        (*r_3)[7U] = _S197;
+        (*r_3)[7U] = _S204;
     }
     return;
 }
 
 void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> thread* r_4, KernelContext_0 thread* kernelContext_21)
 {
-    bool _S198;
+    bool _S205;
     if((x0_1 + 8U) <= width_2)
     {
-        _S198 = aligned_run_0(o0_1 + x0_1);
+        _S205 = aligned_run_0(o0_1 + x0_1);
     }
     else
     {
-        _S198 = false;
+        _S205 = false;
     }
-    if(_S198)
+    if(_S205)
     {
         store_run_0(o0_1 + x0_1, r_4, kernelContext_21);
     }
@@ -1729,7 +1709,7 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     return;
 }
 
-[[kernel]] void scan_planes(uint3 group_3 [[threadgroup_position_in_grid]], uint3 thread_3 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_4 [[buffer(4)]], tree_node_0 device* trees_4 [[buffer(2)]], node_bits_0 device* nodes_4 [[buffer(3)]], uint32_t device* symbols_4 [[buffer(1)]], uint32_t device* payload_4 [[buffer(0)]], uint32_t device* scratch_4 [[buffer(12)]], uint32_t device* lanes_4 [[buffer(5)]], lane_block_0 device* laneBlocks_4 [[buffer(7)]], join_task_0 device* joins_4 [[buffer(8)]], uint32_t device* outputBytes_4 [[buffer(11)]], ushort device* output_5 [[buffer(10)]], plane_task_0 device* planes_4 [[buffer(9)]], raw_copy_0 device* rawCopies_4 [[buffer(14)]], ushort device* rawValues_4 [[buffer(13)]])
+[[kernel]] void scan_planes(uint3 group_3 [[threadgroup_position_in_grid]], uint3 thread_3 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_4 [[buffer(6)]], tree_node_0 device* trees_4 [[buffer(4)]], node_bits_0 device* nodes_4 [[buffer(5)]], uint32_t device* symbols_4 [[buffer(3)]], uint32_t device* payload_4 [[buffer(0)]], uint32_t device* scratch_4 [[buffer(9)]], uint32_t device* lanes_4 [[buffer(7)]], lane_block_0 device* laneBlocks_4 [[buffer(10)]], join_task_0 device* joins_4 [[buffer(11)]], uint32_t device* outputBytes_4 [[buffer(2)]], ushort device* output_5 [[buffer(1)]], plane_task_0 device* planes_4 [[buffer(12)]])
 {
     thread KernelContext_0 kernelContext_22;
     (&kernelContext_22)->pivcoBlocks_0 = pivcoBlocks_4;
@@ -1744,8 +1724,6 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_22)->outputBytes_0 = outputBytes_4;
     (&kernelContext_22)->output_1 = output_5;
     (&kernelContext_22)->planes_0 = planes_4;
-    (&kernelContext_22)->rawCopies_0 = rawCopies_4;
-    (&kernelContext_22)->rawValues_0 = rawValues_4;
     threadgroup array<uint, int(13)> levelFirst_4;
     (&kernelContext_22)->levelFirst_0 = &levelFirst_4;
     threadgroup array<uint, int(13)> levelEnd_4;
@@ -1766,19 +1744,19 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_22)->mergeSelect_0 = &mergeSelect_4;
     threadgroup array<uint, int(256)> partOnes_4;
     (&kernelContext_22)->partOnes_0 = &partOnes_4;
-    uint _S199 = thread_3.x;
-    uint t_2 = _S199 % 32U;
-    plane_task_0 task_0 = planes_4[group_3.x * 4U + _S199 / 32U];
-    bool _S200;
+    uint _S206 = thread_3.x;
+    uint t_2 = _S206 % 32U;
+    plane_task_0 task_0 = planes_4[group_3.x * 4U + _S206 / 32U];
+    bool _S207;
     if((task_0.width_0) > 256U)
     {
-        _S200 = true;
+        _S207 = true;
     }
     else
     {
-        _S200 = (task_0.rows_0) == 0U;
+        _S207 = (task_0.rows_0) == 0U;
     }
-    if(_S200)
+    if(_S207)
     {
         return;
     }
@@ -1814,8 +1792,8 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
         r_5[5U] = next_0[5U];
         r_5[6U] = next_0[6U];
         r_5[7U] = next_0[7U];
-        uint _S201 = y_0 + 1U;
-        if(_S201 < (task_0.rows_0))
+        uint _S208 = y_0 + 1U;
+        if(_S208 < (task_0.rows_0))
         {
             load_row_0(o0_2 + task_0.width_0, x0_2, task_0.width_0, &next_0, &kernelContext_22);
         }
@@ -1826,39 +1804,39 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
         uint local_4 = local_3 + r_5[5U];
         uint local_5 = local_4 + r_5[6U];
         uint local_6 = local_5 + r_5[7U];
-        uint _S202 = simd_prefix_exclusive_sum(local_6);
-        uint _S203 = column_0[0U] + (r_5[0U] + _S202);
-        column_0[0U] = _S203;
-        r_5[0U] = _S203;
-        uint _S204 = column_0[1U] + (local_0 + _S202);
-        column_0[1U] = _S204;
-        r_5[1U] = _S204;
-        uint _S205 = column_0[2U] + (local_1 + _S202);
-        column_0[2U] = _S205;
-        r_5[2U] = _S205;
-        uint _S206 = column_0[3U] + (local_2 + _S202);
-        column_0[3U] = _S206;
-        r_5[3U] = _S206;
-        uint _S207 = column_0[4U] + (local_3 + _S202);
-        column_0[4U] = _S207;
-        r_5[4U] = _S207;
-        uint _S208 = column_0[5U] + (local_4 + _S202);
-        column_0[5U] = _S208;
-        r_5[5U] = _S208;
-        uint _S209 = column_0[6U] + (local_5 + _S202);
-        column_0[6U] = _S209;
-        r_5[6U] = _S209;
-        uint _S210 = column_0[7U] + (local_6 + _S202);
-        column_0[7U] = _S210;
-        r_5[7U] = _S210;
-        thread array<uint, int(8)> _S211 = r_5;
-        store_row_0(o0_2, x0_2, task_0.width_0, &_S211, &kernelContext_22);
-        y_0 = _S201;
+        uint _S209 = simd_prefix_exclusive_sum(local_6);
+        uint _S210 = column_0[0U] + (r_5[0U] + _S209);
+        column_0[0U] = _S210;
+        r_5[0U] = _S210;
+        uint _S211 = column_0[1U] + (local_0 + _S209);
+        column_0[1U] = _S211;
+        r_5[1U] = _S211;
+        uint _S212 = column_0[2U] + (local_1 + _S209);
+        column_0[2U] = _S212;
+        r_5[2U] = _S212;
+        uint _S213 = column_0[3U] + (local_2 + _S209);
+        column_0[3U] = _S213;
+        r_5[3U] = _S213;
+        uint _S214 = column_0[4U] + (local_3 + _S209);
+        column_0[4U] = _S214;
+        r_5[4U] = _S214;
+        uint _S215 = column_0[5U] + (local_4 + _S209);
+        column_0[5U] = _S215;
+        r_5[5U] = _S215;
+        uint _S216 = column_0[6U] + (local_5 + _S209);
+        column_0[6U] = _S216;
+        r_5[6U] = _S216;
+        uint _S217 = column_0[7U] + (local_6 + _S209);
+        column_0[7U] = _S217;
+        r_5[7U] = _S217;
+        thread array<uint, int(8)> _S218 = r_5;
+        store_row_0(o0_2, x0_2, task_0.width_0, &_S218, &kernelContext_22);
+        y_0 = _S208;
     }
     return;
 }
 
-[[kernel]] void scan_rows(uint3 group_4 [[threadgroup_position_in_grid]], uint3 thread_4 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_5 [[buffer(4)]], tree_node_0 device* trees_5 [[buffer(2)]], node_bits_0 device* nodes_5 [[buffer(3)]], uint32_t device* symbols_5 [[buffer(1)]], uint32_t device* payload_5 [[buffer(0)]], uint32_t device* scratch_5 [[buffer(12)]], uint32_t device* lanes_5 [[buffer(5)]], lane_block_0 device* laneBlocks_5 [[buffer(7)]], join_task_0 device* joins_5 [[buffer(8)]], uint32_t device* outputBytes_5 [[buffer(11)]], ushort device* output_6 [[buffer(10)]], plane_task_0 device* planes_5 [[buffer(9)]], raw_copy_0 device* rawCopies_5 [[buffer(14)]], ushort device* rawValues_5 [[buffer(13)]])
+[[kernel]] void scan_rows(uint3 group_4 [[threadgroup_position_in_grid]], uint3 thread_4 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_5 [[buffer(6)]], tree_node_0 device* trees_5 [[buffer(4)]], node_bits_0 device* nodes_5 [[buffer(5)]], uint32_t device* symbols_5 [[buffer(3)]], uint32_t device* payload_5 [[buffer(0)]], uint32_t device* scratch_5 [[buffer(9)]], uint32_t device* lanes_5 [[buffer(7)]], lane_block_0 device* laneBlocks_5 [[buffer(10)]], join_task_0 device* joins_5 [[buffer(11)]], uint32_t device* outputBytes_5 [[buffer(2)]], ushort device* output_6 [[buffer(1)]], plane_task_0 device* planes_5 [[buffer(12)]])
 {
     thread KernelContext_0 kernelContext_23;
     (&kernelContext_23)->pivcoBlocks_0 = pivcoBlocks_5;
@@ -1873,8 +1851,6 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_23)->outputBytes_0 = outputBytes_5;
     (&kernelContext_23)->output_1 = output_6;
     (&kernelContext_23)->planes_0 = planes_5;
-    (&kernelContext_23)->rawCopies_0 = rawCopies_5;
-    (&kernelContext_23)->rawValues_0 = rawValues_5;
     threadgroup array<uint, int(13)> levelFirst_5;
     (&kernelContext_23)->levelFirst_0 = &levelFirst_5;
     threadgroup array<uint, int(13)> levelEnd_5;
@@ -1895,39 +1871,39 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_23)->mergeSelect_0 = &mergeSelect_5;
     threadgroup array<uint, int(256)> partOnes_5;
     (&kernelContext_23)->partOnes_0 = &partOnes_5;
-    uint _S212 = thread_4.x;
-    uint _S213 = _S212 % 32U;
+    uint _S219 = thread_4.x;
+    uint _S220 = _S219 % 32U;
     plane_task_0 task_1 = planes_5[group_4.x];
-    uint y_1 = group_4.y * 4U + _S212 / 32U;
-    bool _S214;
+    uint y_1 = group_4.y * 4U + _S219 / 32U;
+    bool _S221;
     if((task_1.width_0) <= 256U)
     {
-        _S214 = true;
+        _S221 = true;
     }
     else
     {
-        _S214 = y_1 >= (task_1.rows_0);
+        _S221 = y_1 >= (task_1.rows_0);
     }
-    if(_S214)
+    if(_S221)
     {
         return;
     }
-    uint _S215 = task_1.outBase_3 + y_1 * task_1.width_0;
-    uint _S216 = (task_1.width_0 + 256U - 1U) / 256U;
+    uint _S222 = task_1.outBase_3 + y_1 * task_1.width_0;
+    uint _S223 = (task_1.width_0 + 256U - 1U) / 256U;
     uint segment_0 = 0U;
     uint rowCarry_0 = 0U;
     for(;;)
     {
-        if(segment_0 < _S216)
+        if(segment_0 < _S223)
         {
         }
         else
         {
             break;
         }
-        uint xs_0 = segment_0 * 256U + _S213 * 8U;
+        uint xs_0 = segment_0 * 256U + _S220 * 8U;
         thread array<uint, int(8)> r_6;
-        load_row_0(_S215, xs_0, task_1.width_0, &r_6, &kernelContext_23);
+        load_row_0(_S222, xs_0, task_1.width_0, &r_6, &kernelContext_23);
         uint local_7 = r_6[0U] + r_6[1U];
         uint local_8 = local_7 + r_6[2U];
         uint local_9 = local_8 + r_6[3U];
@@ -1935,27 +1911,27 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
         uint local_11 = local_10 + r_6[5U];
         uint local_12 = local_11 + r_6[6U];
         uint local_13 = local_12 + r_6[7U];
-        uint _S217 = simd_prefix_exclusive_sum(local_13);
-        uint _S218 = _S217 + rowCarry_0;
-        uint _S219 = simd_sum(local_13);
-        uint rowCarry_1 = rowCarry_0 + _S219;
-        r_6[0U] = r_6[0U] + _S218;
-        r_6[1U] = local_7 + _S218;
-        r_6[2U] = local_8 + _S218;
-        r_6[3U] = local_9 + _S218;
-        r_6[4U] = local_10 + _S218;
-        r_6[5U] = local_11 + _S218;
-        r_6[6U] = local_12 + _S218;
-        r_6[7U] = local_13 + _S218;
-        thread array<uint, int(8)> _S220 = r_6;
-        store_row_0(_S215, xs_0, task_1.width_0, &_S220, &kernelContext_23);
+        uint _S224 = simd_prefix_exclusive_sum(local_13);
+        uint _S225 = _S224 + rowCarry_0;
+        uint _S226 = simd_sum(local_13);
+        uint rowCarry_1 = rowCarry_0 + _S226;
+        r_6[0U] = r_6[0U] + _S225;
+        r_6[1U] = local_7 + _S225;
+        r_6[2U] = local_8 + _S225;
+        r_6[3U] = local_9 + _S225;
+        r_6[4U] = local_10 + _S225;
+        r_6[5U] = local_11 + _S225;
+        r_6[6U] = local_12 + _S225;
+        r_6[7U] = local_13 + _S225;
+        thread array<uint, int(8)> _S227 = r_6;
+        store_row_0(_S222, xs_0, task_1.width_0, &_S227, &kernelContext_23);
         segment_0 = segment_0 + 1U;
         rowCarry_0 = rowCarry_1;
     }
     return;
 }
 
-[[kernel]] void scan_columns(uint3 group_5 [[threadgroup_position_in_grid]], uint3 thread_5 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_6 [[buffer(4)]], tree_node_0 device* trees_6 [[buffer(2)]], node_bits_0 device* nodes_6 [[buffer(3)]], uint32_t device* symbols_6 [[buffer(1)]], uint32_t device* payload_6 [[buffer(0)]], uint32_t device* scratch_6 [[buffer(12)]], uint32_t device* lanes_6 [[buffer(5)]], lane_block_0 device* laneBlocks_6 [[buffer(7)]], join_task_0 device* joins_6 [[buffer(8)]], uint32_t device* outputBytes_6 [[buffer(11)]], ushort device* output_7 [[buffer(10)]], plane_task_0 device* planes_6 [[buffer(9)]], raw_copy_0 device* rawCopies_6 [[buffer(14)]], ushort device* rawValues_6 [[buffer(13)]])
+[[kernel]] void scan_columns(uint3 group_5 [[threadgroup_position_in_grid]], uint3 thread_5 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_6 [[buffer(6)]], tree_node_0 device* trees_6 [[buffer(4)]], node_bits_0 device* nodes_6 [[buffer(5)]], uint32_t device* symbols_6 [[buffer(3)]], uint32_t device* payload_6 [[buffer(0)]], uint32_t device* scratch_6 [[buffer(9)]], uint32_t device* lanes_6 [[buffer(7)]], lane_block_0 device* laneBlocks_6 [[buffer(10)]], join_task_0 device* joins_6 [[buffer(11)]], uint32_t device* outputBytes_6 [[buffer(2)]], ushort device* output_7 [[buffer(1)]], plane_task_0 device* planes_6 [[buffer(12)]])
 {
     thread KernelContext_0 kernelContext_24;
     (&kernelContext_24)->pivcoBlocks_0 = pivcoBlocks_6;
@@ -1970,8 +1946,6 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_24)->outputBytes_0 = outputBytes_6;
     (&kernelContext_24)->output_1 = output_7;
     (&kernelContext_24)->planes_0 = planes_6;
-    (&kernelContext_24)->rawCopies_0 = rawCopies_6;
-    (&kernelContext_24)->rawValues_0 = rawValues_6;
     threadgroup array<uint, int(13)> levelFirst_6;
     (&kernelContext_24)->levelFirst_0 = &levelFirst_6;
     threadgroup array<uint, int(13)> levelEnd_6;
@@ -1994,16 +1968,16 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     (&kernelContext_24)->partOnes_0 = &partOnes_6;
     plane_task_0 task_2 = planes_6[group_5.x];
     uint x_0 = group_5.y * 128U + thread_5.x;
-    bool _S221;
+    bool _S228;
     if((task_2.width_0) <= 256U)
     {
-        _S221 = true;
+        _S228 = true;
     }
     else
     {
-        _S221 = x_0 >= (task_2.width_0);
+        _S228 = x_0 >= (task_2.width_0);
     }
-    if(_S221)
+    if(_S228)
     {
         return;
     }
@@ -2023,60 +1997,6 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
         *((&kernelContext_24)->output_1+o_0) = ushort(carry_6);
         y_2 = y_2 + 1U;
         carry_5 = carry_6;
-    }
-    return;
-}
-
-[[kernel]] void copy_raw(uint3 group_6 [[threadgroup_position_in_grid]], uint3 thread_6 [[thread_position_in_threadgroup]], pivco_block_0 device* pivcoBlocks_7 [[buffer(4)]], tree_node_0 device* trees_7 [[buffer(2)]], node_bits_0 device* nodes_7 [[buffer(3)]], uint32_t device* symbols_7 [[buffer(1)]], uint32_t device* payload_7 [[buffer(0)]], uint32_t device* scratch_7 [[buffer(12)]], uint32_t device* lanes_7 [[buffer(5)]], lane_block_0 device* laneBlocks_7 [[buffer(7)]], join_task_0 device* joins_7 [[buffer(8)]], uint32_t device* outputBytes_7 [[buffer(11)]], ushort device* output_8 [[buffer(10)]], plane_task_0 device* planes_7 [[buffer(9)]], raw_copy_0 device* rawCopies_7 [[buffer(14)]], ushort device* rawValues_7 [[buffer(13)]])
-{
-    thread KernelContext_0 kernelContext_25;
-    (&kernelContext_25)->pivcoBlocks_0 = pivcoBlocks_7;
-    (&kernelContext_25)->trees_0 = trees_7;
-    (&kernelContext_25)->nodes_0 = nodes_7;
-    (&kernelContext_25)->symbols_0 = symbols_7;
-    (&kernelContext_25)->payload_0 = payload_7;
-    (&kernelContext_25)->scratch_0 = scratch_7;
-    (&kernelContext_25)->lanes_0 = lanes_7;
-    (&kernelContext_25)->laneBlocks_0 = laneBlocks_7;
-    (&kernelContext_25)->joins_0 = joins_7;
-    (&kernelContext_25)->outputBytes_0 = outputBytes_7;
-    (&kernelContext_25)->output_1 = output_8;
-    (&kernelContext_25)->planes_0 = planes_7;
-    (&kernelContext_25)->rawCopies_0 = rawCopies_7;
-    (&kernelContext_25)->rawValues_0 = rawValues_7;
-    threadgroup array<uint, int(13)> levelFirst_7;
-    (&kernelContext_25)->levelFirst_0 = &levelFirst_7;
-    threadgroup array<uint, int(13)> levelEnd_7;
-    (&kernelContext_25)->levelEnd_0 = &levelEnd_7;
-    threadgroup array<uint, int(511)> treeLinks_7;
-    (&kernelContext_25)->treeLinks_0 = &treeLinks_7;
-    threadgroup array<uint, int(511)> treeLeaf_7;
-    (&kernelContext_25)->treeLeaf_0 = &treeLeaf_7;
-    threadgroup array<uint, int(511)> nodeOffset_7;
-    (&kernelContext_25)->nodeOffset_0 = &nodeOffset_7;
-    threadgroup array<uint, int(511)> nodeCount_8;
-    (&kernelContext_25)->nodeCount_1 = &nodeCount_8;
-    threadgroup array<uint, int(511)> nodeOutput_7;
-    (&kernelContext_25)->nodeOutput_0 = &nodeOutput_7;
-    threadgroup array<uint, int(64)> blockSymbols_7;
-    (&kernelContext_25)->blockSymbols_0 = &blockSymbols_7;
-    threadgroup array<uint, int(16)> mergeSelect_7;
-    (&kernelContext_25)->mergeSelect_0 = &mergeSelect_7;
-    threadgroup array<uint, int(256)> partOnes_7;
-    (&kernelContext_25)->partOnes_0 = &partOnes_7;
-    raw_copy_0 _S222 = rawCopies_7[group_6.x];
-    uint i_1 = thread_6.x;
-    for(;;)
-    {
-        if(i_1 < (_S222.count_2))
-        {
-        }
-        else
-        {
-            break;
-        }
-        *((&kernelContext_25)->output_1+(_S222.destination_0 + i_1)) = (&kernelContext_25)->rawValues_0[_S222.source_0 + i_1];
-        i_1 = i_1 + 128U;
     }
     return;
 }

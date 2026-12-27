@@ -4,7 +4,6 @@
 
 #include "codec_list.h"
 #include "runtime/codec.h"
-#include "runtime/frame_batch.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
 #include "runtime/runtime_internal.h"
