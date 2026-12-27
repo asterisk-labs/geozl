@@ -60,7 +60,7 @@ static int compare_doubles(const void *a, const void *b) {
 }
 
 int main(int argc, char **argv) {
-  const char *recipe = arg(argc, argv, "--codec", "planar_zigzag_pfor");
+  const char *name = arg(argc, argv, "--codec", "planar_zigzag_pfor");
   const char *input = arg(argc, argv, "--input", NULL);
   const char *modules = arg(argc, argv, "--modules", NULL);
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "0"));
@@ -70,9 +70,10 @@ int main(int argc, char **argv) {
   const int wholeCells = strcmp(arg(argc, argv, "--mode", "tile"), "cell") == 0;
   const int reps = atoi(arg(argc, argv, "--reps", "20"));
   const int u8 = flag(argc, argv, "--u8");
-  const GeozlGpuCodec *codec = find_codec(recipe);
+  const GeozlGpuCodec *codec = find_codec(name);
+  const Chain *chain = find_chain(name);
   if (!input || !modules || cells == 0 || tile == 0 || side % tile != 0 ||
-      reps <= 0 || codec == NULL) {
+      reps <= 0 || codec == NULL || chain == NULL) {
     fprintf(stderr,
             "usage: --codec NAME --input raw.u16|synthetic --cells N "
             "--modules FOLDER [--bands 4 --side 1056 --tile 176 "
@@ -90,14 +91,6 @@ int main(int argc, char **argv) {
   const size_t W = u8 ? 1 : 2, outBytes = cells * bands * side * side * W;
 
   char err[512];
-  geozl_2d_graph *g = NULL;
-  if (geozl_2d_graph_open_c(
-          &g, recipe, (uint32_t)shapes[0].width, shapes[0].planes, NULL,
-          u8 ? GEOZL_DT_U8 : GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, orig,
-          shapes[0].nbElts, W, err, sizeof err) != 0) {
-    fprintf(stderr, "graph: %s\n", err);
-    return 1;
-  }
   size_t bound = 0;
   for (size_t f = 0; f < nFrames; ++f)
     bound += ZL_compressBound(shapes[f].nbElts * W);
@@ -108,21 +101,24 @@ int main(int argc, char **argv) {
     return 1;
   size_t pos = 0;
   for (size_t f = 0; f < nFrames; ++f) {
-    if (geozl_2d_compress_graph_c(g, orig + shapes[f].outOff * W,
-                                  shapes[f].nbElts, frames + pos, bound - pos,
-                                  &frameSizes[f], err, sizeof err) != 0) {
+    const Shape *s = &shapes[f];
+    const size_t axes[] = {s->planes, s->nbElts / s->planes / s->width,
+                           s->width};
+    if (geozl_2d_compress_c(
+            chain->codecs, chain->length, u8 ? GEOZL_DT_U8 : GEOZL_DT_U16, axes,
+            3, orig + s->outOff * W, NULL, 0, frames + pos, bound - pos,
+            &frameSizes[f], err, sizeof err) != 0) {
       fprintf(stderr, "frame %zu: %s\n", f, err);
       return 1;
     }
     framePointers[f] = frames + pos;
     pos += frameSizes[f];
   }
-  geozl_2d_graph_close_c(g);
   const double rawMB = (double)outBytes / 1e6;
   printf("data      %s, %zu frames (%s, width %zu), %zu-byte samples, %.1f MB "
          "raw, %.1f MB in frames\n",
-         recipe, nFrames, wholeCells ? "cell" : "tile", shapes[0].width, W,
-         rawMB, (double)pos / 1e6);
+         name, nFrames, wholeCells ? "cell" : "tile", shapes[0].width, W, rawMB,
+         (double)pos / 1e6);
 
   uint8_t *ref = page_alloc(outBytes, NULL);
   Frames fr = {shapes, framePointers, frameSizes, W, ref};

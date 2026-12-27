@@ -141,7 +141,8 @@ static size_t parse_sizes(const char *text, size_t *sizes, size_t cap) {
 
 int main(int argc, char **argv) {
   const char *input = arg(argc, argv, "--input", "synthetic");
-  const char *recipe = arg(argc, argv, "--recipe", "planar_zigzag_pfor");
+  const Chain *chain =
+      find_chain(arg(argc, argv, "--codec", "planar_zigzag_pfor"));
   const size_t cells = (size_t)atol(arg(argc, argv, "--cells", "24"));
   const size_t bands = (size_t)atol(arg(argc, argv, "--bands", "4"));
   const size_t side = (size_t)atol(arg(argc, argv, "--side", "1056"));
@@ -167,13 +168,13 @@ int main(int argc, char **argv) {
   int badSize = nSizes == 0;
   for (size_t s = 0; s < nSizes; ++s)
     badSize |= sizes[s] == 0 || sizes[s] > cells;
-  if (cells == 0 || tile == 0 || tile > side || planes == 0 || bands == 0 ||
-      bands % planes != 0 || reps < 2 || badSize ||
+  if (chain == NULL || cells == 0 || tile == 0 || tile > side || planes == 0 ||
+      bands == 0 || bands % planes != 0 || reps < 2 || badSize ||
       (useStream && device != GEOZL_GPU_DEVICE_CUDA) ||
       (strstr(mode, "steady") == NULL && strstr(mode, "pipe") == NULL &&
        strstr(mode, "grow") == NULL)) {
     fprintf(stderr,
-            "usage: --input synthetic|raw.u16 --recipe R --cells N --tile T "
+            "usage: --input synthetic|raw.u16 --codec NAME --cells N --tile T "
             "--planes P --threads N --reps R --bench steady,pipe,grow "
             "--sizes N,N,... [--noise] [--status] [--force-host] [--no-cpu] "
             "[--stream] [--vulkan]\n");
@@ -211,13 +212,7 @@ int main(int argc, char **argv) {
   free(raw);
 
   char err[512];
-  geozl_2d_graph *g = NULL;
-  if (geozl_2d_graph_open_c(&g, recipe, (uint32_t)tile, (uint32_t)planes, NULL,
-                            GEOZL_DT_U16, GEOZL_NODATA_NONE, 0, orig,
-                            frameSamples, W, err, sizeof err) != 0) {
-    fprintf(stderr, "graph: %s\n", err);
-    return 1;
-  }
+  const size_t shape[] = {planes, tile, tile};
   const size_t bound = ZL_compressBound(frameSamples * W);
   uint8_t *store = malloc(bound * nFrames);
   const void **framePointers = malloc(nFrames * sizeof(*framePointers));
@@ -236,9 +231,9 @@ int main(int argc, char **argv) {
     return 1;
   size_t pos = 0;
   for (size_t f = 0; f < nFrames; ++f) {
-    if (geozl_2d_compress_graph_c(g, orig + f * frameSamples, frameSamples,
-                                  store + pos, bound, &frameSizes[f], err,
-                                  sizeof err) != 0) {
+    if (geozl_2d_compress_c(chain->codecs, chain->length, GEOZL_DT_U16, shape,
+                            3, orig + f * frameSamples, NULL, 0, store + pos,
+                            bound, &frameSizes[f], err, sizeof err) != 0) {
       fprintf(stderr, "frame %zu: %s\n", f, err);
       return 1;
     }
@@ -257,11 +252,10 @@ int main(int argc, char **argv) {
                                (uint32_t)(planes * tile)};
     pos += frameSizes[f];
   }
-  geozl_2d_graph_close_c(g);
   const double rawMB = (double)outBytes / 1e6;
   printf("data      %s, %zu frames (tile %zu, %zu planes), %.1f MB raw, %.1f "
          "MB in frames%s\n",
-         recipe, nFrames, tile, planes, rawMB, (double)pos / 1e6,
+         chain->name, nFrames, tile, planes, rawMB, (double)pos / 1e6,
          noise ? ", noise" : "");
 
   if (!skipCpu) {

@@ -99,17 +99,7 @@ int main(int argc, char **argv) {
   free(raw);
   const size_t W = u8 ? 1 : 2, outElts = cells * bands * side * side;
 
-  // Every frame has the same geometry, so one graph serves them all.
   char err[512];
-  geozl_2d_graph *g = NULL;
-  if (geozl_2d_graph_open_c(&g, "planar_zigzag_lanes",
-                            (uint32_t)shapes[0].width, shapes[0].planes, NULL,
-                            u8 ? GEOZL_DT_U8 : GEOZL_DT_U16, GEOZL_NODATA_NONE,
-                            0, orig, shapes[0].nbElts, W, err,
-                            sizeof err) != 0) {
-    fprintf(stderr, "graph: %s\n", err);
-    return 1;
-  }
   size_t bound = 0;
   for (size_t f = 0; f < nFrames; ++f)
     bound += ZL_compressBound(shapes[f].nbElts * W);
@@ -120,9 +110,12 @@ int main(int argc, char **argv) {
   size_t pos = 0;
   for (size_t f = 0; f < nFrames; ++f) {
     const Shape *s = &shapes[f];
-    if (geozl_2d_compress_graph_c(g, orig + s->outOff * W, s->nbElts,
-                                  frames + pos, bound - pos, &frameSize[f], err,
-                                  sizeof err) != 0) {
+    const size_t axes[] = {s->planes, s->nbElts / s->planes / s->width,
+                           s->width};
+    if (geozl_2d_compress_c(planarLanesChain.codecs, planarLanesChain.length,
+                            u8 ? GEOZL_DT_U8 : GEOZL_DT_U16, axes, 3,
+                            orig + s->outOff * W, NULL, 0, frames + pos,
+                            bound - pos, &frameSize[f], err, sizeof err) != 0) {
       fprintf(stderr, "frame %zu: %s\n", f, err);
       return 1;
     }
@@ -130,7 +123,6 @@ int main(int argc, char **argv) {
     pos += frameSize[f];
   }
   const double encodeS = now_seconds() - te;
-  geozl_2d_graph_close_c(g);
   const double rawMB = (double)(outElts * W) / 1e6;
   printf("data      %zu frames (%s, width %zu), %zu-byte samples, %.1f MB raw, "
          "%.1f MB in frames, ratio %.3f, encode %.2f s\n",

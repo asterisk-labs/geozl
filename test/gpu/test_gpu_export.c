@@ -5,6 +5,8 @@
 #include "geozl/geozl.h"
 #include "geozl/gpu.h"
 
+#include "chains.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,10 +56,10 @@ typedef struct {
 // A driver need not support mmap. The test keeps the errno and goes on.
 static int mapError;
 
-static int tile_open(Tile *tile, const char *recipe) {
+static int tile_open(Tile *tile, const Chain *chain) {
+  static const size_t shape[] = {PLANES, ROWS, WIDTH};
   static uint32_t noise = 1;
   char error[256] = "";
-  geozl_2d_graph *graph = NULL;
   const size_t bound = geozl_2d_compress_bound_c(TILE_BYTES, 0);
   tile->frame = malloc(bound);
   if (tile->frame == NULL)
@@ -66,14 +68,11 @@ static int tile_open(Tile *tile, const char *recipe) {
     noise = noise * 1664525u + 1013904223u;
     tile->samples[i] = (uint16_t)(1000 + i % WIDTH + (noise >> 28));
   }
-  const int failed =
-      geozl_2d_graph_open_c(&graph, recipe, WIDTH, PLANES, NULL, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, tile->samples, COUNT, 2,
-                            error, sizeof(error)) != 0 ||
-      geozl_2d_compress_graph_c(graph, tile->samples, COUNT, tile->frame, bound,
-                                &tile->size, error, sizeof(error)) != 0;
-  geozl_2d_graph_close_c(graph);
-  return failed ? fail(error) : 0;
+  return geozl_2d_compress_c(chain->codecs, chain->length, GEOZL_DT_U16, shape,
+                             3, tile->samples, NULL, 0, tile->frame, bound,
+                             &tile->size, error, sizeof(error)) != 0
+             ? fail(error)
+             : 0;
 }
 
 static int decode(GeozlGpu *gpu, const GeozlGpuMemory *memory,
@@ -259,9 +258,8 @@ int main(void) {
 #ifdef __linux__
   if (exports(gpu)) {
     static Tile tiles[2];
-    int failed = tile_open(&tiles[0], "planar_zigzag_pfor") ||
-                 tile_open(&tiles[1], "planar_zigzag_lanes") ||
-                 check_rounds(gpu);
+    int failed = tile_open(&tiles[0], &planarPforChain) ||
+                 tile_open(&tiles[1], &planarLanesChain) || check_rounds(gpu);
     if (failed)
       geozl_gpu_destroy(gpu);
     else

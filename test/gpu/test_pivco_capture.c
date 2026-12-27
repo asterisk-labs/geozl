@@ -1,6 +1,7 @@
 #include "codecs/lanes/gpu/pivco_capture.h"
 
 #include "capture_frame_builder.h"
+#include "chains.h"
 
 #include "codecs/lanes/decode_lanes_binding.h"
 #include "codecs/lanes/pivco_lanes.h"
@@ -139,36 +140,39 @@ static int check_frames(PivcoCapture *lanes, PivcoCapture *planar) {
   static uint8_t frame[slot], payload[slot];
   for (size_t i = 0; i < count; ++i)
     input[i] = (uint16_t)((i % 8) | (i / 7 % 8) << 8);
+  static const size_t shape[] = {planes, 32, width};
+  static const geozl_codec quantized[] = {
+      {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
+      {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+      {.kind = GEOZL_CODEC_ZIGZAG},
+      {.kind = GEOZL_CODEC_LANES}};
+  static const geozl_codec delta[] = {{.kind = GEOZL_CODEC_DELTA, .axis = -1},
+                                      {.kind = GEOZL_CODEC_ZIGZAG},
+                                      {.kind = GEOZL_CODEC_LANES}};
+  const geozl_codec *planarLanes = planarLanesChain.codecs;
   const struct {
-    const char *recipe, *lossy;
+    const geozl_codec *chain;
+    size_t length;
     PivcoCapture *capture;
     PivcoCaptureResult want;
     int seen;
     size_t headerSize;
   } cases[] = {
-      {"lanes", NULL, lanes, PIVCO_CAPTURE_CODEC, 1,
+      {lanesChain.codecs, 1, lanes, PIVCO_CAPTURE_CODEC, 1,
        LANES_HEADER_FIXED + 2 * GEOZL_PIVCO_LANE_HEADER_SIZE},
-      {"planar_zigzag_lanes", NULL, planar, PIVCO_CAPTURE_CODEC, 1,
+      {planarLanes, 3, planar, PIVCO_CAPTURE_CODEC, 1,
        PLANAR_ZIGZAG_LANES_HEADER_FIXED + 2 * GEOZL_PIVCO_LANE_HEADER_SIZE},
-      {"planar_zigzag_lanes", NULL, lanes, PIVCO_CAPTURE_FALLBACK, 0, 0},
-      {"planar_zigzag_lanes", "LINEAR:MAX_ERROR=2", planar,
-       PIVCO_CAPTURE_FALLBACK, 0, 0},
-      {"delta_w>zigzag>lanes", NULL, lanes, PIVCO_CAPTURE_FALLBACK, 0, 0},
+      {planarLanes, 3, lanes, PIVCO_CAPTURE_FALLBACK, 0, 0},
+      {quantized, 4, planar, PIVCO_CAPTURE_FALLBACK, 0, 0},
+      {delta, 3, lanes, PIVCO_CAPTURE_FALLBACK, 0, 0},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
     char error[512] = {0};
-    geozl_2d_graph *graph = NULL;
     size_t size = 0;
-    if (geozl_2d_graph_open_c(&graph, cases[i].recipe, width, planes,
-                              cases[i].lossy, GEOZL_DT_U16, GEOZL_NODATA_NONE,
-                              0, input, count, sizeof(input[0]), error,
-                              sizeof(error)) != 0 ||
-        geozl_2d_compress_graph_c(graph, input, count, frame, slot, &size,
-                                  error, sizeof(error)) != 0) {
-      geozl_2d_graph_close_c(graph);
+    if (geozl_2d_compress_c(cases[i].chain, cases[i].length, GEOZL_DT_U16,
+                            shape, 3, input, NULL, 0, frame, slot, &size, error,
+                            sizeof(error)) != 0)
       return fail(error);
-    }
-    geozl_2d_graph_close_c(graph);
 
     memset(output, 0xA5, sizeof(output));
     CapturedFrame captured;

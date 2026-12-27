@@ -80,20 +80,20 @@ static int refuses(CodecRunner *runner, const void *const frames[],
 static int check_wrapped_frame(CodecRunner *runner, const void *input,
                                size_t elements, uint32_t width,
                                uint32_t planes) {
+  static const geozl_codec chain[] = {
+      {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
+      {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+      {.kind = GEOZL_CODEC_ZIGZAG},
+      {.kind = GEOZL_CODEC_PFOR}};
+  const size_t shape[] = {planes, elements / width / planes, width};
   char error[512];
-  geozl_2d_graph *graph = NULL;
   const size_t capacity = ZL_compressBound(elements * 2);
   void *frame = malloc(capacity);
   size_t frameSize = 0;
-  int failed =
-      frame == NULL ||
-      geozl_2d_graph_open_c(&graph, "planar_zigzag_pfor", width, planes,
-                            "LINEAR:MAX_ERROR=2", GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, input, elements, 2, error,
-                            sizeof(error)) != 0 ||
-      geozl_2d_compress_graph_c(graph, input, elements, frame, capacity,
-                                &frameSize, error, sizeof(error)) != 0;
-  geozl_2d_graph_close_c(graph);
+  int failed = frame == NULL ||
+               geozl_2d_compress_c(chain, 4, GEOZL_DT_U16, shape, 3, input,
+                                   NULL, 0, frame, capacity, &frameSize, error,
+                                   sizeof(error)) != 0;
   if (!failed) {
     const void *frames[] = {frame};
     failed =

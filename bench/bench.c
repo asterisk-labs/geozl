@@ -105,6 +105,15 @@ int flag(int argc, char **argv, const char *name) {
   return 0;
 }
 
+const Chain *find_chain(const char *name) {
+  static const Chain *const chains[] = {&pforChain, &lanesChain,
+                                        &planarPforChain, &planarLanesChain};
+  for (size_t c = 0; c < sizeof(chains) / sizeof(chains[0]); ++c)
+    if (strcmp(name, chains[c]->name) == 0)
+      return chains[c];
+  return NULL;
+}
+
 uint8_t *cut_frames(const uint16_t *raw, size_t cells, size_t bands,
                     size_t side, size_t tile, int wholeCells, int u8,
                     Shape **shapes, size_t *nShapes) {

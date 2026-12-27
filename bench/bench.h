@@ -3,6 +3,7 @@
 #ifndef GEOZL_GPU_PROTO_BENCH_H
 #define GEOZL_GPU_PROTO_BENCH_H
 
+#include "chains.h"
 #include "gpu.h"
 
 #include <stddef.h>
@@ -20,6 +21,8 @@ uint16_t *load_cells(const char *path, size_t cells, size_t bands, size_t side);
 
 const char *arg(int argc, char **argv, const char *name, const char *def);
 int flag(int argc, char **argv, const char *name);
+// The chain whose frames the GPU codec of that name decodes, or NULL.
+const Chain *find_chain(const char *name);
 
 // One frame: a rumi tile of one band, or a whole cell with a plane per band.
 typedef struct {

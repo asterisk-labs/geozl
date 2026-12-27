@@ -1,3 +1,4 @@
+#include "chains.h"
 #include "codec_runner.h"
 
 #include "codecs/lanes/decode_lanes_binding.h"
@@ -48,26 +49,20 @@ static uint32_t float_bits(float value) {
   return bits;
 }
 
-static int compress_frame(Frame *frame, const char *recipe, const void *input,
-                          size_t elements, size_t elementBytes, uint32_t width,
-                          uint32_t planes) {
+static int compress_frame(Frame *frame, const Chain *chain, const void *input,
+                          size_t elements, size_t elementBytes, size_t width,
+                          size_t planes) {
   char error[512] = {0};
-  geozl_2d_graph *graph = NULL;
-  int failed =
-      geozl_2d_graph_open_c(&graph, recipe, width, planes, NULL,
-                            dtype_of(elementBytes), GEOZL_NODATA_NONE, 0, input,
-                            elements, elementBytes, error, sizeof(error)) != 0;
-  if (!failed) {
-    const size_t capacity = ZL_compressBound(elements * elementBytes);
-    frame->data = malloc(capacity);
-    failed =
-        frame->data == NULL ||
-        geozl_2d_compress_graph_c(graph, input, elements, frame->data, capacity,
-                                  &frame->size, error, sizeof(error)) != 0;
-    geozl_2d_graph_close_c(graph);
-  }
+  const size_t shape[] = {planes, elements / width / planes, width};
+  const size_t capacity = ZL_compressBound(elements * elementBytes);
+  frame->data = malloc(capacity);
+  const int failed =
+      frame->data == NULL ||
+      geozl_2d_compress_c(chain->codecs, chain->length, dtype_of(elementBytes),
+                          shape, 3, input, NULL, 0, frame->data, capacity,
+                          &frame->size, error, sizeof(error)) != 0;
   if (failed)
-    fprintf(stderr, "test_pivco_e2e: %s: %s\n", recipe,
+    fprintf(stderr, "test_pivco_e2e: %s: %s\n", chain->name,
             error[0] ? error : "allocation failed");
   return failed;
 }
@@ -98,7 +93,7 @@ static int check_lanes(CodecRunner *runner, size_t elementBytes, int dominant) {
 
   Frame frame = {0};
   int failed =
-      compress_frame(&frame, "lanes", input, count, elementBytes, count, 1);
+      compress_frame(&frame, &lanesChain, input, count, elementBytes, count, 1);
   if (!failed) {
     char error[512] = {0};
     const void *frames[] = {frame.data};
@@ -120,8 +115,8 @@ static int check_short_planes(CodecRunner *runner, size_t elementBytes) {
   for (size_t i = 0; i < count; ++i)
     put_value(input + i * elementBytes, skewed_symbol(i), elementBytes);
   Frame frame = {0};
-  if (compress_frame(&frame, "planar_zigzag_lanes", input, count, elementBytes,
-                     1, count) != 0) {
+  if (compress_frame(&frame, &planarLanesChain, input, count, elementBytes, 1,
+                     count) != 0) {
     free(frame.data);
     return 1;
   }
@@ -201,9 +196,9 @@ static int check_planar(CodecRunner *runner, size_t elementBytes) {
 
   Frame regular = {0}, constant = {0};
   int failed =
-      compress_frame(&regular, "planar_zigzag_lanes", expected, regularElements,
+      compress_frame(&regular, &planarLanesChain, expected, regularElements,
                      elementBytes, regularWidth, regularPlanes) ||
-      compress_frame(&constant, "planar_zigzag_lanes", expected + regularBytes,
+      compress_frame(&constant, &planarLanesChain, expected + regularBytes,
                      constantElements, elementBytes, 256, 1) ||
       check_constant_plan(&constant, constantElements, elementBytes);
   if (!failed) {

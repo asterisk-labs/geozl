@@ -640,10 +640,11 @@ int main(void) {
     return 1;
   }
   lanesFrame = (GeozlGpuFrame){lanesData, lanesSize, FRAME_BYTES};
+  const geozl_codec landsat = {.kind = GEOZL_CODEC_EC_LANDSAT_L2, .error = 9};
+  const size_t shape[] = {8, ROWS * WIDTH / 64, 8};
   char problem[256];
   size_t waveletSize = 0;
-  if (geozl_2d_compress_c("ec-landsat-l2", 8, 8, "WAVELET:RMSE=9", GEOZL_DT_U16,
-                          GEOZL_NODATA_NONE, 0, source, ROWS * WIDTH, 2,
+  if (geozl_2d_compress_c(&landsat, 1, GEOZL_DT_U16, shape, 3, source, NULL, 0,
                           waveletData, sizeof(waveletData), &waveletSize,
                           problem, sizeof(problem)) != 0) {
     fprintf(stderr, "test_gpu_decode_mock: %s\n", problem);

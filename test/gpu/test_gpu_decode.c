@@ -6,7 +6,9 @@
 #include "geozl/gpu.h"
 
 #include "capture_frame_builder.h"
+#include "chains.h"
 
+#include "api/chain.h"
 #include "codecs/lanes/graph_lanes.h"
 #include "codecs/lanes/pivco_lanes.h"
 #include "codecs/pfor/graph_pfor.h"
@@ -52,6 +54,17 @@ typedef struct {
 
 static const Shape shapes[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513}};
 
+// The host decodes the frames of these.
+static const Chain zstdChain = {"planar, zigzag, zstd",
+                                3,
+                                {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
+                                 {.kind = GEOZL_CODEC_ZIGZAG},
+                                 {.kind = GEOZL_CODEC_ZSTD}}};
+static const Chain deltaChain = {
+    "delta, pfor",
+    2,
+    {{.kind = GEOZL_CODEC_DELTA, .axis = -1}, {.kind = GEOZL_CODEC_PFOR}}};
+
 // Shifted targets must stay aligned even on Vulkan devices needing 256 bytes.
 static size_t round_up_test(size_t bytes) { return (bytes + 255) / 256 * 256; }
 
@@ -84,36 +97,31 @@ static int dtype_of(size_t bytes) {
   return bytes == 1 ? GEOZL_DT_U8 : bytes == 2 ? GEOZL_DT_U16 : GEOZL_DT_U32;
 }
 
-// Takes source, and keeps there what the CPU decodes. lossy is NULL or the
-// recipe of the error.
-static int add_tensor(Batch *batch, const char *recipe, const char *lossy,
-                      const Shape *shape, size_t bytes, uint8_t *source) {
-  const size_t count = (size_t)shape->planes * shape->rows * shape->width;
+// Takes source, and keeps there what the CPU decodes.
+static int add_tensor(Batch *batch, const Chain *chain, const Shape *shape,
+                      size_t bytes, uint8_t *source) {
+  const size_t axes[] = {shape->planes, shape->rows, shape->width};
+  const size_t count = axes[0] * axes[1] * axes[2];
   const size_t bound = ZL_compressBound(count * bytes);
   uint8_t *frame = malloc(bound);
   char error[256];
-  geozl_2d_graph *graph = NULL;
   size_t size = 0, decoded = 0;
   if (source == NULL || frame == NULL) {
     free(source);
     free(frame);
     return 1;
   }
-  if (geozl_2d_graph_open_c(&graph, recipe, shape->width, shape->planes, lossy,
-                            dtype_of(bytes), GEOZL_NODATA_NONE, 0, source,
-                            count, bytes, error, sizeof(error)) != 0 ||
-      geozl_2d_compress_graph_c(graph, source, count, frame, bound, &size,
-                                error, sizeof(error)) != 0 ||
-      (lossy != NULL &&
+  if (geozl_2d_compress_c(chain->codecs, chain->length, dtype_of(bytes), axes,
+                          3, source, NULL, 0, frame, bound, &size, error,
+                          sizeof(error)) != 0 ||
+      (geozl_chain_is_lossy(chain->codecs, chain->length) &&
        geozl_2d_decompress_c(frame, size, source, count * bytes, &decoded, 1,
                              error, sizeof(error)) != 0)) {
-    fprintf(stderr, "%s: %s\n", recipe, error);
-    geozl_2d_graph_close_c(graph);
+    fprintf(stderr, "%s: %s\n", chain->name, error);
     free(source);
     free(frame);
     return 1;
   }
-  geozl_2d_graph_close_c(graph);
   const size_t i = batch->count++;
   batch->data[i] = frame;
   batch->decoded[i] = source;
@@ -121,13 +129,13 @@ static int add_tensor(Batch *batch, const char *recipe, const char *lossy,
   return 0;
 }
 
-static int add_frame(Batch *batch, const char *recipe, const Shape *shape,
+static int add_frame(Batch *batch, const Chain *chain, const Shape *shape,
                      size_t bytes) {
   const size_t count = (size_t)shape->planes * shape->rows * shape->width;
   uint8_t *source = malloc(count * bytes);
   if (source != NULL)
     fill(source, count, shape->width, bytes);
-  return add_tensor(batch, recipe, NULL, shape, bytes, source);
+  return add_tensor(batch, chain, shape, bytes, source);
 }
 
 static uint32_t hill(size_t at, size_t half) {
@@ -137,7 +145,7 @@ static uint32_t hill(size_t at, size_t half) {
 
 // A satellite image for the wavelet codec
 typedef struct {
-  const char *recipe, *error;
+  geozl_codec product;
   Shape shape;
   uint8_t repeat[13]; // of each plane, samples of a pixel along an axis. 0 is 1
 } Scene;
@@ -184,12 +192,13 @@ static int add_scene(Batch *batch, const Scene *scene) {
   }
   if (source != NULL)
     repeat_pixels(source, scene);
-  if (add_tensor(batch, scene->recipe, scene->error, shape, 2,
-                 (uint8_t *)source) != 0)
+  const Chain chain = {
+      geozl_codec_name(scene->product.kind), 1, {scene->product}};
+  if (add_tensor(batch, &chain, shape, 2, (uint8_t *)source) != 0)
     return 1;
   if (repeat_pixels((uint16_t *)batch->decoded[batch->count - 1], scene))
     return 0;
-  fprintf(stderr, "%s: the pixels do not repeat\n", scene->recipe);
+  fprintf(stderr, "%s: the pixels do not repeat\n", chain.name);
   return 1;
 }
 
@@ -326,19 +335,14 @@ static void clear(Batch *batch) {
 }
 
 static int check_mixed(GeozlGpu *gpu, size_t bytes) {
-  static const char *const recipes[] = {
-      "planar_zigzag_pfor",
-      "pfor",
-      "planar_zigzag_lanes",
-      "lanes",
-      "planar>zigzag>zstd",
-      "delta_1d>pfor",
-  };
+  static const Chain *const chains[] = {&planarPforChain,  &pforChain,
+                                        &planarLanesChain, &lanesChain,
+                                        &zstdChain,        &deltaChain};
   Batch batch = {0};
   int failed = 0;
-  for (size_t r = 0; r < sizeof(recipes) / sizeof(recipes[0]) && !failed; ++r) {
+  for (size_t r = 0; r < sizeof(chains) / sizeof(chains[0]) && !failed; ++r) {
     for (size_t s = 0; s < sizeof(shapes) / sizeof(shapes[0]); ++s) {
-      if (add_frame(&batch, recipes[r], &shapes[s], bytes) != 0) {
+      if (add_frame(&batch, chains[r], &shapes[s], bytes) != 0) {
         failed = 1;
         break;
       }
@@ -348,7 +352,7 @@ static int check_mixed(GeozlGpu *gpu, size_t bytes) {
   // A frame this short is stored without a codec.
   const Shape stored = {1, 1, 7};
   if (!failed)
-    failed = add_frame(&batch, "planar_zigzag_pfor", &stored, bytes);
+    failed = add_frame(&batch, &planarPforChain, &stored, bytes);
   if (!failed)
     add_whole_copy(&batch, batch.count - 1, bytes);
   char name[32];
@@ -360,14 +364,13 @@ static int check_mixed(GeozlGpu *gpu, size_t bytes) {
 }
 
 static const Scene scenes[] = {
-    {"ec-l1c", "WAVELET:RMSE=20", {13, 70, 200}, {0}},
-    {"ec-l2a", "WAVELET:RMSE=3", {12, 96, 64}, {0}},
-    {"ec-landsat-l1", "WAVELET:RMSE=100", {11, 65, 131}, {0}},
-    {"ec-landsat-l2", "WAVELET:RMSE=72.7", {8, 40, 90}, {0}},
-    {"ec-l2a", "WAVELET:RMSE=0.1", {12, 5, 7}, {0}},
+    {{.kind = GEOZL_CODEC_EC_L1C, .error = 20}, {13, 70, 200}, {0}},
+    {{.kind = GEOZL_CODEC_EC_L2A, .error = 3}, {12, 96, 64}, {0}},
+    {{.kind = GEOZL_CODEC_EC_LANDSAT_L1, .error = 100}, {11, 65, 131}, {0}},
+    {{.kind = GEOZL_CODEC_EC_LANDSAT_L2, .error = 72.7}, {8, 40, 90}, {0}},
+    {{.kind = GEOZL_CODEC_EC_L2A, .error = 0.1}, {12, 5, 7}, {0}},
     // the bands of 60, 20 and 10 m as they come
-    {"ec-l1c",
-     "WAVELET:RMSE=9",
+    {{.kind = GEOZL_CODEC_EC_L1C, .error = 9},
      {13, 61, 140},
      {6, 1, 1, 1, 2, 2, 2, 1, 2, 6, 6, 2, 2}},
 };
@@ -375,8 +378,8 @@ static const Scene scenes[] = {
 
 // Alone straight to their place, then with other codecs and cropped.
 static int check_wavelet(GeozlGpu *gpu) {
-  static const char *const others[] = {
-      "planar_zigzag_pfor", "planar_zigzag_lanes", "planar>zigzag>zstd"};
+  static const Chain *const others[] = {&planarPforChain, &planarLanesChain,
+                                        &zstdChain};
   int failed = 0;
   for (int mixed = 0; mixed < 2 && !failed; ++mixed) {
     Batch batch = {0};
@@ -446,8 +449,8 @@ static int check_damaged_wavelet(void) {
 static int check_host_widths(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {2, 9, 40};
-  int failed = add_frame(&batch, "planar>zigzag>zstd", &shape, 4) ||
-               add_frame(&batch, "planar_zigzag_pfor", &shape, 4);
+  int failed = add_frame(&batch, &zstdChain, &shape, 4) ||
+               add_frame(&batch, &planarPforChain, &shape, 4);
   for (size_t i = 0; !failed && i < batch.count; ++i)
     add_copies(&batch, i, &shape, 4);
   if (!failed)
@@ -455,7 +458,7 @@ static int check_host_widths(GeozlGpu *gpu) {
   clear(&batch);
 
   if (!failed)
-    failed = add_frame(&batch, "planar_zigzag_pfor", &shape, 2);
+    failed = add_frame(&batch, &planarPforChain, &shape, 2);
   if (!failed) {
     const Shape pairs = {2, 9, 20};
     add_copies(&batch, 0, &pairs, 4);
@@ -501,7 +504,7 @@ static int refuses(GeozlGpu *gpu, const Batch *batch, const GeozlGpuCopy *copy,
 static int check_refusals(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 16, 32};
-  if (add_frame(&batch, "planar_zigzag_pfor", &shape, 2) != 0)
+  if (add_frame(&batch, &planarPforChain, &shape, 2) != 0)
     return 1;
   const size_t bytes = batch.frames[0].decodedBytes;
   GeozlGpuCopy copy = {0, 0, 64, 2, 0, 64, 2, 32, 16};
@@ -569,8 +572,8 @@ static int check_kernel_refusals(void) {
   Batch batch = {0};
   const Shape shape = {1, 40, 300};
   const size_t count = (size_t)shape.rows * shape.width;
-  int failed = add_frame(&batch, "pfor", &shape, 2) ||
-               add_frame(&batch, "planar_zigzag_pfor", &shape, 2);
+  int failed = add_frame(&batch, &pforChain, &shape, 2) ||
+               add_frame(&batch, &planarPforChain, &shape, 2);
   size_t at = SIZE_MAX;
   if (!failed) {
     add_whole_copy(&batch, 0, 2);
@@ -808,8 +811,8 @@ static int check_segmented_frames(GeozlGpu *gpu, size_t bytes) {
 static int check_forced_host(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 64, 64};
-  int failed = add_frame(&batch, "pfor", &shape, 1) ||
-               add_frame(&batch, "planar_zigzag_pfor", &shape, 1);
+  int failed = add_frame(&batch, &pforChain, &shape, 1) ||
+               add_frame(&batch, &planarPforChain, &shape, 1);
   for (size_t i = 0; i < batch.count; ++i)
     add_whole_copy(&batch, i, 1);
   const uint8_t forceHost[] = {1, 0};
@@ -830,14 +833,13 @@ static int check_plane_limits(void) {
     fprintf(stderr, "plane limits: %s\n", error);
     return 1;
   }
-  static const char *const recipes[] = {"planar_zigzag_pfor",
-                                        "planar_zigzag_lanes"};
+  static const Chain *const chains[] = {&planarPforChain, &planarLanesChain};
   const Shape limits[] = {{65536, 1, 1}, {1, 1, 8388481}};
   Batch batch = {0};
   int failed = 0;
   for (size_t r = 0; r < 2 && !failed; ++r) {
     for (size_t i = 0; i < 2 && !failed; ++i) {
-      failed = add_frame(&batch, recipes[r], &limits[i], 1);
+      failed = add_frame(&batch, chains[r], &limits[i], 1);
       if (!failed)
         add_whole_copy(&batch, batch.count - 1, 1);
     }
@@ -852,7 +854,7 @@ static int check_plane_limits(void) {
 static int check_batch_limit(GeozlGpu *gpu) {
   Batch batch = {0};
   const Shape shape = {1, 16, 32};
-  if (add_frame(&batch, "planar_zigzag_pfor", &shape, 2) != 0)
+  if (add_frame(&batch, &planarPforChain, &shape, 2) != 0)
     return 1;
   GeozlGpuFrame frames[2] = {batch.frames[0], batch.frames[0]};
   frames[0].decodedBytes = 600 * 1024;
@@ -879,17 +881,17 @@ static int check_batch_limit(GeozlGpu *gpu) {
 // fallback of small planes. With a status array the damaged frames are marked,
 // their samples keep what an earlier call wrote and the others decode.
 static int check_frame_status(GeozlGpu *gpu, size_t bytes) {
-  static const char *const recipes[] = {
-      "planar_zigzag_pfor", "pfor", "planar_zigzag_lanes", "lanes",
-      "planar>zigzag>zstd", "planar_zigzag_lanes"};
+  static const Chain *const chains[] = {&planarPforChain,  &pforChain,
+                                        &planarLanesChain, &lanesChain,
+                                        &zstdChain,        &planarLanesChain};
   static const Shape kinds[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513},
                                 {1, 64, 64},  {1, 64, 64}, {4, 8, 8}};
   enum { KINDS = sizeof(kinds) / sizeof(kinds[0]), FRAMES = 4 * KINDS };
   Batch batch = {0}, before = {0};
   int failed = 0;
   for (size_t i = 0; i < FRAMES && !failed; ++i) {
-    failed = add_frame(&batch, recipes[i / 4], &kinds[i / 4], bytes) ||
-             add_frame(&before, recipes[i / 4], &kinds[i / 4], bytes);
+    failed = add_frame(&batch, chains[i / 4], &kinds[i / 4], bytes) ||
+             add_frame(&before, chains[i / 4], &kinds[i / 4], bytes);
     if (!failed) {
       add_whole_copy(&batch, i, bytes);
       add_whole_copy(&before, i, bytes);
@@ -948,7 +950,7 @@ static int check_frame_status(GeozlGpu *gpu, size_t bytes) {
     if ((status[i] != 0) != damaged[i] ||
         memcmp(got + copy->destination, want, batch.frames[i].decodedBytes)) {
       fprintf(stderr, "frame status u%zu: frame %zu (%s) has status %u\n",
-              bytes * 8, i, recipes[i / 4], status[i]);
+              bytes * 8, i, chains[i / 4]->name, status[i]);
       failed = 1;
     }
   }
@@ -965,7 +967,7 @@ done:
 // byte either decodes or marks its frame, and never fails a call with status.
 // status may also be the forceHost array.
 static int check_planner_status(void) {
-  static const char *const recipes[] = {"lanes", "planar_zigzag_lanes"};
+  static const Chain *const chains[] = {&lanesChain, &planarLanesChain};
   const Shape shape = {2, 16, 64};
   char error[512];
   GeozlGpu *gpu =
@@ -977,7 +979,7 @@ static int check_planner_status(void) {
   int failed = 0;
   for (size_t r = 0; r < 2 && !failed; ++r) {
     Batch batch = {0};
-    failed = add_frame(&batch, recipes[r], &shape, 2);
+    failed = add_frame(&batch, chains[r], &shape, 2);
     GeozlGpuMemory *memory =
         failed ? NULL
                : geozl_gpu_alloc(gpu, batch.frames[0].decodedBytes, error,
@@ -996,7 +998,7 @@ static int check_planner_status(void) {
                            &target, &status, &status, error,
                            sizeof(error)) != 0 ||
           geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0) {
-        fprintf(stderr, "planner status: %s byte %zu: %s\n", recipes[r], k,
+        fprintf(stderr, "planner status: %s byte %zu: %s\n", chains[r]->name, k,
                 error);
         failed = 1;
       }
@@ -1007,7 +1009,7 @@ static int check_planner_status(void) {
                             &target, NULL, &status, error,
                             sizeof(error)) != 0 ||
            geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0)) {
-        fprintf(stderr, "planner status: %s byte %zu: %s\n", recipes[r], k,
+        fprintf(stderr, "planner status: %s byte %zu: %s\n", chains[r]->name, k,
                 error);
         failed = 1;
       }
@@ -1016,7 +1018,7 @@ static int check_planner_status(void) {
     }
     if (!failed && marked == 0) {
       fprintf(stderr, "planner status: no damaged %s frame was marked\n",
-              recipes[r]);
+              chains[r]->name);
       failed = 1;
     }
     geozl_gpu_free(memory);
@@ -1029,8 +1031,8 @@ static int check_planner_status(void) {
 // Check direct output, the scratch of lanes, misaligned targets and
 // overlapping copies.
 static int check_direct(GeozlGpu *gpu, size_t bytes) {
-  static const char *const recipes[] = {"planar_zigzag_pfor", "pfor",
-                                        "planar_zigzag_lanes", "lanes"};
+  static const Chain *const chains[] = {&planarPforChain, &pforChain,
+                                        &planarLanesChain, &lanesChain};
   // The two PFOR codecs, the two with lanes and all four.
   static const size_t mixes[][2] = {{0, 2}, {2, 4}, {0, 4}};
   const Shape shape = {2, 64, 64};
@@ -1039,7 +1041,7 @@ static int check_direct(GeozlGpu *gpu, size_t bytes) {
     int failed = 0;
     for (size_t r = mixes[mix][0]; r < mixes[mix][1] && !failed; ++r) {
       for (size_t n = 0; n < 2 && !failed; ++n) {
-        failed = add_frame(&batch, recipes[r], &shape, bytes);
+        failed = add_frame(&batch, chains[r], &shape, bytes);
         if (!failed)
           add_whole_copy(&batch, batch.count - 1, bytes);
       }
@@ -1069,9 +1071,9 @@ static int check_direct(GeozlGpu *gpu, size_t bytes) {
 
   // Mix a host fallback frame with direct frames.
   Batch back = {0};
-  int failed = add_frame(&back, recipes[0], &shape, bytes) ||
-               add_frame(&back, "delta_1d>pfor", &shape, bytes) ||
-               add_frame(&back, recipes[2], &shape, bytes);
+  int failed = add_frame(&back, chains[0], &shape, bytes) ||
+               add_frame(&back, &deltaChain, &shape, bytes) ||
+               add_frame(&back, chains[2], &shape, bytes);
   for (size_t i = 0; i < back.count && !failed; ++i)
     add_whole_copy(&back, i, bytes);
   if (!failed)
@@ -1081,7 +1083,7 @@ static int check_direct(GeozlGpu *gpu, size_t bytes) {
     return 1;
 
   Batch same = {0};
-  failed = add_frame(&same, recipes[0], &shape, bytes);
+  failed = add_frame(&same, chains[0], &shape, bytes);
   if (!failed) {
     add_whole_copy(&same, 0, bytes);
     same.frames[1] = same.frames[0];
@@ -1177,8 +1179,7 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
   static const Shape growing[WAVES] = {{1, 16, 32},  {2, 7, 513},
                                        {1, 64, 64},  {3, 20, 300},
                                        {1, 256, 512}, {2, 64, 513}};
-  static const char *const recipes[] = {"planar_zigzag_pfor",
-                                        "planar_zigzag_lanes"};
+  static const Chain *const chains[] = {&planarPforChain, &planarLanesChain};
   Batch batches[WAVES];
   memset(batches, 0, sizeof(batches));
   size_t offsets[WAVES + 1] = {0};
@@ -1198,7 +1199,7 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
 #endif
   for (size_t i = 0; i < WAVES && !failed; ++i) {
     for (size_t r = 0; r < 2 && !failed; ++r) {
-      failed = add_frame(&batches[i], recipes[(i + r) % 2], &growing[i], bytes);
+      failed = add_frame(&batches[i], chains[(i + r) % 2], &growing[i], bytes);
       if (!failed && i % 2 == 0)
         add_whole_copy(&batches[i], r, bytes);
       else if (!failed)

@@ -1,6 +1,7 @@
 #include "codecs/pfor/gpu/pfor_capture.h"
 
 #include "capture_frame_builder.h"
+#include "chains.h"
 
 #include "codecs/pfor/decode_pfor_binding.h"
 #include "codecs/planar_zigzag_pfor/decode_planar_zigzag_pfor_binding.h"
@@ -35,20 +36,15 @@ static PforCapture *open_planar(void) {
   return pfor_capture_create(&decoder, PLANAR_ZIGZAG_PFOR_HEADER_SIZE, 1);
 }
 
-static size_t compress(const char *recipe, const uint16_t input[count],
+static size_t compress(const Chain *chain, const uint16_t input[count],
                        uint8_t frame[slot]) {
+  static const size_t shape[] = {planes, count / width / planes, width};
   char error[512];
-  geozl_2d_graph *graph = NULL;
   size_t size = 0;
-  if (geozl_2d_graph_open_c(&graph, recipe, width, planes, NULL, GEOZL_DT_U16,
-                            GEOZL_NODATA_NONE, 0, input, count,
-                            sizeof(input[0]), error, sizeof(error)) != 0 ||
-      geozl_2d_compress_graph_c(graph, input, count, frame, slot, &size, error,
-                                sizeof(error)) != 0) {
-    fprintf(stderr, "test_pfor_capture: %s: %s\n", recipe, error);
-    size = 0;
-  }
-  geozl_2d_graph_close_c(graph);
+  if (geozl_2d_compress_c(chain->codecs, chain->length, GEOZL_DT_U16, shape, 3,
+                          input, NULL, 0, frame, slot, &size, error,
+                          sizeof(error)) != 0)
+    fprintf(stderr, "test_pfor_capture: %s: %s\n", chain->name, error);
   return size;
 }
 
@@ -219,15 +215,15 @@ static int check_frames(PforCapture *pfor, PforCapture *planar) {
   for (size_t i = 0; i < count; ++i)
     input[i] = (uint16_t)(i * 17 + i / width);
   const struct {
-    const char *recipe;
+    const Chain *chain;
     PforCapture *capture;
     PforCapture *other;
-  } cases[] = {{"pfor", pfor, planar}, {"planar_zigzag_pfor", planar, pfor}};
+  } cases[] = {{&pforChain, pfor, planar}, {&planarPforChain, planar, pfor}};
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
     uint8_t frame[slot], payload[slot];
     uint16_t output[count];
     memset(output, 0xA5, sizeof(output));
-    const size_t size = compress(cases[i].recipe, input, frame);
+    const size_t size = compress(cases[i].chain, input, frame);
     CapturedPforFrame captured;
     if (size == 0)
       return 1;
