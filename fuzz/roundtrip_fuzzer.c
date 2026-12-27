@@ -1,36 +1,24 @@
+// Turn bytes into a tile and a chain, compress the tile and check that it comes
+// back as the chain promises.
+
 #include "fuzzer.h"
 
-#include "codecs/average/decode_average_kernel.h"
-#include "codecs/average/encode_average_kernel.h"
-#include "codecs/deinterleave/decode_deinterleave_kernel.h"
-#include "codecs/deinterleave/encode_deinterleave_kernel.h"
-#include "codecs/delta_n/decode_delta_n_kernel.h"
-#include "codecs/delta_n/encode_delta_n_kernel.h"
-#include "codecs/delta_w/decode_delta_w_kernel.h"
-#include "codecs/delta_w/encode_delta_w_kernel.h"
-#include "codecs/med/decode_med_kernel.h"
-#include "codecs/med/encode_med_kernel.h"
-#include "codecs/nodata/decode_nodata_kernel.h"
-#include "codecs/nodata/encode_nodata_kernel.h"
-#include "codecs/planar/decode_planar_kernel.h"
-#include "codecs/planar/encode_planar_kernel.h"
-#include "codecs/wp_static/decode_wp_static_kernel.h"
-#include "codecs/wp_static/encode_wp_static_kernel.h"
-
 #include "geozl/dtype.h"
+#include "geozl/geozl.h"
 
+#include "../core/src/common/half.h" // not installed
+
+#include "openzl/zl_errors.h"
+
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define MAX_ELTS 4096
-
-static unsigned char src[MAX_ELTS * 8];
-static unsigned char mid[MAX_ELTS * 8];
-static unsigned char alt[MAX_ELTS * 8];
-static unsigned char back[MAX_ELTS * 8];
-static uint8_t mask[MAX_ELTS];
+#define MAX_AXES 3
+#define MAX_CODECS 10
 
 typedef struct {
   const uint8_t *p;
@@ -44,158 +32,193 @@ static uint64_t take(bits *b, size_t k) {
   return v;
 }
 
-static void same(size_t n) {
-  if (memcmp(back, src, n) != 0)
-    abort();
+// Eight random bytes are seldom an error that suits a tile, so a number is one
+// byte of digits and one of scale.
+static double take_number(bits *b) {
+  const double digits = (double)take(b, 1);
+  return ldexp(digits, (int)take(b, 1) % 48 - 40);
 }
 
-// One row of a raster is at least one sample and the codecs read rows, so a
-// width of zero is a geometry no encoder produces. Everything else is fair.
-static void predictors(bits *b, unsigned which, size_t w, size_t n) {
-  const size_t width = 1 + (size_t)take(b, 4) % (2 * MAX_ELTS);
-  int e = 1;
-  int16_t coeffs[4];
-  uint8_t shift = 0;
-
-  switch (which) {
-  case 0:
-    e = planar_encode(mid, src, width, n, w);
-    break;
-  case 1:
-    e = med_encode(mid, src, width, n, w);
-    break;
-  case 2:
-    e = average_encode(mid, src, width, n, w);
-    break;
-  case 3:
-    e = delta_w_encode(mid, src, width, n, w);
-    break;
-  case 4:
-    e = delta_n_encode(mid, src, width, n, w);
-    break;
-  default:
-    for (int i = 0; i < 4; ++i)
-      coeffs[i] = (int16_t)take(b, 2);
-    shift = (uint8_t)(take(b, 1) % 64); // the binding refuses 64 and up
-    e = wp_static_encode(mid, src, width, n, w, coeffs, shift);
-    break;
+// The codecs come in the order that a chain asks for, or nearly every chain
+// would be refused before its tile is read.
+static size_t take_chain(bits *b, geozl_codec chain[MAX_CODECS]) {
+  const unsigned head = (unsigned)take(b, 1);
+  size_t length = 0;
+  if (head & 1)
+    chain[length++] =
+        (geozl_codec){.kind = GEOZL_CODEC_NODATA, .nodata = take(b, 8)};
+  const int quant = (int)(head >> 1) % 4; // 0 for none
+  if (quant != 0) {
+    geozl_codec *q = &chain[length++];
+    *q = (geozl_codec){.kind = GEOZL_CODEC_QUANT_LINEAR + quant - 1,
+                       .error = take_number(b)};
+    if (quant == 3 && (head & 8)) {
+      q->a = take_number(b);
+      q->b = take_number(b);
+    }
   }
-  if (e != 0)
-    return; // a geometry the encoder will not take
-
-  int d = 1;
-  switch (which) {
-  case 0:
-    d = planar_decode(back, mid, width, n, w);
-    break;
-  case 1:
-    d = med_decode(back, mid, width, n, w);
-    break;
-  case 2:
-    d = average_decode(back, mid, width, n, w);
-    break;
-  case 3:
-    d = delta_w_decode(back, mid, width, n, w);
-    break;
-  case 4:
-    d = delta_n_decode(back, mid, width, n, w);
-    break;
-  default:
-    d = wp_static_decode(back, mid, width, n, w, coeffs, shift);
-    break;
+  for (unsigned middle = head >> 4 & 7; middle > 0; --middle) {
+    const int kind = GEOZL_CODEC_TOKENIZE + (int)take(b, 1) % 8;
+    chain[length++] =
+        (geozl_codec){.kind = kind, .axis = (int)take(b, 1) % 8 - 4};
   }
-
-  // Both ends read the same width off the same header, so one taking a geometry
-  // the other refuses means the frame the encoder just wrote cannot be read.
-  if (d != 0)
-    abort();
-  same(n * w);
+  // The EC codecs stay out, their search takes seconds under the sanitizers.
+  chain[length++] =
+      (geozl_codec){.kind = GEOZL_CODEC_ENTROPY + (int)take(b, 1) % 7};
+  return length;
 }
 
-static void splitters(bits *b, unsigned which, size_t w, size_t n) {
-  switch (which) {
-  case 0:
-    deinterleave_split(mid, alt, src, n, w);
-    deinterleave_join(back, mid, alt, n, w);
-    break;
-  default: {
-    const size_t width = 1 + (size_t)take(b, 4) % (2 * MAX_ELTS);
-    const uint64_t pattern = take(b, 8);
-    // Odd flags exercise the guarded form with a matching dtype.
-    const unsigned flag = (unsigned)take(b, 1);
-    if ((flag & 1) == 0) {
-      nodata_mark_value(mask, src, n, w, pattern);
-      nodata_fill(mid, src, mask, width, n, w);
-      nodata_restore(back, mid, mask, n, w, pattern);
-      break;
+// Random bits of a float are seldom numbers that one grid can hold, so plain
+// takes them from 16-bit integers.
+static void take_tile(bits *b, int dtype, int plain, size_t elts, void *out) {
+  const size_t width = geozl_dtype_width(dtype);
+  for (size_t i = 0; i < elts; ++i) {
+    if (!plain || dtype < GEOZL_DT_F16) {
+      const uint64_t v = take(b, width); // little endian, as the machines are
+      memcpy((char *)out + i * width, &v, width);
+      continue;
     }
-    static const int kDtypes[4][3] = {
-        {GEOZL_DT_U8, GEOZL_DT_I8, GEOZL_DT_U8},
-        {GEOZL_DT_U16, GEOZL_DT_I16, GEOZL_DT_F16},
-        {GEOZL_DT_U32, GEOZL_DT_I32, GEOZL_DT_F32},
-        {GEOZL_DT_U64, GEOZL_DT_I64, GEOZL_DT_F64},
-    };
-    const size_t wi = (w == 1) ? 0 : (w == 2) ? 1 : (w == 4) ? 2 : 3;
-    const int dtype = kDtypes[wi][(flag >> 1) % 3];
-    const uint64_t s =
-        (w == 8) ? pattern : (pattern & (((uint64_t)1 << (8 * w)) - 1));
-    const unsigned rsel = (unsigned)take(b, 1);
-    const double radius = (rsel % 3 == 0)   ? INFINITY
-                          : (rsel % 3 == 1) ? 0.0
-                                            : (double)(rsel >> 2);
-    uint64_t repl[3];
-    const int rc = nodata_mark_guarded(mask, src, n, dtype, s, radius);
-    if (rc != nodata_guard_values(repl, dtype, s))
-      abort();
-    nodata_fill(mid, src, mask, width, n, w);
-    if (rc == 2) { // a NaN sentinel keeps the plain form
-      nodata_restore(back, mid, mask, n, w, s);
-      break;
-    }
-    if (rc != 0 || nodata_restore_guarded(back, mid, mask, n, w, s, repl) != 0)
-      abort();
-    memcpy(alt, mid, n * w);
-    for (size_t i = 0; i < n; ++i)
-      if (mask[i] != GEOZL_NODATA_INVALID)
-        memcpy(alt + i * w, &s, w); // little endian, as the kernels read it
-    if (nodata_restore_guarded(alt, alt, mask, n, w, s, repl) != 0)
-      abort();
-    for (size_t i = 0; i < n; ++i) {
-      uint64_t v = 0;
-      memcpy(&v, alt + i * w, w);
-      const uint64_t want =
-          (mask[i] == GEOZL_NODATA_INVALID) ? s : repl[mask[i] - 1];
-      if (v != want || (mask[i] != GEOZL_NODATA_INVALID && v == s))
-        abort();
-    }
-    break;
+    const uint16_t v = (uint16_t)take(b, 2);
+    const float f = v == UINT16_MAX ? NAN : ((float)v - 32768.0f) / 8.0f;
+    if (dtype == GEOZL_DT_F16)
+      ((uint16_t *)out)[i] = geozl_float_to_half(f);
+    else if (dtype == GEOZL_DT_F32)
+      ((float *)out)[i] = f;
+    else
+      ((double *)out)[i] = f;
   }
+}
+
+static double value(const void *tile, int dtype, size_t i) {
+  switch (dtype) {
+  case GEOZL_DT_U8:
+    return ((const uint8_t *)tile)[i];
+  case GEOZL_DT_U16:
+    return ((const uint16_t *)tile)[i];
+  case GEOZL_DT_U32:
+    return ((const uint32_t *)tile)[i];
+  case GEOZL_DT_U64:
+    return (double)((const uint64_t *)tile)[i];
+  case GEOZL_DT_I8:
+    return ((const int8_t *)tile)[i];
+  case GEOZL_DT_I16:
+    return ((const int16_t *)tile)[i];
+  case GEOZL_DT_I32:
+    return ((const int32_t *)tile)[i];
+  case GEOZL_DT_I64:
+    return (double)((const int64_t *)tile)[i];
+  case GEOZL_DT_F16:
+    return geozl_half_to_float(((const uint16_t *)tile)[i]);
+  case GEOZL_DT_F32:
+    return ((const float *)tile)[i];
+  default:
+    return ((const double *)tile)[i];
   }
-  same(n * w);
+}
+
+// The error that a quantizer allows at x, worked out here because the codec
+// would agree with its own idea of it however wrong it is.
+static double bound(const geozl_codec *quant, int dtype, double x) {
+  switch (quant->kind) {
+  case GEOZL_CODEC_QUANT_LINEAR:
+    return quant->error;
+  case GEOZL_CODEC_QUANT_LOG: {
+    // The gap between neighbours is flat below the smallest normal, and no grid
+    // reaches down there.
+    const double normal = dtype == GEOZL_DT_F16   ? 0x1p-14
+                          : dtype == GEOZL_DT_F32 ? FLT_MIN
+                          : dtype == GEOZL_DT_F64 ? DBL_MIN
+                                                  : 0.0;
+    return fabs(x) < normal ? INFINITY : quant->error * fabs(x);
+  }
+  default:
+    return quant->a == 0.0 && quant->b == 0.0
+               ? INFINITY // the curve came from a fit
+               : quant->error * sqrt(quant->a + quant->b * x);
+  }
+}
+
+static void check_quantized(const geozl_codec *chain, int dtype, size_t elts,
+                            const void *src, const void *back) {
+  const size_t width = geozl_dtype_width(dtype);
+  const int marked = chain[0].kind == GEOZL_CODEC_NODATA;
+  uint64_t hole = 0;
+  memcpy(&hole, &chain[0].nodata, width);
+  for (size_t i = 0; i < elts; ++i) {
+    uint64_t in = 0, out = 0;
+    memcpy(&in, (const char *)src + i * width, width);
+    memcpy(&out, (const char *)back + i * width, width);
+    const double x = value(src, dtype, i), y = value(back, dtype, i);
+    if (isnan(x) != isnan(y))
+      abort();
+    if (isnan(x))
+      continue;
+    // A hole comes back with its bits, and no other sample turns into one.
+    if (marked && (in == hole) != (out == hole))
+      abort();
+    // A double does not hold every integer past 2^53, so there the difference
+    // would measure this harness.
+    if (in == out || (width == 8 && dtype != GEOZL_DT_F64 &&
+                      fmax(fabs(x), fabs(y)) > 0x1p53))
+      continue;
+    if (!(fabs(x - y) <= bound(&chain[marked], dtype, x)))
+      abort();
+  }
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
-  if (size < 4)
-    return 0;
-  bits b = {data + 1, size - 1, 0};
-  const unsigned codec = data[0] % 8;
+  bits b = {data, size, 0};
+  const int dtype = (int)take(&b, 1) % (GEOZL_DT_F64 + 1);
+  const unsigned flags = (unsigned)take(&b, 1);
+  const size_t ndim = flags % (MAX_AXES + 1);
+  size_t shape[MAX_AXES] = {0}, elts = 1;
+  for (size_t k = 0; k < ndim; ++k) {
+    shape[k] = take(&b, 2) % (MAX_ELTS / (elts ? elts : 1) + 1);
+    elts *= shape[k];
+  }
+  geozl_codec chain[MAX_CODECS];
+  const size_t length = take_chain(&b, chain);
 
-  static const size_t kWidths[] = {1, 2, 4, 8};
-  const size_t w = kWidths[take(&b, 1) & 3];
-  const size_t n = (size_t)take(&b, 2) % (MAX_ELTS + 1);
-  if (n == 0)
-    return 0;
+  // Exact heap allocations let ASan catch reads past the tile.
+  const size_t bytes = elts * geozl_dtype_width(dtype);
+  const size_t cap = geozl_2d_compress_bound_c(bytes, 0);
+  unsigned char *src = malloc(bytes), *back = malloc(bytes);
+  unsigned char *frame = malloc(cap);
+  take_tile(&b, dtype, flags & 4, elts, src);
+  if (chain[0].kind == GEOZL_CODEC_NODATA && (flags & 8) && elts != 0) {
+    const size_t at = chain[0].nodata % elts; // a value that the tile has
+    memcpy(&chain[0].nodata, src + at * geozl_dtype_width(dtype),
+           geozl_dtype_width(dtype));
+  }
 
-  const size_t have = b.i < b.n ? b.n - b.i : 0;
-  const size_t want = n * w;
-  memset(src, 0, want);
-  memcpy(src, b.p + b.i, have < want ? have : want);
-  b.i += have < want ? have : want;
-
-  memset(back, 0, want);
-  if (codec < 6)
-    predictors(&b, codec, w, n);
-  else
-    splitters(&b, codec - 6, w, n);
+  char err[256];
+  size_t frameSize = 0, got = 0;
+  const int early = geozl_2d_chain_check_c(chain, length, err, sizeof err) != 0;
+  const int rc =
+      geozl_2d_compress_c(chain, length, dtype, shape, ndim, src, NULL, 0,
+                          frame, cap, &frameSize, err, sizeof err);
+  if (rc != 0) {
+    // Every refusal has its own reason. OpenZL failing to build the graph means
+    // that the API misses a check.
+    if (rc != (int)(early ? ZL_ErrorCode_parameter_invalid
+                          : ZL_ErrorCode_graph_invalid) ||
+        frameSize != 0 || err[0] == '\0' ||
+        strstr(err, "OpenZL could not build") != NULL)
+      abort();
+  } else {
+    if (early ||
+        geozl_2d_decompress_c(frame, frameSize, back, bytes, &got, 1, err,
+                              sizeof err) != 0 ||
+        got != bytes)
+      abort();
+    const int first = chain[chain[0].kind == GEOZL_CODEC_NODATA].kind;
+    if (first >= GEOZL_CODEC_QUANT_LINEAR && first <= GEOZL_CODEC_QUANT_SQRT)
+      check_quantized(chain, dtype, elts, src, back);
+    else if (memcmp(back, src, bytes) != 0)
+      abort();
+  }
+  free(frame);
+  free(back);
+  free(src);
   return 0;
 }

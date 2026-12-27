@@ -51,26 +51,20 @@ static double declared(const quant_sqrt_spec *sp, double x) {
   return v > 0.0 ? sp->k * sqrt(v) : 0.0;
 }
 
-static void mode_parse(const uint8_t *d, size_t n) {
-  char buf[128];
-  if (n >= sizeof(buf))
-    n = sizeof(buf) - 1;
-  memcpy(buf, d, n);
-  buf[n] = '\0';
+static void mode_spec(const uint8_t *d, size_t n) {
+  double kab[3];
+  if (n < sizeof(kab))
+    return;
+  memcpy(kab, d, sizeof(kab));
+  const quant_sqrt_spec sp = {kab[0], kab[1], kab[2]};
 
   char err[256];
-  quant_sqrt_spec sp;
-  if (quant_sqrt_parse(buf, &sp, err, sizeof(err)) != 0)
+  if (quant_sqrt_spec_refused(&sp, err, sizeof(err)))
     return;
 
-  // A parse that succeeded has to leave something the resolver can read.
-  if (!(sp.k > 0.0) || !isfinite(sp.k))
-    abort();
-  if (sp.have_ab && (!(sp.b > 0.0) || !(sp.a >= 0.0) || !isfinite(sp.a) ||
-                     !isfinite(sp.b)))
-    abort();
-  // A and B travel together.
-  if (!sp.have_ab && (sp.a != 0.0 || sp.b != 0.0))
+  // A spec that passed has to be something the resolver can read.
+  if (!(sp.k > 0.0) || !isfinite(sp.k) || !(sp.b > 0.0) || !(sp.a >= 0.0) ||
+      !isfinite(sp.a) || !isfinite(sp.b))
     abort();
 
   quant_sqrt_stats sc;
@@ -85,7 +79,7 @@ static void mode_parse(const uint8_t *d, size_t n) {
   for (int zeros = 0; zeros < 2; ++zeros) {
     sc.hi = zeros ? 0.0 : 1e6;
     for (int dt = QSQ_U8; dt <= QSQ_F64; ++dt) {
-      if (quant_sqrt_resolve(&sp, dt, &sc, NULL, &p, err, sizeof(err)) != 0)
+      if (quant_sqrt_resolve(&sp, dt, &sc, &p, err, sizeof(err)) != 0)
         continue;
       // Both kernels must accept resolved parameters.
       if (quant_sqrt_encode(idx, src, &p, dt, 8) != 0)
@@ -145,20 +139,14 @@ static void mode_block(const uint8_t *d, size_t n) {
 }
 
 static void mode_roundtrip(const uint8_t *d, size_t n) {
-  static const char *kRecipes[] = {
-      "SQRT:MAX_ERROR=0.5N,A=100,B=1",
-      "SQRT:MAX_ERROR=1N,A=100,B=1",
-      "SQRT:MAX_ERROR=2N,A=25,B=2",
-      "SQRT:MAX_ERROR=0.25N,A=0,B=1",
-      "SQRT:MAX_ERROR=1N,A=0,B=1",
-      "SQRT:MAX_ERROR=0.1N,A=0,B=1",
-      "SQRT:MAX_ERROR=5N,A=1000,B=0.5",
-      "SQRT:MAX_ERROR=3N,A=1,B=1",
-      "SQRT:MAX_ERROR=1e-3N,A=1e6,B=1",
-      "SQRT:MAX_ERROR=100N,A=1,B=1"};
+  static const quant_sqrt_spec kSpecs[] = {
+      {0.5, 100.0, 1.0},  {1.0, 100.0, 1.0}, {2.0, 25.0, 2.0},
+      {0.25, 0.0, 1.0},   {1.0, 0.0, 1.0},   {0.1, 0.0, 1.0},
+      {5.0, 1000.0, 0.5}, {3.0, 1.0, 1.0},   {1e-3, 1e6, 1.0},
+      {100.0, 1.0, 1.0}};
   if (n < 4)
     return;
-  const char *rec = kRecipes[d[0] % (sizeof(kRecipes) / sizeof(*kRecipes))];
+  const quant_sqrt_spec sp = kSpecs[d[0] % (sizeof(kSpecs) / sizeof(*kSpecs))];
   const int dtype = d[1] % (QSQ_F64 + 1);
   d += 2;
   n -= 2;
@@ -172,15 +160,11 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   memcpy(src, d, elts * w);
 
   char err[256];
-  quant_sqrt_spec sp;
   quant_sqrt_params p;
-  if (quant_sqrt_parse(rec, &sp, err, sizeof(err)) != 0)
-    abort(); // the table is fixed, a failure here is a parser regression
-
   quant_sqrt_stats sc;
   if (quant_sqrt_scan(src, dtype, elts, &sc) != 0)
     return; // nothing finite in the tile
-  if (quant_sqrt_resolve(&sp, dtype, &sc, NULL, &p, err, sizeof(err)) != 0)
+  if (quant_sqrt_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
     return; // refused, so there is nothing to measure
 
   if (quant_sqrt_encode(idx, src, &p, dtype, elts) != 0)
@@ -221,7 +205,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
 
   // verify has to agree with the loop above, or it only confirms the encoder.
   double worst = -1.0;
-  if (quant_sqrt_verify(src, back, &sp, NULL, dtype, elts, &worst) != 0)
+  if (quant_sqrt_verify(src, back, &sp, dtype, elts, &worst) != 0)
     abort();
   if (!(worst <= 1.0) && !(dtype == QSQ_U64 || dtype == QSQ_I64))
     abort();
@@ -236,8 +220,8 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
     quant_sqrt_params ph;
     if (quant_sqrt_scan((const char *)src + off * w, dtype, half, &s2) != 0)
       continue;
-    if (quant_sqrt_resolve(&sp, dtype, &s2, NULL, &ph, err, sizeof(err)) != 0)
-      continue; // a half the recipe cannot serve says nothing about the grid
+    if (quant_sqrt_resolve(&sp, dtype, &s2, &ph, err, sizeof(err)) != 0)
+      continue; // a half the spec cannot serve says nothing about the grid
     if (ph.step != p.step || ph.offset != p.offset)
       abort(); // the grid moved because the tile did
   }
@@ -251,7 +235,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   --size;
   switch (mode) {
   case 0:
-    mode_parse(data, size);
+    mode_spec(data, size);
     break;
   case 1:
     mode_block(data, size);

@@ -23,11 +23,6 @@ def _compress(node, arr, *, lossy=False):
     return bytes(cc.compress([zl.Input(zl.Type.Numeric, flat)]))
 
 
-def _compress_recipe(arr, method):
-    graph = geozl.graph(arr, method)
-    return geozl.compress(arr, graph=graph)
-
-
 def _varint(value):
     encoded = bytearray()
     while value >= 0x80:
@@ -61,6 +56,7 @@ def main(outdir):
     lane8 = lane_rng.integers(0, 8, size=(64, 64), dtype=np.uint8)
     y, x = np.mgrid[:64, :64]
     lane16 = (3 * x + 5 * y + (x * y) % 7).astype(np.uint16)
+    lanes16 = geozl.chain(geozl.Planar(), geozl.Zigzag(), geozl.Lanes())
 
     # twelve decades, positive, because the warped curves are about a tolerance
     # that follows the value and a narrow tile would not tell them apart
@@ -92,26 +88,19 @@ def main(outdir):
         "deinterleave": _compress(geozl.lossless.Deinterleave(), tile16),
         "delta_w_u8": _compress(geozl.lossless.DeltaW(w), tile8),
         "quant_linear_u16": _compress(
-            geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=5", np.uint16), tile16,
-            lossy=True),
+            geozl.lossy.QuantLinear(5, np.uint16), tile16, lossy=True),
         "quant_linear_f32": _compress(
-            geozl.lossy.QuantLinear("LINEAR:MAX_ERROR=0.5", np.float32), tilef,
-            lossy=True),
+            geozl.lossy.QuantLinear(0.5, np.float32), tilef, lossy=True),
         "quant_sqrt_f32": _compress(
-            geozl.lossy.QuantSqrt("SQRT:MAX_ERROR=0.5N,A=4,B=1", np.float32),
-            tilef, lossy=True),
+            geozl.lossy.QuantSqrt(0.5, 4, 1, np.float32), tilef, lossy=True),
         "quant_log_f32": _compress(
-            geozl.lossy.QuantLog("LOG:MAX_ERROR=5%", np.float32), tilef,
-            lossy=True),
+            geozl.lossy.QuantLog("5%", np.float32), tilef, lossy=True),
         "quant_log_wide_f32": _compress(
-            geozl.lossy.QuantLog("LOG:MAX_ERROR=0.01%", np.float32), tilef,
-            lossy=True),
+            geozl.lossy.QuantLog("0.01%", np.float32), tilef, lossy=True),
         "quant_log_sub_f32": _compress(
-            geozl.lossy.QuantLog("LOG:MAX_ERROR=1%", np.float32), tilesub,
-            lossy=True),
-        "planar_zigzag_lanes": _compress_recipe(
-            lane16, "planar_zigzag_lanes"),
-        "lanes": _compress_recipe(lane8, "lanes"),
+            geozl.lossy.QuantLog("1%", np.float32), tilesub, lossy=True),
+        "planar_zigzag_lanes": geozl.compress(lane16, lanes16),
+        "lanes": geozl.compress(lane8, geozl.chain(geozl.Lanes())),
         "wavelet": _compress(wavelet, bands.astype(np.uint16), lossy=True),
     }
 

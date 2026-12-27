@@ -6,7 +6,7 @@ import sys
 # Codes from qlog_dtype, the ones the tiles below use and F16, the first float.
 U16, U32, I16, F16, F32, F64 = 1, 2, 5, 8, 9, 10
 
-RECIPES = 7  # length of kRecipes in the harness
+ERRORS = 7  # length of kErrors in the harness
 
 
 def rng(seed):
@@ -86,20 +86,8 @@ TILES = [
     ("counts", U32, counts),
 ]
 
-# Recipes worth reaching, plus the shapes that were holes in the sibling codec.
-PARSE_SEEDS = [
-    "LOG:MAX_ERROR=1%",
-    "LOG:MAX_ERROR=0.5%",
-    "LOG:MAX_ERROR=0.001%",
-    "LOG:MAX_ERROR=1e-3%",
-    "LOG:MAX_ERROR=100%",
-    "LOG:MAX_ERROR=1",
-    "LOG:MAX_ERROR=1%,MAX_ERROR=2%",
-    "LOG:MAX_ERROR=1%,",
-    "LOG:MAX_ERROR=0x1p0%",
-    "LOG:MAX_ERROR=nan%",
-    "LINEAR:MAX_ERROR=1",
-]
+# Errors on both sides of what the codec takes.
+SPEC_SEEDS = [0.01, 1e-5, 0.0, 1.0, math.nan]
 
 
 def main(outdir):
@@ -107,17 +95,17 @@ def main(outdir):
     out.mkdir(parents=True, exist_ok=True)
     n = 0
 
-    # mode_parse. The first byte picks the mode, the rest is the recipe.
-    for i, s in enumerate(PARSE_SEEDS):
-        (out / f"parse_{i:02d}").write_bytes(b"\x00" + s.encode())
+    # mode_spec. The first byte picks the mode, the rest is the error.
+    for i, error in enumerate(SPEC_SEEDS):
+        (out / f"spec_{i:02d}").write_bytes(b"\x00" + struct.pack("<d", error))
         n += 1
 
-    # mode_roundtrip. Mode, recipe index, type, then the tile.
+    # mode_roundtrip. Mode, error index, type, then the tile.
     for name, dtype, make in TILES:
         payload = make(512)
-        for r in range(RECIPES):
-            path = out / f"rt_{name}_{r}"
-            path.write_bytes(bytes([2, r, dtype]) + payload)
+        for e in range(ERRORS):
+            path = out / f"rt_{name}_{e}"
+            path.write_bytes(bytes([2, e, dtype]) + payload)
             n += 1
 
     # mode_block. Mode, type, flags, step, then the stream. The flags and step

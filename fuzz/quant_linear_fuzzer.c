@@ -44,20 +44,17 @@ static double get(const void *b, int dt, size_t i) {
   }
 }
 
-static void mode_parse(const uint8_t *d, size_t n) {
-  char buf[128];
-  if (n >= sizeof(buf))
-    n = sizeof(buf) - 1;
-  memcpy(buf, d, n);
-  buf[n] = '\0';
+static void mode_spec(const uint8_t *d, size_t n) {
+  quant_linear_spec sp;
+  if (n < sizeof(sp.max_error))
+    return;
+  memcpy(&sp.max_error, d, sizeof(sp.max_error));
 
   char err[256];
-  quant_linear_spec sp;
-  if (quant_linear_parse(buf, &sp, err, sizeof(err)) != 0)
+  if (quant_linear_spec_refused(&sp, err, sizeof(err)))
     return;
 
-  // A parse that succeeded has to leave something the resolver can read, or the
-  // resolver runs on data the parser let through.
+  // A spec that passed has to be something the resolver can read.
   if (!(sp.max_error > 0.0) || !isfinite(sp.max_error))
     abort();
 
@@ -127,15 +124,12 @@ static void mode_block(const uint8_t *d, size_t n) {
 }
 
 static void mode_roundtrip(const uint8_t *d, size_t n) {
-  static const char *kRecipes[] = {
-      "LINEAR:MAX_ERROR=0.5",       "LINEAR:MAX_ERROR=5",
-      "LINEAR:MAX_ERROR=1000",      "LINEAR:MAX_ERROR=0.001",
-      "LINEAR:MAX_ERROR=2",         "LINEAR:MAX_ERROR=50",
-      "LINEAR:MAX_ERROR=1e-4",      "LINEAR:MAX_ERROR=12.5",
-      "LINEAR:MAX_ERROR=0.05"};
+  static const double kErrors[] = {0.5,  5.0,  1000.0, 0.001, 2.0,
+                                   50.0, 1e-4, 12.5,   0.05};
   if (n < 4)
     return;
-  const char *rec = kRecipes[d[0] % (sizeof(kRecipes) / sizeof(*kRecipes))];
+  const quant_linear_spec sp = {
+      kErrors[d[0] % (sizeof(kErrors) / sizeof(*kErrors))]};
   const int dtype = d[1] % (QL_F64 + 1);
   d += 2;
   n -= 2;
@@ -149,11 +143,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   memcpy(src, d, elts * w);
 
   char err[256];
-  quant_linear_spec sp;
   quant_linear_params p;
-  if (quant_linear_parse(rec, &sp, err, sizeof(err)) != 0)
-    abort(); // the table is fixed, a failure here is a parser regression
-
   quant_linear_stats sc;
   quant_linear_scan(src, dtype, elts, &sc);
   if (quant_linear_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
@@ -215,7 +205,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
     quant_linear_params ph;
     quant_linear_scan((const char *)src + off * w, dtype, half, &s2);
     if (quant_linear_resolve(&sp, dtype, &s2, &ph, err, sizeof(err)) != 0)
-      continue; // a half the recipe cannot serve says nothing about the grid
+      continue; // a half the spec cannot serve says nothing about the grid
     if (ph.step != p.step)
       abort(); // the grid moved because the tile did
   }
@@ -229,7 +219,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   --size;
   switch (mode) {
   case 0:
-    mode_parse(data, size);
+    mode_spec(data, size);
     break;
   case 1:
     mode_block(data, size);

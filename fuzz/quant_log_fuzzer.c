@@ -44,21 +44,18 @@ static double get(const void *b, int dt, size_t i) {
   }
 }
 
-static void mode_parse(const uint8_t *d, size_t n) {
-  char buf[128];
-  if (n >= sizeof(buf))
-    n = sizeof(buf) - 1;
-  memcpy(buf, d, n);
-  buf[n] = '\0';
+static void mode_spec(const uint8_t *d, size_t n) {
+  quant_log_spec sp;
+  if (n < sizeof(sp.rel_err))
+    return;
+  memcpy(&sp.rel_err, d, sizeof(sp.rel_err));
 
   char err[256];
-  quant_log_spec sp;
-  if (quant_log_parse(buf, &sp, err, sizeof(err)) != 0)
+  if (quant_log_spec_refused(&sp, err, sizeof(err)))
     return;
 
-  // A parse that succeeded has to leave something the resolver can read, or the
-  // resolver runs on data the parser let through.
-  if (!(sp.rel_err > 0.0) || !isfinite(sp.rel_err))
+  // A spec that passed has to be something the resolver can read.
+  if (!(sp.rel_err > 0.0) || !(sp.rel_err < 1.0))
     abort();
 
   const quant_log_stats sc = {1.0e4, 1.0e4, 0, 0};
@@ -123,16 +120,12 @@ static void mode_block(const uint8_t *d, size_t n) {
 }
 
 static void mode_roundtrip(const uint8_t *d, size_t n) {
-  static const char *kRecipes[] = {"LOG:MAX_ERROR=1%",
-                                   "LOG:MAX_ERROR=0.5%",
-                                   "LOG:MAX_ERROR=5%",
-                                   "LOG:MAX_ERROR=0.1%",
-                                   "LOG:MAX_ERROR=0.002%",
-                                   "LOG:MAX_ERROR=25%",
-                                   "LOG:MAX_ERROR=10%"};
+  static const double kErrors[] = {0.01,    0.005, 0.05, 0.001,
+                                   0.00002, 0.25,  0.1};
   if (n < 4)
     return;
-  const char *rec = kRecipes[d[0] % (sizeof(kRecipes) / sizeof(*kRecipes))];
+  const quant_log_spec sp = {
+      kErrors[d[0] % (sizeof(kErrors) / sizeof(*kErrors))]};
   const int dtype = d[1] % (QLOG_F64 + 1);
   d += 2;
   n -= 2;
@@ -146,11 +139,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   memcpy(src, d, elts * w);
 
   char err[256];
-  quant_log_spec sp;
   quant_log_params p;
-  if (quant_log_parse(rec, &sp, err, sizeof(err)) != 0)
-    abort(); // the table is fixed, a failure here is a parser regression
-
   quant_log_stats sc;
   quant_log_scan(src, dtype, elts, &sc);
   if (quant_log_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
@@ -205,7 +194,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   if (!wide && skipped == 0 && !(worst <= 1.0))
     abort();
 
-  // Nothing about the grid comes from the tile, so the same recipe on any part
+  // Nothing about the grid comes from the tile, so the same spec on any part
   // of it cuts the same step. Two frames that each hold the bound can still
   // disagree by twice it, and no per-sample check sees that.
   if (elts < 4)
@@ -216,7 +205,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
     quant_log_params ph;
     quant_log_scan((const char *)src + off * w, dtype, half, &s2);
     if (quant_log_resolve(&sp, dtype, &s2, &ph, err, sizeof(err)) != 0)
-      continue; // a half the recipe cannot serve says nothing about the grid
+      continue; // a half the spec cannot serve says nothing about the grid
     if (ph.step != p.step)
       abort(); // the grid moved because the tile did
   }
@@ -230,7 +219,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   --size;
   switch (mode) {
   case 0:
-    mode_parse(data, size);
+    mode_spec(data, size);
     break;
   case 1:
     mode_block(data, size);
