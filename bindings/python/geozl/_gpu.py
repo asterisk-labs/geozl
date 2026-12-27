@@ -6,6 +6,7 @@ import numpy as np
 from numpy.typing import DTypeLike
 
 from ._2d import decompress as _host_decompress
+from ._2d import show_notice
 from ._error import GeoZLError
 from ._ffi import _load_lib_full, _ptr, ffi
 
@@ -204,12 +205,15 @@ class GpuDecoder:
         target = ffi.new("GeozlGpuTarget*")
         target.memory = self._lib.geozl_gpu_pointer(self._memory)
         target.bytes = total
-        if (self._lib.geozl_gpu_decode(self._gpu, frames, len(buffers), cdata,
+        failed = (
+            self._lib.geozl_gpu_decode(self._gpu, frames, len(buffers), cdata,
                                        len(copies), item, item, target,
                                        ffi.NULL, ffi.NULL, err, len(err)) != 0
-                or self._lib.geozl_gpu_download(self._gpu, self._memory,
-                                                _ptr(host), total, err,
-                                                len(err)) != 0):
+            or self._lib.geozl_gpu_download(self._gpu, self._memory, _ptr(host),
+                                            total, err, len(err)) != 0)
+        notice = self._lib.geozl_legacy_notice()
+        if failed:
             raise GeoZLError(f"geozl.GpuDecoder could not finish the batch. "
                              f"{_error(err)}")
+        show_notice(notice, stacklevel=4)
         return views

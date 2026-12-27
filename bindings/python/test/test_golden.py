@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import warnings
 from pathlib import Path
 
 import pytest
@@ -40,7 +41,10 @@ def test_every_frame_names_its_writer():
 def test_golden_frame_decodes(entry):
     raw = (GOLDEN / "frames" / entry["file"]).read_bytes()
     assert hashlib.sha256(raw).hexdigest() == entry["sha256_frame"]
-    out = geozl.decompress(raw)
+    with warnings.catch_warnings(record=True) as shown:
+        warnings.simplefilter("always")
+        out = geozl.decompress(raw)
     assert hashlib.sha256(out.tobytes()).hexdigest() == entry["sha256_decoded"]
+    assert len(shown) == bool(entry.get("legacy"))
     if "coeffs" in entry:
         assert geozl.coeffs(raw) == tuple(map(tuple, entry["coeffs"]))

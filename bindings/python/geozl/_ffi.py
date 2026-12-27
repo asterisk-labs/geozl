@@ -20,6 +20,8 @@ int planar_zigzag_pfor_encode(void* dst, size_t dst_capacity, size_t* out_size, 
 int planar_zigzag_pfor_decode(void* dst, size_t width, size_t nb_elts, size_t elt_width, uint32_t planes, const void* src, size_t src_size);
 int med_encode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
 int med_decode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
+int planar_zigzag_decode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
+int med_zigzag_decode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
 int average_encode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
 int average_decode(void* dst, const void* src, size_t width, size_t nb_elts, size_t elt_width);
 
@@ -93,6 +95,7 @@ int geozl_coeffs_parse(const void* src, size_t src_size, int32_t* dst, size_t ds
 
 int geozl_2d_frame_dsize_c(const void* frame, size_t frame_size, size_t* out_size);
 size_t geozl_2d_compress_bound_c(size_t src_size, size_t coeffs_size);
+const char* geozl_legacy_notice(void);
 int geozl_2d_decompress_c(const void* frame, size_t frame_size, void* dst, size_t dst_capacity, size_t* out_size, int verify, char* err_ctx, size_t err_ctx_size);
 int geozl_2d_bench_c(const char* method, uint32_t width, uint32_t planes, const char* error, int dtype, int nodata_mode, uint64_t nodata_bits, const void* src, size_t num_elts, size_t elt_width, size_t reps, int checksum, int verify, size_t* comp_size, double* enc_sec, double* dec_sec, char* err_ctx, size_t err_ctx_size);
 typedef struct geozl_2d_graph_s geozl_2d_graph;

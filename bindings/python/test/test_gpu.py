@@ -7,6 +7,7 @@ none does.
 import hashlib
 import json
 import os
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -107,11 +108,41 @@ def test_reads_the_golden_frames(decoder):
     entries = json.loads((GOLDEN / "manifest.json").read_text())["frames"]
     for dtype in sorted({entry["dtype"] for entry in entries}):
         same = [entry for entry in entries if entry["dtype"] == dtype]
-        got = decoder.decompress([(GOLDEN / "frames" / entry["file"]).read_bytes()
-                                  for entry in same], dtype)
+        with warnings.catch_warnings(record=True) as shown:
+            warnings.simplefilter("always")
+            got = decoder.decompress([(GOLDEN / "frames" / entry["file"]).read_bytes()
+                                      for entry in same], dtype)
+        assert len(shown) == any(entry.get("legacy") for entry in same)
         for entry, out in zip(same, got, strict=True):
             digest = hashlib.sha256(out.tobytes()).hexdigest()
             assert digest == entry["sha256_decoded"], entry["name"]
+
+
+def test_a_helper_thread_hands_its_notice_over(decoder):
+    old = (GOLDEN / "frames" / "planar-zigzag-uint16.zl").read_bytes()
+    new = _frame(_raster(np.uint16), "planar>zigzag>zstd")
+    with geozl.GpuDecoder(decoder.device, threads=4) as gpu:
+        for place in range(16):
+            batch = [new] * 16
+            batch[place] = old
+            with pytest.warns(FutureWarning) as shown:
+                gpu.decompress(batch, np.uint16)
+            assert len(shown) == 1
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                gpu.decompress([new] * 16, np.uint16)
+
+
+def test_a_failed_batch_leaves_no_notice(decoder):
+    old = (GOLDEN / "frames" / "planar-zigzag-uint16.zl").read_bytes()
+    new = _frame(_raster(np.uint16), "planar_zigzag_pfor")
+    bad = bytearray(new)
+    bad[len(bad) // 2] ^= 0x5A
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(geozl.GeoZLError):
+            decoder.decompress([old, bytes(bad)], np.uint16)
+        decoder.decompress([new], np.uint16)
 
 
 def test_splits_requests_above_the_batch_limit():

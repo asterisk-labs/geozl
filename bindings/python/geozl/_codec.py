@@ -1,4 +1,5 @@
 import struct
+import warnings
 
 from openzl import ext as _ext
 
@@ -63,9 +64,10 @@ def spatial_predictor(ctid, name, encode, decode, doc, supports_planes=True):
     """Create OpenZL bindings for a spatial predictor.
 
     ``doc`` is the node's docstring. Without ``supports_planes`` the node takes
-    only a width, as the codec header carries no plane count.
+    only a width, as the codec header carries no plane count. ``encode`` is None
+    for a retired codec, which GeoZL reads and no longer writes.
     """
-    enc = getattr(lib, encode)
+    enc = encode and getattr(lib, encode)
     dec = getattr(lib, decode)
     short = name.rsplit(".", 1)[-1]
 
@@ -117,6 +119,10 @@ def spatial_predictor(ctid, name, encode, decode, doc, supports_planes=True):
                                 nb_planes):
                 raise ValueError(f"{name}: bad row width in codec header")
             out.commit(n)
+            if encode is None:
+                warnings.warn(f"GeoZL 1.0 will not read a frame using {name}. "
+                              "Compress its tile again.", FutureWarning,
+                              stacklevel=2)
 
     class PlanesNode:
         def __init__(self, width, planes=1):

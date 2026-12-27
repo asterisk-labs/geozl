@@ -2,6 +2,7 @@ import math
 import operator
 import re
 import threading
+import warnings
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, NoReturn, SupportsIndex
 
@@ -473,6 +474,13 @@ def compress(tile: ArrayLike, graph: Graph, *,
     return dst[:out_size[0]].tobytes()
 
 
+def show_notice(notice: Any, stacklevel: int = 3) -> None:
+    """Show what geozl_legacy_notice returned as a warning at the caller's line."""
+    if notice != ffi.NULL:
+        warnings.warn(ffi.string(notice).decode("ascii"), FutureWarning,
+                      stacklevel)
+
+
 def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
                max_output_size: int | float | np.integer | np.floating | None = None,
                ) -> np.ndarray:
@@ -483,6 +491,9 @@ def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
 
     ``max_output_size`` limits the frame's declared final output. OpenZL may
     allocate additional memory for intermediate streams while decoding.
+
+    A frame of a retired codec decodes with a ``FutureWarning``. GeoZL 1.0 will
+    not read it, so compress its tile again.
     """
     verify = _flag(verify, "verify")
     lib = _load_lib_full()
@@ -516,6 +527,7 @@ def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
     rc = lib.geozl_2d_decompress_c(_ptr(buf), buf.size, _ptr(out), out.size,
                                    out_size, int(verify), err_ctx,
                                    len(err_ctx))
+    notice = lib.geozl_legacy_notice()
     if rc != 0:
         reason = ffi.string(err_ctx).decode("utf-8", "replace")
         raise GeoZLError(f"geozl.decompress failed: {reason} (ZL error code "
@@ -523,6 +535,7 @@ def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
     if out_size[0] != dsize:
         raise GeoZLError(f"geozl.decompress: the frame held {out_size[0]} bytes, "
                          f"not {dsize}")
+    show_notice(notice)
     return out[:dsize]
 
 

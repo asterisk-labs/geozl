@@ -1,3 +1,4 @@
+from ._legacy import MedZigzagDecoder, PlanarZigzagDecoder
 from .average import Average, AverageDecoder
 from .deinterleave import Deinterleave, DeinterleaveDecoder, component_dtype
 from .delta_n import DeltaN, DeltaNDecoder
@@ -18,7 +19,7 @@ from .wp_static import WpStatic, WpStaticDecoder
 _DECODERS = (
     DeltaWDecoder, DeltaNDecoder, PlanarDecoder, PlanarZigzagPforDecoder,
     MedDecoder, AverageDecoder, WpStaticDecoder, DeinterleaveDecoder,
-    NodataDecoder, PforDecoder,
+    NodataDecoder, PforDecoder, PlanarZigzagDecoder, MedZigzagDecoder,
 )
 
 
