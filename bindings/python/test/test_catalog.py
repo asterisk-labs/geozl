@@ -193,3 +193,15 @@ def test_code_button_points_at_the_codec_source():
         assert folder.parent == ROOT / "core" / "src" / "codecs"
         assert (folder / f"encode_{card['name']}_binding.c").exists(), \
             f"{card['name']} is not in {found.group(1)}"
+
+
+def test_gpu_codecs_are_listed():
+    """A codec with a gpu folder that the list misses would decode on the CPU,
+    and nothing else would notice."""
+    source = ROOT / "core" / "src"
+    found = re.search(r"#define GEOZL_GPU_CODECS\(X\)(.*?)\n\n",
+                      _read(source / "api" / "codec_list.h"), re.S)
+    assert found is not None
+    listed = re.findall(r"X\((\w+)\)", found.group(1))
+    assert sorted(listed) == sorted(
+        folder.parent.name for folder in (source / "codecs").glob("*/gpu"))

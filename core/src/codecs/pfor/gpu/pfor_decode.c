@@ -23,7 +23,7 @@ enum {
   K_COPY_RAW,
 };
 
-static const char *const kernels[] = {
+const char *const pfor_gpu_kernels[PFOR_GPU_KERNELS] = {
     "unpack_blocks",
     "size_chunks",
     "plan_blocks",
@@ -46,8 +46,8 @@ geozl_pfor_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
     return NULL;
   }
   decoder->program = geozl_gpu_program_create(
-      backend, module, moduleSize, device, kernels,
-      sizeof(kernels) / sizeof(kernels[0]), error, errorCapacity);
+      backend, module, moduleSize, device, pfor_gpu_kernels, PFOR_GPU_KERNELS,
+      error, errorCapacity);
   if (decoder->program == NULL) {
     free(decoder);
     return NULL;
@@ -63,11 +63,6 @@ void geozl_pfor_gpu_decoder_destroy(GeozlPforGpuDecoder *decoder) {
   geozl_gpu_arena_destroy(&decoder->staging);
   geozl_gpu_program_destroy(decoder->program);
   free(decoder);
-}
-
-GeozlGpuProgram *
-geozl_pfor_gpu_decoder_program(const GeozlPforGpuDecoder *decoder) {
-  return decoder == NULL ? NULL : decoder->program;
 }
 
 int pfor_gpu_frame_init(PforGpuFrame *frame, const CapturedPforFrame *captured,

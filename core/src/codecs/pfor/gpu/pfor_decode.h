@@ -9,6 +9,10 @@
 
 #include <stddef.h>
 
+// The entry points of pfor.slang.
+enum { PFOR_GPU_KERNELS = 5 };
+extern const char *const pfor_gpu_kernels[PFOR_GPU_KERNELS];
+
 typedef struct GeozlPforGpuDecoder GeozlPforGpuDecoder;
 
 GeozlPforGpuDecoder *
@@ -16,8 +20,6 @@ geozl_pfor_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
                               size_t moduleSize, size_t elementBytes,
                               int device, char *error, size_t errorCapacity);
 void geozl_pfor_gpu_decoder_destroy(GeozlPforGpuDecoder *decoder);
-GeozlGpuProgram *
-geozl_pfor_gpu_decoder_program(const GeozlPforGpuDecoder *decoder);
 
 // Decodes frames into one contiguous device allocation, in input order. The
 // caller owns the returned memory. maxOutputBytes limits logical decoded bytes;

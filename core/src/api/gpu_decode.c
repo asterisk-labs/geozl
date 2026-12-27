@@ -1,16 +1,13 @@
 #include "geozl/gpu.h"
 
-#include "geozl/ctids.h"
 #include "geozl/geozl.h"
 
-#include "codecs/lanes/gpu/pivco_decode.h"
-#include "codecs/pfor/gpu/pfor_decode.h"
-#include "codecs/pfor/pfor_check.h"
+#include "codec_list.h"
+#include "runtime/codec.h"
+#include "runtime/frame_batch.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
 #include "runtime/runtime_internal.h"
-
-#include "common/endian.h"
 
 #include "openzl/decompress/decode_frameheader.h"
 #include "openzl/zl_decompress.h"
@@ -21,16 +18,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Only a single-chunk direct GPU recipe goes through capture. Other frames
-// decode completely on the host before their copies are placed on the device.
+#define DECLARE_CODEC(NAME) extern const GeozlGpuCodec geozl_##NAME##_gpu_codec;
+GEOZL_GPU_CODECS(DECLARE_CODEC)
+#undef DECLARE_CODEC
+
+#define LIST_CODEC(NAME) &geozl_##NAME##_gpu_codec,
+static const GeozlGpuCodec *const codecs[] = {GEOZL_GPU_CODECS(LIST_CODEC)};
+#undef LIST_CODEC
+
+#define CODECS (sizeof(codecs) / sizeof(codecs[0]))
+
+// A single-chunk frame ending in a GPU codec goes through capture. Its route
+// is ROUTE_DEVICE plus the codec index. Other frames decode on the host before
+// their samples are copied to the device.
 // ROUTE_FAILED marks a frame that failed on the host when status was given.
-enum { ROUTE_HOST, ROUTE_PFOR, ROUTE_PIVCO, ROUTE_FALLBACK, ROUTE_FAILED };
+enum { ROUTE_HOST, ROUTE_FALLBACK, ROUTE_FAILED, ROUTE_DEVICE };
 
 enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 
-#define PLACE_WIDTHS 5
+#define WIDTHS 5
 // One batch per device codec and place source, and each call starts empty.
-#define MAX_WAVE_BATCHES (2 + SOURCES)
+#define MAX_WAVE_BATCHES (CODECS + SOURCES)
 // CUDA caps grid Y at 65535 and place covers four rows per group. Its threads
 // step across a row 128 samples at a time, which must not wrap 32 bits.
 #define PLACE_MAX_ROWS ((size_t)65535 * 4)
@@ -38,20 +46,26 @@ enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 // Device frames share 32-bit sample and byte offsets in their kernels.
 #define DEVICE_BUDGET ((size_t)UINT32_MAX - 4096)
 
+// check reads status after the batch finishes. Both are NULL when the codec
+// has no kernel status to check.
+typedef struct {
+  GeozlGpuBatch *batch;
+  int (*check)(const uint32_t *status, char *error, size_t errorCapacity);
+  const uint32_t *status;
+} Queued;
+
 // Staging and queued device work for one call. Two waves let the host prepare
 // the next call while CUDA or HIP runs the previous one on the same stream.
 typedef struct {
   GeozlGpuArena staging;
-  GeozlGpuBatch *batches[MAX_WAVE_BATCHES];
-  size_t batchCount;
+  Queued queued[MAX_WAVE_BATCHES];
+  size_t queuedCount;
   GeozlGpuMemory *target;
-  uint32_t *pforStatus;
 } Wave;
 
 typedef struct {
   ZL_DCtx *dctx;
-  PforCapture pfor;
-  PivcoCapture pivco;
+  void *readers[CODECS];
   uint8_t *scratch;
   size_t scratchBytes;
   int ready;
@@ -63,9 +77,8 @@ struct GeozlGpu {
   size_t threads;
   size_t maxDecodedBytes;
   int verify;
-  GeozlGpuProgram *place[PLACE_WIDTHS];
-  GeozlPforGpuDecoder *pfor[2];
-  GeozlPivcoGpuDecoder *pivco[4];
+  GeozlGpuProgram *place[WIDTHS];
+  GeozlGpuProgram *programs[CODECS][WIDTHS];
   GeozlGpuMemory *scratch;
   Worker *workers;
   Wave waves[2];
@@ -131,8 +144,8 @@ static const GeozlGpuModule *find_module(GeozlGpuBackendId backend,
   return NULL;
 }
 
-static int place_slot(size_t sampleBytes) {
-  switch (sampleBytes) {
+static int width_slot(size_t width) {
+  switch (width) {
   case 1:
     return 0;
   case 2:
@@ -148,57 +161,37 @@ static int place_slot(size_t sampleBytes) {
   }
 }
 
-static GeozlGpuProgram *place_program(GeozlGpu *gpu, size_t sampleBytes,
-                                      char *error, size_t errorCapacity) {
-  const int slot = place_slot(sampleBytes);
-  if (gpu->place[slot] != NULL)
-    return gpu->place[slot];
-  const GeozlGpuModule *module =
-      find_module(gpu->backend, "place", sampleBytes);
+// programs has one program per width, loaded on first use.
+static GeozlGpuProgram *
+load_program(GeozlGpu *gpu, GeozlGpuProgram *programs[WIDTHS], const char *name,
+             size_t width, const char *const kernels[], size_t kernelCount,
+             char *error, size_t errorCapacity) {
+  GeozlGpuProgram **program = &programs[width_slot(width)];
+  if (*program != NULL)
+    return *program;
+  const GeozlGpuModule *module = find_module(gpu->backend, name, width);
   if (module == NULL) {
     geozl_gpu_error(error, errorCapacity, "GPU kernels are missing");
     return NULL;
   }
-  gpu->place[slot] = geozl_gpu_program_create(
-      gpu->backend, module->data, module->size, gpu->device, placeKernels, 1,
-      error, errorCapacity);
-  return gpu->place[slot];
+  *program = geozl_gpu_program_create(gpu->backend, module->data, module->size,
+                                      gpu->device, kernels, kernelCount, error,
+                                      errorCapacity);
+  return *program;
 }
 
-static GeozlPforGpuDecoder *pfor_decoder(GeozlGpu *gpu, size_t width,
-                                         char *error, size_t errorCapacity) {
-  if (gpu->pfor[width - 1] == NULL) {
-    const GeozlGpuModule *module = find_module(gpu->backend, "pfor", width);
-    if (module == NULL) {
-      geozl_gpu_error(error, errorCapacity, "GPU kernels are missing");
-      return NULL;
-    }
-    gpu->pfor[width - 1] =
-        geozl_pfor_gpu_decoder_create(gpu->backend, module->data, module->size,
-                                      width, gpu->device, error, errorCapacity);
-  }
-  return gpu->pfor[width - 1];
-}
-
-static GeozlPivcoGpuDecoder *pivco_decoder(GeozlGpu *gpu, size_t width,
-                                           char *error, size_t errorCapacity) {
-  if (gpu->pivco[width - 1] == NULL) {
-    const GeozlGpuModule *module = find_module(gpu->backend, "pivco", width);
-    if (module == NULL) {
-      geozl_gpu_error(error, errorCapacity, "GPU kernels are missing");
-      return NULL;
-    }
-    gpu->pivco[width - 1] = geozl_pivco_gpu_decoder_create(
-        gpu->backend, module->data, module->size, width, gpu->device, error,
-        errorCapacity);
-  }
-  return gpu->pivco[width - 1];
+static GeozlGpuProgram *place_program(GeozlGpu *gpu, size_t sampleBytes,
+                                      char *error, size_t errorCapacity) {
+  return load_program(gpu, gpu->place, "place", sampleBytes, placeKernels, 1,
+                      error, errorCapacity);
 }
 
 static void worker_destroy(Worker *worker) {
   ZL_DCtx_free(worker->dctx);
-  pfor_capture_destroy(&worker->pfor);
-  pivco_capture_destroy(&worker->pivco);
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (worker->readers[c] != NULL)
+      codecs[c]->reader_destroy(worker->readers[c]);
+  }
   free(worker->scratch);
   *worker = (Worker){0};
 }
@@ -209,20 +202,20 @@ static int worker_init(Worker *worker, int verify) {
     return 0;
   const ZL_TernaryParam check =
       verify ? ZL_TernaryParam_enable : ZL_TernaryParam_disable;
+  int failed = 0;
+  for (size_t c = 0; c < CODECS; ++c) {
+    worker->readers[c] = codecs[c]->reader_create(verify);
+    failed |= worker->readers[c] == NULL;
+  }
   worker->dctx = ZL_DCtx_create();
-  if (worker->dctx == NULL || pfor_capture_init(&worker->pfor, NULL, 0) != 0 ||
-      pivco_capture_init(&worker->pivco, NULL, 0) != 0 ||
+  if (failed || worker->dctx == NULL ||
       ZL_isError(geozl_register_decoders(worker->dctx)) ||
       ZL_isError(
           ZL_DCtx_setParameter(worker->dctx, ZL_DParam_stickyParameters, 1)) ||
       ZL_isError(ZL_DCtx_setParameter(
           worker->dctx, ZL_DParam_checkCompressedChecksum, check)) ||
       ZL_isError(ZL_DCtx_setParameter(worker->dctx,
-                                      ZL_DParam_checkContentChecksum, check)) ||
-      ZL_isError(ZL_DCtx_setParameter(
-          worker->pfor.dctx, ZL_DParam_checkCompressedChecksum, check)) ||
-      ZL_isError(ZL_DCtx_setParameter(
-          worker->pivco.dctx, ZL_DParam_checkCompressedChecksum, check))) {
+                                      ZL_DParam_checkContentChecksum, check))) {
     worker_destroy(worker);
     return 1;
   }
@@ -286,21 +279,22 @@ static int finish_wave(GeozlGpu *gpu, Wave *wave, int earlier, int reported,
   const char *prefix = earlier ? "in an earlier call, " : "";
   char message[192] = "";
   int failed = 0;
-  for (size_t i = 0; i < wave->batchCount && !failed; ++i)
-    failed =
-        geozl_gpu_batch_wait(wave->batches[i], message, sizeof(message)) != 0;
-  if (!failed && wave->pforStatus != NULL)
-    failed =
-        pfor_gpu_status_check(wave->pforStatus, message, sizeof(message)) != 0;
+  for (size_t i = 0; i < wave->queuedCount && !failed; ++i)
+    failed = geozl_gpu_batch_wait(wave->queued[i].batch, message,
+                                  sizeof(message)) != 0;
+  for (size_t i = 0; i < wave->queuedCount && !failed; ++i) {
+    const Queued *queued = &wave->queued[i];
+    failed = queued->check != NULL &&
+             queued->check(queued->status, message, sizeof(message)) != 0;
+  }
   const int keep = failed && !reported && gpu->refused[0] == '\0';
   if (failed && (reported || keep))
     geozl_gpu_error(keep ? gpu->refused : error,
                     keep ? sizeof(gpu->refused) : errorCapacity, "%s%s", prefix,
                     message);
-  for (size_t i = 0; i < wave->batchCount; ++i)
-    geozl_gpu_batch_destroy(wave->batches[i]);
-  wave->batchCount = 0;
-  wave->pforStatus = NULL;
+  for (size_t i = 0; i < wave->queuedCount; ++i)
+    geozl_gpu_batch_destroy(wave->queued[i].batch);
+  wave->queuedCount = 0;
   geozl_gpu_memory_destroy(wave->target);
   wave->target = NULL;
   return failed;
@@ -341,7 +335,7 @@ static int begin_wave(GeozlGpu *gpu, void *stream, char *error,
     return 1;
   const int overlap =
       has_streams(gpu->backend) &&
-      (gpu->waves[gpu->wave].batchCount == 0 || stream == gpu->stream);
+      (gpu->waves[gpu->wave].queuedCount == 0 || stream == gpu->stream);
   gpu->stream = stream;
   if (!overlap)
     return finish_pending(gpu, 1, error, errorCapacity);
@@ -368,11 +362,11 @@ void geozl_gpu_destroy(GeozlGpu *gpu) {
       worker_destroy(&gpu->workers[i]);
   }
   free(gpu->workers);
-  for (size_t i = 0; i < 2; ++i)
-    geozl_pfor_gpu_decoder_destroy(gpu->pfor[i]);
-  for (size_t i = 0; i < 4; ++i)
-    geozl_pivco_gpu_decoder_destroy(gpu->pivco[i]);
-  for (size_t i = 0; i < PLACE_WIDTHS; ++i)
+  for (size_t c = 0; c < CODECS; ++c) {
+    for (size_t i = 0; i < WIDTHS; ++i)
+      geozl_gpu_program_destroy(gpu->programs[c][i]);
+  }
+  for (size_t i = 0; i < WIDTHS; ++i)
     geozl_gpu_program_destroy(gpu->place[i]);
   free(gpu);
 }
@@ -479,35 +473,27 @@ static int first_chunk_is_last(const GeozlGpuFrame *frame,
   return end < frame->size && ((const uint8_t *)frame->data)[end] == 0;
 }
 
-// Nonzero when the PivCo codec header shows a block size or planes the GPU
-// cannot handle, so the frame goes to the host without a capture. A header
-// that does not match the frame returns 0, and capture rejects it.
-static int pivco_needs_host(const uint8_t *header, size_t size, int planar,
-                            size_t sampleBytes, size_t decodedBytes,
-                            int gridLimited) {
-  if (size < (planar ? PLANAR_ZIGZAG_LANES_HEADER_FIXED : LANES_HEADER_FIXED) ||
-      header[8] != sampleBytes)
-    return 0;
-  const uint64_t count = geozl_ld_le64(header);
-  const uint32_t blockSize = geozl_ld_le32(header + (planar ? 17 : 9));
-  if (count == 0 || count != decodedBytes / sampleBytes || blockSize == 0)
-    return 0;
-  if (blockSize < GEOZL_GPU_PIVCO_MIN_BLOCK && blockSize < count)
-    return 1;
-  if (!planar)
-    return 0;
-  const GeozlGpuFrameShape shape = {0, (size_t)count, geozl_ld_le32(header + 9),
-                                    geozl_ld_le32(header + 13)};
-  if (shape.width == 0 || shape.planes == 0 || count % shape.planes != 0 ||
-      count / shape.planes % shape.width != 0)
-    return 0;
-  return !geozl_gpu_plane_shape_fits(&shape, gridLimited);
+static int has_kernels(size_t width) {
+  unsigned widths = 0;
+  for (size_t c = 0; c < CODECS; ++c)
+    widths |= codecs[c]->widths;
+  return (widths & width) != 0;
 }
 
-// Sets planar for planar_zigzag_pfor frames, whose blocks the GPU plans. The
-// caller passes the same header for every frame.
+static int decodes(const GeozlGpuCodec *codec, uint32_t ctid) {
+  const size_t capacity = sizeof(codec->ctids) / sizeof(codec->ctids[0]);
+  for (size_t i = 0; i < capacity && codec->ctids[i] != 0; ++i) {
+    if (codec->ctids[i] == ctid)
+      return 1;
+  }
+  return 0;
+}
+
+// Sets ctid when the route is a GPU codec. The caller passes the same header
+// for every frame.
 static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
-                    size_t sampleBytes, int gridLimited, uint8_t *planar) {
+                    size_t sampleBytes, GeozlGpuBackendId backend,
+                    uint32_t *ctid) {
   const ZL_Report frameHeader =
       DFH_decodeFrameHeader(header, frame->data, frame->size);
   if (ZL_isError(frameHeader) ||
@@ -527,24 +513,20 @@ static int route_of(DFH_Struct *header, const GeozlGpuFrame *frame,
     return ROUTE_HOST;
   // OpenZL lists the last codec applied on decode at the end.
   const DFH_NodeInfo *node = &VECTOR_AT(header->nodes, count - 1);
-  const PublicTransformInfo last = node->trpid;
-  if (last.trt != trt_custom)
+  if (node->trpid.trt != trt_custom)
     return ROUTE_HOST;
-  if (last.trid == GEOZL_CTID_PFOR ||
-      last.trid == GEOZL_CTID_PLANAR_ZIGZAG_PFOR) {
-    *planar = last.trid == GEOZL_CTID_PLANAR_ZIGZAG_PFOR;
-    return ROUTE_PFOR;
-  }
-  if (last.trid != GEOZL_CTID_PLANAR_ZIGZAG_LANES &&
-      last.trid != GEOZL_CTID_LANES)
+  *ctid = node->trpid.trid;
+  size_t c = 0;
+  while (c < CODECS && !decodes(codecs[c], *ctid))
+    ++c;
+  if (c == CODECS || (codecs[c]->widths & sampleBytes) == 0)
     return ROUTE_HOST;
-  if (node->trhStart <= header->totalTHSize &&
+  if (codecs[c]->needs_host != NULL && node->trhStart <= header->totalTHSize &&
       node->trhSize <= header->totalTHSize - node->trhStart &&
-      pivco_needs_host(codecHeaders + node->trhStart, node->trhSize,
-                       last.trid == GEOZL_CTID_PLANAR_ZIGZAG_LANES,
-                       sampleBytes, frame->decodedBytes, gridLimited))
+      codecs[c]->needs_host(*ctid, codecHeaders + node->trhStart, node->trhSize,
+                            sampleBytes, frame->decodedBytes, backend))
     return ROUTE_HOST;
-  return ROUTE_PIVCO;
+  return ROUTE_DEVICE + (int)c;
 }
 
 static size_t round_up(size_t value, size_t to) {
@@ -598,22 +580,19 @@ static int copies_valid(const GeozlGpuFrame frames[], size_t frameCount,
   return 1;
 }
 
+// bases gives each frame's byte offset in its decode buffer. members gives
+// its slot in the codec job before host fallbacks remove frames.
 typedef struct {
-  GeozlGpu *gpu;
   const GeozlGpuFrame *frames;
-  size_t frameCount;
   uint8_t *routes;
-  const size_t *slots;
-  uint8_t *pforPayload;
-  uint8_t *pivcoPayload;
+  const size_t *bases;
+  const size_t *members;
+  GeozlGpuJob *jobs;
   uint8_t *host;
   uint8_t *fallback;
-  const size_t *bases;
-  const size_t *list;
-  size_t jobs;
+  const size_t *list; // frames to run, or NULL for all
+  size_t count;
   uint8_t *status;
-  CapturedPforFrame *pforCaptured;
-  CapturedFrame *pivcoCaptured;
   size_t elementBytes;
   size_t sampleBytes;
   atomic_size_t next;
@@ -621,12 +600,6 @@ typedef struct {
   pthread_mutex_t lock;
   size_t errorFrame;
   char error[256];
-  const size_t *outputBases;
-  const size_t *blockBases;
-  GpuPforBlock *pforBlocks;
-  PivcoGpuPlan *pivcoParts;
-  size_t pivcoBytes;
-  atomic_int planFailed;
 } Pass;
 
 typedef struct {
@@ -676,45 +649,11 @@ static void reject_frame(Pass *pass, size_t frame, const char *message) {
   pass->routes[frame] = ROUTE_FAILED;
 }
 
-// Plan plain PFOR during capture. Any mismatch falls back to batch planning. A
-// frame the planner refuses decodes on the host, which reports it.
-static void plan_pfor(Pass *pass, size_t i) {
-  if ((pass->pforCaptured[i].kind == PFOR_CAPTURE_KIND_ID) !=
-      (pass->blockBases[i] != SIZE_MAX)) {
-    atomic_store(&pass->planFailed, 1);
-    return;
-  }
-  if (pass->blockBases[i] == SIZE_MAX || pass->pforBlocks == NULL)
-    return;
-  PforGpuFrame frame;
-  PforGpuFrameTally tally;
-  if (pfor_gpu_frame_init(&frame, &pass->pforCaptured[i], pass->slots[i],
-                          pass->sampleBytes, pass->frames[i].decodedBytes,
-                          pass->outputBases[i]) != 0 ||
-      pfor_gpu_plan_frame(pass->pforBlocks + pass->blockBases[i], &frame,
-                          pass->pforPayload, pass->sampleBytes, &tally) != 0)
-    pass->routes[i] = ROUTE_FALLBACK;
-}
-
-static void plan_pivco(Pass *pass, size_t i) {
-  CapturedFrame captured = pass->pivcoCaptured[i];
-  GeozlGpuFrameShape shape;
-  if (pivco_gpu_frame_init(&captured, &shape, pass->slots[i], pass->sampleBytes,
-                           pass->frames[i].decodedBytes,
-                           pass->outputBases[i]) != 0 ||
-      pivco_gpu_plan_build(&pass->pivcoParts[i], &captured, &shape, 1,
-                           pass->pivcoPayload, pass->pivcoBytes,
-                           pass->sampleBytes) != 0)
-    pass->routes[i] = ROUTE_FALLBACK;
-}
-
-// A non-fused predictor before a PFOR or PivCo terminal is not a GPU recipe, so
-// it falls back to the host. A capture error is invalid codec metadata and must
-// not be handed to another decoder path. The header prefilter excludes raw
-// frames here.
+// A GPU codec that follows another codec is not a GPU recipe, so its frame
+// falls back to the host. An invalid capture is bad codec metadata and must not
+// be handed to another decoder path.
 static void capture_frame(Pass *pass, Worker *worker, size_t i) {
   const GeozlGpuFrame *frame = &pass->frames[i];
-  const size_t slotBytes = round_up(frame->size, 16);
   if (worker->scratchBytes < frame->decodedBytes) {
     free(worker->scratch);
     worker->scratchBytes = 0;
@@ -725,33 +664,13 @@ static void capture_frame(Pass *pass, Worker *worker, size_t i) {
     }
     worker->scratchBytes = frame->decodedBytes;
   }
-  if (pass->routes[i] == ROUTE_PFOR) {
-    worker->pfor.payload = pass->pforPayload + pass->slots[i];
-    worker->pfor.payloadSize = 0;
-    worker->pfor.payloadCapacity = slotBytes;
-    const PforCaptureResult result = pfor_capture_frame(
-        &worker->pfor, &pass->pforCaptured[i], worker->scratch,
-        frame->decodedBytes, frame->data, frame->size);
-    if (result == PFOR_CAPTURE_FALLBACK)
-      pass->routes[i] = ROUTE_FALLBACK;
-    else if (result != PFOR_CAPTURE_CODEC)
-      reject_frame(pass, i, "invalid compressed frame");
-    else
-      plan_pfor(pass, i);
-  } else {
-    worker->pivco.payload = pass->pivcoPayload + pass->slots[i];
-    worker->pivco.payloadSize = 0;
-    worker->pivco.payloadCapacity = slotBytes;
-    const PivcoCaptureResult result = pivco_capture_frame(
-        &worker->pivco, &pass->pivcoCaptured[i], worker->scratch,
-        frame->decodedBytes, frame->data, frame->size);
-    if (result == PIVCO_CAPTURE_FALLBACK)
-      pass->routes[i] = ROUTE_FALLBACK;
-    else if (result != PIVCO_CAPTURE_CODEC)
-      reject_frame(pass, i, "invalid compressed frame");
-    else if (pass->pivcoParts != NULL)
-      plan_pivco(pass, i);
-  }
+  const size_t c = pass->routes[i] - ROUTE_DEVICE;
+  const GeozlGpuCapture captured = codecs[c]->capture(
+      &pass->jobs[c], pass->members[i], worker->readers[c], worker->scratch);
+  if (captured == GEOZL_GPU_CAPTURE_HOST)
+    pass->routes[i] = ROUTE_FALLBACK;
+  else if (captured != GEOZL_GPU_CAPTURE_DEVICE)
+    reject_frame(pass, i, "invalid compressed frame");
 }
 
 static void *run_pass(void *opaque) {
@@ -759,20 +678,20 @@ static void *run_pass(void *opaque) {
   Pass *pass = thread->pass;
   char message[224];
   for (;;) {
-    const size_t job = atomic_fetch_add(&pass->next, 1);
-    if (job >= pass->jobs || atomic_load(&pass->failed))
+    const size_t next = atomic_fetch_add(&pass->next, 1);
+    if (next >= pass->count || atomic_load(&pass->failed))
       break;
-    const size_t i = pass->list != NULL ? pass->list[job] : job;
-    if (pass->routes[i] == ROUTE_HOST || pass->routes[i] == ROUTE_FALLBACK) {
-      uint8_t *dst = pass->routes[i] == ROUTE_HOST
-                         ? pass->host + pass->slots[i]
-                         : pass->fallback + pass->bases[i];
-      if (host_decode(thread->worker, &pass->frames[i], dst, pass->elementBytes,
-                      pass->sampleBytes, message, sizeof(message)) != 0)
-        reject_frame(pass, i, message);
-    } else {
+    const size_t i = pass->list != NULL ? pass->list[next] : next;
+    if (pass->routes[i] >= ROUTE_DEVICE) {
       capture_frame(pass, thread->worker, i);
+      continue;
     }
+    uint8_t *memory =
+        pass->routes[i] == ROUTE_HOST ? pass->host : pass->fallback;
+    if (host_decode(thread->worker, &pass->frames[i], memory + pass->bases[i],
+                    pass->elementBytes, pass->sampleBytes, message,
+                    sizeof(message)) != 0)
+      reject_frame(pass, i, message);
   }
   return NULL;
 }
@@ -781,7 +700,7 @@ static void *run_pass(void *opaque) {
 // not leave threads idle. A worker without a thread runs on this one.
 static int run_frames(GeozlGpu *gpu, Pass *pass, char *error,
                       size_t errorCapacity) {
-  size_t threads = gpu->threads < pass->jobs ? gpu->threads : pass->jobs;
+  size_t threads = gpu->threads < pass->count ? gpu->threads : pass->count;
   PassThread *workers = calloc(threads, sizeof(*workers));
   pthread_t *handles = calloc(threads, sizeof(*handles));
   if (workers == NULL || handles == NULL) {
@@ -831,14 +750,14 @@ typedef struct {
   uint32_t maxRows;
 } PlaceSource;
 
-static int queue(Wave *wave, GeozlGpuBatch *batch,
-                 const GeozlGpuDispatch dispatches[], size_t dispatchCount,
-                 void *stream, char *error, size_t errorCapacity) {
-  if (batch == NULL)
+static int queue(Wave *wave, Queued queued, const GeozlGpuDispatch dispatches[],
+                 size_t dispatchCount, void *stream, char *error,
+                 size_t errorCapacity) {
+  if (queued.batch == NULL)
     return 1;
-  wave->batches[wave->batchCount++] = batch;
-  return geozl_gpu_batch_enqueue(batch, dispatches, dispatchCount, stream,
-                                 error, errorCapacity);
+  wave->queued[wave->queuedCount++] = queued;
+  return geozl_gpu_batch_enqueue(queued.batch, dispatches, dispatchCount,
+                                 stream, error, errorCapacity);
 }
 
 // Work that still uses the old scratch is already queued on stream, so a pool
@@ -849,8 +768,7 @@ static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
     return 0;
   const size_t grown =
       bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
-  if (has_streams(gpu->backend) &&
-      geozl_gpu_memory_ordered(gpu->place[0])) {
+  if (has_streams(gpu->backend) && geozl_gpu_memory_ordered(gpu->place[0])) {
     geozl_gpu_memory_destroy_on(gpu->scratch, stream);
     gpu->scratch = geozl_gpu_memory_create_on(gpu->place[0], grown, stream,
                                               error, errorCapacity);
@@ -906,7 +824,8 @@ static int direct_span_order(const void *a, const void *b) {
 }
 
 // Direct output needs one full, contiguous, non-overlapping copy per device
-// frame, with target byte offsets that fit the kernels.
+// frame, with target byte offsets that fit the kernels. Sets the destination
+// of device frames only.
 static int direct_targets(const GeozlGpuFrame frames[], size_t frameCount,
                           const uint8_t routes[], const GeozlGpuCopy copies[],
                           size_t copyCount, size_t sampleBytes,
@@ -914,13 +833,15 @@ static int direct_targets(const GeozlGpuFrame frames[], size_t frameCount,
   DirectSpan *spans = malloc(copyCount * sizeof(*spans));
   if (spans == NULL)
     return 0;
-  for (size_t i = 0; i < frameCount; ++i)
-    destinations[i] = SIZE_MAX;
+  for (size_t i = 0; i < frameCount; ++i) {
+    if (routes[i] >= ROUTE_DEVICE)
+      destinations[i] = SIZE_MAX;
+  }
   size_t used = 0;
   int direct = 1;
   for (size_t i = 0; direct && i < copyCount; ++i) {
     const GeozlGpuCopy *copy = &copies[i];
-    if (routes[copy->frame] != ROUTE_PFOR && routes[copy->frame] != ROUTE_PIVCO)
+    if (routes[copy->frame] < ROUTE_DEVICE)
       continue;
     const size_t decoded = frames[copy->frame].decodedBytes;
     const size_t rowBytes = (size_t)copy->width * sampleBytes;
@@ -939,8 +860,7 @@ static int direct_targets(const GeozlGpuFrame frames[], size_t frameCount,
     }
   }
   for (size_t i = 0; direct && i < frameCount; ++i)
-    direct = (routes[i] != ROUTE_PFOR && routes[i] != ROUTE_PIVCO) ||
-             destinations[i] != SIZE_MAX;
+    direct = routes[i] < ROUTE_DEVICE || destinations[i] != SIZE_MAX;
   if (direct) {
     qsort(spans, used, sizeof(*spans), direct_span_order);
     for (size_t i = 1; direct && i < used; ++i)
@@ -954,6 +874,46 @@ static size_t piece_count(const GeozlGpuCopy *copy) {
   return ((size_t)copy->rows + PLACE_MAX_ROWS - 1) / PLACE_MAX_ROWS;
 }
 
+// SOURCES when there is nothing to place, after a failure or direct output.
+static int source_of(int route, int direct) {
+  if (route == ROUTE_HOST)
+    return SOURCE_HOST;
+  if (route == ROUTE_FALLBACK)
+    return SOURCE_FALLBACK;
+  return route == ROUTE_FAILED || direct ? SOURCES : SOURCE_DEVICE;
+}
+
+// Packs the frames still on the device into their jobs, in call order. Each job
+// writes its samples back to back, unless bases already holds direct targets.
+static void pack_jobs(GeozlGpuJob jobs[], const GeozlGpuFrame frames[],
+                      size_t frameCount, const uint8_t routes[],
+                      const size_t members[], size_t bases[], int direct) {
+  for (size_t c = 0; c < CODECS; ++c)
+    jobs[c].frameCount = jobs[c].outputBytes = 0;
+  for (size_t i = 0; i < frameCount; ++i) {
+    if (routes[i] < ROUTE_DEVICE)
+      continue;
+    GeozlGpuJob *job = &jobs[routes[i] - ROUTE_DEVICE];
+    if (!direct)
+      bases[i] = job->outputBytes;
+    job->outputBytes += frames[i].decodedBytes;
+    GeozlGpuJobFrame frame = job->frames[members[i]];
+    frame.outputBase = bases[i] / job->elementBytes;
+    job->frameIds[job->frameCount] = i;
+    job->frames[job->frameCount++] = frame;
+  }
+}
+
+static GeozlGpuBuffer external(const GeozlGpuMemory *memory, size_t offset,
+                               size_t bytes, size_t elementBytes) {
+  return (GeozlGpuBuffer){.bytes = bytes,
+                          .elementBytes = elementBytes,
+                          .flags = GEOZL_GPU_EXTERNAL,
+                          .alias = -1,
+                          .memory = memory,
+                          .memoryOffset = offset};
+}
+
 // Arguments are checked before begin_wave, so an invalid call reports its own
 // error and leaves earlier work and its failures to the next call.
 static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
@@ -962,7 +922,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                   const GeozlGpuTarget *target, const uint8_t forceHost[],
                   uint8_t status[], char *error, size_t errorCapacity) {
   if (frames == NULL || frameCount == 0 || frameCount > UINT32_MAX ||
-      (copies == NULL && copyCount != 0) || place_slot(sampleBytes) < 0 ||
+      (copies == NULL && copyCount != 0) || width_slot(sampleBytes) < 0 ||
       elementBytes == 0 || sampleBytes % elementBytes != 0 || target == NULL ||
       target->memory == NULL || target->bytes == 0 ||
       target->offset > SIZE_MAX - target->bytes)
@@ -1007,164 +967,121 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       place_program(gpu, sampleBytes, error, errorCapacity);
   if (place == NULL)
     return 1;
-  // PFOR decodes 1- and 2-byte elements on the device, PivCo also 4-byte ones.
-  const int device = elementBytes == sampleBytes &&
-                     (sampleBytes <= 2 || sampleBytes == 4);
   Wave *wave = &gpu->waves[gpu->wave];
   GeozlGpuArena *staging = &wave->staging;
   geozl_gpu_arena_reset(staging);
 
   int failed = 1;
-  PforGpuWork pforWork = {0};
-  PivcoGpuWork pivcoWork = {0};
+  GeozlGpuJob jobs[CODECS];
+  for (size_t c = 0; c < CODECS; ++c)
+    jobs[c] = (GeozlGpuJob){.backend = gpu->backend,
+                            .elementBytes = sampleBytes,
+                            .threads = gpu->threads,
+                            .staging = staging};
   PlaceSource sources[SOURCES] = {0};
   uint8_t *routes = calloc(frameCount, sizeof(*routes));
-  uint8_t *planar = calloc(frameCount, sizeof(*planar));
-  size_t *slots = calloc(frameCount, sizeof(*slots));
+  size_t *members = calloc(frameCount, sizeof(*members));
   size_t *bases = calloc(frameCount, sizeof(*bases));
-  size_t *ids = calloc(frameCount, sizeof(*ids));
-  CapturedPforFrame *pforCaptured = NULL;
-  CapturedFrame *pivcoCaptured = NULL;
-  PforGpuFrame *pforFrames = NULL;
-  GeozlGpuFrameShape *shapes = NULL;
-  size_t *outputBases = NULL;
-  size_t *blockBases = NULL;
-  PivcoGpuPlan *pivcoParts = NULL;
+  GeozlGpuJobFrame *jobFrames = calloc(frameCount, CODECS * sizeof(*jobFrames));
+  size_t *ids = calloc(frameCount, CODECS * sizeof(*ids));
   size_t *fallbackIds = NULL;
   Pass pass = {0};
   int locked = 0;
-  if (routes == NULL || planar == NULL || slots == NULL || bases == NULL ||
+  if (routes == NULL || members == NULL || bases == NULL || jobFrames == NULL ||
       ids == NULL) {
     geozl_gpu_error(error, errorCapacity, "out of memory");
     goto done;
   }
+  for (size_t c = 0; c < CODECS; ++c) {
+    jobs[c].frames = jobFrames + c * frameCount;
+    jobs[c].frameIds = ids + c * frameCount;
+  }
 
-  // Slots are laid out per route before any frame is touched, so threads
-  // capture and decode into disjoint staging. Frames past the 32-bit budget of
-  // the device kernels decode on the host; a PivCo frame also pads each of its
-  // byte lanes to 256.
-  size_t pforBytes = 0, pivcoBytes = 0, hostBytes = 0;
-  size_t pforCount = 0, pivcoCount = 0, deviceOutput = 0;
-  const int gridLimited = gpu->backend != GEOZL_GPU_BACKEND_METAL;
+  // Payload slots and host staging are laid out before any frame is touched, so
+  // threads capture and decode into disjoint memory. Frames past the 32-bit
+  // budget of the device kernels decode on the host. The budget leaves room for
+  // codecs that pad each byte lane to 256.
+  const int device = elementBytes == sampleBytes && has_kernels(sampleBytes);
+  size_t hostBytes = 0, deviceOutput = 0;
   DFH_Struct header = {0};
   DFH_init(&header);
-  for (size_t i = 0; i < frameCount; ++i)
-    routes[i] = device && (forceHost == NULL || forceHost[i] == 0)
-                    ? (uint8_t)route_of(&header, &frames[i], sampleBytes,
-                                        gridLimited, &planar[i])
-                    : ROUTE_HOST;
-  DFH_destroy(&header);
   for (size_t i = 0; i < frameCount; ++i) {
-    if (routes[i] == ROUTE_PFOR && elementBytes > 2)
-      routes[i] = ROUTE_HOST;
+    const GeozlGpuFrame *frame = &frames[i];
+    uint32_t ctid = 0;
+    if (device && (forceHost == NULL || forceHost[i] == 0))
+      routes[i] =
+          (uint8_t)route_of(&header, frame, sampleBytes, gpu->backend, &ctid);
     if (routes[i] != ROUTE_HOST) {
-      const size_t payload = routes[i] == ROUTE_PFOR ? pforBytes : pivcoBytes;
-      const size_t output = frames[i].decodedBytes <= DEVICE_BUDGET
-                                ? frames[i].decodedBytes + 256 * sampleBytes
+      GeozlGpuJob *job = &jobs[routes[i] - ROUTE_DEVICE];
+      const size_t slot = round_up(frame->size, 16);
+      const size_t output = frame->decodedBytes <= DEVICE_BUDGET
+                                ? frame->decodedBytes + 256 * sampleBytes
                                 : SIZE_MAX;
-      const size_t slot = round_up(frames[i].size, 16);
-      if (slot > DEVICE_BUDGET - payload ||
-          output > DEVICE_BUDGET - deviceOutput)
-        routes[i] = ROUTE_HOST;
-      else
+      if (slot <= DEVICE_BUDGET - job->payloadBytes &&
+          output <= DEVICE_BUDGET - deviceOutput) {
         deviceOutput += output;
+        members[i] = job->frameCount++;
+        job->frames[members[i]] =
+            (GeozlGpuJobFrame){.frame = frame,
+                               .ctid = ctid,
+                               .slot = members[i],
+                               .payloadOffset = job->payloadBytes,
+                               .payloadCapacity = slot};
+        job->payloadBytes += slot;
+        continue;
+      }
+      routes[i] = ROUTE_HOST;
     }
-    size_t *total = routes[i] == ROUTE_PFOR    ? &pforBytes
-                    : routes[i] == ROUTE_PIVCO ? &pivcoBytes
-                                               : &hostBytes;
-    slots[i] = *total;
-    if (add_size(total, routes[i] == ROUTE_HOST
-                            ? frames[i].decodedBytes
-                            : round_up(frames[i].size, 16))) {
-      geozl_gpu_error(error, errorCapacity, "GPU batch is too large");
-      goto done;
-    }
-    pforCount += routes[i] == ROUTE_PFOR;
-    pivcoCount += routes[i] == ROUTE_PIVCO;
+    bases[i] = hostBytes;
+    hostBytes += frame->decodedBytes;
   }
-  uint8_t *pforPayload =
-      pforCount == 0 ? NULL
-                     : geozl_gpu_arena_alloc(
-                           staging, pforBytes + GEOZL_GPU_PAYLOAD_PADDING);
-  uint8_t *pivcoPayload =
-      pivcoCount == 0 ? NULL
-                      : geozl_gpu_arena_alloc(
-                            staging, pivcoBytes + GEOZL_GPU_PAYLOAD_PADDING);
+  DFH_destroy(&header);
+  int staged = 1;
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].frameCount == 0)
+      continue;
+    jobs[c].payload = geozl_gpu_arena_alloc(
+        staging, jobs[c].payloadBytes + GEOZL_GPU_PAYLOAD_PADDING);
+    staged &= jobs[c].payload != NULL;
+  }
   uint8_t *host =
       hostBytes == 0 ? NULL : geozl_gpu_arena_alloc(staging, hostBytes);
-  pforCaptured =
-      pforCount == 0 ? NULL : calloc(frameCount, sizeof(*pforCaptured));
-  pivcoCaptured =
-      pivcoCount == 0 ? NULL : calloc(frameCount, sizeof(*pivcoCaptured));
-  if ((pforCount != 0 && (pforPayload == NULL || pforCaptured == NULL)) ||
-      (pivcoCount != 0 && (pivcoPayload == NULL || pivcoCaptured == NULL)) ||
-      (hostBytes != 0 && host == NULL)) {
+  if (!staged || (hostBytes != 0 && host == NULL)) {
     geozl_gpu_error(error, errorCapacity, "%s", geozl_gpu_arena_error(staging));
     goto done;
   }
 
-  // Capture-time plans need output offsets. If a frame falls back to the host
-  // or plan storage is unavailable, the batch planner runs instead.
-  outputBases = calloc(frameCount, sizeof(*outputBases));
-  blockBases = calloc(frameCount, sizeof(*blockBases));
-  if (outputBases == NULL || blockBases == NULL) {
-    geozl_gpu_error(error, errorCapacity, "out of memory");
-    goto done;
-  }
   const uintptr_t targetStart = (uintptr_t)target->memory + target->offset;
   // Direct stores need a 16-byte aligned device address or Vulkan offset.
-  const int direct =
-      ((has_streams(gpu->backend) && targetStart % 16 == 0) ||
-       (gpu->backend == GEOZL_GPU_BACKEND_VULKAN &&
-        target->offset % 16 == 0)) &&
-      direct_targets(frames, frameCount, routes, copies, copyCount,
-                     sampleBytes, outputBases);
-  size_t pforPlanned = 0, pforPlannedOutput = 0, pivcoPlannedOutput = 0;
-  for (size_t i = 0; i < frameCount; ++i) {
-    const size_t samples = frames[i].decodedBytes / sampleBytes;
-    if (routes[i] == ROUTE_PFOR) {
-      outputBases[i] =
-          direct ? outputBases[i] / sampleBytes : pforPlannedOutput;
-      blockBases[i] = planar[i] ? SIZE_MAX : pforPlanned;
-      if (!planar[i])
-        pforPlanned += (samples + GEOZL_PFOR_BLOCK - 1) / GEOZL_PFOR_BLOCK;
-      pforPlannedOutput += samples;
-    } else if (routes[i] == ROUTE_PIVCO) {
-      outputBases[i] =
-          direct ? outputBases[i] / sampleBytes : pivcoPlannedOutput;
-      pivcoPlannedOutput += samples;
+  const int direct = ((has_streams(gpu->backend) && targetStart % 16 == 0) ||
+                      (gpu->backend == GEOZL_GPU_BACKEND_VULKAN &&
+                       target->offset % 16 == 0)) &&
+                     direct_targets(frames, frameCount, routes, copies,
+                                    copyCount, sampleBytes, bases);
+  // Codecs plan during capture, so the frames need their output now. If one
+  // falls back to the host, the rest are packed and planned again.
+  pack_jobs(jobs, frames, frameCount, routes, members, bases, direct);
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].frameCount != 0 && codecs[c]->begin(&jobs[c]) != 0) {
+      geozl_gpu_error(error, errorCapacity, "out of memory");
+      goto done;
     }
   }
-  GpuPforBlock *pforBlocks =
-      pforPlanned == 0
-          ? NULL
-          : geozl_gpu_arena_alloc(staging, (pforPlanned + 3) / 4 * 4 *
-                                               sizeof(*pforBlocks));
-  pivcoParts = pivcoCount == 0 ? NULL : calloc(frameCount, sizeof(*pivcoParts));
 
   // Cleared after routing, since status may be the same array as forceHost.
   if (status != NULL)
     memset(status, 0, frameCount);
   pass = (Pass){
-      .gpu = gpu,
       .frames = frames,
-      .frameCount = frameCount,
       .routes = routes,
-      .slots = slots,
-      .pforPayload = pforPayload,
-      .pivcoPayload = pivcoPayload,
+      .bases = bases,
+      .members = members,
+      .jobs = jobs,
       .host = host,
-      .jobs = frameCount,
+      .count = frameCount,
       .status = status,
-      .pforCaptured = pforCaptured,
-      .pivcoCaptured = pivcoCaptured,
       .elementBytes = elementBytes,
       .sampleBytes = sampleBytes,
-      .outputBases = outputBases,
-      .blockBases = blockBases,
-      .pforBlocks = pforBlocks,
-      .pivcoParts = pivcoParts,
-      .pivcoBytes = pivcoBytes,
   };
   if (pthread_mutex_init(&pass.lock, NULL) != 0) {
     geozl_gpu_error(error, errorCapacity, "cannot create a lock");
@@ -1174,59 +1091,15 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   if (run_frames(gpu, &pass, error, errorCapacity) != 0)
     goto done;
 
-  // Captured frames get their place in the device output in frame order. A
-  // header that disagrees with the frame, or planes the scan kernels should not
-  // run, also send it to the host.
-  pforFrames = pforCount == 0 ? NULL : calloc(pforCount, sizeof(*pforFrames));
-  shapes = pivcoCount == 0 ? NULL : calloc(pivcoCount, sizeof(*shapes));
-  if ((pforCount != 0 && pforFrames == NULL) ||
-      (pivcoCount != 0 && shapes == NULL)) {
-    geozl_gpu_error(error, errorCapacity, "out of memory");
-    goto done;
-  }
-  size_t pforOutput = 0, pivcoOutput = 0, fallbackBytes = 0;
-  size_t pforUsed = 0, pivcoUsed = 0, fallbackCount = 0;
-  size_t *pforIds = ids;
-  size_t *pivcoIds = ids + pforCount;
+  pack_jobs(jobs, frames, frameCount, routes, members, bases, direct);
+  size_t fallbackBytes = 0, fallbackCount = 0;
   for (size_t i = 0; i < frameCount; ++i) {
-    if (routes[i] == ROUTE_PFOR) {
-      if (pfor_gpu_frame_init(&pforFrames[pforUsed], &pforCaptured[i], slots[i],
-                              sampleBytes, frames[i].decodedBytes,
-                              direct ? outputBases[i]
-                                     : pforOutput / sampleBytes) == 0 &&
-          (pforFrames[pforUsed].transform != PFOR_GPU_PLANAR_ZIGZAG ||
-           pfor_gpu_band_frame_fits(&pforFrames[pforUsed]))) {
-        bases[i] = pforOutput;
-        pforIds[pforUsed++] = i;
-        pforOutput += frames[i].decodedBytes;
-        continue;
-      }
-      routes[i] = ROUTE_FALLBACK;
-    } else if (routes[i] == ROUTE_PIVCO) {
-      if (pivco_gpu_frame_init(&pivcoCaptured[i], &shapes[pivcoUsed], slots[i],
-                               sampleBytes, frames[i].decodedBytes,
-                               direct ? outputBases[i]
-                                      : pivcoOutput / sampleBytes) == 0 &&
-          (pivcoCaptured[i].kind != PIVCO_CAPTURE_KIND_PLANAR_ZIGZAG ||
-           geozl_gpu_plane_shape_fits(&shapes[pivcoUsed], gridLimited))) {
-        if (pivcoUsed != i)
-          pivcoCaptured[pivcoUsed] = pivcoCaptured[i];
-        bases[i] = pivcoOutput;
-        pivcoIds[pivcoUsed++] = i;
-        pivcoOutput += frames[i].decodedBytes;
-        continue;
-      }
-      routes[i] = ROUTE_FALLBACK;
-    }
-    if (routes[i] == ROUTE_HOST) {
-      bases[i] = slots[i];
-    } else if (routes[i] == ROUTE_FALLBACK) {
-      bases[i] = fallbackBytes;
-      fallbackBytes += frames[i].decodedBytes;
-      ++fallbackCount;
-    }
+    if (routes[i] != ROUTE_FALLBACK)
+      continue;
+    bases[i] = fallbackBytes;
+    fallbackBytes += frames[i].decodedBytes;
+    ++fallbackCount;
   }
-
   uint8_t *fallback =
       fallbackBytes == 0 ? NULL : geozl_gpu_arena_alloc(staging, fallbackBytes);
   if (fallbackBytes != 0 && fallback == NULL) {
@@ -1246,88 +1119,51 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
         fallbackIds[used++] = i;
     }
     pass.fallback = fallback;
-    pass.bases = bases;
     pass.list = fallbackIds;
-    pass.jobs = fallbackCount;
+    pass.count = fallbackCount;
     atomic_store(&pass.next, 0);
     if (run_frames(gpu, &pass, error, errorCapacity) != 0)
       goto done;
   }
 
-  GeozlPforGpuDecoder *pfor = NULL;
-  GeozlPivcoGpuDecoder *pivco = NULL;
-  if ((pforUsed != 0 &&
-       (pfor = pfor_decoder(gpu, sampleBytes, error, errorCapacity)) == NULL) ||
-      (pivcoUsed != 0 &&
-       (pivco = pivco_decoder(gpu, sampleBytes, error, errorCapacity)) == NULL))
-    goto done;
-  const int planned = !atomic_load(&pass.planFailed);
-  PforGpuPlan pforPlan = {0};
-  const int pforPlanReady = planned &&
-                            (pforPlanned == 0 || pforBlocks != NULL) &&
-                            pforUsed == pforCount;
-  if (pforPlanReady && pforBlocks != NULL)
-    pfor_gpu_plan_wrap(&pforPlan, pforBlocks, pforPlanned);
-  if (pforUsed != 0 &&
-      pfor_gpu_work_build(&pforWork, staging, sampleBytes, pforFrames, pforUsed,
-                          pforIds, pforPayload, pforBytes, NULL, 0, NULL, 0,
-                          pforOutput, pforPlanReady ? &pforPlan : NULL,
-                          gpu->threads, error, errorCapacity))
-    goto done;
-  const int pivcoPlanReady =
-      planned && pivcoParts != NULL && pivcoUsed == pivcoCount;
-  if (pivcoPlanReady) {
-    size_t part = 0;
-    for (size_t i = 0; i < frameCount; ++i) {
-      if (routes[i] != ROUTE_PIVCO)
-        continue;
-      if (part != i) {
-        pivcoParts[part] = pivcoParts[i];
-        pivcoParts[i] = (PivcoGpuPlan){0};
-      }
-      ++part;
-    }
+  // Jobs use separate regions of one scratch allocation. Direct frames need
+  // it only for a codec's temporary space.
+  GeozlGpuProgram *programs[CODECS] = {NULL};
+  size_t scratchOffsets[CODECS] = {0};
+  size_t scratchBytes = 0;
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].frameCount == 0)
+      continue;
+    programs[c] = load_program(gpu, gpu->programs[c], codecs[c]->program,
+                               sampleBytes, codecs[c]->kernels,
+                               codecs[c]->kernelCount, error, errorCapacity);
+    if (programs[c] == NULL ||
+        codecs[c]->build(&jobs[c], error, errorCapacity) != 0)
+      goto done;
+    if (direct && jobs[c].work.temporary < 0)
+      continue;
+    scratchOffsets[c] = round_up(scratchBytes, GEOZL_GPU_STAGING_ALIGNMENT);
+    scratchBytes = scratchOffsets[c] + jobs[c].work.resultBytes;
   }
-  if (pivcoUsed != 0 &&
-      pivco_gpu_work_build(&pivcoWork, staging, sampleBytes, pivcoCaptured,
-                           shapes, pivcoUsed, pivcoIds, pivcoPayload,
-                           pivcoBytes, NULL, 0, NULL, 0, pivcoOutput,
-                           pivcoPlanReady ? pivcoParts : NULL, gpu->threads,
-                           error, errorCapacity))
+  if (scratchBytes != 0 && ensure_scratch(gpu, scratchBytes, target->stream,
+                                          error, errorCapacity) != 0)
     goto done;
-
-  // Device-decoded frames share one scratch, PFOR first. Direct frames need it
-  // only for the temporary space of PivCo.
-  const size_t pivcoOffset =
-      direct ? 0 : round_up(pforOutput, GEOZL_GPU_STAGING_ALIGNMENT);
-  const size_t deviceBytes =
-      pivcoUsed != 0 ? pivcoOffset + pivcoWork.resultBytes
-                     : direct ? 0 : pforOutput;
-  if (deviceBytes != 0 &&
-      ensure_scratch(gpu, deviceBytes, target->stream, error, errorCapacity) !=
-          0)
-    goto done;
-  for (size_t i = 0; i < frameCount; ++i) {
-    if (routes[i] == ROUTE_PIVCO)
-      bases[i] += pivcoOffset;
+  for (size_t i = 0; i < frameCount && !direct; ++i) {
+    if (routes[i] >= ROUTE_DEVICE)
+      bases[i] += scratchOffsets[routes[i] - ROUTE_DEVICE];
   }
 
   size_t pieces[SOURCES] = {0};
   for (size_t i = 0; i < copyCount; ++i) {
-    const int route = routes[copies[i].frame];
-    if (route == ROUTE_FAILED ||
-        (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO)))
-      continue;
-    const int source = route == ROUTE_HOST       ? SOURCE_HOST
-                       : route == ROUTE_FALLBACK ? SOURCE_FALLBACK
-                                                 : SOURCE_DEVICE;
-    if (add_size(&pieces[source], piece_count(&copies[i]))) {
+    const int source = source_of(routes[copies[i].frame], direct);
+    if (source != SOURCES &&
+        add_size(&pieces[source], piece_count(&copies[i]))) {
       geozl_gpu_error(error, errorCapacity, "GPU batch is too large");
       goto done;
     }
   }
   sources[SOURCE_DEVICE] =
-      (PlaceSource){.memory = gpu->scratch, .bytes = deviceBytes};
+      (PlaceSource){.memory = gpu->scratch, .bytes = scratchBytes};
   sources[SOURCE_HOST] = (PlaceSource){.host = host, .bytes = hostBytes};
   sources[SOURCE_FALLBACK] =
       (PlaceSource){.host = fallback, .bytes = fallbackBytes};
@@ -1345,14 +1181,9 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     }
   }
   for (size_t i = 0; i < copyCount; ++i) {
-    const int route = routes[copies[i].frame];
-    if (route == ROUTE_FAILED ||
-        (direct && (route == ROUTE_PFOR || route == ROUTE_PIVCO)))
-      continue;
-    const int source = route == ROUTE_HOST       ? SOURCE_HOST
-                       : route == ROUTE_FALLBACK ? SOURCE_FALLBACK
-                                                 : SOURCE_DEVICE;
-    if (add_place_copies(&sources[source], &copies[i], bases[copies[i].frame],
+    const int source = source_of(routes[copies[i].frame], direct);
+    if (source != SOURCES &&
+        add_place_copies(&sources[source], &copies[i], bases[copies[i].frame],
                          sampleBytes) != 0) {
       geozl_gpu_error(error, errorCapacity, "GPU copy exceeds 2^32 samples");
       goto done;
@@ -1364,48 +1195,32 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                             error, errorCapacity);
   if (wave->target == NULL)
     goto done;
-  if (pforUsed != 0) {
-    pforWork.buffers[PFOR_GPU_OUTPUT] =
-        (GeozlGpuBuffer){.bytes = direct ? targetBytes : pforOutput,
-                         .elementBytes = sampleBytes,
-                         .flags = GEOZL_GPU_EXTERNAL,
-                         .alias = -1,
-                         .memory = direct ? wave->target : gpu->scratch,
-                         .memoryOffset = direct ? target->offset : 0};
-    if (direct)
-      pforWork.buffers[PFOR_GPU_OUTPUT_BYTES].bytes = targetBytes;
-    if (queue(wave,
-              geozl_gpu_batch_create(geozl_pfor_gpu_decoder_program(pfor),
-                                     pforWork.buffers, PFOR_GPU_BUFFERS, error,
-                                     errorCapacity),
-              pforWork.dispatches, pforWork.dispatchCount, target->stream,
-              error, errorCapacity) != 0)
-      goto done;
-    wave->pforStatus = pforWork.status;
-  }
-  if (pivcoUsed != 0) {
-    pivcoWork.buffers[PIVCO_GPU_OUTPUT] =
-        (GeozlGpuBuffer){.bytes = direct ? targetBytes : pivcoWork.resultBytes,
-                         .elementBytes = sampleBytes,
-                         .flags = GEOZL_GPU_EXTERNAL,
-                         .alias = -1,
-                         .memory = direct ? wave->target : gpu->scratch,
-                         .memoryOffset = direct ? target->offset : pivcoOffset};
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].frameCount == 0)
+      continue;
+    const GeozlGpuWork *work = &jobs[c].work;
+    GeozlGpuBuffer *buffers = work->buffers;
     if (direct) {
-      pivcoWork.buffers[PIVCO_GPU_OUTPUT_BYTES].bytes = targetBytes;
-      pivcoWork.buffers[PIVCO_GPU_TEMPORARY] =
-          (GeozlGpuBuffer){.bytes = pivcoWork.resultBytes,
-                           .elementBytes = 1,
-                           .flags = GEOZL_GPU_EXTERNAL,
-                           .alias = -1,
-                           .memory = gpu->scratch};
+      buffers[work->output] =
+          external(wave->target, target->offset, targetBytes, sampleBytes);
+      for (size_t b = 0; b < work->bufferCount; ++b) {
+        if (buffers[b].alias == work->output)
+          buffers[b].bytes = targetBytes;
+      }
+      if (work->temporary >= 0)
+        buffers[work->temporary] =
+            external(gpu->scratch, scratchOffsets[c], work->resultBytes,
+                     buffers[work->temporary].elementBytes);
+    } else {
+      buffers[work->output] = external(gpu->scratch, scratchOffsets[c],
+                                       work->resultBytes, sampleBytes);
     }
-    if (queue(wave,
-              geozl_gpu_batch_create(geozl_pivco_gpu_decoder_program(pivco),
-                                     pivcoWork.buffers, PIVCO_GPU_BUFFERS,
-                                     error, errorCapacity),
-              pivcoWork.dispatches, pivcoWork.dispatchCount, target->stream,
-              error, errorCapacity) != 0)
+    const Queued queued = {geozl_gpu_batch_create(programs[c], buffers,
+                                                  work->bufferCount, error,
+                                                  errorCapacity),
+                           codecs[c]->check, work->status};
+    if (queue(wave, queued, work->dispatches, work->dispatchCount,
+              target->stream, error, errorCapacity) != 0)
       goto done;
   }
   for (size_t s = 0; s < SOURCES; ++s) {
@@ -1415,21 +1230,12 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     const size_t sourceBytes = source->bytes / sampleBytes * sampleBytes;
     GeozlGpuBuffer buffers[3] = {
         source->memory != NULL
-            ? (GeozlGpuBuffer){.bytes = sourceBytes,
-                               .elementBytes = sampleBytes,
-                               .flags = GEOZL_GPU_EXTERNAL,
-                               .alias = -1,
-                               .memory = source->memory}
+            ? external(source->memory, 0, sourceBytes, sampleBytes)
             : geozl_gpu_arena_input(staging, source->host,
                                     sourceBytes / sampleBytes, sampleBytes),
         geozl_gpu_arena_input(staging, source->copies, source->copyCount,
                               sizeof(PlaceCopy)),
-        {.bytes = targetBytes,
-         .elementBytes = sampleBytes,
-         .flags = GEOZL_GPU_EXTERNAL,
-         .alias = -1,
-         .memory = wave->target,
-         .memoryOffset = target->offset},
+        external(wave->target, target->offset, targetBytes, sampleBytes),
     };
     if (source->copyCount > UINT_MAX) {
       geozl_gpu_error(error, errorCapacity, "too many GPU copies");
@@ -1437,9 +1243,11 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     }
     const GeozlGpuDispatch dispatch = {0, (unsigned)source->copyCount,
                                        (source->maxRows + 3) / 4, 128};
-    if (queue(wave,
-              geozl_gpu_batch_create(place, buffers, 3, error, errorCapacity),
-              &dispatch, 1, target->stream, error, errorCapacity) != 0)
+    const Queued queued = {
+        geozl_gpu_batch_create(place, buffers, 3, error, errorCapacity), NULL,
+        NULL};
+    if (queue(wave, queued, &dispatch, 1, target->stream, error,
+              errorCapacity) != 0)
       goto done;
   }
   // Metal and Vulkan finish here. CUDA and HIP report through a later wait.
@@ -1458,24 +1266,15 @@ done:
   }
   if (locked)
     pthread_mutex_destroy(&pass.lock);
-  pivco_gpu_work_free(&pivcoWork);
-  pfor_gpu_work_free(&pforWork);
-  if (pivcoParts != NULL) {
-    for (size_t i = 0; i < frameCount; ++i)
-      pivco_gpu_plan_free(&pivcoParts[i]);
-    free(pivcoParts);
+  for (size_t c = 0; c < CODECS; ++c) {
+    if (jobs[c].state != NULL)
+      codecs[c]->end(&jobs[c]);
   }
   free(fallbackIds);
-  free(blockBases);
-  free(outputBases);
-  free(shapes);
-  free(pforFrames);
-  free(pivcoCaptured);
-  free(pforCaptured);
   free(ids);
+  free(jobFrames);
   free(bases);
-  free(slots);
-  free(planar);
+  free(members);
   free(routes);
   return failed;
 }

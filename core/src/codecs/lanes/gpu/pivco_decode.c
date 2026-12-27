@@ -32,7 +32,7 @@ enum {
   K_COPY_RAW,
 };
 
-static const char *const kernels[] = {
+const char *const pivco_gpu_kernels[PIVCO_GPU_KERNELS] = {
     "decode_symbols", "unpack_lane_blocks", "join_lanes", "scan_planes",
     "scan_rows",      "scan_columns",       "copy_raw",
 };
@@ -52,8 +52,8 @@ geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
     return NULL;
   }
   decoder->program = geozl_gpu_program_create(
-      backend, module, moduleSize, device, kernels,
-      sizeof(kernels) / sizeof(kernels[0]), error, errorCapacity);
+      backend, module, moduleSize, device, pivco_gpu_kernels, PIVCO_GPU_KERNELS,
+      error, errorCapacity);
   if (decoder->program == NULL) {
     free(decoder);
     return NULL;
@@ -70,11 +70,6 @@ void geozl_pivco_gpu_decoder_destroy(GeozlPivcoGpuDecoder *decoder) {
   geozl_gpu_arena_destroy(&decoder->staging);
   geozl_gpu_program_destroy(decoder->program);
   free(decoder);
-}
-
-GeozlGpuProgram *
-geozl_pivco_gpu_decoder_program(const GeozlPivcoGpuDecoder *decoder) {
-  return decoder == NULL ? NULL : decoder->program;
 }
 
 int pivco_gpu_frame_init(CapturedFrame *frame, GeozlGpuFrameShape *shape,

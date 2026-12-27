@@ -23,4 +23,10 @@
   X(QUANT_LOG, 1)                                                              \
   X(QUANT_SQRT, 1)
 
+// Each entry names a codec folder whose gpu/<name>_codec.c defines
+// geozl_<name>_gpu_codec for the GPU decoder.
+#define GEOZL_GPU_CODECS(X)                                                    \
+  X(pfor)                                                                      \
+  X(lanes)
+
 #endif // GEOZL_CODEC_LIST_H

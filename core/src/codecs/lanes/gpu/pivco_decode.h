@@ -10,6 +10,10 @@
 
 #include <stddef.h>
 
+// The entry points of pivco.slang.
+enum { PIVCO_GPU_KERNELS = 7 };
+extern const char *const pivco_gpu_kernels[PIVCO_GPU_KERNELS];
+
 typedef struct GeozlPivcoGpuDecoder GeozlPivcoGpuDecoder;
 
 // module is Metal source, CUDA PTX, HIP source or Vulkan SPIR-V generated from
@@ -19,8 +23,6 @@ geozl_pivco_gpu_decoder_create(GeozlGpuBackendId backend, const void *module,
                                size_t moduleSize, size_t elementBytes,
                                int device, char *error, size_t errorCapacity);
 void geozl_pivco_gpu_decoder_destroy(GeozlPivcoGpuDecoder *decoder);
-GeozlGpuProgram *
-geozl_pivco_gpu_decoder_program(const GeozlPivcoGpuDecoder *decoder);
 
 // Decodes frames into one contiguous device allocation, in input order. The
 // caller owns the returned memory. No decoded samples are copied to the host.

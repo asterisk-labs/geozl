@@ -1,0 +1,101 @@
+#ifndef GEOZL_GPU_CODEC_H
+#define GEOZL_GPU_CODEC_H
+
+#include "frame_batch.h"
+#include "runtime.h"
+#include "staging_arena.h"
+
+#include "geozl/gpu.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+// What the GPU decoder needs from a codec. Each gpu folder defines one
+// GeozlGpuCodec, api/codec_list.h lists it and api/gpu_decode.c calls it.
+//
+// The decoder may ask needs_host before routing a frame. For each codec with
+// device frames it calls begin, capture for each frame, build and end. It calls
+// check once the kernels finish, which on CUDA and HIP is after the call.
+
+// One frame in a job. The payload offset and capacity are in bytes, and
+// outputBase is the first element of the frame in the output buffer.
+typedef struct {
+  const GeozlGpuFrame *frame;
+  uint32_t ctid; // capture must find the CTid chosen during routing
+  size_t slot;   // index before host fallbacks remove frames
+  size_t payloadOffset;
+  size_t payloadCapacity;
+  size_t outputBase;
+} GeozlGpuJobFrame;
+
+// One batch of a codec's program. The kernels can still be running after end,
+// so what they read and status must be in staging.
+//
+// output is the index of the buffer for the samples. A codec that also uses
+// that memory as scratch sets temporary to an alias of it, and the others to
+// -1. The decoder binds output to resultBytes of its own memory. When it binds
+// the caller's target instead, temporary gets those resultBytes.
+typedef struct {
+  GeozlGpuBuffer *buffers;
+  size_t bufferCount;
+  const GeozlGpuDispatch *dispatches;
+  size_t dispatchCount;
+  int output;
+  int temporary;
+  size_t resultBytes;
+  const uint32_t *status;
+} GeozlGpuWork;
+
+// The device frames for one codec in a call. Frames sent to the host leave
+// before build, and the remaining frames are packed in call order.
+typedef struct {
+  GeozlGpuBackendId backend;
+  size_t elementBytes;
+  size_t threads;
+  GeozlGpuArena *staging;
+  GeozlGpuJobFrame *frames;
+  size_t *frameIds; // frame indices in the caller's array, for errors
+  size_t frameCount;
+  uint8_t *payload; // in staging, with GEOZL_GPU_PAYLOAD_PADDING bytes after it
+  size_t payloadBytes;
+  size_t outputBytes;
+  void *state; // owned by the codec until end
+  GeozlGpuWork work;
+} GeozlGpuJob;
+
+typedef enum {
+  GEOZL_GPU_CAPTURE_DEVICE,
+  GEOZL_GPU_CAPTURE_HOST,
+  GEOZL_GPU_CAPTURE_INVALID,
+} GeozlGpuCapture;
+
+typedef struct {
+  const char *program; // module name without its element width
+  const char *const *kernels;
+  size_t kernelCount;
+  unsigned widths;   // bitwise OR of supported element widths
+  uint32_t ctids[4]; // unused entries are 0
+
+  // Optional. Return nonzero only for valid frames the kernels cannot handle.
+  // Let capture reject a header that disagrees with its frame.
+  int (*needs_host)(uint32_t ctid, const uint8_t *header, size_t headerSize,
+                    size_t elementBytes, size_t decodedBytes,
+                    GeozlGpuBackendId backend);
+  // Each host thread keeps one reader per codec across its frames.
+  void *(*reader_create)(int verifyChecksums);
+  void (*reader_destroy)(void *reader);
+  // begin sets state. end frees it even if begin failed after setting it.
+  int (*begin)(GeozlGpuJob *job);
+  void (*end)(GeozlGpuJob *job);
+  // Copies the compressed bytes of frame i into its payload slot. Threads may
+  // call it for different frames at once. scratch has room for one decoded
+  // frame.
+  GeozlGpuCapture (*capture)(GeozlGpuJob *job, size_t i, void *reader,
+                             void *scratch);
+  // Plans the frames still on the device and sets work.
+  int (*build)(GeozlGpuJob *job, char *error, size_t errorCapacity);
+  // Optional. Checks work.status after the kernels finish.
+  int (*check)(const uint32_t *status, char *error, size_t errorCapacity);
+} GeozlGpuCodec;
+
+#endif // GEOZL_GPU_CODEC_H

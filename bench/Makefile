@@ -14,7 +14,7 @@ OPENZL := ../extern/openzl
 RUNTIME := $(CORE)/src/runtime
 PFOR_GPU := $(CORE)/src/codecs/pfor/gpu
 LANES_GPU := $(CORE)/src/codecs/lanes/gpu
-GPU_HEADERS := $(wildcard $(RUNTIME)/*.h $(PFOR_GPU)/*.h $(LANES_GPU)/*.h)
+GPU_HEADERS := $(wildcard $(RUNTIME)/*.h $(CORE)/src/codecs/*/gpu/*.h)
 SLANG_DEPS := $(shell find $(CORE)/src -name '*.slang')
 PFOR_PROGRAM := $(PFOR_GPU)/pfor.slang
 PIVCO_PROGRAM := $(LANES_GPU)/pivco.slang
@@ -63,11 +63,7 @@ DECODE_SRCS := decode_bench.c bench.c gpu.c $(RUNTIME)/frame_batch.c \
 # The host side of the public decoder, without a backend or its kernels.
 DECODER_SRCS := $(CORE)/src/api/gpu_decode.c $(RUNTIME)/runtime.c \
 	$(RUNTIME)/frame_batch.c $(RUNTIME)/staging_arena.c \
-	$(PFOR_GPU)/pfor_decode.c $(PFOR_GPU)/pfor_capture.c \
-	$(PFOR_GPU)/pfor_plan.c $(PFOR_GPU)/pfor_plan_parallel.c \
-	$(LANES_GPU)/pivco_decode.c $(LANES_GPU)/pivco_capture.c \
-	$(LANES_GPU)/pivco_plan.c $(LANES_GPU)/pivco_plan_parallel.c \
-	$(LANES_GPU)/planar_scan.c
+	$(wildcard $(CORE)/src/codecs/*/gpu/*.c)
 PIVCO_CFLAGS := -O3 -std=gnu11 -Wall -I$(CORE)/include -I$(CORE)/src \
 	-I$(STATIC)/openzl/include -I$(OPENZL)/include -I$(OPENZL)/src
 # Each binary links one backend; GPU_BACKEND names it for tests and benchmarks.
