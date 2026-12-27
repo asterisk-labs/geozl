@@ -33,6 +33,7 @@ core/
                         (wavelet/ has its decoder in decode/ and its encoder in encode/)
     gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes, planar_zigzag_lanes and wavelet
                         <codec>_codec.c describes the kernels to the decoder
+  src/legacy/           decoders of codecs that GeoZL no longer writes, kept until 1.0
   src/runtime/          CUDA, HIP, Vulkan and Metal, no codec in it; codec.h declares GeozlGpuCodec
   src/common/           simd.c/h, scan.h, vprefix.h, vshift.h, raster.h, endian.h, fp.h, half.h, recipe_parse.h, graph_num1to{1,2}.h, predictor_binding.h
   modules/              compiled Slang kernels, written by tools/build_gpu_modules.py

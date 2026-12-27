@@ -11,15 +11,19 @@ layout receives a new CTid, unless it replaces the old layout in place before
 compatibility, and older readers may not understand codecs introduced later.
 
 CTids `0x72D708` through `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711` and
-`0x72D780` are retired and reserved. Current readers reject frames using them.
+`0x72D780` are retired and reserved. Current readers reject frames using them,
+except `0x72D70F` and `0x72D711`, which they read until GeoZL 1.0, as
+[Codecs removed](#codecs-removed) explains.
 
 The golden corpus in `bindings/python/test/golden` holds one frame per wire
-layout the current readers decode, written by the current code with
-`tools/write_golden.py`. CI decodes it on x86-64 and arm64, and the R, Julia
-and WASM tests decode the same frames.
+layout the current readers decode. `tools/write_golden.py` writes them with the
+current code and keeps the ones marked `"legacy": true`, which an earlier
+release wrote. CI decodes the corpus on x86-64 and arm64, and the R, Julia and
+WASM tests decode the same frames.
 
 Every codec with an encoder is covered in each header form and storage mode it
-writes. A layout that is removed loses its frame with it.
+writes. A retired codec keeps its frames as long as its decoder. Any other
+layout that is removed loses its frame with it.
 
 ### Changing the wire format of an existing codec
 
@@ -64,12 +68,16 @@ catches that on a CPU, and a GPU, which never checks it, does not.
 
 ### Codecs removed
 
-`planar_zigzag` (CTid `0x72D70F`) and `med_zigzag` (CTid `0x72D711`)
-combined a predictor and Zigzag. Their encoders and decoders are gone. Frames
-containing them no longer decode, and their tiles must be compressed again.
-GeoZL 0.38.0 is the last release that reads these codecs. Read a tile there
-first if its source is unavailable.
-Errors name their CTids in decimal, `7526159` and `7526161`, respectively.
+When GeoZL retires a codec that a release wrote, it deletes the encoder and
+keeps the decoder in `core/src/legacy` until 1.0. Reading such a frame gives the
+right samples and a warning. The tile must be compressed again before moving to
+1.0. A codec that no release wrote is deleted with its decoder.
+
+`planar_zigzag` (CTid `0x72D70F`, `7526159` in decimal) and `med_zigzag`
+(CTid `0x72D711`, `7526161` in decimal) are there. They combined a predictor and
+Zigzag. The guide of [`core/src/legacy`](../core/src/legacy/README.md) says
+which releases and recipes wrote them, how to find their frames and how to
+compress the tiles again.
 
 The single-codec recipes are now `pfor`, `lanes`, `planar_zigzag_pfor` and
 `planar_zigzag_lanes`. The rename does not affect frames because recipe names

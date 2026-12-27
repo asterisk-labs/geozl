@@ -1,12 +1,13 @@
 # GeoZL core
 
 This is the C library. `include/` has the public headers, `src/` the code, and
-`modules/` the GPU kernels already compiled. The code is split in four folders,
+`modules/` the GPU kernels already compiled. The code is split in five folders,
 and each one uses only the ones below it in this table.
 
 | Folder | Contents |
 | --- | --- |
 | `src/api/` | What a caller reaches, that is the recipes, the codec registries and the GPU batch decoder |
+| `src/legacy/` | The decoders of codecs that GeoZL no longer writes, kept until 1.0 |
 | `src/codecs/` | One folder per codec, with its kernels, its OpenZL bindings and its spec |
 | `src/runtime/` | The code that talks to CUDA, HIP, Vulkan and Metal, and knows no codec |
 | `src/common/` | Small helpers such as SIMD dispatch, endian loads and prefix scans |

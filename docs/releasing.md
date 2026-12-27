@@ -7,8 +7,8 @@ publication, so review the candidate and its CI artifacts first.
 
 - Never reassign a shipped CTid.
 - The golden corpus holds one frame per wire layout the current readers decode.
-  Rerun `python tools/write_golden.py` after any wire change, so every frame is
-  written by this release.
+  Rerun `python tools/write_golden.py` after any wire change. It keeps frames
+  marked legacy from earlier releases and rewrites the others.
 - The C source API and ABI are not promised before 1.0, so consumers should
   rebuild after an update.
 - Prebuilt Python wheels target Linux x86-64 with CUDA, HIP and Vulkan, Linux arm64

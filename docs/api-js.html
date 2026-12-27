@@ -133,6 +133,7 @@ const back = new Uint16Array(
       <h3 id="decompress">decompress</h3>
 <pre><code class="sig language-ts">geozl.decompress(frame: Uint8Array, options?: DecompressOptions): Uint8Array</code></pre>
       <p>Decodes a non-empty frame into its raw bytes. The frame stores no dtype or shape, so view the bytes with the typed array they were written from.</p>
+      <p>A frame of a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a> decodes with one <code>console.warn</code> per program. GeoZL 1.0 will not read it, so compress its tile again.</p>
       <table class="spec">
         <tr><th>verify</th><td>Check the frame checksums. Defaults to <code>true</code>.</td></tr>
         <tr><th>maxOutputSize</th><td>Refuse a frame that declares more output bytes than this. Set it for untrusted frames.</td></tr>

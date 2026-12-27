@@ -12,8 +12,9 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
 ## 1. The policy
 
 - **Nothing is stable before 1.0.** A release may change a codec layout, and its readers
-  may refuse frames earlier releases wrote. Superseded layouts, names and aliases are
-  deleted, not kept behind a shim.
+  may refuse frames earlier releases wrote. A retired codec that a release wrote loses its
+  encoder and keeps its decoder in `core/src/legacy` until 1.0. Superseded layouts, names
+  and aliases are deleted, not kept behind a shim.
 - **Released CTids are never reassigned** to another codec. An incompatible layout gets a
   new CTid, so an old reader fails to find a decoder instead of decoding garbage, unless
   it replaces the old layout in place before 1.0. `planar_zigzag_pfor` (`0x72D710`) did
@@ -21,8 +22,8 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
   frame of one block with exceptions parses in both layouts and decodes to wrong samples
   when it spans several rows, which only the content checksum on a CPU catches
   (`docs/compatibility.md`).
-  Retired CTids (`0x72D708` to `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711`,
-  `0x72D780`) stay reserved in `ctids.h`.
+  Retired CTids stay reserved in `ctids.h`. `0x72D70F` and `0x72D711` still have
+  decoders until 1.0. The other retired CTids have no decoder.
 - **Encoders may produce different bytes** in later releases. Do not compare frame bytes or
   hashes across versions; compare decoded data.
 - **Older readers may not understand newer codecs.**
@@ -44,23 +45,25 @@ Sources: `docs/compatibility.md`, `docs/c-api.md`, `bindings/python/test/golden/
 ## 3. Golden frames
 
 - `bindings/python/test/golden/frames/*.zl` hold one frame per wire layout the current
-  readers decode, and nothing else. Every GeoZL codec with an encoder is there, with
+  readers decode. Every GeoZL codec with an encoder is there, with
   each header form and storage mode it writes. The predictors carry a one-plane short
   header and a three-plane long header, `lanes` covers 1, 2, 4 and 8 bytes with both
   lane modes, `nodata` covers the guarded sentinel form and the plain NaN form, and the
   quantizers cover integer and float storage at every float width. One frame carries a
   coefficient comment.
-- `tools/write_golden.py` writes the whole corpus from deterministic integer fields.
-  It checks every frame round trip and, for `lanes` and `quant_sqrt`, the header byte
-  that names its layout, so those frames cannot quietly land in another layout.
+- Four frames marked `"legacy": true` cover the one-plane and three-plane
+  headers of `planar_zigzag` and `med_zigzag`, written by an earlier release.
+- `tools/write_golden.py` keeps those four and writes the others from deterministic
+  integer fields. It checks every frame round trip and, for `lanes` and `quant_sqrt`, the
+  header byte that names its layout, so those frames cannot quietly land in another layout.
 - `manifest.json` records per frame `codec`, `layout`, `graph`, `error`, `nodata`,
   `dtype`, `shape`, `written_by`, `sha256_frame` and `sha256_decoded`, plus `coeffs`
-  where a frame carries them.
+  where a frame carries them and `legacy` for a retained frame.
 - `test_golden.py` checks the frame hash and the decoded hash; CI runs it on x86-64 and
   on macOS arm64. The R, Julia and WASM tests decode the same corpus.
 - When a layout changes, is added or is removed, add or drop its entry in
-  `tools/write_golden.py` and rerun it. Every frame then carries the current version
-  in `written_by`.
+  `tools/write_golden.py` and rerun it. Frames it writes carry the current
+  version in `written_by`; retained frames keep their earlier writer.
 
 ## 4. Changing the wire format of a shipped codec
 

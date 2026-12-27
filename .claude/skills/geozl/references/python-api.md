@@ -163,6 +163,9 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
 - Returns a **flat `uint8` array** backed by 8-byte aligned memory. Restore with
   `.view(dtype).reshape(shape)`; the frame does not record either.
 - No decoder registration is needed; the C path registers every geozl codec.
+- A frame of a retired codec decodes with a `FutureWarning` at the calling line, because
+  GeoZL 1.0 will not read it. `warnings.simplefilter("error", FutureWarning)` finds those
+  frames one by one, and `core/src/legacy/README.md` says how to compress them again.
 - `verify=False` skips both frame checksums. A flipped payload bit may then decode into
   a different raster without error (codecs' own structural checks can still raise).
   `verify` must be a `bool` or `numpy.bool_`; anything else raises `TypeError`.
@@ -186,6 +189,7 @@ path decode through OpenZL on up to `threads` host threads before their samples
 go to the device.
 Frames with empty output decode on the host, where checksum verification runs
 when enabled. Both paths return their results in NumPy arrays.
+Frames of a retired codec decode on the CPU and give the same `FutureWarning`.
 
 Use a native byte-order boolean, integer or floating-point dtype with 1, 2,
 4 or 8 bytes per sample. The frame's decoded byte count must hold a whole
@@ -219,6 +223,7 @@ geozl.coeffs(frame)          # ((7, -3, 11), (2, 5)); None when absent
 - `geozl.register_decoders(dctx)` registers the Python decoders of every codec
   exposed in `geozl.lossless` and `geozl.lossy` on an `openzl.ext.DCtx`. Needed only
   for low-level decoding (`low-level-graphs.md`).
+  The decoders of the retired `planar_zigzag` and `med_zigzag` are among them and warn.
 - `geozl.simd_info()` returns `{"built": [...], "cpu": [...], "active": "neon"}`
   with names from `scalar`, `sse2`, `avx2`, `neon`. Frames are identical on every path.
 

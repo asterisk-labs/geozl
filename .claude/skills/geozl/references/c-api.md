@@ -26,6 +26,7 @@ Decoders, CTids and the version:
 
 ```c
 ZL_Report geozl_register_decoders(ZL_DCtx *dctx);   // every geozl codec
+const char *geozl_legacy_notice(void);
 const char *geozl_version(void);   // VERSION the library was built from
 int geozl_owns_ctid(uint32_t ctid);
 int geozl_ctid_is_lossy(uint32_t ctid);
@@ -33,6 +34,11 @@ int geozl_ctid_is_lossy(uint32_t ctid);
 // before geozl_register_decoders.
 ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups);
 ```
+
+Call `geozl_legacy_notice` after each decode, including a failed one. It
+returns and clears a notice on the calling thread when a frame uses a retired
+codec that GeoZL 1.0 will not read, or returns `NULL`. Registered OpenZL
+contexts and `geozl_gpu_decode` leave the notice there.
 
 Node builders (return `ZL_NODE_ILLEGAL` on failure; `width` in samples, 0 or a width
 above the stream's length is one row, and a predictor fails to encode a stream of partial

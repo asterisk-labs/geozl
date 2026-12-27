@@ -138,6 +138,7 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
       <h3 id="decompress">decompress</h3>
 <pre><code class="sig language-python">geozl.decompress(frame, *, verify=True, max_output_size=None) -&gt; ndarray</code></pre>
       <p>Decodes a frame into a flat, 8-byte aligned <code>uint8</code> array. The frame stores no dtype or shape, so restore them with <code>.view(dtype).reshape(shape)</code>. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
+      <p>A frame of a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a> decodes with a <code>FutureWarning</code>. GeoZL 1.0 will not read it, so compress its tile again.</p>
       <table class="spec">
         <tr><th>verify</th><td>A boolean, to check the frame checksums. Set <code>False</code> to skip them.</td></tr>
         <tr><th>max_output_size</th><td>Refuse a frame that declares more output bytes than this. <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> may still allocate intermediate streams while decoding.</td></tr>
@@ -157,6 +158,7 @@ g.error                                     # 'LINEAR:MAX_ERROR=2'</code></pre>
       </table>
 <pre><code class="sig language-python">geozl.GpuDecoder.decompress(frames, dtype) -&gt; list[ndarray]</code></pre>
       <p>Pass a sequence of frames and a native byte-order boolean, integer or floating-point dtype with 1, 2, 4 or 8 bytes per sample. The result has one flat array per frame in input order. Save each frame's dtype and shape separately, then use <code>reshape</code> to restore the shape. Arrays from one GPU batch share a host allocation.</p>
+      <p>A frame of a retired codec decodes on the CPU and gives the same <code>FutureWarning</code> as <a href="#decompress"><code>decompress</code></a>.</p>
       <p>The call checks that each decoded byte count holds a whole number of <code>dtype</code> samples. It cannot tell the frame's element width from that count. If the count fits but a nonempty frame has another element width, decoding raises <a href="#geozlerror"><code>GeoZLError</code></a>. Invalid arguments and frames over the batch limit raise <code>TypeError</code> or <code>ValueError</code>. An unavailable backend, unreadable frame or failed decode raises <code>GeoZLError</code>.</p>
 <pre><code class="sig language-python">geozl.GpuDecoder.close() -&gt; None</code></pre>
       <p><code>close</code> waits for queued work before freeing device memory and the decoder. Repeated calls do nothing. A closed decoder cannot decompress more frames, and a <code>with</code> block closes it when the block ends.</p>
@@ -209,7 +211,7 @@ except ValueError as exc:
 
       <h3 id="register_decoders">register_decoders</h3>
 <pre><code class="sig language-python">geozl.register_decoders(dctx) -&gt; None</code></pre>
-      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag_pfor</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code>, the three quantizers and <code>wavelet</code>. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
+      <p>Registers the decoders of the low-level codec classes in an <code>openzl.ext.DCtx</code>, the six predictors, <code>planar_zigzag_pfor</code>, the retired <code>planar_zigzag</code> and <code>med_zigzag</code>, <code>deinterleave</code>, <code>nodata</code>, <code>pfor</code>, the three quantizers and <code>wavelet</code>. <code>lanes</code> and <code>planar_zigzag_lanes</code> exist only in C and are not registered, so decode frames that use them with <code>geozl.decompress</code>. Raises <code>ModuleNotFoundError</code> when the <code>openzl</code> package is missing.</p>
 
       <h3 id="version">__version__</h3>
       <p>The installed version string, or <code>"0+unknown"</code> when the package metadata is missing.</p>

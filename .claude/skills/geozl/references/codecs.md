@@ -116,7 +116,8 @@ Part of the wire format (quantizer headers) and of the C API (`geozl_dtype` in `
 
 ## 6. Retired CTids
 
-`0x72D708` to `0x72D70B`, `0x72D70E`, `0x72D70F`, `0x72D711` and `0x72D780` are
-reserved and have no decoder. `GEOZL_CTID_RETIRED` in `ctids.h` lists them, and `decoder_registry.c` fails to
-compile when a codec takes one; a frame that names one fails to find a decoder instead of
-being misread.
+`0x72D708` to `0x72D70B`, `0x72D70E` and `0x72D780` have no decoder.
+`planar_zigzag` (`0x72D70F`, decimal `7526159`) and `med_zigzag`
+(`0x72D711`, decimal `7526161`) have decoders in `core/src/legacy` until 1.0.
+All stay reserved in `GEOZL_CTID_RETIRED`. The registry rejects their reuse.
+See `core/src/legacy/README.md` for the frames they read and how to migrate.

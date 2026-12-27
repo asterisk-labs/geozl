@@ -144,6 +144,7 @@ plain = GeoZL.compress(tile; graph = g)</code></pre>
 GeoZL.decompress(T, frame, dims...; nodata=nothing, verify=true,
     max_output_size=nothing) -&gt; Array{T}</code></pre>
       <p>Decodes a frame. Without <code>T</code> the result is the raw native bytes. With it, the frame decodes in place into an <code>Array{T}</code> shaped <code>dims</code>, which may also be given as a tuple. <code>T</code> is any element type <code>graph</code> takes, and a frame its size does not divide throws <code>ArgumentError</code>. A frame that declares more output than Julia can allocate, or decodes to fewer bytes than it declares, throws <code>GeoZLError</code>. Decoding keeps memory between calls to speed up later tiles, using a few times the size of recent tiles for each call that runs at the same time.</p>
+      <p>A frame of a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a> decodes with one warning per session. GeoZL 1.0 will not read it, so compress its tile again.</p>
       <table class="spec">
         <tr><th>nodata</th><td>Samples equal to this value become <code>missing</code>, and the result is an <code>Array{Union{Missing,T}}</code>. It is checked as in <a href="#graph"><code>graph</code></a>, so a <code>Float16</code> frame takes only NaN.</td></tr>
         <tr><th>verify</th><td><code>true</code> or <code>false</code>, whether to check the frame checksums.</td></tr>
