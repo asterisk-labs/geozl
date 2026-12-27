@@ -32,6 +32,10 @@ EMSCRIPTEN_KEEPALIVE size_t geozl_wasm_compress_bound(size_t srcSize,
   return geozl_2d_compress_bound_c(srcSize, coeffsSize);
 }
 
+EMSCRIPTEN_KEEPALIVE const char *geozl_wasm_legacy_notice(void) {
+  return geozl_legacy_notice();
+}
+
 EMSCRIPTEN_KEEPALIVE int geozl_wasm_decompress(
     const void *frame, size_t frameSize, void *dst, size_t dstCapacity,
     size_t *outSize, int verify, char *errCtx, size_t errCtxSize) {

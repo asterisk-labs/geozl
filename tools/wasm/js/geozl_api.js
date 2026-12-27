@@ -18,6 +18,8 @@ const DTYPE_WIDTH = Object.freeze([1, 2, 4, 8, 1, 2, 4, 8, 2, 4, 8]);
 const ERROR_BYTES = 256;
 const U64_MAX = (1n << 64n) - 1n;
 
+let noticeShown = false;
+
 function checkPositiveInt(value, name, max = 0xffffffff) {
   if (!Number.isInteger(value) || value < 1 || value > max) {
     throw new Error(`${name} must be an integer from 1 to ${max}`);
@@ -219,9 +221,14 @@ export async function createGeoZL(options = {}) {
           mem.wasm64(errorCtxPtr),
           mem.wasm64(ERROR_BYTES),
         );
+        const notice = Number(mod._geozl_wasm_legacy_notice());
         if (code !== 0) throw nativeError(mod, errorCtxPtr, 'decompress', code);
         const outSize = loadSize(mod, outSizePtr);
         if (outSize > size) throw new Error('decompress returned an invalid size');
+        if (notice && !noticeShown) {
+          noticeShown = true;
+          console.warn(mod.UTF8ToString(notice));
+        }
         return mod.HEAPU8.slice(dstPtr, dstPtr + outSize);
       } finally {
         for (const ptr of [framePtr, dstPtr, outSizePtr, errorCtxPtr]) mem.free(ptr);

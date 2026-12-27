@@ -87,7 +87,8 @@ describe('GeoZL wasm64', () => {
     assert.equal(NoData.VALUE, 2);
   });
 
-  it('decodes the golden frames', async () => {
+  it('decodes the golden frames', async (t) => {
+    const warn = t.mock.method(console, 'warn', () => {});
     const dir = process.env.GEOZL_GOLDEN_DIR;
     assert.ok(dir, 'GEOZL_GOLDEN_DIR is required');
     const geozl = await createGeoZL();
@@ -98,5 +99,7 @@ describe('GeoZL wasm64', () => {
       const digest = createHash('sha256').update(decoded).digest('hex');
       assert.equal(digest, entry.sha256_decoded, entry.file);
     }
+    assert.equal(warn.mock.callCount(), 1);
+    assert.match(warn.mock.calls[0].arguments[0], /GeoZL 1\.0/);
   });
 });
