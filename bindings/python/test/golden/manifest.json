@@ -1,5 +1,5 @@
 {
-  "note": "One frame per wire layout the current readers decode, written by tools/write_golden.py. See docs/compatibility.md before touching.",
+  "note": "One frame per wire layout the current readers decode. tools/write_golden.py keeps frames marked legacy from earlier releases and writes the others. See docs/compatibility.md before touching.",
   "frames": [
     {
       "name": "planar-uint16",
@@ -873,6 +873,80 @@
           5
         ]
       ]
+    },
+    {
+      "name": "planar-zigzag-uint16",
+      "file": "planar-zigzag-uint16.zl",
+      "codec": "planar_zigzag",
+      "layout": "one plane, short header",
+      "graph": "planar>zigzag>entropy",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        64,
+        64
+      ],
+      "written_by": "geozl 0.32.0",
+      "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
+      "sha256_frame": "4a46dded235ef87395abf20164294d4b8e11704aa26d567ced730ce50e14551d",
+      "legacy": true
+    },
+    {
+      "name": "planar-zigzag-uint16-3p",
+      "file": "planar-zigzag-uint16-3p.zl",
+      "codec": "planar_zigzag",
+      "layout": "three planes, long header",
+      "graph": "planar>zigzag>entropy",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        3,
+        64,
+        64
+      ],
+      "written_by": "geozl 0.32.0",
+      "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
+      "sha256_frame": "b497c44e801503945b65b04cf8539a69486d7449a4e950432f9a5e61de1e8219",
+      "legacy": true
+    },
+    {
+      "name": "med-zigzag-uint16",
+      "file": "med-zigzag-uint16.zl",
+      "codec": "med_zigzag",
+      "layout": "one plane, short header",
+      "graph": "med>zigzag>entropy",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        64,
+        64
+      ],
+      "written_by": "geozl 0.32.0",
+      "sha256_decoded": "8f69a22d42a8058402ddc8c59d46cbf460384cfcfdb10e974e2b288daf52b38b",
+      "sha256_frame": "708074d84b6d14e2c9cbdb66d3e9e32118a43fbc54fa7501dcffb5ba82b98f22",
+      "legacy": true
+    },
+    {
+      "name": "med-zigzag-uint16-3p",
+      "file": "med-zigzag-uint16-3p.zl",
+      "codec": "med_zigzag",
+      "layout": "three planes, long header",
+      "graph": "med>zigzag>entropy",
+      "error": null,
+      "nodata": null,
+      "dtype": "uint16",
+      "shape": [
+        3,
+        64,
+        64
+      ],
+      "written_by": "geozl 0.32.0",
+      "sha256_decoded": "88998ed79375fa17eea3d40c3c19f6bee0a94dfca9e436b826574f95a24dcbcb",
+      "sha256_frame": "3b3109a19f41b526e20028eaff0b22be1a431f1973464410bf94acecd71d91f7",
+      "legacy": true
     }
   ]
 }

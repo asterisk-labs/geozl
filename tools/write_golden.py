@@ -1,8 +1,9 @@
 """Write the golden corpus in bindings/python/test/golden.
 
-The corpus holds one frame for every wire layout the current readers decode,
-each written by the current code from a deterministic integer field. Run it
-after a change to a wire layout, then commit the frames and the manifest.
+The corpus holds one frame for every wire layout the current readers decode.
+This script writes current frames from deterministic integer fields and keeps
+frames marked legacy from earlier releases. Run it after a wire layout change,
+then commit the frames and manifest.
 
     python tools/write_golden.py
 
@@ -15,7 +16,6 @@ change that silently picks another fails here rather than shrinking the corpus.
 import hashlib
 import json
 import re
-import shutil
 import struct
 from pathlib import Path
 
@@ -29,8 +29,9 @@ from geozl.lossy import Group, Wavelet
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "bindings" / "python" / "test" / "golden"
 WRITER = f"geozl {geozl.__version__}"
-NOTE = ("One frame per wire layout the current readers decode, written by "
-        "tools/write_golden.py. See docs/compatibility.md before touching.")
+NOTE = ("One frame per wire layout the current readers decode. "
+        "tools/write_golden.py keeps frames marked legacy from earlier releases "
+        "and writes the others. See docs/compatibility.md before touching.")
 
 
 def field(rows=64, cols=64, planes=1, noise=32, seed=1):
@@ -344,11 +345,15 @@ def verify(f):
 
 def main():
     build()
-    names = [f["name"] for f in FRAMES]
+    # Keep frames whose codecs have decoders but no encoders.
+    legacy = [e for e in json.loads((GOLDEN / "manifest.json").read_text())["frames"]
+              if e.get("legacy")]
+    names = [f["name"] for f in FRAMES + legacy]
     assert len(names) == len(set(names)), "duplicate frame name"
     frames_dir = GOLDEN / "frames"
-    shutil.rmtree(frames_dir, ignore_errors=True)
-    frames_dir.mkdir(parents=True)
+    for path in frames_dir.glob("*.zl"):
+        if path.name not in {e["file"] for e in legacy}:
+            path.unlink()
     entries = []
     for f in FRAMES:
         out = verify(f)
@@ -370,6 +375,7 @@ def main():
         if f["coeffs"] is not None:
             entry["coeffs"] = f["coeffs"]
         entries.append(entry)
+    entries += legacy
     manifest = {"note": NOTE, "frames": entries}
     (GOLDEN / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     for e in entries:
