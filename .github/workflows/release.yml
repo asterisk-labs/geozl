@@ -94,9 +94,8 @@ jobs:
             assert not gap, f'the wheel cannot use {gap} on a cpu that has it'"
           LD_LIBRARY_PATH="" python -c "import numpy as np, geozl; \
             t=(np.arange(256*256,dtype=np.uint16)%97).reshape(256,256); \
-            best=geozl.profile(t, reps=1)[0]['graph']; \
-            g=geozl.graph(t, best); \
-            f=geozl.compress(t, graph=g); \
+            best=geozl.profile(t, reps=1)[0]['chain']; \
+            f=geozl.compress(t, best); \
             d=geozl.decompress(f).view(np.uint16).reshape(t.shape); \
             assert (d == t).all(), 'round-trip mismatch'; \
             print('compress', len(f), 'bytes, round-trip ok')"
@@ -160,9 +159,8 @@ jobs:
             assert not gap, f'the wheel cannot use {gap} on a cpu that has it'"
           python -c "import numpy as np, geozl; \
             t=(np.arange(256*256,dtype=np.uint16)%97).reshape(256,256); \
-            best=geozl.profile(t, reps=1)[0]['graph']; \
-            g=geozl.graph(t, best); \
-            f=geozl.compress(t, graph=g); \
+            best=geozl.profile(t, reps=1)[0]['chain']; \
+            f=geozl.compress(t, best); \
             d=geozl.decompress(f).view(np.uint16).reshape(t.shape); \
             assert (d == t).all(), 'round-trip mismatch'; \
             print('compress', len(f), 'bytes, round-trip ok')"
@@ -248,9 +246,8 @@ jobs:
             assert not gap, f'the wheel cannot use {gap} on a cpu that has it'"
           python -c "import numpy as np, geozl; \
             t=(np.arange(256*256,dtype=np.uint16)%97).reshape(256,256); \
-            best=geozl.profile(t, reps=1)[0]['graph']; \
-            g=geozl.graph(t, best); \
-            f=geozl.compress(t, graph=g); \
+            best=geozl.profile(t, reps=1)[0]['chain']; \
+            f=geozl.compress(t, best); \
             d=geozl.decompress(f).view(np.uint16).reshape(t.shape); \
             assert (d == t).all(), 'round-trip mismatch'; \
             print('compress', len(f), 'bytes, round-trip ok')"
@@ -310,10 +307,11 @@ jobs:
           npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/npm-dist/*.tgz
           node --input-type=module -e "
-            import {createGeoZL, DType} from '@asterisk-labs/geozl';
+            import {createGeoZL} from '@asterisk-labs/geozl';
             const geozl = await createGeoZL();
             const data = new Uint8Array(256 * 256 * 2).map((_, i) => i % 97);
-            const frame = geozl.compress(data, {method: 'planar_zigzag_pfor', width: 256, dtype: DType.U16});
+            const chain = [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}];
+            const frame = geozl.compress(data, {chain, shape: [256, 256], dtype: 'uint16'});
             const back = geozl.decompress(frame, {maxOutputSize: data.length});
             if (!back.every((v, i) => v === data[i])) throw new Error('round-trip mismatch');
             console.log('compress', frame.length, 'bytes, round-trip ok');"

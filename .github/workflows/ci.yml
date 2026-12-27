@@ -402,8 +402,9 @@ jobs:
           unset GEOZL_LIB_PATH
           julia --project="$package" -e '
             using GeoZL
+            using GeoZL: Pfor, Planar, Zigzag
             x = reshape(UInt16.(1:64), 8, 8)
-            frame = GeoZL.compress(x, GeoZL.graph(x, "planar_zigzag_pfor"))
+            frame = GeoZL.compress(x, GeoZL.chain(Planar(), Zigzag(), Pfor()))
             @assert GeoZL.decompress(UInt16, frame, size(x)...) == x
             @assert occursin("artifacts", GeoZL._lib_path())
           '
