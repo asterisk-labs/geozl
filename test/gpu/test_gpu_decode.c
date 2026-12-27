@@ -270,6 +270,12 @@ static int check_mixed(GeozlGpu *gpu, size_t bytes) {
       add_copies(&batch, batch.count - 1, &shapes[s], bytes);
     }
   }
+  // A frame this short is stored without a codec.
+  const Shape stored = {1, 1, 7};
+  if (!failed)
+    failed = add_frame(&batch, "planar_zigzag_pfor", &stored, bytes);
+  if (!failed)
+    add_whole_copy(&batch, batch.count - 1, bytes);
   char name[32];
   snprintf(name, sizeof(name), "mixed u%zu", bytes * 8);
   if (!failed)
@@ -486,6 +492,16 @@ static int check_capture_errors(GeozlGpu *gpu) {
   geozl_st_le32(header + 9, 32768);
   header[13] = GEOZL_PIVCO_LANE_PIVCO;
   geozl_st_le16(header + 14, 1);
+  // Two planes in 64 samples whose rows would be 6 wide.
+  uint8_t planar[PLANAR_ZIGZAG_LANES_HEADER_FIXED +
+                 GEOZL_PIVCO_LANE_HEADER_SIZE] = {0};
+  geozl_st_le64(planar, 64);
+  planar[8] = 1;
+  geozl_st_le32(planar + 9, 6);
+  geozl_st_le32(planar + 13, 2);
+  geozl_st_le32(planar + 17, 32768);
+  planar[PLANAR_ZIGZAG_LANES_HEADER_FIXED] = GEOZL_PIVCO_LANE_PIVCO;
+  geozl_st_le16(planar + PLANAR_ZIGZAG_LANES_HEADER_FIXED + 1, 1);
 
   const CaptureFramePlan plans[] = {
       {.ctid = GEOZL_CTID_LANES,
@@ -497,6 +513,17 @@ static int check_capture_errors(GeozlGpu *gpu) {
       {.ctid = GEOZL_CTID_PFOR,
        .header = header,
        .headerSize = PFOR_HEADER_SIZE,
+       .outputCount = 1,
+       .outputBytes = {1, 0}},
+      {.ctid = GEOZL_CTID_PLANAR_ZIGZAG_LANES,
+       .header = planar,
+       .headerSize = sizeof(planar),
+       .outputCount = 2,
+       .numericOutputs = 1,
+       .outputBytes = {1, 0}},
+      {.ctid = GEOZL_CTID_PLANAR_ZIGZAG_PFOR,
+       .header = planar,
+       .headerSize = PLANAR_ZIGZAG_PFOR_HEADER_SIZE,
        .outputCount = 1,
        .outputBytes = {1, 0}},
   };
@@ -842,18 +869,18 @@ static int check_planner_status(void) {
   return failed;
 }
 
-// Check direct output, PivCo scratch, misaligned targets and overlapping copies.
+// Check direct output, the scratch of lanes, misaligned targets and
+// overlapping copies.
 static int check_direct(GeozlGpu *gpu, size_t bytes) {
-  static const char *const recipes[] = {
-      "planar_zigzag_pfor", "pfor", "planar_zigzag_lanes"};
+  static const char *const recipes[] = {"planar_zigzag_pfor", "pfor",
+                                        "planar_zigzag_lanes", "lanes"};
+  // The two PFOR codecs, the two with lanes and all four.
+  static const size_t mixes[][2] = {{0, 2}, {2, 4}, {0, 4}};
   const Shape shape = {2, 64, 64};
   for (size_t mix = 0; mix < 3; ++mix) {
     Batch batch = {0};
     int failed = 0;
-    for (size_t r = 0; r < 3 && !failed; ++r) {
-      // First two cases use one codec; the last mixes PFOR and PivCo.
-      if (mix != 2 && (mix == 0) != (r == 2))
-        continue;
+    for (size_t r = mixes[mix][0]; r < mixes[mix][1] && !failed; ++r) {
       for (size_t n = 0; n < 2 && !failed; ++n) {
         failed = add_frame(&batch, recipes[r], &shape, bytes);
         if (!failed)
