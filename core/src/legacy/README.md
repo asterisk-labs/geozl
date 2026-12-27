@@ -9,9 +9,10 @@ moving to 1.0.
 | `planar_zigzag` | `0x72D70F` | GeoZL 0.16.0 to 0.38.0, in every `planar>zigzag>...` recipe except the ones ending in `pfor` and `lanes` |
 | `med_zigzag` | `0x72D711` | GeoZL 0.18.0 to 0.38.0, in every `med>zigzag>...` recipe |
 
-Each one joined a predictor and Zigzag in a single codec. The recipes keep their
-names and write the two apart. The low-level C nodes and Python classes that
-wrote them are gone.
+Each one joined a predictor and Zigzag in a single codec. A recipe was the text
+that named a graph in those releases. `Planar()` or `Med()` followed by `Zigzag()`
+is now stored as two codecs, and the low-level C nodes and Python classes that
+wrote these are gone.
 
 ## Find the frames
 
@@ -39,17 +40,18 @@ the C library, or that decodes with an OpenZL context of its own, gets it from
 ## Compress a tile again
 
 A lossless tile comes back exactly, so compress what you read. Use the dtype and
-shape you keep for it, because the frame does not carry them. Any lossless
-recipe that takes that dtype will do.
+shape you keep for it, because the frame does not carry them. Any lossless chain
+that takes that dtype will do, such as the first one of `geozl.profile(tile)`.
 
 ```python
 tile = geozl.decompress(frame).view(dtype).reshape(shape)
-frame = geozl.compress(tile, geozl.graph(tile, recipe))
+frame = geozl.compress(tile, chain)
 ```
 
-Compress a lossy tile from its source data with the `error` it had, because a
+Compress a lossy tile from its source data with the same bound, because a
 second bound over what you read can add error to the first. Without the source,
-compress what you read with no `error`. That adds none and may take more space.
+compress what you read with a lossless chain. That adds none and may take more
+space.
 
 Read the new frame back before you delete the old one.
 

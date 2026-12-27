@@ -13,7 +13,7 @@ A low-level graph may still chain those three.
 
 ## Selection
 
-`geozl.graph(tile, "planar_zigzag_pfor")` builds this codec. It is also
+A chain that ends in `Planar(), Zigzag(), Pfor()` writes this codec. It is also
 available as a low-level node.
 
 ## Inputs

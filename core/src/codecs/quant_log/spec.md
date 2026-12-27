@@ -2,12 +2,11 @@
 
 Lossy numeric codec, CTID `0x72D782`.
 
-`quant_log` uses a logarithmic grid with a relative error bound:
+`quant_log` uses a logarithmic grid. The encoder promises:
 
-    LOG:MAX_ERROR=V%
+    |x - reconstructed(x)| <= max_error * |x|
 
-`MAX_ERROR` is required, must include `%`, and must be in `(0, 100)`. Unknown or
-repeated keys and trailing commas are rejected.
+`max_error` is a fraction greater than 0 and less than 1.
 
 The dtype picks what the stream carries. Integer input stores the reconstructed
 values: the encoder rounds each level to a whole number, so the decoder never
@@ -67,17 +66,14 @@ It is refused if the requested bound is below the output precision or needs
 more indices than the stream width can hold. Its anchor and step do not depend
 on tile statistics. Tile statistics only set the nonnegative flag.
 
-Zero is exact. Negative zero loses its sign. NaNs reconstruct as zero unless a
-preceding `nodata` codec restores them. Infinities are clamped to the largest
-finite reconstruction of their sign. A negative infinity counts as a negative
-sample, so the resolver never sets flag bit 0 on a tile that holds one, and a
-graph resolved with that flag refuses a later tile that does, unless it is the
-declared `nodata` value.
+Zero is exact. Negative zero loses its sign. Non-finite samples are outside the
+guarantee. The codec alone turns NaN into zero and an infinity into the largest
+finite reconstruction of its sign. A chain keeps NaN in a mask before this codec
+and refuses an infinity that `Nodata` does not mark.
 
 For floating-point input, the relative-error guarantee starts at the smallest
-normal value. Subnormal values are still encoded, but the high-level resolver
-does not reject or report them and no constant relative bound is guaranteed for
-them.
+normal value. Subnormal values are still encoded, and nothing reports that the
+bound does not hold for them.
 
 The encoder and decoder use the deterministic `log2` and `exp2` routines in
 `quant_log_math.h`; they require floating-point contraction to be disabled for
@@ -88,4 +84,4 @@ bitwise reproducibility.
 One numeric stream with the original type and element count. For every finite,
 nonzero input in the guaranteed domain:
 
-    |x - reconstructed(x)| <= (MAX_ERROR / 100) * |x|
+    |x - reconstructed(x)| <= max_error * |x|

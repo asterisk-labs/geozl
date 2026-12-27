@@ -6,7 +6,7 @@ and each one uses only the ones below it in this table.
 
 | Folder | Contents |
 | --- | --- |
-| `src/api/` | What a caller reaches, that is the recipes, the codec registries and the GPU batch decoder |
+| `src/api/` | What a caller reaches, including chains, codec registries and the GPU batch decoder |
 | `src/legacy/` | The decoders of codecs that GeoZL no longer writes, kept until 1.0 |
 | `src/codecs/` | One folder per codec, with its kernels, its OpenZL bindings and its spec |
 | `src/runtime/` | The code that talks to CUDA, HIP, Vulkan and Metal, and knows no codec |

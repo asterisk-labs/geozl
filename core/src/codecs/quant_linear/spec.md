@@ -2,11 +2,11 @@
 
 Lossy numeric codec, CTID `0x72D781`.
 
-`quant_linear` uses a zero-anchored uniform grid with an absolute error bound:
+`quant_linear` uses a zero-anchored uniform grid. The encoder promises:
 
-    LINEAR:MAX_ERROR=V
+    |x - reconstructed(x)| <= max_error
 
-`MAX_ERROR` is required and must be positive. The encoder writes grid indices.
+`max_error` must be positive. The encoder writes grid indices.
 
 ## Inputs
 
@@ -53,7 +53,7 @@ back inside the output range as a plausible wrong number.
 
 For integer input:
 
-    step = floor(2 * MAX_ERROR)
+    step = floor(2 * max_error)
 
 with a minimum of one, which is lossless.
 
@@ -64,24 +64,24 @@ never above `|x|`, so an index always fits the stream the value came from.
 For floating-point input, division during encoding and multiplication during
 decoding both consume rounding budget:
 
-    step = 2 * (MAX_ERROR - 2 * eps * maxAbs - sub)
+    step = 2 * (max_error - 2 * eps * maxAbs - sub)
 
 Here `eps` is `2^-11`, `2^-24`, or `2^-53` for f16, f32, or f64. `sub` is half
 the gap between subnormals, where rounding is flat rather than relative: `2^-25`
 for f16, `2^-150` for f32, and zero for f64, whose levels are never subnormal
-because its step is at least `DBL_MIN`. The recipe is refused if the step is
+because its step is at least `DBL_MIN`. The grid is refused if the step is
 smaller than `DBL_MIN` or the required index exceeds the stream range.
 
 All paths scan whether finite samples are negative. Only the floating-point
 path makes the grid depend on `maxAbs`, so changing tile boundaries can change
 its reconstruction while preserving the declared bound.
 
-Non-finite samples are outside the error guarantee and should be handled by the
-`nodata` codec.
+Non-finite samples are outside the guarantee. A chain keeps NaN in a mask before
+this codec and refuses an infinity that `Nodata` does not mark.
 
 ## Output
 
 One numeric stream with the original type and element count. For every finite
 input covered by the resolved grid:
 
-    |x - reconstructed(x)| <= MAX_ERROR
+    |x - reconstructed(x)| <= max_error
