@@ -179,7 +179,8 @@ Checklist (from `docs/adding-a-codec.md`):
       entries in `GEOZL_GPU_CODECS`, `MODULES` and `LAYOUTS`. Include
       `payload.slang` first and `samples.slang` second in the program, add
       `core/src/codecs/<name>/**` to the paths in `.github/workflows/gpu.yml`,
-      and rebuild every module target.
+      follow the seven rules in `docs/adding-a-codec.md` and rebuild each target.
+      CI rebuilds and compares them byte for byte.
 - [ ] `spec.md`: enough for a reader to invert the
       codec without the encoder
       (`## Inputs`, `## Codec header`, `## Decoding`, `## Output` for simple codecs).

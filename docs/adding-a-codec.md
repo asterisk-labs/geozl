@@ -135,6 +135,44 @@ The tests on real cards start from `.github/workflows/gpu.yml` when a push to
 `main` touches one of its paths, so `core/src/codecs/foo/**` goes there too,
 next to the others.
 
+### Rules for the program
+
+One Slang source serves CUDA, HIP, Metal, Vulkan and WebGPU. Follow these seven
+rules when writing its GPU program. Most of them come from a bug that only one of
+those targets showed.
+
+1. **Decode a frame with one codec.** A GPU codec reads one payload and writes
+   its pixels. Combine CPU steps such as `Planar`, `Zigzag` and `Pfor` into a
+   codec with its own CTid.
+2. **Compile for every target.** Build CUDA, HIP, Metal, Vulkan and WebGPU with
+   `tools/build_gpu_modules.py`. Put target-specific code in `__target_switch`
+   or a target guard.
+3. **Use waves of 32 threads.** Write `WAVE` and never the width of a card. The
+   HIP prelude splits a 64-thread wave into two. Kernels assume that thread `x`
+   of a group is lane `x % WAVE` of its wave. WebGPU does not promise this, so
+   GeoZL checks it and refuses a GPU that differs.
+4. **Mark shared writes.** Use `globallycoherent` when threads write a buffer
+   that other threads read in the same dispatch. Add a barrier before the
+   reads. Without these, a Radeon can return different wrong pixels each run.
+5. **Use the shared payload and sample helpers.** Read the payload with `load8`,
+   `load32` or `load128` from `payload.slang`. Access pixels through `output`,
+   `store_run` or `load_run` from `samples.slang`. In WebGPU they pack narrow
+   samples into words. On the other cards they are plain reads and writes.
+6. **Keep WebGPU code behind its guard.** WGSL uses 32-bit integers and WebGPU
+   guarantees eight storage buffers per stage. Put the code for those limits
+   under `GEOZL_WGSL`, so the modules of the other cards stay byte identical.
+   A file that only WebGPU includes must end in `webgpu.slang`. Then a change to
+   it needs only a `wgsl` rebuild.
+7. **Check pixels and damaged frames.** Compare GPU pixels with CPU pixels.
+   Test a damaged frame beside a valid one, then decode the valid frame again.
+   Add the new codec to `bindings/python/test/test_gpu.py`, and to `cases` in
+   `tools/wasm/js/tests/webgpu.html` for the browser.
+
+CI rebuilds all five targets and compares them byte for byte with
+`core/modules`. Chrome compiles WGSL on a software GPU and builds its pipelines,
+except those of `wavelet`, which take minutes there. CUDA, HIP and Vulkan tests
+run on real cards. Metal and WebGPU tests run by hand on a Mac.
+
 ## The Python side
 
 Only if the codec is exposed, but read this before deciding it is not, because
@@ -238,8 +276,9 @@ preconditions.
 - [ ] node builder in `encoder_registry.c` and declared in `geozl.h`
 - [ ] `core/CMakeLists.txt` only if the codec has a source outside the convention
 - [ ] if GPU decoded, `gpu/foo.slang`, `gpu/foo_codec.c`, `GEOZL_GPU_CODECS`,
-      `MODULES`, `LAYOUTS` and a push path in `.github/workflows/gpu.yml`, then
-      rebuild the modules
+      `MODULES`, `LAYOUTS`, `WEBGPU_LAYOUTS` if WGSL has other buffers, and a push
+      path in `.github/workflows/gpu.yml`, then follow the
+      [seven rules](#rules-for-the-program) and rebuild the modules
 - [ ] `spec.md`, enough for a reader to invert the codec without the encoder
 - [ ] if exposed, the `_CDEF` block, the module, and the `__init__.py` exports
       including `_DECODERS`
