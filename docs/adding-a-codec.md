@@ -173,6 +173,9 @@ struct in `src/chain.jl`, listed in `_CODECS`. In JavaScript it is a line in
 `geozl_api.d.ts`. Each API page of the site and the [guide](guide.html#chain)
 have a table of the codecs.
 
+`bindings/python/test/test_cdef.py` fails when a binding has other numbers
+than `chain.h`.
+
 If `profile` should try a new ending or predictor, add it to `kEnds` or
 `predictor_at` in `chain.c`.
 

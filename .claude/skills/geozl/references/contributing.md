@@ -209,6 +209,9 @@ To let `geozl.chain` take the codec, besides its node or in place of it:
 - JavaScript: `CODECS` in `tools/wasm/js/geozl_api.js` and `Codec` in `geozl_api.d.ts`.
 - Docs: the codec table of each API page and of `docs/guide.html#chain`.
 
+`bindings/python/test/test_cdef.py` fails when a binding has other numbers
+than `chain.h`.
+
 If `profile` should try a new ending or predictor, add it to `kEnds` or `predictor_at` in
 `chain.c` and update the counts of candidates in `test_2d.py`.
 

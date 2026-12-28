@@ -161,6 +161,50 @@ def test_every_codec_has_the_number_that_chain_h_gives_it():
             == [(codec._name().lower(), codec._kind) for codec in _chain.CODECS])
 
 
+_JS = "tools/wasm/js/geozl_api.js"
+
+
+def _table(path, start, end):
+    table = (_ROOT / path).read_text().partition(start)[2].partition(end)[0]
+    assert table, f"{path} has no {start}"
+    return table
+
+
+@pytest.mark.parametrize("path, start, end, name", [
+    ("bindings/r/R/chain.R", ".kinds <- c(", "\n)", r'"(\w+)"'),
+    ("bindings/julia/src/chain.jl", "_KINDS = Dict{DataType,Cint}(", "])", r"\b([A-Z]\w+)[,)]"),
+], ids=["R", "Julia"])
+def test_r_and_julia_give_the_codecs_their_numbers(path, start, end, name):
+    """Both list the names in order beside the ranges of their numbers."""
+    from geozl import _chain_codecs, openzl
+    table = _table(path, start, end)
+    both = _chain_codecs.CODECS, openzl.CODECS
+    assert re.findall(name, table) == [c.__name__ for codecs in both for c in codecs]
+    assert (re.findall(r"\d+:\d+", table)
+            == [f"{codecs[0]._kind}:{codecs[-1]._kind}" for codecs in both])
+
+
+def test_javascript_gives_the_codecs_their_numbers():
+    from geozl import _chain
+    table = _table(_JS, "const CODECS = {", "\n};")
+    assert (re.findall(r"^  '?([\w.]+)'?: \[(\d+),", table, re.M)
+            == [(codec._name(), str(codec._kind)) for codec in _chain.CODECS])
+
+
+def test_every_binding_gives_the_dtypes_their_numbers():
+    header = (_ROOT / "core" / "include" / "geozl" / "dtype.h").read_text()
+    kinds = {"U": "uint", "I": "int", "F": "float"}
+    codes = [(kinds[kind] + size, code) for kind, size, code in
+             re.findall(r"GEOZL_DT_([UIF])(\d+) = (\d+)", header)]
+    assert len(codes) == 11
+    r = _table("bindings/r/R/dtype.R", ".codes <- c(", ")")
+    assert re.findall(r"(\w+) = (\d+)L", r) == codes
+    julia = _table("bindings/julia/src/api.jl", "_CODES = ", ")\n")
+    assert re.findall(r"(\w+) => (\d+)", julia.lower()) == codes
+    javascript = re.findall(r"(\w+): \d", _table(_JS, "const DTYPES = {", "\n};"))
+    assert javascript == [name for name, _ in codes]
+
+
 def test_every_struct_matches_the_header(cdef_structs, c_structs):
     drift = []
     for name, fields in sorted(cdef_structs.items()):
