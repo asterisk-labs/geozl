@@ -101,4 +101,4 @@ def test_a_refused_header_leaves_no_notice(codec, header):
         warnings.simplefilter("error")
         with pytest.raises(geozl.GeoZLError):
             geozl.decompress(frame)
-        geozl.decompress(geozl.compress(tile, geozl.chain(geozl.Zstd())))
+        geozl.decompress(geozl.compress(tile, geozl.chain(geozl.openzl.Zstd())))

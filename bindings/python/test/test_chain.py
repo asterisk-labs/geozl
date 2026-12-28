@@ -14,7 +14,6 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     Chain,
     Delta,
     EcL2A,
-    Entropy,
     Lanes,
     Med,
     Nodata,
@@ -23,31 +22,41 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    Tokenize,
-    Transpose,
     WpStatic,
+)
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    DivideBy,
+    Entropy,
+    TokenizeNumeric,
+    TransposeSplit,
     Zigzag,
     Zstd,
 )
 
 CHAINS = [
     geozl.chain(Pfor()),
-    geozl.chain(Delta(axis=0), Med(axis=-1), Zigzag(), Transpose(), Entropy()),
-    geozl.chain(Nodata(), QuantLog("1%"), Tokenize(), Planar(), Zstd()),
+    geozl.chain(Delta(axis=0), Med(axis=-1), Zigzag(), TransposeSplit(), Entropy()),
+    geozl.chain(Nodata(), QuantLog("1%"), TokenizeNumeric(sort=True), Planar(), Zstd()),
     geozl.chain(Nodata(-9999), QuantLinear(0.5), WpStatic(), Zigzag(), Lanes()),
     geozl.chain(QuantSqrt(1, a=4, b=0.5), Average(), Zigzag(), Pfor()),
     geozl.chain(Nodata(0), EcL2A(rmse=20)),
+    geozl.chain(DivideBy(divisor=6), Zstd(compression_level=19)),
 ]
 
 
 @pytest.mark.parametrize("chain", CHAINS, ids=repr)
 def test_a_chain_prints_the_code_that_builds_it(chain):
-    assert eval(repr(chain), {**vars(geozl)}) == chain
+    only_geozl = {"geozl": geozl}
+    assert eval(repr(chain), only_geozl) == chain
+    assert [eval(repr(codec), only_geozl) for codec in chain] == list(chain)
 
 
 def test_a_chain_does_not_print_the_defaults():
-    chain = geozl.chain(Nodata(None), Delta(axis=-1), Planar(axis=-2), Pfor())
-    assert repr(chain) == "chain(Nodata(), Delta(), Planar(), Pfor())"
+    chain = geozl.chain(Nodata(None), Delta(axis=-1), Planar(axis=-2), Zigzag(),
+                        TokenizeNumeric(sort=False), Zstd(compression_level=None))
+    assert repr(chain) == (
+        "geozl.chain(geozl.Nodata(), geozl.Delta(), geozl.Planar(), "
+        "geozl.openzl.Zigzag(), geozl.openzl.TokenizeNumeric(), geozl.openzl.Zstd())")
 
 
 @pytest.mark.parametrize("chain", CHAINS, ids=repr)
@@ -59,16 +68,19 @@ def test_a_chain_comes_back_from_a_pickle_a_copy_and_json(chain):
 
 
 def test_to_list_writes_the_fields_that_every_binding_reads():
-    chain = geozl.chain(Nodata(), QuantSqrt(1, a=4, b=2), Planar(), Zigzag(), Pfor())
+    chain = geozl.chain(Nodata(), QuantSqrt(1, a=4, b=2), Planar(), Zigzag(),
+                        TokenizeNumeric(), Zstd(compression_level=9))
     assert chain.to_list() == [
         {"name": "Nodata"}, {"name": "QuantSqrt", "max_error": 1, "a": 4, "b": 2},
-        {"name": "Planar", "axis": -2}, {"name": "Zigzag"}, {"name": "Pfor"},
+        {"name": "Planar", "axis": -2}, {"name": "openzl.Zigzag"},
+        {"name": "openzl.TokenizeNumeric", "sort": False},
+        {"name": "openzl.Zstd", "compression_level": 9},
     ]
 
 
 def test_from_list_names_a_codec_it_does_not_know():
-    with pytest.raises(ValueError, match="Huffman"):
-        Chain.from_list([{"name": "Zigzag"}, {"name": "Huffman"}])
+    with pytest.raises(ValueError, match="'Zigzag'"):
+        Chain.from_list([{"name": "Zigzag"}, {"name": "openzl.Huffman"}])
 
 
 def test_chains_are_equal_when_their_codecs_are():

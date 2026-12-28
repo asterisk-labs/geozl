@@ -23,10 +23,9 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     Lanes,
     Pfor,
     Planar,
-    Zigzag,
-    Zstd,
     _ffi,
 )
+from geozl.openzl import Zigzag, Zstd  # noqa: E402  after importorskip, on purpose
 
 try:
     _ffi._load_lib_full()

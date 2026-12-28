@@ -13,7 +13,6 @@ geozl = pytest.importorskip("geozl")
 from geozl import (  # noqa: E402  after importorskip, on purpose
     Average,
     Delta,
-    Entropy,
     Med,
     Nodata,
     Pfor,
@@ -21,10 +20,13 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    Transpose,
     WpStatic,
-    Zigzag,
     _2d,
+)
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    Entropy,
+    TransposeSplit,
+    Zigzag,
 )
 
 try:
@@ -36,7 +38,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
 _W = 32
 _B = 4
 
-CHAIN = Planar(), Zigzag(), Transpose(), Entropy()
+CHAIN = Planar(), Zigzag(), TransposeSplit(), Entropy()
 
 _PREDICTORS = [
     (Planar(), geozl.lossless.Planar),
@@ -88,7 +90,7 @@ def _frame_from_python_node(node, arr):
                          ids=[repr(p) for p, _ in _PREDICTORS])
 def test_a_c_frame_reads_in_the_python_decoders(predictor, node, dtype):
     arr = _tile(dtype)
-    frame = _frame_from_c(arr, predictor, Zigzag(), Transpose(), Entropy())
+    frame = _frame_from_c(arr, predictor, Zigzag(), TransposeSplit(), Entropy())
     out = _read_with_python_decoders(frame).view(arr.dtype)
     assert np.array_equal(out.reshape(arr.shape), arr)
 
@@ -107,7 +109,7 @@ def test_a_python_frame_reads_in_the_c_decoders(predictor, node, dtype):
                          ids=[repr(p) for p, _ in _STACKED])
 def test_a_stacked_c_frame_reads_in_the_python_decoders(predictor, node):
     arr = _cube()
-    frame = _frame_from_c(arr, predictor, Zigzag(), Transpose(), Entropy())
+    frame = _frame_from_c(arr, predictor, Zigzag(), TransposeSplit(), Entropy())
     out = _read_with_python_decoders(frame).view(arr.dtype)
     assert np.array_equal(out.reshape(arr.shape), arr)
 

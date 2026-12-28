@@ -7,14 +7,12 @@ import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import (  # noqa: E402  after importorskip, on purpose
-    Categorical,
-    Delta,
+from geozl import Categorical, Delta, _2d  # noqa: E402  after importorskip, on purpose
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
     Entropy,
     FieldLz,
-    Transpose,
+    TransposeSplit,
     Zigzag,
-    _2d,
 )
 
 try:
@@ -104,4 +102,4 @@ def test_it_needs_transpose_past_two_bytes(dtype):
     arr = _classes(0.5, dtype=dtype, edge=32)
     with pytest.raises(ValueError, match="Transpose"):
         _roundtrip(arr, Categorical())
-    assert np.array_equal(_roundtrip(arr, Transpose(), Categorical()), arr)
+    assert np.array_equal(_roundtrip(arr, TransposeSplit(), Categorical()), arr)

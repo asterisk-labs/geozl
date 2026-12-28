@@ -1,6 +1,6 @@
-"""Tokenize replaces each value by its index in a sorted table of the values
-present, and the rest of the chain takes the indices. It is OpenZL's own numeric
-tokenize, so the frame records it and no decoder is registered here.
+"""TokenizeNumeric replaces each value by its index in a table of the values
+present, and the rest of the chain takes the indices. A predictor needs the table
+sorted.
 """
 import numpy as np
 import pytest
@@ -9,19 +9,21 @@ geozl = pytest.importorskip("geozl")
 
 from geozl import (  # noqa: E402  after importorskip, on purpose
     Categorical,
-    Entropy,
-    FieldLz,
     Lanes,
     Med,
     Nodata,
     Pfor,
     QuantLinear,
     Sparse,
-    Tokenize,
-    Transpose,
+    _2d,
+)
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    Entropy,
+    FieldLz,
+    TokenizeNumeric,
+    TransposeSplit,
     Zigzag,
     Zstd,
-    _2d,
 )
 
 try:
@@ -30,13 +32,13 @@ except OSError:  # pragma: no cover - depends on how the build was configured
     pytest.skip("libgeozl not built, rebuild with FULL=ON",
                 allow_module_level=True)
 
-INDICES = Tokenize(), Med(), Zigzag()
+INDICES = TokenizeNumeric(sort=True), Med(), Zigzag()
 
 
 def _dequantized(dtype=np.float32, shape=(4, 96, 96)):
     """Floats that came from a smooth int8 field through a square root mapping,
     the way some embedding products ship. Few distinct values, but their bit
-    patterns are far apart, so a chain without Tokenize sees noise."""
+    patterns are far apart, so a chain without the table sees noise."""
     y, x = np.mgrid[:shape[1], :shape[2]]
     planes = [np.sin(x / (9 + b)) * np.cos(y / (13 + b)) * 120 for b in range(shape[0])]
     q = np.round(np.stack(planes)).astype(np.int8)
@@ -88,13 +90,14 @@ def test_endings_that_take_any_width_apply(ending):
 
 
 @pytest.mark.parametrize("ending", [Entropy, Categorical])
-def test_entropy_and_categorical_stop_at_two_bytes(ending):
-    arr = _dequantized(np.float16)
-    assert np.array_equal(_roundtrip(arr, *INDICES, ending())[1], arr)
+def test_entropy_and_categorical_take_a_table_of_up_to_65536_values(ending):
     arr = _dequantized()
-    with pytest.raises(ValueError, match="Transpose"):
+    assert np.array_equal(_roundtrip(arr, *INDICES, ending())[1], arr)
+    arr = np.random.default_rng(0).permutation(2**16 + 256).astype(np.float32)
+    arr = arr.reshape(-1, 256)
+    with pytest.raises(ValueError, match="Put TransposeSplit before it"):
         _roundtrip(arr, *INDICES, ending())
-    assert np.array_equal(_roundtrip(arr, *INDICES, Transpose(), ending())[1], arr)
+    assert np.array_equal(_roundtrip(arr, *INDICES, TransposeSplit(), ending())[1], arr)
 
 
 @pytest.mark.parametrize("ending", [FieldLz, Lanes])

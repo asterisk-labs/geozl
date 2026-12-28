@@ -16,10 +16,9 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    Zigzag,
-    Zstd,
     _2d,
 )
+from geozl.openzl import Zigzag, Zstd  # noqa: E402  after importorskip, on purpose
 
 try:
     _2d._load_lib_full()

@@ -7,7 +7,8 @@ import pytest
 
 geozl = pytest.importorskip("geozl")
 
-from geozl import Lanes, Planar, Zigzag, _2d  # noqa: E402  after importorskip, on purpose
+from geozl import Lanes, Planar, _2d  # noqa: E402  after importorskip, on purpose
+from geozl.openzl import Zigzag  # noqa: E402  after importorskip, on purpose
 
 try:
     _2d._load_lib_full()

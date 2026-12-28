@@ -10,10 +10,9 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     Pfor,
     Planar,
     QuantLinear,
-    Zigzag,
-    Zstd,
     _coeffs,
 )
+from geozl.openzl import Zigzag, Zstd  # noqa: E402  after importorskip, on purpose
 
 try:
     _coeffs._load_lib_full()

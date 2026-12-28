@@ -198,7 +198,7 @@ _SCENE = (
     "scene = (mu + rng.normal(0, np.sqrt(100 + mu))).astype(np.float32)\n"
     "noise = geozl.lossy.fit_noise(scene)\n"
     "chain = geozl.chain(geozl.QuantSqrt(1, a=noise.a, b=noise.b), geozl.Planar(),\n"
-    "                    geozl.Zigzag(), geozl.Pfor())\n"
+    "                    geozl.openzl.Zigzag(), geozl.Pfor())\n"
     "print(chain, geozl.compress(scene[:64, :64], chain).hex())\n"
 )
 
@@ -209,7 +209,7 @@ def test_the_noise_fit_shares_a_curve_across_tiles_without_openzl():
     needs only the kernels, so it has to work where OpenZL has no wheel, and
     give the curve and frame it gives with OpenZL."""
     out = _python(_SCENE, openzl=False)
-    assert out.startswith("chain(QuantSqrt(1, a=")
+    assert out.startswith("geozl.chain(geozl.QuantSqrt(1, a=")
     assert out == _python(_SCENE, openzl=True)
 
 

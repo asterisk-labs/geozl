@@ -154,9 +154,11 @@ def test_the_parser_sees_a_planted_change(c_declarations):
 def test_every_codec_has_the_number_that_chain_h_gives_it():
     from geozl import _chain
     header = (_ROOT / "core" / "include" / "geozl" / "chain.h").read_text()
-    kinds = re.findall(r"GEOZL_CODEC_(\w+) = (\d+)", header)
-    assert ([(name.title().replace("_", ""), int(kind)) for name, kind in kinds]
-            == [(codec.__name__, codec._kind) for codec in _chain.CODECS])
+    kinds = re.findall(r"GEOZL_(CODEC|OPENZL)_(\w+) = (\d+)", header)
+    prefix = {"CODEC": "", "OPENZL": "openzl."}
+    assert ([(prefix[owner] + name.lower().replace("_", ""), int(kind))
+             for owner, name, kind in kinds]
+            == [(codec._name().lower(), codec._kind) for codec in _chain.CODECS])
 
 
 def test_every_struct_matches_the_header(cdef_structs, c_structs):

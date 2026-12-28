@@ -6,15 +6,14 @@ import pytest
 geozl = pytest.importorskip("geozl")
 
 from geozl import (  # noqa: E402  after importorskip, on purpose
-    FieldLz,
     Nodata,
     Planar,
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    Zigzag,
     _2d,
 )
+from geozl.openzl import FieldLz, Zigzag  # noqa: E402  after importorskip, on purpose
 
 # The 2d entries live in libgeozl, which a FULL=OFF build does not produce.
 try:

@@ -7,7 +7,6 @@ geozl = pytest.importorskip("geozl")
 
 from geozl import (  # noqa: E402  after importorskip, on purpose
     Delta,
-    Entropy,
     Lanes,
     Nodata,
     Pfor,
@@ -15,11 +14,14 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantLinear,
     QuantLog,
     Sparse,
-    Transpose,
-    Zigzag,
-    Zstd,
     _2d,
     _ffi,
+)
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    Entropy,
+    TransposeSplit,
+    Zigzag,
+    Zstd,
 )
 
 try:
@@ -41,6 +43,11 @@ def _noise(dtype, n, seed=0):
 
 def _bound(nbytes, coeffs=0):
     return int(_ffi._load_lib_full().geozl_2d_compress_bound_c(nbytes, coeffs))
+
+
+@pytest.mark.parametrize("module", [geozl, geozl.openzl], ids=["geozl", "openzl"])
+def test_only_public_names_appear_after_the_dot(module):
+    assert dir(module) == sorted(module.__all__)
 
 
 def test_profile_results_are_a_returned_type():
@@ -95,7 +102,7 @@ def test_lossy_and_nodata_frames_stay_inside_the_bound(dtype, quantizer):
         tile = rng.uniform(0, 1000, (64, 64)).astype(dtype)
     else:
         tile = _noise(dtype, 64 * 64, seed=3).reshape(64, 64)
-    for codecs in ((Planar(), Zigzag(), Transpose(), Entropy()), (Zstd(),),
+    for codecs in ((Planar(), Zigzag(), TransposeSplit(), Entropy()), (Zstd(),),
                    (Planar(), Zigzag(), Pfor()), (Lanes(),), (Delta(), Sparse())):
         chain = geozl.chain(Nodata(tile[0, 0]), quantizer, *codecs)
         assert len(geozl.compress(tile, chain)) <= _bound(tile.nbytes), chain

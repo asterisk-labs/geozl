@@ -9,7 +9,6 @@ geozl = pytest.importorskip("geozl")
 from geozl import (  # noqa: E402  after importorskip, on purpose
     Average,
     Delta,
-    Entropy,
     Lanes,
     Med,
     Nodata,
@@ -19,12 +18,15 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantLog,
     QuantSqrt,
     Sparse,
-    Tokenize,
-    Transpose,
     WpStatic,
+    _2d,
+)
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    Entropy,
+    TokenizeNumeric,
+    TransposeSplit,
     Zigzag,
     Zstd,
-    _2d,
 )
 
 # The 2d entries live in libgeozl, which a FULL=OFF build does not produce.
@@ -35,7 +37,7 @@ except OSError:  # pragma: no cover - depends on how the build was configured
                 allow_module_level=True)
 
 # Wins on smooth integer rasters, and what the docs lead with.
-CHAIN = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+CHAIN = geozl.chain(Planar(), Zigzag(), TransposeSplit(), Entropy())
 
 PREDICTORS = [Delta, Planar, Med, Average, WpStatic]
 
@@ -113,8 +115,8 @@ def test_compress_takes_a_chain_and_nothing_else(chain):
     (Planar(), Entropy()),
     (Zigzag(), Planar(), Zstd()),
     (Delta(axis=-2), Delta(), Zigzag(), Pfor()),
-    (Transpose(), Planar(), Zigzag(), Zstd()),
-    (Tokenize(), Transpose(), Tokenize(), Entropy()),
+    (TransposeSplit(), Planar(), Zigzag(), Zstd()),
+    (TokenizeNumeric(sort=True), TransposeSplit(), TokenizeNumeric(sort=True), Entropy()),
 ], ids=repr)
 def test_the_codecs_take_any_order(codecs):
     arr = _tile()
@@ -357,7 +359,7 @@ def test_print_profile_has_a_line_for_each_chain(kwargs, title):
     assert header.endswith(" ratio  enc MB/s  dec MB/s  shan%  gpu")
     for row, line in zip(rows, lines, strict=True):
         # the title has the codecs that every chain starts with
-        codecs = ", ".join(map(repr, row["chain"][len(kwargs):]))
+        codecs = ", ".join(map(repr, row["chain"][len(kwargs):])).replace("geozl.", "")
         assert line.startswith(f"{codecs} ")
         assert line.endswith(" yes") is row["gpu"]
 

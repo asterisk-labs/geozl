@@ -50,7 +50,7 @@ def _sig_lines(body: str, kind: str) -> list[str]:
 
 def _codec_rows(html_text: str) -> list[str]:
     """The codecs of a chain, which a page shows in a table, one in a row."""
-    return re.findall(r"<tr><th>(\w+\(.*?\))</th>", html_text)
+    return re.findall(r"<tr><th>([\w.$]+\(.*?\))</th>", html_text)
 
 
 def _plain_signature(obj: object, *, drop_self: bool) -> str:
@@ -89,7 +89,7 @@ def test_api_page_python_signatures_match_the_code():
                 shown[-1] += " " + line.strip()
             elif line.strip():
                 shown.append(line)
-    shown += [f"geozl.{codec}" for codec in _codec_rows(body)]
+    shown += _codec_rows(body)
     assert shown, "api-python.html shows no Python signatures"
 
     failures = []
@@ -107,7 +107,7 @@ def test_api_page_python_signatures_match_the_code():
     expected = {f"geozl.{name}" for name in geozl.__all__
                 if callable(getattr(geozl, name)) and not inspect.ismodule(getattr(geozl, name))
                 and name not in RETURNED_TYPES}
-    for module in (geozl.lossless, geozl.lossy):
+    for module in (geozl.openzl, geozl.lossless, geozl.lossy):
         expected |= {f"{module.__name__}.{name}" for name in module.__all__
                      if not name.endswith("Decoder")}
     assert expected <= names, f"undocumented: {sorted(expected - names)}"
@@ -151,29 +151,40 @@ def test_api_page_c_prototypes_match_the_public_headers():
 
 
 def _r_exports() -> tuple[set[str], set[str]]:
-    namespace = (ROOT / "bindings" / "r" / "NAMESPACE").read_text(encoding="utf-8")
-    return set(re.findall(r"^export\((\w+)\)", namespace, re.M)), set()
+    package = ROOT / "bindings" / "r"
+    namespace = (package / "NAMESPACE").read_text(encoding="utf-8")
+    codecs = re.search(r"^openzl <- list\((.*?)^\)",
+                       (package / "R" / "openzl.R").read_text(encoding="utf-8"), re.M | re.S)
+    assert codecs, "openzl.R has no list of codecs"
+    functions = set(re.findall(r"^export\((\w+)\)", namespace, re.M)) - {"openzl"}
+    functions |= {f"openzl${name}" for name in re.findall(r"^  (\w+) = ", codecs.group(1), re.M)}
+    return functions, set()
 
 
 def _julia_exports() -> tuple[set[str], set[str]]:
     functions, types = set(), set()
     for source in sorted((ROOT / "bindings" / "julia" / "src").glob("*.jl")):
         text = source.read_text(encoding="utf-8")
+        module = "OpenZL." if source.name == "openzl.jl" else ""
         for names in re.findall(r"^export\s+([\w, ]+)$", text, re.M):
             types |= {name.strip() for name in names.split(",")}
         functions |= set(re.findall(r"^function ([a-z]\w*)\(", text, re.M))
         functions |= set(re.findall(r"^([a-z]\w*)\([^)]*\)[^=\n]*=[^=]", text, re.M))
-        types |= set(re.findall(r"^(?:mutable )?struct ([A-Z]\w*)", text, re.M))
+        types |= {module + name for name in
+                  re.findall(r"^(?:mutable )?struct ([A-Z]\w*)", text, re.M)}
     return functions, types - functions
 
 
 def _js_exports() -> tuple[set[str], set[str]]:
     dts = (ROOT / "tools" / "wasm" / "js" / "geozl_api.d.ts").read_text(encoding="utf-8")
+    codecs = re.search(r"^export type Codec =.*?(?=^export type Chain)", dts, re.M | re.S)
+    assert codecs, "geozl_api.d.ts declares no Codec type"
     functions = set(re.findall(r"^export declare function (\w+)", dts, re.M))
     methods = re.search(r"^export interface GeoZL \{(.*?)^\}", dts, re.M | re.S)
     assert methods, "geozl_api.d.ts declares no GeoZL interface"
     functions |= set(re.findall(r"^\s+(\w+)\(", methods.group(1), re.M))
-    return functions, set(re.findall(r"^export declare const (\w+)", dts, re.M))
+    names = re.findall(r"'((?:openzl\.)?[A-Z]\w+)'", codecs.group(0))
+    return functions, {*re.findall(r"^export declare const (\w+)", dts, re.M), *names}
 
 
 @pytest.mark.parametrize("page, exports", [
@@ -186,10 +197,13 @@ def test_binding_pages_name_every_exported_function(page, exports):
     assert functions, f"found no exported functions for {page}"
     body = (DOCS / page).read_text(encoding="utf-8")
     signatures = "\n".join(_sig_lines(body, "sig") + _codec_rows(body))
-    code = "\n".join(html.unescape(c) for c in re.findall(r"<code[^>]*>(.*?)</code>", body, re.S))
+    code = "\n".join(html.unescape(re.sub(r"<[^>]*>", "", c)) for c in
+                     re.findall(r"<code[^>]*>.*?</code>|<th>.*?</th>", body, re.S))
     code += signatures
-    missing = sorted(name for name in functions if not re.search(rf"\b{name}\(", signatures))
-    missing += sorted(name for name in others if not re.search(rf"\b{name}\b", code))
+    missing = sorted(name for name in functions
+                     if not re.search(rf"\b{re.escape(name)}\(", signatures))
+    missing += sorted(name for name in others
+                      if not re.search(rf"\b{re.escape(name)}\b", code))
     assert not missing, f"{page} does not show: {missing}"
 
 
