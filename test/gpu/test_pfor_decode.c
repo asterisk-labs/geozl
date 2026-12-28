@@ -83,7 +83,7 @@ static int check_wrapped_frame(CodecRunner *runner, const void *input,
   static const geozl_codec chain[] = {
       {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
       {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-      {.kind = GEOZL_CODEC_ZIGZAG},
+      {.kind = GEOZL_OPENZL_ZIGZAG},
       {.kind = GEOZL_CODEC_PFOR}};
   const size_t shape[] = {planes, elements / width / planes, width};
   char error[512];

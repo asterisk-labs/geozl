@@ -144,10 +144,10 @@ static int check_frames(PivcoCapture *lanes, PivcoCapture *planar) {
   static const geozl_codec quantized[] = {
       {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
       {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-      {.kind = GEOZL_CODEC_ZIGZAG},
+      {.kind = GEOZL_OPENZL_ZIGZAG},
       {.kind = GEOZL_CODEC_LANES}};
   static const geozl_codec delta[] = {{.kind = GEOZL_CODEC_DELTA, .axis = -1},
-                                      {.kind = GEOZL_CODEC_ZIGZAG},
+                                      {.kind = GEOZL_OPENZL_ZIGZAG},
                                       {.kind = GEOZL_CODEC_LANES}};
   const geozl_codec *planarLanes = planarLanesChain.codecs;
   const struct {

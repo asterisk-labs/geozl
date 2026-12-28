@@ -58,8 +58,8 @@ static const Shape shapes[] = {{3, 20, 300}, {1, 64, 64}, {2, 7, 513}};
 static const Chain zstdChain = {"planar, zigzag, zstd",
                                 3,
                                 {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                                 {.kind = GEOZL_CODEC_ZIGZAG},
-                                 {.kind = GEOZL_CODEC_ZSTD}}};
+                                 {.kind = GEOZL_OPENZL_ZIGZAG},
+                                 {.kind = GEOZL_OPENZL_ZSTD}}};
 static const Chain deltaChain = {
     "delta, pfor",
     2,

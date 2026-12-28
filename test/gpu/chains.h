@@ -16,13 +16,13 @@ static const Chain lanesChain = {"lanes", 1, {{.kind = GEOZL_CODEC_LANES}}};
 static const Chain planarPforChain = {"planar_zigzag_pfor",
                                       3,
                                       {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                                       {.kind = GEOZL_CODEC_ZIGZAG},
+                                       {.kind = GEOZL_OPENZL_ZIGZAG},
                                        {.kind = GEOZL_CODEC_PFOR}}};
 static const Chain planarLanesChain = {
     "planar_zigzag_lanes",
     3,
     {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-     {.kind = GEOZL_CODEC_ZIGZAG},
+     {.kind = GEOZL_OPENZL_ZIGZAG},
      {.kind = GEOZL_CODEC_LANES}}};
 
 #endif // GEOZL_TEST_GPU_CHAINS_H

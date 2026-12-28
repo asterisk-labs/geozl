@@ -18,6 +18,8 @@ static int failures = 0;
 
 #define CODEC(name)                                                            \
   { .kind = GEOZL_CODEC_##name }
+#define OPENZL(name)                                                           \
+  { .kind = GEOZL_OPENZL_##name }
 #define BOUND(name, value)                                                     \
   { .kind = GEOZL_CODEC_##name, .error = value }
 
@@ -27,30 +29,33 @@ static void test_rules(void) {
     size_t length;
     geozl_codec chain[5];
   } cases[] = {
-      {NULL, 1, {CODEC(ZSTD)}},
+      {NULL, 1, {OPENZL(ZSTD)}},
       {NULL,
        5,
-       {CODEC(NODATA), BOUND(QUANT_LINEAR, 2), CODEC(PLANAR), CODEC(ZIGZAG),
+       {CODEC(NODATA), BOUND(QUANT_LINEAR, 2), CODEC(PLANAR), OPENZL(ZIGZAG),
         CODEC(PFOR)}},
       {NULL,
        5,
-       {CODEC(DELTA), CODEC(ZIGZAG), CODEC(TRANSPOSE), CODEC(DELTA),
-        CODEC(ENTROPY)}},
+       {CODEC(DELTA), OPENZL(ZIGZAG), OPENZL(TRANSPOSE_SPLIT), CODEC(DELTA),
+        OPENZL(ENTROPY)}},
       {NULL, 2, {CODEC(NODATA), BOUND(EC_L2A, 9)}},
-      {"no codecs", 0, {CODEC(ZSTD)}},
+      {"no codecs", 0, {OPENZL(ZSTD)}},
       {"no codec -1", 1, {{.kind = -1}}},
       {"no codec", 1, {{.kind = GEOZL_CODEC_EC_LANDSAT_L2 + 1}}},
-      {"Nodata", 3, {CODEC(PLANAR), CODEC(NODATA), CODEC(ZSTD)}},
-      {"QuantLinear", 3, {CODEC(PLANAR), BOUND(QUANT_LINEAR, 2), CODEC(ZSTD)}},
+      {"no codec", 1, {{.kind = GEOZL_OPENZL_ZIGZAG - 1}}},
+      {"no codec", 1, {{.kind = GEOZL_OPENZL_STORE + 1}}},
+      {"Nodata", 3, {CODEC(PLANAR), CODEC(NODATA), OPENZL(ZSTD)}},
+      {"QuantLinear", 3, {CODEC(PLANAR), BOUND(QUANT_LINEAR, 2), OPENZL(ZSTD)}},
       {"QuantLog",
        3,
-       {BOUND(QUANT_LINEAR, 2), BOUND(QUANT_LOG, 0.01), CODEC(ZSTD)}},
-      {"EcL1C", 2, {CODEC(ZIGZAG), BOUND(EC_L1C, 9)}},
-      {"Pfor ends", 2, {CODEC(PFOR), CODEC(ZSTD)}},
-      {"end with Zigzag", 2, {CODEC(PLANAR), CODEC(ZIGZAG)}},
-      {"max_error", 2, {BOUND(QUANT_LINEAR, 0), CODEC(ZSTD)}},
-      {"max_error", 2, {BOUND(QUANT_LOG, 1), CODEC(ZSTD)}},
-      {"max_error", 2, {BOUND(QUANT_SQRT, NAN), CODEC(ZSTD)}},
+       {BOUND(QUANT_LINEAR, 2), BOUND(QUANT_LOG, 0.01), OPENZL(ZSTD)}},
+      {"EcL1C", 2, {OPENZL(ZIGZAG), BOUND(EC_L1C, 9)}},
+      {"Pfor ends", 2, {CODEC(PFOR), OPENZL(ZSTD)}},
+      {"Entropy ends", 2, {OPENZL(ENTROPY), CODEC(PFOR)}},
+      {"end with Zigzag", 2, {CODEC(PLANAR), OPENZL(ZIGZAG)}},
+      {"max_error", 2, {BOUND(QUANT_LINEAR, 0), OPENZL(ZSTD)}},
+      {"max_error", 2, {BOUND(QUANT_LOG, 1), OPENZL(ZSTD)}},
+      {"max_error", 2, {BOUND(QUANT_SQRT, NAN), OPENZL(ZSTD)}},
       {"rmse", 1, {BOUND(EC_L1C, 0)}},
       {"rmse", 1, {BOUND(EC_L1C, 65536)}},
       {"rmse", 1, {BOUND(EC_L1C, NAN)}},
@@ -69,8 +74,8 @@ static void test_rules(void) {
 
   static geozl_codec longest[GEOZL_CHAIN_MAX + 1];
   for (size_t i = 0; i < GEOZL_CHAIN_MAX; ++i)
-    longest[i].kind = GEOZL_CODEC_ZIGZAG;
-  longest[GEOZL_CHAIN_MAX].kind = GEOZL_CODEC_ZSTD;
+    longest[i].kind = GEOZL_OPENZL_ZIGZAG;
+  longest[GEOZL_CHAIN_MAX].kind = GEOZL_OPENZL_ZSTD;
   CHECK(geozl_2d_chain_check_c(longest + 1, GEOZL_CHAIN_MAX, NULL, 0) == 0);
   CHECK(geozl_2d_chain_check_c(longest, GEOZL_CHAIN_MAX + 1, NULL, 0) != 0);
   CHECK(geozl_2d_chain_check_c(NULL, 1, NULL, 0) != 0);
@@ -183,11 +188,11 @@ static void test_on_gpu(void) {
       {1, GEOZL_DT_F32, 1, {CODEC(LANES)}},
       {0, GEOZL_DT_F64, 1, {CODEC(LANES)}},
       {0, GEOZL_DT_F64 + 1, 1, {CODEC(LANES)}},
-      {1, GEOZL_DT_U16, 3, {CODEC(PLANAR), CODEC(ZIGZAG), CODEC(PFOR)}},
-      {1, GEOZL_DT_U8, 3, {CODEC(PLANAR), CODEC(ZIGZAG), CODEC(LANES)}},
-      {0, GEOZL_DT_U16, 3, {CODEC(PLANAR), CODEC(ZIGZAG), CODEC(ZSTD)}},
-      {0, GEOZL_DT_U16, 3, {CODEC(DELTA), CODEC(ZIGZAG), CODEC(PFOR)}},
-      {0, GEOZL_DT_U16, 2, {CODEC(PLANAR), CODEC(ZIGZAG)}},
+      {1, GEOZL_DT_U16, 3, {CODEC(PLANAR), OPENZL(ZIGZAG), CODEC(PFOR)}},
+      {1, GEOZL_DT_U8, 3, {CODEC(PLANAR), OPENZL(ZIGZAG), CODEC(LANES)}},
+      {0, GEOZL_DT_U16, 3, {CODEC(PLANAR), OPENZL(ZIGZAG), OPENZL(ZSTD)}},
+      {0, GEOZL_DT_U16, 3, {CODEC(DELTA), OPENZL(ZIGZAG), CODEC(PFOR)}},
+      {0, GEOZL_DT_U16, 2, {CODEC(PLANAR), OPENZL(ZIGZAG)}},
       {0, GEOZL_DT_U16, 2, {CODEC(NODATA), CODEC(PFOR)}},
       {0, GEOZL_DT_U16, 2, {BOUND(QUANT_LINEAR, 2), CODEC(PFOR)}},
       {1, GEOZL_DT_U16, 1, {BOUND(EC_L2A, 9)}},

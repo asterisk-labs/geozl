@@ -46,10 +46,10 @@ static const size_t shape[] = {H, W};
 // Guess each sample from the one at its left and the row above, turn the
 // differences into small unsigned numbers and pack their bits.
 static const geozl_codec planar[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                                     {.kind = GEOZL_CODEC_ZIGZAG},
+                                     {.kind = GEOZL_OPENZL_ZIGZAG},
                                      {.kind = GEOZL_CODEC_PFOR}};
-static const geozl_codec entropy[] = {{.kind = GEOZL_CODEC_ENTROPY}};
-static const geozl_codec zstd[] = {{.kind = GEOZL_CODEC_ZSTD}};
+static const geozl_codec entropy[] = {{.kind = GEOZL_OPENZL_ENTROPY}};
+static const geozl_codec zstd[] = {{.kind = GEOZL_OPENZL_ZSTD}};
 
 // Counts with variance close to their mean over a wide range of means, the
 // texture the SQRT fit needs.
@@ -109,7 +109,7 @@ static void axis_0_is_the_band_before(void) {
   for (int k = 0; k < 2; ++k) {
     const geozl_codec chain[] = {
         {.kind = GEOZL_CODEC_DELTA, .axis = k == 0 ? 0 : -2},
-        {.kind = GEOZL_CODEC_ZIGZAG},
+        {.kind = GEOZL_OPENZL_ZIGZAG},
         {.kind = GEOZL_CODEC_PFOR}};
     char err[256];
     size_t got = 0;
@@ -134,9 +134,9 @@ static void a_quantizer_meets_nan_and_infinity(void) {
   const geozl_codec chain[] = {{.kind = GEOZL_CODEC_NODATA, .nodata = bits},
                                {.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 0.5},
                                {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                               {.kind = GEOZL_CODEC_ZIGZAG},
-                               {.kind = GEOZL_CODEC_TRANSPOSE},
-                               {.kind = GEOZL_CODEC_ENTROPY}};
+                               {.kind = GEOZL_OPENZL_ZIGZAG},
+                               {.kind = GEOZL_OPENZL_TRANSPOSE_SPLIT},
+                               {.kind = GEOZL_OPENZL_ENTROPY}};
   for (size_t i = 0; i < N; ++i)
     tile[i] = i % 97 == 0 ? NAN : (float)src[i] / 8;
 
@@ -191,6 +191,71 @@ static void a_tile_can_refuse_its_chain(void) {
   rc = geozl_2d_compress_c(planar, 2, GEOZL_DT_U16, shape, 2, src, NULL, 0,
                            frame, sizeof frame, &size, err, sizeof err);
   REFUSED(rc, ZL_ErrorCode_parameter_invalid, "cannot end with Zigzag");
+}
+
+// The codecs of OpenZL that fit in a chain. The float ones take one width.
+static void openzl_codecs_give_the_tile_back(void) {
+  static float tile[N], out[N];
+  static unsigned char frame[2 * sizeof tile];
+  static const float same[4] = {1.5f, 1.5f, 1.5f, 1.5f};
+  static const size_t four[] = {2, 2};
+  char err[256];
+  for (size_t i = 0; i < N; ++i)
+    tile[i] = (float)src[i] / 8;
+  for (int kind = GEOZL_OPENZL_ZIGZAG; kind <= GEOZL_OPENZL_STORE; ++kind) {
+    const int ends = kind >= GEOZL_OPENZL_ENTROPY;
+    const int constant = kind == GEOZL_OPENZL_CONSTANT;
+    const int half = kind == GEOZL_OPENZL_FLOAT16_DECONSTRUCT ||
+                     kind == GEOZL_OPENZL_BFLOAT16_DECONSTRUCT;
+    const geozl_codec chain[] = {
+        {.kind = ends ? GEOZL_OPENZL_TRANSPOSE_SPLIT : kind},
+        {.kind = ends ? kind : GEOZL_OPENZL_ZSTD}};
+    const void *in = constant ? same : tile;
+    const size_t bytes = constant ? sizeof same : sizeof tile / (half ? 2 : 1);
+    size_t size = 0, got = 0;
+    if (half)
+      REFUSED(geozl_2d_compress_c(chain, LEN(chain), GEOZL_DT_F32, shape, 2, in,
+                                  NULL, 0, frame, sizeof frame, &size, err,
+                                  sizeof err),
+              ZL_ErrorCode_graph_invalid, "samples of 2 bytes");
+    const int rc = geozl_2d_compress_c(
+        chain, LEN(chain), half ? GEOZL_DT_F16 : GEOZL_DT_F32,
+        constant ? four : shape, 2, in, NULL, 0, frame, sizeof frame, &size,
+        err, sizeof err);
+    CHECK(rc == 0 &&
+          geozl_2d_decompress_c(frame, size, out, sizeof out, &got, 1, err,
+                                sizeof err) == 0 &&
+          got == bytes && memcmp(out, in, bytes) == 0);
+    if (rc != 0)
+      printf("  codec %d: %s\n", kind, err);
+  }
+}
+
+// Some codecs of OpenZL look at the values of a tile.
+static void openzl_codecs_refuse_some_values(void) {
+  static const struct {
+    const char *needle;
+    geozl_codec chain[2];
+  } cases[] = {
+      {"DivideBy has a divisor",
+       {{.kind = GEOZL_OPENZL_DIVIDE_BY, .divisor = 7},
+        {.kind = GEOZL_CODEC_PFOR}}},
+      {"all the same",
+       {{.kind = GEOZL_OPENZL_ZIGZAG}, {.kind = GEOZL_OPENZL_CONSTANT}}},
+      {"Put TransposeSplit before it",
+       {{.kind = GEOZL_OPENZL_RANGE_PACK}, {.kind = GEOZL_OPENZL_ENTROPY}}},
+  };
+  static const size_t few[] = {N / 2};
+  static unsigned char frame[2 * sizeof src];
+  char err[256];
+  for (size_t i = 0; i < LEN(cases); ++i) {
+    size_t size = 99;
+    const int rc =
+        geozl_2d_compress_c(cases[i].chain, 2, GEOZL_DT_U32, few, 1, src, NULL,
+                            0, frame, sizeof frame, &size, err, sizeof err);
+    REFUSED(rc, ZL_ErrorCode_graph_invalid, cases[i].needle);
+    CHECK(size == 0);
+  }
 }
 
 // The header of a frame holds vectors of integers that belong to the caller.
@@ -308,7 +373,7 @@ static double bound_at(const geozl_codec *quant, double x) {
 }
 
 static void node_quant_matches_the_chain(const geozl_codec *quant) {
-  const geozl_codec chain[] = {*quant, {.kind = GEOZL_CODEC_ENTROPY}};
+  const geozl_codec chain[] = {*quant, {.kind = GEOZL_OPENZL_ENTROPY}};
   const size_t cap = geozl_2d_compress_bound_c(sizeof src, 0);
   unsigned char *a = malloc(cap), *b = malloc(cap);
   const size_t na = compress_node(quant, GEOZL_NODATA_NONE, 0, src, N, a, cap);
@@ -801,7 +866,7 @@ static void kept_contexts_read_empty_streams(void) {
   char err[256];
   for (int c = 0; c < 2; ++c) {
     const geozl_codec chain[] = {{.kind = CASES[c].predictor, .axis = -2},
-                                 {.kind = GEOZL_CODEC_ZIGZAG},
+                                 {.kind = GEOZL_OPENZL_ZIGZAG},
                                  {.kind = GEOZL_CODEC_SPARSE}};
     memset(tile, 0, sizeof tile);
     for (size_t k = 0; k <= 200; ++k) {
@@ -824,7 +889,7 @@ static void kept_contexts_read_empty_streams(void) {
 }
 
 // Exercise buffer reuse across separate and fused codecs.
-static const int KEPT[3] = {GEOZL_CODEC_ENTROPY, GEOZL_CODEC_PFOR,
+static const int KEPT[3] = {GEOZL_OPENZL_ENTROPY, GEOZL_CODEC_PFOR,
                             GEOZL_CODEC_LANES};
 static unsigned char keptFrame[3][3 * sizeof src];
 static size_t keptSize[3];
@@ -988,6 +1053,8 @@ int main(void) {
   axis_0_is_the_band_before();
   a_quantizer_meets_nan_and_infinity();
   a_tile_can_refuse_its_chain();
+  openzl_codecs_give_the_tile_back();
+  openzl_codecs_refuse_some_values();
   coefficients_travel_with_the_tile();
   candidates_give_the_tile_back();
   const geozl_codec quants[] = {
