@@ -10,7 +10,6 @@
 
 #include "geozl/geozl.h"
 
-#include <float.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -124,6 +123,9 @@ static int int_fits(int d, double v) {
   return R_FINITE(v) && v == floor(v) && v >= lo && v < hi;
 }
 
+// The limit is after rounding, as -3.4028235e+38 stands for the lowest float32.
+static int f32_overflows(double v) { return R_FINITE(v) && isinf((float)v); }
+
 // IEEE half, round to nearest even. Sets *overflow for finite values that round
 // past 65504.
 static uint16_t f64_to_f16(double v, int *overflow) {
@@ -226,7 +228,7 @@ static uint64_t nodata_bits(int d, double v) {
     fail("a %s tile has no NaN, so nodata needs a value", kName[d]);
   if (!ISNAN(v) && d == GEOZL_DT_F16)
     fail("a half float carries no sentinel, NaN still works on one");
-  if (is_int_type(d) ? !int_fits(d, v) : (R_FINITE(v) && fabs(v) > FLT_MAX && d == GEOZL_DT_F32))
+  if (is_int_type(d) ? !int_fits(d, v) : d == GEOZL_DT_F32 && f32_overflows(v))
     fail("nodata %.17g does not fit %s", v, kName[d]);
   uint8_t buf[8] = {0};
   store(buf, 0, d, v);
@@ -240,7 +242,7 @@ static void check_value(int d, double v, R_xlen_t i, const char *what) {
       fail("%s %.17g at position %.0f does not fit %s", what, v,
            (double)i + 1, kName[d]);
   } else if (d == GEOZL_DT_F32) {
-    if (R_FINITE(v) && fabs(v) > FLT_MAX)
+    if (f32_overflows(v))
       fail("%s %.17g at position %.0f is outside the float32 range", what,
            v, (double)i + 1);
   } else if (d == GEOZL_DT_F16) {

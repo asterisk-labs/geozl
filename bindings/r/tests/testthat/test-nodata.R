@@ -67,6 +67,25 @@ test_that("float sentinels are matched at their storage type", {
   expect_false(anyNA(back[-1]))
 })
 
+test_that("the lowest float32 is a sentinel in the digits NumPy prints", {
+  x <- matrix(c(NA, 1:15), 4, 4)
+  store <- function(tile, nodata) geozl_compress(
+    tile, geozl_chain(Nodata(nodata), QuantLinear(0.5), openzl$Zstd()),
+    "float32")
+  lowest <- -(2 - 2^-23) * 2^127
+  frame <- store(x, lowest)
+  expect_identical(store(x, -3.4028235e+38), frame)
+  expect_identical(store(replace(x, 1, -3.4028235e+38), lowest), frame)
+  back <- geozl_decompress(frame, "float32", dim = dim(x),
+                           nodata = -3.4028235e+38)
+  expect_identical(which(is.na(back)), 1L)
+
+  # Half a step further rounds to infinity.
+  past <- -(2 - 2^-24) * 2^127
+  expect_error(store(replace(x, 1, 0), past), "does not fit float32")
+  expect_error(store(replace(x, 1, past), 0), "float32 range")
+})
+
 test_that("negative zero sentinel does not hide positive zero", {
   x <- matrix(c(NA, 0, 1:14), 4, 4)
   frame <- geozl_compress(x, geozl_chain(Nodata(-0), openzl$Zstd()))
