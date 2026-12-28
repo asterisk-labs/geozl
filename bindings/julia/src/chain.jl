@@ -96,6 +96,9 @@ struct Chain
     end
 end
 
+Base.:(==)(a::Chain, b::Chain) = a.codecs == b.codecs
+Base.hash(c::Chain, h::UInt) = hash(c.codecs, hash(Chain, h))
+
 function Base.show(io::IO, c::Chain)
     print(io, "GeoZL.chain(")
     join(io, c.codecs, ", ")

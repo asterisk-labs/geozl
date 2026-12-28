@@ -146,6 +146,16 @@ end
     chain = GeoZL.chain(Nodata(NaN32), Planar(axis = 2), OpenZL.Zigzag(), Pfor())
     @test chain == GeoZL.chain(Nodata(), Planar(), OpenZL.Zigzag(), Pfor())
     @test repr(chain) == "GeoZL.chain(Nodata(), Planar(), OpenZL.Zigzag(), Pfor())"
+    # The same numbers in another type make the same codec, and so the same chain.
+    for (a, b) in ((Nodata(0), Nodata(0x0000)), (QuantLinear(2), QuantLinear(2.0f0)),
+                   (QuantSqrt(1; a = 4, b = 1), QuantSqrt(1.0; a = 4.0, b = big(1))),
+                   (EcL2A(rmse = 20), EcL2A(rmse = 20.0)))
+        @test a == b && isequal(a, b) && hash(a) == hash(b)
+        ended = (a isa EcL2A ? () : (Pfor(),))
+        @test length(Set([GeoZL.chain(a, ended...), GeoZL.chain(b, ended...)])) == 1
+    end
+    @test Planar() != Med() && Planar() != Planar(axis = 3) && QuantSqrt(1) != QuantSqrt(1; a = 4, b = 1)
+    @test hash(Planar()) != hash(Med()) && GeoZL.chain(Pfor()) != GeoZL.chain(Lanes())
     # A name that the session did not bring in prints with its module.
     @test sprint(show, Planar(); context = :module => Base) == "GeoZL.Planar()"
     @test sprint(show, OpenZL.Zigzag(); context = :module => Base) == "GeoZL.OpenZL.Zigzag()"

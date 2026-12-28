@@ -6,6 +6,11 @@ that builds it.
 """
 abstract type Codec end
 
+# By value, because QuantLinear(2) and QuantLinear(2.0) write the same frame.
+_fields(c::Codec) = ntuple(i -> getfield(c, i), nfields(c))
+Base.:(==)(a::T, b::T) where {T<:Codec} = isequal(_fields(a), _fields(b))
+Base.hash(c::Codec, h::UInt) = hash(_fields(c), hash(typeof(c), h))
+
 abstract type _Quantizer <: Codec end
 abstract type _Predictor <: Codec end
 abstract type _EarthCompress <: Codec end
