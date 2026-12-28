@@ -233,6 +233,46 @@ jobs:
           sudo apt-get install -y libvulkan-dev
           python tools/check_vulkan_api.py
 
+  # Rebuild shipped modules to catch stale output or changes to other targets.
+  gpu-programs:
+    name: GPU programs
+    runs-on: ubuntu-24.04
+    env:
+      SLANG: slang-2026.19-linux-x86_64.tar.gz
+      SLANG_SHA256: bd6cfc47b7353b2cffa36a866b1584749f76f4b2dbebf6dda26bc3fb40dc3c0e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      # Pin NVRTC because its version changes PTX output. Slang needs
+      # libnvrtc.so, which the wheel lacks.
+      - name: Install Slang and NVRTC
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --remote-name \
+            "https://github.com/shader-slang/slang/releases/download/v2026.19/$SLANG"
+          echo "$SLANG_SHA256  $SLANG" | sha256sum --check
+          mkdir slang
+          tar -xzf "$SLANG" -C slang
+          python -m pip install nvidia-cuda-nvrtc-cu12==12.2.140
+          packages=$(python -c 'import sysconfig; print(sysconfig.get_path("platlib"))')
+          nvrtc="$packages/nvidia/cuda_nvrtc/lib"
+          ln -s libnvrtc.so.12 "$nvrtc/libnvrtc.so"
+          echo "LD_LIBRARY_PATH=$nvrtc:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
+      - name: Rebuild and compare GPU programs
+        run: |
+          rm -r core/modules
+          for target in ptx spv hip metal wgsl; do
+            python tools/build_gpu_modules.py "$RUNNER_TEMP/slang/bin/slangc" $target core/modules
+          done
+          # Modules that nobody committed or that nothing builds count too.
+          git add --intent-to-add core/modules
+          git diff --exit-code --stat HEAD -- core/modules
+
   isa:
     name: ISA ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
