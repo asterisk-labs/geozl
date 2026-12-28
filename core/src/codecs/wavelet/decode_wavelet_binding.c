@@ -33,8 +33,8 @@ ZL_Report DI_geozl_wavelet(ZL_Decoder *dictx, const ZL_Input *ins[]) {
     return ZL_returnSuccess();
   }
 
-  // Every tile has a word in the payload, so the size of a damaged frame bounds
-  // the memory that it can ask for.
+  // A small damaged frame can declare a large image and request its memory.
+  // There is no size limit, since a whole satellite scene in one frame is valid.
   size_t shape[3], room;
   if (wavelet_open(shape, &room, header.start, header.size, src, size) != 0)
     ZL_ERR(corruption, "the header and the tiles do not agree");

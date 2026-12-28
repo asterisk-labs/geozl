@@ -166,6 +166,7 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
   `verify` must be a `bool` or `numpy.bool_`; anything else raises `TypeError`.
 - `max_output_size` refuses a frame whose declared output exceeds it, before
   allocating (`ValueError`, not a `GeoZLError`). Use it for untrusted input.
+  GeoZL and OpenZL codecs may still request more memory while decoding.
 - Errors: `GeoZLError("geozl.decompress: unreadable frame (ZL error code N)")` when the
   size cannot be read, `GeoZLError("geozl.decompress failed: ...")` for corruption,
   checksum failures or unknown codecs. An unknown codec carries ZL error code 30, so it

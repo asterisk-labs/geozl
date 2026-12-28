@@ -185,7 +185,7 @@ GeoZL.decompress(T, frame, dims...; nodata=nothing, verify=true,
       <table class="spec">
         <tr><th>nodata</th><td>Samples equal to this value become <code>missing</code>, and the result is an <code>Array{Union{Missing,T}}</code>. <code>NaN</code> takes every NaN of a float frame, and it is the only one that a <code>Float16</code> frame takes.</td></tr>
         <tr><th>verify</th><td><code>true</code> or <code>false</code>, whether to check the frame checksums.</td></tr>
-        <tr><th>max_output_size</th><td>A finite number of at least 0. A frame that declares more output bytes than this throws <code>ArgumentError</code>. Set it for untrusted frames.</td></tr>
+        <tr><th>max_output_size</th><td>A finite number of at least 0. A frame that declares more output bytes than this throws <code>ArgumentError</code>. Set it for untrusted frames. GeoZL and OpenZL codecs may still request more memory while decoding.</td></tr>
       </table>
 <pre><code class="language-julia">back = GeoZL.decompress(UInt16, frame, size(bands))</code></pre>
 

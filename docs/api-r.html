@@ -189,7 +189,7 @@ frame &lt;- geozl_compress(bands, band_before, "uint16")</code></pre>
         <tr><th>as</th><td><code>"double"</code>, the default with a <code>dtype</code>, <code>"integer"</code>, or <code>"raw"</code> for the native bytes, which torch reads without a copy through <code>torch_tensor_from_buffer()</code>.</td></tr>
         <tr><th>nodata</th><td>Samples equal to this value become <code>NA</code>, and <code>NaN</code> or <code>NA</code> turns every NaN of a float dtype into <code>NA</code>. It needs a <code>dtype</code> with <code>as</code> other than <code>"raw"</code>.</td></tr>
         <tr><th>verify</th><td>Check the frame checksums.</td></tr>
-        <tr><th>max_output_size</th><td>Refuse a frame that declares more output bytes than this, a plain error. The limit is a finite number of at least 0. Set it for untrusted frames.</td></tr>
+        <tr><th>max_output_size</th><td>Refuse a frame that declares more output bytes than this, a plain error. The limit is a finite number of at least 0. Set it for untrusted frames. GeoZL and OpenZL codecs may still request more memory while decoding.</td></tr>
       </table>
       <p>A frame the library cannot read, one that declares more bytes than an R vector holds, or one that decodes to fewer bytes than it declares, signals a <code>geozl_error</code>. int64 and uint64 samples read as double warn when a value does not convert exactly, such as 2^53 + 1.</p>
       <p>A frame of a <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/legacy/README.md" rel="noopener noreferrer">retired codec</a> decodes with one warning per session. GeoZL 1.0 will not read it, so compress its tile again.</p>

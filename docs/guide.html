@@ -348,7 +348,7 @@ frame = GeoZL.compress(tile, chain; coeffs = ([10, -3], [7]))
 </div>
 
       <h2 class="part" id="untrusted">Untrusted frames</h2>
-      <p>Checksums are verified by default. A frame also declares how many bytes it decodes to, and that number comes from whoever wrote it. Pass <code>max_output_size</code> for frames from outside your process, so a hostile frame cannot ask for a huge buffer.</p>
+      <p>Checksums are verified by default. A frame also declares how many bytes it decodes to, and that number comes from whoever wrote it. Pass <code>max_output_size</code> for frames from outside your process to limit the declared output. GeoZL and OpenZL codecs may still request more memory while decoding, so also limit the memory of a process that reads frames from strangers.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">back = geozl.decompress(frame, max_output_size=tile.nbytes)
 
