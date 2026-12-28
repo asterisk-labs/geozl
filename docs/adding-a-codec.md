@@ -165,10 +165,13 @@ core knows quantizers, predictors and endings by the range of their numbers, so
 the new one goes with its group and moves the ones after it. No frame carries
 these numbers, but every binding has a copy of them to update.
 
-In Python the codec is a class in `_chain.py`, listed in `CODECS` and exported
-from `__init__.py`. In R it is a constructor in `R/chain.R`, listed in `.codecs`,
-exported in `NAMESPACE` and described in `man/geozl_chain.Rd`. In Julia it is a
-struct in `src/chain.jl`, listed in `_CODECS`. In JavaScript it is a line in
+In Python the codec is a class in `_chain_codecs.py`, listed in `CODECS` there
+and exported from `__init__.py`. OpenZL codecs and their `CODECS` are in
+`openzl.py`. `_chain.py` has `Chain` and `chain`. In R it is a constructor in
+`R/chain.R`, listed in `.kinds` there, exported in `NAMESPACE` and described in
+`man/geozl_chain.Rd`. OpenZL constructors are in `R/openzl.R`. In Julia it is
+a struct in `src/codecs.jl`, or `src/openzl.jl` for OpenZL codecs, listed in
+`_KINDS` in `src/chain.jl`. In JavaScript it is a line in
 `CODECS` of `tools/wasm/js/geozl_api.js` and a member of `Codec` in
 `geozl_api.d.ts`. Each API page of the site and the [guide](guide.html#chain)
 have a table of the codecs.

@@ -42,7 +42,9 @@ core/
   CMakeLists.txt        codec discovery by file name
 bindings/python/
   geozl/_ffi.py         hand-written cffi cdef (ABI mode) and library loading
-  geozl/_chain.py       the codecs, Chain and chain
+  geozl/_chain.py       Chain and chain
+  geozl/_chain_codecs.py GeoZL codec classes and CODECS
+  geozl/openzl.py       OpenZL codec classes and CODECS
   geozl/_2d.py          profile, compress, decompress
   geozl/_codec.py       spatial_predictor and quantizer factories
   geozl/_error.py       GeoZLError and the class each ZL error code raises
@@ -203,9 +205,12 @@ To let `geozl.chain` take the codec, besides its node or in place of it:
   (`core/src/api/chain.c`) and a case in `build` (`core/src/api/chain_graph.c`). The core
   knows quantizers, predictors and endings by the range of their numbers, so put the new
   one with its group and move the ones after it. Frames never carry these numbers.
-- Python: a class in `_chain.py`, `CODECS`, and the exports in `__init__.py`.
-- R: `.codecs` and a constructor in `R/chain.R`, `NAMESPACE`, `man/geozl_chain.Rd`.
-- Julia: a struct in `src/chain.jl`, listed in `_CODECS`.
+- Python: a class in `_chain_codecs.py`, its `CODECS`, and the exports in `__init__.py`.
+  The codecs of OpenZL and their own `CODECS` are in `openzl.py`.
+- R: `.kinds` and a constructor in `R/chain.R`, `NAMESPACE`, `man/geozl_chain.Rd`. The
+  constructors of OpenZL's codecs are in `R/openzl.R`.
+- Julia: a struct in `src/codecs.jl`, or `src/openzl.jl` for a codec of OpenZL, listed in
+  `_KINDS` of `src/chain.jl`.
 - JavaScript: `CODECS` in `tools/wasm/js/geozl_api.js` and `Codec` in `geozl_api.d.ts`.
 - Docs: the codec table of each API page and of `docs/guide.html#chain`.
 
