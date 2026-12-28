@@ -93,8 +93,6 @@
       <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">import numpy as np
 import geozl
-from geozl import Average, Delta, Med, Planar, WpStatic
-from geozl import Entropy, Transpose, Zigzag
 
 y, x = np.mgrid[0:64, 0:64]
 tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
@@ -102,8 +100,7 @@ tile = (1000 + 3 * x + 2 * y).astype(np.int16)</code></pre>
 
 tile &lt;- outer(0:63, 0:63, function(x, y) 1000 + 3 * x + 2 * y)</code></pre>
 <pre data-lang="Julia"><code class="language-julia">using GeoZL
-using GeoZL: Average, Delta, Med, Planar, WpStatic
-using GeoZL: Entropy, Transpose, Zigzag
+using GeoZL: Average, Delta, Med, Planar, WpStatic, OpenZL
 
 tile = [Int16(1000 + 3 * x + 2 * y) for x in 0:63, y in 0:63]</code></pre>
       </div>
@@ -130,17 +127,21 @@ for (x = 1; x &lt; w; x++) r[y][x] = s[y][x] - s[y][x - 1];
 o[y][0] = r[y][0];
 for (x = 1; x &lt; w; x++) o[y][x] = r[y][x] + o[y][x - 1];</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Delta(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.Delta(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.DeltaW(tile.shape[1])</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
@@ -169,17 +170,21 @@ for (y = 1; y &lt; h; y++)
 for (y = 1; y &lt; h; y++)
   for (x = 0; x &lt; w; x++) o[y][x] = r[y][x] + o[y - 1][x];</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Delta(axis=-2), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.Delta(axis=-2),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.DeltaN(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(axis = 2), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Delta(axis = 2), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(axis = 2), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Delta(axis = 2), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
@@ -212,17 +217,21 @@ r[y][x] = s[y][x] - (W + N - NW);
 t[x] = r[y][x] + N - NW;   // the row above is already decoded
 o[y][x] = t[x] + W;        // a prefix sum along the row</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Planar(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Planar(), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Planar(), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
@@ -251,17 +260,21 @@ else                      p = W + N - NW;
 r = s - p;   // encode
 o = r + p;   // decode, one sample at a time</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Med(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.Med(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Med(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Med(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Med(), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Med(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Med(), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
@@ -288,17 +301,21 @@ p = (W &gt;&gt; 1) + (N &gt;&gt; 1) + (W &amp; N &amp; 1);
 r = s - p;   // encode
 o = r + p;   // decode, one sample at a time</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(Average(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.Average(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.Average(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Average(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(Average(), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Average(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(Average(), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
@@ -326,17 +343,21 @@ K = (cN * N + cNW * NW + cNE * NE + cNN * NN + rnd) &gt;&gt; shift;
 r = s - (W + K);   // encode
 o = r + W + K;     // decode, K is known from the rows above</code></pre>
         <div class="code-tabs">
-<pre data-lang="Python"><code class="language-python">chain = geozl.chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Python"><code class="language-python">chain = geozl.chain(
+    geozl.WpStatic(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(tile.dtype).reshape(tile.shape)
 assert np.array_equal(back, tile)
 
 node = geozl.lossless.WpStatic(tile.shape[1], planes=1)</code></pre>
-<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="R"><code class="language-r">chain &lt;- geozl_chain(WpStatic(), openzl$Zigzag(), openzl$Entropy())
 frame &lt;- geozl_compress(tile, chain, dtype = "int16")
 back &lt;- geozl_decompress(frame, "int16", dim = dim(tile))
 stopifnot(identical(back, tile))</code></pre>
-<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(WpStatic(), Zigzag(), Transpose(), Entropy())
+<pre data-lang="Julia"><code class="language-julia">chain = GeoZL.chain(WpStatic(), OpenZL.Zigzag(), OpenZL.Entropy())
 frame = GeoZL.compress(tile, chain)
 @assert GeoZL.decompress(Int16, frame, size(tile)...) == tile</code></pre>
         </div>
