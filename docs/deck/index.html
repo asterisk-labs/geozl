@@ -329,7 +329,7 @@
           <g class="pt-station" data-lane="3"><circle class="pt-stop" cx="800" cy="225" r="6"/><text class="pt-title" x="800" y="213">windows in place</text><text class="pt-detail" x="800" y="246">no stacking after</text></g>
           <g class="pt-packet"><circle class="pt-glow" r="9"/><circle class="pt-dot" r="4.5"/></g>
         </svg>
-        <p class="path-note">Frames of <code>Pfor</code> or <code>Lanes</code>, alone or after <code>Planar</code> and <code>Zigzag</code>, expand on the GPU. Any other frame decodes on the CPU and is copied up.</p>
+        <p class="path-note">Frames of <code>Pfor</code> or <code>Lanes</code>, alone or after <code>Planar</code> and <code>openzl.Zigzag</code>, expand on the GPU. Any other frame decodes on the CPU and is copied up.</p>
       </div>
     </section>
     <section class="slide" aria-label="Five languages, one C core">
@@ -359,11 +359,11 @@
         <div class="ln-code">
           <div class="ln-tabs" role="tablist" aria-label="Language"><button type="button" role="tab" data-lang="C" aria-selected="false">C</button><button type="button" role="tab" data-lang="Python" aria-selected="true">Python</button><button type="button" role="tab" data-lang="R" aria-selected="false">R</button><button type="button" role="tab" data-lang="Julia" aria-selected="false">Julia</button><button type="button" role="tab" data-lang="JavaScript" aria-selected="false">JavaScript</button></div>
           <pre data-lang="C" hidden><code>geozl_codec chain[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = <span class="tok-num">-2</span>},
-                       {.kind = GEOZL_CODEC_ZIGZAG}, {.kind = GEOZL_CODEC_PFOR}};
-<span class="tok-fn">geozl_2d_compress_c</span>(chain, <span class="tok-num">3</span>, GEOZL_DT_U16, shape, <span class="tok-num">2</span>, src, NULL, <span class="tok-num">0</span>, dst, capacity, &amp;size, err, <span class="tok-kw">sizeof</span> err);</code></pre><pre data-lang="Python"><code>chain = geozl.<span class="tok-fn">chain</span>(<span class="tok-fn">Planar</span>(), <span class="tok-fn">Zigzag</span>(), <span class="tok-fn">Pfor</span>())
-frame = geozl.<span class="tok-fn">compress</span>(tile, chain)</code></pre><pre data-lang="R" hidden><code>chain &lt;- <span class="tok-fn">geozl_chain</span>(<span class="tok-fn">Planar</span>(), <span class="tok-fn">Zigzag</span>(), <span class="tok-fn">Pfor</span>())
-frame &lt;- <span class="tok-fn">geozl_compress</span>(tile, chain, dtype = <span class="tok-str">"uint16"</span>)</code></pre><pre data-lang="Julia" hidden><code>chain = GeoZL.<span class="tok-fn">chain</span>(<span class="tok-fn">Planar</span>(), <span class="tok-fn">Zigzag</span>(), <span class="tok-fn">Pfor</span>())
-frame = GeoZL.<span class="tok-fn">compress</span>(tile, chain)</code></pre><pre data-lang="JavaScript" hidden><code>const chain = [{name: <span class="tok-str">'Planar'</span>}, {name: <span class="tok-str">'Zigzag'</span>}, {name: <span class="tok-str">'Pfor'</span>}];
+                       {.kind = GEOZL_OPENZL_ZIGZAG}, {.kind = GEOZL_CODEC_PFOR}};
+<span class="tok-fn">geozl_2d_compress_c</span>(chain, <span class="tok-num">3</span>, GEOZL_DT_U16, shape, <span class="tok-num">2</span>, src, NULL, <span class="tok-num">0</span>, dst, capacity, &amp;size, err, <span class="tok-kw">sizeof</span> err);</code></pre><pre data-lang="Python"><code>chain = geozl.<span class="tok-fn">chain</span>(geozl.<span class="tok-fn">Planar</span>(), geozl.openzl.<span class="tok-fn">Zigzag</span>(), geozl.<span class="tok-fn">Pfor</span>())
+frame = geozl.<span class="tok-fn">compress</span>(tile, chain)</code></pre><pre data-lang="R" hidden><code>chain &lt;- <span class="tok-fn">geozl_chain</span>(<span class="tok-fn">Planar</span>(), openzl$<span class="tok-fn">Zigzag</span>(), <span class="tok-fn">Pfor</span>())
+frame &lt;- <span class="tok-fn">geozl_compress</span>(tile, chain, dtype = <span class="tok-str">"uint16"</span>)</code></pre><pre data-lang="Julia" hidden><code>chain = GeoZL.<span class="tok-fn">chain</span>(<span class="tok-fn">Planar</span>(), OpenZL.<span class="tok-fn">Zigzag</span>(), <span class="tok-fn">Pfor</span>())
+frame = GeoZL.<span class="tok-fn">compress</span>(tile, chain)</code></pre><pre data-lang="JavaScript" hidden><code>const chain = [{name: <span class="tok-str">'Planar'</span>}, {name: <span class="tok-str">'openzl.Zigzag'</span>}, {name: <span class="tok-str">'Pfor'</span>}];
 const frame = geozl.<span class="tok-fn">compress</span>(tile, {chain, shape: [<span class="tok-num">256</span>, <span class="tok-num">256</span>], dtype: <span class="tok-str">'uint16'</span>});</code></pre>
         </div>
       </div>
@@ -584,8 +584,8 @@ const frame = geozl.<span class="tok-fn">compress</span>(tile, {chain, shape: [<
         return 'frames = rumi.' + fn('frames') + '(image, ' + str('"b (row h) (col w) -&gt; <span class="wr-pat">' + pattern + '</span>"') + ',\n                     tile_size=' + num('256') + ')';
       };
       var LOOP = kw('for') + ' frame ' + kw('in') + ' frames:\n' +
-        '    ending = ' + fn('Entropy') + '() ' + kw('if') + ' frame.row == ' + num('0') + ' ' + kw('else') + ' ' + fn('Pfor') + '()\n' +
-        '    chain = geozl.' + fn('chain') + '(' + fn('Planar') + '(), ' + fn('Zigzag') + '(), ending)\n' +
+        '    end = geozl.' + fn('Pfor') + '() ' + kw('if') + ' frame.row &gt; ' + num('0') + ' ' + kw('else') + ' geozl.openzl.' + fn('Entropy') + '()\n' +
+        '    chain = geozl.' + fn('chain') + '(geozl.' + fn('Planar') + '(), geozl.openzl.' + fn('Zigzag') + '(), end)\n' +
         '    frame.compressed = geozl.' + fn('compress') + '(frame.data, chain)';
       var LOOP_SHORT = kw('for') + ' frame ' + kw('in') + ' frames:\n    ...  ' + com('# compressed as above, each with its chain');
       var WRITE = 'header = rumi.' + fn('write') + '(' + str('"scene.rumi"') + ', frames,\n                    bands=bands, time=[' + str('"2026-01-01"') + '])';
