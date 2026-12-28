@@ -1,6 +1,8 @@
 #ifndef GEOZL_GPU_RUNTIME_H
 #define GEOZL_GPU_RUNTIME_H
 
+#include "geozl/gpu.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -133,12 +135,11 @@ GeozlGpuMemory *geozl_gpu_batch_take(GeozlGpuBatch *batch, size_t buffer,
 // Device memory on the program's device, owned by the caller.
 GeozlGpuMemory *geozl_gpu_memory_create(GeozlGpuProgram *program, size_t bytes,
                                         char *error, size_t errorCapacity);
-// The same, plus a dma_buf over it that the caller closes. allocated is the
-// size of the whole allocation and uuid is Vulkan's deviceUUID.
+// The same for another API to import. The caller closes out->handle. A failure
+// leaves out alone.
 GeozlGpuMemory *geozl_gpu_memory_create_export(GeozlGpuProgram *program,
-                                               size_t bytes, int *fd,
-                                               size_t *allocated,
-                                               uint8_t uuid[16], char *error,
+                                               size_t bytes,
+                                               GeozlGpuExport *out, char *error,
                                                size_t errorCapacity);
 // Wraps a CUdeviceptr, HIP pointer, id<MTLBuffer> or VkBuffer. Vulkan accepts
 // only buffers made by this runtime on the same device. Destroying the wrapper

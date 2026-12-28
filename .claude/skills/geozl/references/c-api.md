@@ -375,10 +375,11 @@ if (failed || synced)
 - The GPU finds and checks the blocks of `planar_zigzag_pfor` frames and the strips of
   wavelet frames, so a malformed one fails the same call on Metal and Vulkan and, on CUDA
   and HIP, a later call or `geozl_gpu_synchronize`.
-- `geozl_gpu_alloc_export` allocates a Vulkan target with a Linux `dma_buf` for
-  another API such as Level Zero. The caller closes `out->fd` unless an import
-  takes ownership. It fails with `GPU memory cannot be exported as a dma_buf` where
-  the backend or driver cannot do it; use `geozl_gpu_alloc` then.
+- `geozl_gpu_alloc_export` allocates a Vulkan target for another API such as Level
+  Zero, or CUDA with Windows. `out->handle` is a `dma_buf` on Linux or an NT handle on
+  Windows. The caller closes it unless a Linux import takes ownership. If the backend or
+  driver cannot export it, the call fails with `GPU memory cannot be exported`. Use
+  `geozl_gpu_alloc` and copy the samples then.
 - Vulkan (`GEOZL_GPU_DEVICE_VULKAN`) opens its own `VkDevice`, so its targets
   must come from `geozl_gpu_alloc` or `geozl_gpu_alloc_export` on that device. Align `target->offset` for
   storage buffers. Device indices put non-CPU devices before CPU

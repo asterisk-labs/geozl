@@ -1,5 +1,6 @@
-// Decodes into exported targets and reads the samples through their dma_buf.
-// A driver that cannot export must give the fixed error.
+// Decodes into exported targets and reads the samples through another API, the
+// kernel's dma_buf on Linux and CUDA on Windows. A driver that cannot export
+// must give the fixed error.
 
 #include "geozl/dtype.h"
 #include "geozl/geozl.h"
@@ -20,9 +21,11 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#include "runtime/cuda_api.h"
 #endif
 
-#define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
+#define NO_EXPORT "GPU memory cannot be exported"
 
 static int fail(const char *message) {
   fprintf(stderr, "test_gpu_export: %s\n", message);
@@ -34,17 +37,18 @@ static int check_refusal(GeozlGpu *gpu) {
   GeozlGpuExport out;
   GeozlGpuMemory *memory =
       geozl_gpu_alloc_export(gpu, 1, &out, error, sizeof(error));
-  if (memory == NULL && out.fd == -1 && strcmp(error, NO_EXPORT) == 0)
+  if (memory == NULL && out.handle == -1 && strcmp(error, NO_EXPORT) == 0)
     return 0;
-  fprintf(stderr, "test_gpu_export: a refusal gave memory %p, fd %d, \"%s\"\n",
-          (void *)memory, out.fd, error);
+  fprintf(stderr,
+          "test_gpu_export: a refusal gave memory %p, handle %lld, \"%s\"\n",
+          (void *)memory, (long long)out.handle, error);
   geozl_gpu_free(memory);
   return 1;
 }
 
-#ifdef __linux__
+#if defined(__linux__) || defined(_WIN32)
 // A tile is not a whole number of pages.
-enum { PLANES = 3, ROWS = 64, WIDTH = 301, COUNT = PLANES * ROWS * WIDTH };
+enum { BANDS = 3, ROWS = 64, WIDTH = 301, COUNT = BANDS * ROWS * WIDTH };
 #define TILE_BYTES (COUNT * sizeof(uint16_t))
 
 typedef struct {
@@ -53,11 +57,11 @@ typedef struct {
   uint16_t samples[COUNT];
 } Tile;
 
-// A driver need not support mmap. The test keeps the errno and goes on.
-static int mapError;
+// Why the other API could not read the memory. The test goes on without it.
+static char unread[256];
 
 static int tile_open(Tile *tile, const Chain *chain) {
-  static const size_t shape[] = {PLANES, ROWS, WIDTH};
+  static const size_t shape[] = {BANDS, ROWS, WIDTH};
   static uint32_t noise = 1;
   char error[256] = "";
   const size_t bound = geozl_2d_compress_bound_c(TILE_BYTES, 0);
@@ -105,24 +109,29 @@ static int check_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
              : 0;
 }
 
-static GeozlGpuMemory *alloc_export(GeozlGpu *gpu, size_t bytes,
-                                    GeozlGpuExport *out) {
-  static const uint8_t none[16];
-  char error[512] = "";
-  GeozlGpuMemory *memory =
-      geozl_gpu_alloc_export(gpu, bytes, out, error, sizeof(error));
-  if (memory == NULL) {
-    fail(error);
-    return NULL;
-  }
-  const off_t end = lseek(out->fd, 0, SEEK_END);
-  if (out->bytes >= bytes && end >= 0 && (size_t)end >= out->bytes &&
-      memcmp(out->uuid, none, 16) != 0)
-    return memory;
-  fail("an export has a wrong descriptor, size or uuid");
-  close(out->fd);
-  geozl_gpu_free(memory);
-  return NULL;
+#ifdef __linux__
+static void close_handle(intptr_t handle) { close((int)handle); }
+
+static int handle_fits(const GeozlGpuExport *out) {
+  const off_t end = lseek((int)out->handle, 0, SEEK_END);
+  return end >= 0 && (size_t)end >= out->bytes;
+}
+
+static int count_handles(void) {
+  int count = 0;
+  DIR *directory = opendir("/proc/self/fd");
+  if (directory == NULL)
+    return 0;
+  while (readdir(directory) != NULL)
+    ++count;
+  closedir(directory);
+  return count;
+}
+
+// A driver need not support mmap, which the first read finds out.
+static int reader_open(const GeozlGpuExport *out) {
+  (void)out;
+  return 0;
 }
 
 static int sync_read(int fd, uint64_t edge) {
@@ -134,52 +143,180 @@ static int sync_read(int fd, uint64_t edge) {
   return 0;
 }
 
-// Maps fd anew each time, which also shows that it is still open.
-static int check_dma_buf(const GeozlGpuExport *out, const Tile *tile,
-                         const char *message) {
-  void *mapped = mmap(NULL, out->bytes, PROT_READ, MAP_SHARED, out->fd, 0);
+// Imports the handle anew each time, which also shows that it is still open.
+static int check_shared(const GeozlGpuExport *out, const Tile *tile,
+                        const char *message) {
+  const int fd = (int)out->handle;
+  void *mapped = mmap(NULL, out->bytes, PROT_READ, MAP_SHARED, fd, 0);
   if (mapped == MAP_FAILED) {
-    mapError = errno;
+    snprintf(unread, sizeof(unread), "mmap gave \"%s\"", strerror(errno));
     return 0;
   }
-  int failed = sync_read(out->fd, DMA_BUF_SYNC_START);
+  int failed = sync_read(fd, DMA_BUF_SYNC_START);
   if (!failed && memcmp(mapped, tile->samples, TILE_BYTES) != 0)
     failed = fail(message);
-  failed = sync_read(out->fd, DMA_BUF_SYNC_END) || failed;
+  failed = sync_read(fd, DMA_BUF_SYNC_END) || failed;
   munmap(mapped, out->bytes);
   return failed;
 }
+#else
+// The imports of cuda.h, which GeoZL itself does not use.
+typedef struct {
+  int type;
+  union {
+    int fd;
+    struct {
+      void *handle;
+      const void *name;
+    } win32;
+    const void *nvSciBufObject;
+  } handle;
+  unsigned long long size;
+  unsigned flags;
+  unsigned reserved[16];
+} CudaHandleDesc;
 
-static int count_descriptors(void) {
-  int count = 0;
-  DIR *directory = opendir("/proc/self/fd");
-  if (directory == NULL)
-    return 0;
-  while (readdir(directory) != NULL)
-    ++count;
-  closedir(directory);
-  return count;
+typedef struct {
+  unsigned long long offset;
+  unsigned long long size;
+  unsigned flags;
+  unsigned reserved[16];
+} CudaBufferDesc;
+
+#define CU_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32 2
+#define CUDA_EXTERNAL_MEMORY_DEDICATED 1
+
+#define IMPORT_API(X)                                                          \
+  X(cuDeviceGetCount, "cuDeviceGetCount", , (int *))                           \
+  X(cuDeviceGetUuid, "cuDeviceGetUuid", , (uint8_t *, CUdevice))               \
+  X(cuDevicePrimaryCtxRetain, "cuDevicePrimaryCtxRetain", ,                    \
+    (CUcontext *, CUdevice))                                                   \
+  X(cuCtxSetCurrent, "cuCtxSetCurrent", , (CUcontext))                         \
+  X(cuImportExternalMemory, "cuImportExternalMemory", ,                        \
+    (void **, const CudaHandleDesc *))                                         \
+  X(cuExternalMemoryGetMappedBuffer, "cuExternalMemoryGetMappedBuffer", ,      \
+    (CUdeviceptr *, void *, const CudaBufferDesc *))                           \
+  X(cuDestroyExternalMemory, "cuDestroyExternalMemory", , (void *))
+IMPORT_API(DRIVER_DECLARE)
+static const DriverEntry importApi[] = {IMPORT_API(DRIVER_ENTRY)};
+
+static void close_handle(intptr_t handle) { CloseHandle((HANDLE)handle); }
+
+static int handle_fits(const GeozlGpuExport *out) {
+  DWORD flags;
+  return GetHandleInformation((HANDLE)out->handle, &flags) != 0;
 }
 
-// No size here is a multiple of a page. The driver may open files of its own,
-// but a leak adds a descriptor every round.
+static int count_handles(void) {
+  DWORD count = 0;
+  GetProcessHandleCount(GetCurrentProcess(), &count);
+  return (int)count;
+}
+
+// Only CUDA reads the memory here, so other vendors' cards stay unread.
+static int reader_open(const GeozlGpuExport *out) {
+  void *library = open_library(CUDA_LIBRARY, cudaApi, DRIVER_COUNT(cudaApi),
+                               unread, sizeof(unread));
+  if (library == NULL ||
+      load_entries(library, CUDA_LIBRARY, importApi, DRIVER_COUNT(importApi),
+                   unread, sizeof(unread)) != 0)
+    return 0;
+  int count = 0;
+  if (!cuda_ok(cuInit(0), "cuInit", unread, sizeof(unread)) ||
+      !cuda_ok(cuDeviceGetCount(&count), "cuDeviceGetCount", unread,
+               sizeof(unread)))
+    return 0;
+  for (int i = 0; i < count; ++i) {
+    CUdevice device;
+    uint8_t uuid[16];
+    CUcontext context;
+    if (cuDeviceGet(&device, i) != CUDA_SUCCESS ||
+        cuDeviceGetUuid(uuid, device) != CUDA_SUCCESS ||
+        memcmp(uuid, out->uuid, sizeof(uuid)) != 0)
+      continue;
+    char error[256] = "";
+    return cuda_ok(cuDevicePrimaryCtxRetain(&context, device),
+                   "cuDevicePrimaryCtxRetain", error, sizeof(error)) &&
+                   cuda_ok(cuCtxSetCurrent(context), "cuCtxSetCurrent", error,
+                           sizeof(error))
+               ? 0
+               : fail(error);
+  }
+  snprintf(unread, sizeof(unread), "no CUDA device has the uuid of Vulkan's");
+  return 0;
+}
+
+// Imports the handle anew each time, which also shows that it is still open.
+static int check_shared(const GeozlGpuExport *out, const Tile *tile,
+                        const char *message) {
+  if (unread[0] != '\0')
+    return 0;
+  static uint16_t got[COUNT];
+  char error[256] = "";
+  void *external = NULL;
+  CUdeviceptr data = 0;
+  const CudaHandleDesc handle = {
+      .type = CU_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32,
+      .handle.win32.handle = (void *)out->handle,
+      .size = out->bytes,
+      .flags = CUDA_EXTERNAL_MEMORY_DEDICATED};
+  const CudaBufferDesc buffer = {.size = out->bytes};
+  if (!cuda_ok(cuImportExternalMemory(&external, &handle),
+               "cuImportExternalMemory", error, sizeof(error)))
+    return fail(error);
+  int failed =
+      !cuda_ok(cuExternalMemoryGetMappedBuffer(&data, external, &buffer),
+               "cuExternalMemoryGetMappedBuffer", error, sizeof(error)) ||
+      !cuda_ok(cuMemcpyDtoH(got, data, TILE_BYTES), "cuMemcpyDtoH", error,
+               sizeof(error));
+  if (failed)
+    fail(error);
+  else if (memcmp(got, tile->samples, TILE_BYTES) != 0)
+    failed = fail(message);
+  if (data != 0)
+    cuMemFree(data);
+  cuDestroyExternalMemory(external);
+  return failed;
+}
+#endif
+
+static GeozlGpuMemory *alloc_export(GeozlGpu *gpu, size_t bytes,
+                                    GeozlGpuExport *out) {
+  static const uint8_t none[16];
+  char error[512] = "";
+  GeozlGpuMemory *memory =
+      geozl_gpu_alloc_export(gpu, bytes, out, error, sizeof(error));
+  if (memory == NULL) {
+    fail(error);
+    return NULL;
+  }
+  if (out->bytes >= bytes && handle_fits(out) &&
+      memcmp(out->uuid, none, sizeof(out->uuid)) != 0)
+    return memory;
+  fail("an export has a wrong handle, size or uuid");
+  close_handle(out->handle);
+  geozl_gpu_free(memory);
+  return NULL;
+}
+
+// No size here is a multiple of a page. The driver may open handles of its own,
+// but a leak adds one every round.
 static int check_rounds(GeozlGpu *gpu) {
   enum { ROUNDS = 200 };
-  const int before = count_descriptors();
+  const int before = count_handles();
   for (size_t round = 0; round < ROUNDS; ++round) {
     GeozlGpuExport out;
     GeozlGpuMemory *memory = alloc_export(gpu, 1 + round * 4099, &out);
     if (memory == NULL)
       return 1;
-    close(out.fd);
+    close_handle(out.handle);
     geozl_gpu_free(memory);
   }
-  return count_descriptors() - before >= ROUNDS
-             ? fail("exports left descriptors open")
-             : 0;
+  return count_handles() - before >= ROUNDS ? fail("exports left handles open")
+                                            : 0;
 }
 
-// The dma_buf shows every decode into its target and keeps the last one after
+// The other API sees every decode into the target and keeps the last one after
 // both the target and the decoder are gone. Destroys gpu.
 static int check_export(GeozlGpu *gpu, const Tile *first, const Tile *second) {
   GeozlGpuExport out, other;
@@ -189,30 +326,30 @@ static int check_export(GeozlGpu *gpu, const Tile *first, const Tile *second) {
     return 1;
   }
   int failed =
-      decode(gpu, memory, first) ||
-      check_dma_buf(&out, first, "exported memory differs from the samples") ||
+      reader_open(&out) || decode(gpu, memory, first) ||
+      check_shared(&out, first, "exported memory differs from the samples") ||
       decode(gpu, memory, second) ||
-      check_dma_buf(&out, second,
-                    "exported memory did not update after a decode") ||
+      check_shared(&out, second,
+                   "exported memory did not update after a decode") ||
       check_download(gpu, memory, second);
   geozl_gpu_free(memory);
   memory = failed ? NULL : alloc_export(gpu, TILE_BYTES, &other);
   if (memory != NULL) {
     failed = decode(gpu, memory, first) ||
-             check_dma_buf(&other, first,
-                           "a second export differs from the samples") ||
-             check_dma_buf(&out, second,
-                           "exported memory changed after geozl_gpu_free");
-    close(other.fd);
+             check_shared(&other, first,
+                          "a second export differs from the samples") ||
+             check_shared(&out, second,
+                          "exported memory changed after geozl_gpu_free");
+    close_handle(other.handle);
     geozl_gpu_free(memory);
   } else {
     failed = 1;
   }
   geozl_gpu_destroy(gpu);
-  failed = failed ||
-           check_dma_buf(&out, second,
-                         "exported memory changed after geozl_gpu_destroy");
-  close(out.fd);
+  failed =
+      failed || check_shared(&out, second,
+                             "exported memory changed after geozl_gpu_destroy");
+  close_handle(out.handle);
   return failed;
 }
 
@@ -221,7 +358,7 @@ static int exports(GeozlGpu *gpu) {
   GeozlGpuMemory *memory = geozl_gpu_alloc_export(gpu, 1, &out, NULL, 0);
   if (memory == NULL)
     return 0;
-  close(out.fd);
+  close_handle(out.handle);
   geozl_gpu_free(memory);
   return 1;
 }
@@ -255,7 +392,7 @@ int main(void) {
       geozl_gpu_create(device, 0, 2, 1 << 20, 1, error, sizeof(error));
   if (gpu == NULL)
     return fail(error);
-#ifdef __linux__
+#if defined(__linux__) || defined(_WIN32)
   if (exports(gpu)) {
     static Tile tiles[2];
     int failed = tile_open(&tiles[0], &planarPforChain) ||
@@ -268,9 +405,8 @@ int main(void) {
     free(tiles[1].frame);
     if (failed)
       return 1;
-    if (mapError != 0)
-      printf("test_gpu_export: ok, exported but not read, mmap gave \"%s\"\n",
-             strerror(mapError));
+    if (unread[0] != '\0')
+      printf("test_gpu_export: ok, exported but not read, %s\n", unread);
     else
       puts("test_gpu_export: ok, exported and read back");
     return 0;

@@ -98,6 +98,7 @@ enum {
   VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES = 1000071004,
   VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO = 1000072000,
   VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO = 1000072002,
+  VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR = 1000073003,
   VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR = 1000074002,
   VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO = 1000127001,
 };
@@ -121,6 +122,7 @@ enum {
   VK_BUFFER_USAGE_TRANSFER_DST_BIT = 0x2,
   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT = 0x20,
   VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT = 0x2,
+  VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT = 0x2,
   VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT = 0x200,
   VK_SHARING_MODE_EXCLUSIVE = 0,
   VK_SHARING_MODE_CONCURRENT = 1,
@@ -564,6 +566,13 @@ typedef struct {
 typedef struct {
   VkStructureType sType;
   const void *pNext;
+  VkDeviceMemory memory;
+  int32_t handleType;
+} VkMemoryGetWin32HandleInfoKHR;
+
+typedef struct {
+  VkStructureType sType;
+  const void *pNext;
   VkFlags flags;
   size_t codeSize;
   const uint32_t *pCode;
@@ -746,6 +755,8 @@ typedef void (*PFN_vkVoidFunction)(void);
 // Optional, unlike the functions in VK_DEVICE_API.
 typedef VkResult (*PFN_vkGetMemoryFdKHR)(VkDevice, const VkMemoryGetFdInfoKHR *,
                                          int *);
+typedef VkResult (*PFN_vkGetMemoryWin32HandleKHR)(
+    VkDevice, const VkMemoryGetWin32HandleInfoKHR *, void **);
 
 // Resolve global and instance functions with vkGetInstanceProcAddr and device
 // functions with vkGetDeviceProcAddr.

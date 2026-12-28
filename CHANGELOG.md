@@ -62,8 +62,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JavaScript `createGpuDecoder` decodes into a browser `GPUBuffer` with WebGPU.
 - `contrib/blosc` decodes Blosc 1 chunks compressed with Zstd into GPU memory
   through CUDA, HIP, Metal and Vulkan. No package ships it.
-- `geozl_gpu_alloc_export` allocates a Vulkan target on Linux with a `dma_buf`
-  that another API, such as Level Zero, can import without a copy.
+- `geozl_gpu_alloc_export` makes a Vulkan target that another API can import
+  without a copy. It returns a `dma_buf` on Linux or an NT handle on Windows.
+  Level Zero imports both. CUDA imports the Windows handle.
 - `geozl_gpu_dlpack` describes GeoZL's CUDA, HIP or Metal memory as a DLPack
   object, which another library reads without a copy. The object keeps the memory
   alive after the decoder is destroyed. `geozl_gpu_idle` tells when a decode may

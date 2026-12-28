@@ -181,22 +181,30 @@ GEOZL_API void *geozl_gpu_dlpack(GeozlGpuMemory *memory, size_t offset,
 // geozl_gpu_pointer, such as a decode.
 GEOZL_API int geozl_gpu_idle(const GeozlGpuMemory *memory);
 
-// fd is a Linux dma_buf that starts at the first byte of the target. bytes is
-// the size to import and may exceed the size asked for. uuid is Vulkan's
-// deviceUUID, which finds the same GPU in another API.
+// Memory that another API can import. handle is a dma_buf descriptor on Linux
+// and an NT handle of type OPAQUE_WIN32 on Windows, and it starts at the first
+// byte of the target. bytes is the size to import and may exceed the size asked
+// for. CUDA imports a dma_buf only on Tegra, from Thor on, so on a PC it can
+// use this memory only with Windows. The memory is a dedicated allocation,
+// which an import into Vulkan or of the NT handle into CUDA has to say. uuid
+// and luid are Vulkan's deviceUUID and deviceLUID, which find the same GPU in
+// another API. luid is zero when the driver gives none, as on Linux.
 typedef struct {
-  int fd;
+  intptr_t handle;
   size_t bytes;
   uint8_t uuid[16];
+  uint8_t luid[8];
 } GeozlGpuExport;
 
-// Allocates a target like geozl_gpu_alloc, for another API such as Level Zero
-// to use without a copy. Only some Vulkan drivers on Linux can do it, and
-// decoding into this memory may be slower. On failure out->fd is -1. Use
-// geozl_gpu_alloc then, and copy the samples.
+// Allocates a target like geozl_gpu_alloc that another API can use without a
+// copy, such as Level Zero, or CUDA on Windows. Only some Vulkan drivers can do
+// it, and decoding into this memory may be slower. On failure out->handle is
+// -1. Use geozl_gpu_alloc then, and copy the samples.
 //
-// The caller closes out->fd unless an import takes ownership of it. The fd and
-// the imported memory stay valid after geozl_gpu_free and geozl_gpu_destroy.
+// The caller closes out->handle. On Linux that is close, unless the import took
+// ownership of the descriptor. On Windows it is CloseHandle, always, because an
+// import leaves the handle alone. The handle and the imported memory stay valid
+// after geozl_gpu_free and geozl_gpu_destroy.
 //
 // Vulkan has finished writing when geozl_gpu_decode returns. Finish every other
 // use of the memory before decoding into it again. GeoZL does not transfer

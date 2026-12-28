@@ -22,6 +22,18 @@ FIELD = re.compile(r"(\w+)(?:\[[^\]]+\])?;$")
 CONSTANT = re.compile(r"^  (VK_\w+) =", re.M)
 MACRO = re.compile(r"^#define (VK_TRUE|VK_WHOLE_SIZE) ", re.M)
 
+# vulkan.h leaves its Windows part out on other systems. These stand in for the
+# types that part takes from windows.h.
+OFFICIAL = """#include <stddef.h>
+#include <vulkan/vulkan.h>
+#ifndef _WIN32
+typedef void *HANDLE, *HINSTANCE, *HWND, *HMONITOR;
+typedef unsigned long DWORD;
+typedef const wchar_t *LPCWSTR;
+typedef struct SecurityAttributes SECURITY_ATTRIBUTES;
+#include <vulkan/vulkan_win32.h>
+#endif"""
+
 
 def expressions(text):
     lines = []
@@ -72,8 +84,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         ours = run(directory, "ours",
                    program('#include "runtime/vulkan_api.h"', lines))
-        theirs = run(directory, "theirs",
-                     program("#include <vulkan/vulkan.h>", lines))
+        theirs = run(directory, "theirs", program(OFFICIAL, lines))
     differences = [label for label, _ in lines if ours[label] != theirs[label]]
     for label in differences:
         print(f"{label}: {ours[label]} here, {theirs[label]} in vulkan.h")

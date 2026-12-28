@@ -49,7 +49,7 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 #define WAIT_ERROR "mock wait failed"
 #define BUSY "GPU decoder is serving another call"
 #define OUTSIDE "a copy reaches outside its frame or the target"
-#define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
+#define NO_EXPORT "GPU memory cannot be exported"
 #define INVALID_EXPORT "invalid GPU export"
 #define NO_DLPACK "GPU memory cannot be exported to DLPack"
 #define INVALID_DLPACK "invalid DLPack export"
@@ -640,15 +640,15 @@ static void check_export(const Run *run) {
                {run->gpu, NULL, INVALID_EXPORT}};
   for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
     char error[256] = "";
-    out.fd = 0;
+    out.handle = 0;
     GeozlGpuMemory *memory = geozl_gpu_alloc_export(
         calls[i].gpu, FRAME_BYTES, calls[i].out, error, sizeof(error));
     if (memory != NULL || strcmp(error, calls[i].want) != 0 ||
-        (calls[i].out != NULL && out.fd != -1)) {
+        (calls[i].out != NULL && out.handle != -1)) {
       fprintf(stderr,
-              "test_gpu_decode_mock: %s, export %zu: memory %p, fd %d, "
+              "test_gpu_decode_mock: %s, export %zu: memory %p, handle %d, "
               "\"%s\"\n",
-              run->device, i, (void *)memory, out.fd, error);
+              run->device, i, (void *)memory, (int)out.handle, error);
       ++failures;
     }
     geozl_gpu_free(memory);

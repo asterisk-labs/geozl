@@ -421,15 +421,14 @@ GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
                                        GeozlGpuExport *out, char *error,
                                        size_t errorCapacity) {
   if (out != NULL)
-    *out = (GeozlGpuExport){.fd = -1};
+    *out = (GeozlGpuExport){.handle = -1};
   if (error != NULL && errorCapacity != 0)
     error[0] = '\0';
   if (gpu == NULL || out == NULL) {
     geozl_gpu_error(error, errorCapacity, "invalid GPU export");
     return NULL;
   }
-  return geozl_gpu_memory_create_export(gpu->place[0], bytes, &out->fd,
-                                        &out->bytes, out->uuid, error,
+  return geozl_gpu_memory_create_export(gpu->place[0], bytes, out, error,
                                         errorCapacity);
 }
 
