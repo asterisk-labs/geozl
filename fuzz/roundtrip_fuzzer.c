@@ -39,6 +39,13 @@ static double take_number(bits *b) {
   return ldexp(digits, (int)take(b, 1) % 48 - 40);
 }
 
+// A codec from first to last, or one of OpenZL from firstZl to lastZl.
+static int take_kind(bits *b, int first, int last, int firstZl, int lastZl) {
+  const int own = last - first + 1;
+  const int at = (int)take(b, 1) % (own + lastZl - firstZl + 1);
+  return at < own ? first + at : firstZl + at - own;
+}
+
 // The codecs come in the order that a chain asks for, or nearly every chain
 // would be refused before its tile is read.
 static size_t take_chain(bits *b, geozl_codec chain[MAX_CODECS]) {
@@ -58,13 +65,22 @@ static size_t take_chain(bits *b, geozl_codec chain[MAX_CODECS]) {
     }
   }
   for (unsigned middle = head >> 4 & 7; middle > 0; --middle) {
-    const int kind = GEOZL_CODEC_TOKENIZE + (int)take(b, 1) % 8;
-    chain[length++] =
-        (geozl_codec){.kind = kind, .axis = (int)take(b, 1) % 8 - 4};
+    geozl_codec *codec = &chain[length++];
+    *codec = (geozl_codec){.kind = take_kind(b, GEOZL_CODEC_DELTA,
+                                             GEOZL_CODEC_WP_STATIC,
+                                             GEOZL_OPENZL_ZIGZAG,
+                                             GEOZL_OPENZL_FLOAT32_DECONSTRUCT)};
+    const int option = (int)take(b, 1) % 8;
+    codec->axis = option - 4;
+    codec->divisor = (uint64_t)option;
+    codec->sort = option & 1;
   }
   // The EC codecs stay out, their search takes seconds under the sanitizers.
-  chain[length++] =
-      (geozl_codec){.kind = GEOZL_CODEC_ENTROPY + (int)take(b, 1) % 7};
+  geozl_codec *ending = &chain[length++];
+  *ending = (geozl_codec){
+      .kind = take_kind(b, GEOZL_CODEC_CATEGORICAL, GEOZL_CODEC_LANES,
+                        GEOZL_OPENZL_ENTROPY, GEOZL_OPENZL_STORE)};
+  ending->level = (int)take(b, 1) % 8 - 2;
   return length;
 }
 

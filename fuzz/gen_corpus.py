@@ -56,7 +56,7 @@ def main(outdir):
     lane8 = lane_rng.integers(0, 8, size=(64, 64), dtype=np.uint8)
     y, x = np.mgrid[:64, :64]
     lane16 = (3 * x + 5 * y + (x * y) % 7).astype(np.uint16)
-    lanes16 = geozl.chain(geozl.Planar(), geozl.Zigzag(), geozl.Lanes())
+    lanes16 = geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.Lanes())
 
     # twelve decades, positive, because the warped curves are about a tolerance
     # that follows the value and a narrow tile would not tell them apart
