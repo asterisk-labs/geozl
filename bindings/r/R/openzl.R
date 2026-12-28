@@ -63,6 +63,8 @@
 #' geozl_chain(Planar(), openzl$Zigzag(), openzl$Entropy())
 #'
 #' geozl_chain(openzl$TransposeSplit(), openzl$Zstd(compression_level = 19))
+#' @docType data
+#' @keywords datasets
 #' @export
 openzl <- list(
   Zigzag = function() .codec("openzl.Zigzag"),
