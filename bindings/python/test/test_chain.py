@@ -41,6 +41,8 @@ CHAINS = [
     geozl.chain(QuantSqrt(1, a=4, b=0.5), Average(), Zigzag(), Pfor()),
     geozl.chain(Nodata(0), EcL2A(rmse=20)),
     geozl.chain(DivideBy(divisor=6), Zstd(compression_level=19)),
+    geozl.chain(Nodata(float("inf")), QuantLinear(2), Planar(), Zigzag(), Pfor()),
+    geozl.chain(Nodata(float("-inf")), Zstd()),
 ]
 
 
@@ -62,7 +64,7 @@ def test_a_chain_does_not_print_the_defaults():
 @pytest.mark.parametrize("chain", CHAINS, ids=repr)
 def test_a_chain_comes_back_from_a_pickle_a_copy_and_json(chain):
     for back in (pickle.loads(pickle.dumps(chain)), copy.deepcopy(chain),
-                 Chain.from_list(json.loads(json.dumps(chain.to_list())))):
+                 Chain.from_list(json.loads(json.dumps(chain.to_list(), allow_nan=False)))):
         assert type(back) is Chain
         assert back == chain
 
@@ -76,6 +78,15 @@ def test_to_list_writes_the_fields_that_every_binding_reads():
         {"name": "openzl.TokenizeNumeric", "sort": False},
         {"name": "openzl.Zstd", "compression_level": 9},
     ]
+
+
+@pytest.mark.parametrize("text", ["Infinity", "-Infinity"])
+def test_a_list_holds_an_infinity_as_a_text(text):
+    chain = geozl.chain(Nodata(float(text)), Zstd())
+    assert chain.to_list()[0] == {"name": "Nodata", "value": text}
+    assert Chain.from_list(chain.to_list()) == chain
+    with pytest.raises(TypeError, match="must be a number"):
+        Nodata(text)
 
 
 def test_from_list_names_a_codec_it_does_not_know():

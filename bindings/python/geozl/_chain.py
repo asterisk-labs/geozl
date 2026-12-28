@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import fields
 from typing import Any
@@ -9,6 +10,9 @@ from ._chain_codecs import Codec, _Predictor
 from ._ffi import ffi, lib
 
 CODECS = _chain_codecs.CODECS + openzl.CODECS
+
+# JSON has no infinity, so a list holds the text that Zarr writes for one.
+_INFINITIES = {math.inf: "Infinity", -math.inf: "-Infinity"}
 
 
 class Chain(tuple[Codec, ...]):
@@ -38,7 +42,7 @@ class Chain(tuple[Codec, ...]):
     def to_list(self) -> list[dict[str, Any]]:
         """Return the chain as a list that JSON can hold."""
         return [{"name": codec._name()}
-                | {f.name: value for f in fields(codec)
+                | {f.name: _INFINITIES.get(value, value) for f in fields(codec)
                    if (value := getattr(codec, f.name)) is not None}
                 for codec in self]
 
@@ -52,6 +56,8 @@ class Chain(tuple[Codec, ...]):
             name = args.pop("name", None)
             if name not in types:
                 raise ValueError(f"there is no codec {name!r}")
+            if args.get("value") in _INFINITIES.values():
+                args["value"] = float(args["value"])
             chain.append(types[name](**args))
         return cls(chain)
 

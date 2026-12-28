@@ -54,6 +54,11 @@ def percent(value: Any) -> float:
                      f"got {value!r}")
 
 
+def _code(value: Any) -> str:
+    """Return the code of an argument. Python has no name ``inf``."""
+    return f"float('{value}')" if value in (math.inf, -math.inf) else repr(value)
+
+
 @dataclass(frozen=True, repr=False)
 class Codec:
     """One codec in a chain."""
@@ -71,8 +76,8 @@ class Codec:
 
     def _short(self) -> str:
         """Return the code that builds it, without ``geozl.`` in front."""
-        args = [f"{f.name}={getattr(self, f.name)!r}" if f.kw_only
-                else repr(getattr(self, f.name))
+        args = [f"{f.name}={_code(getattr(self, f.name))}" if f.kw_only
+                else _code(getattr(self, f.name))
                 for f in fields(self) if getattr(self, f.name) != f.default]
         return f"{self._name()}({', '.join(args)})"
 

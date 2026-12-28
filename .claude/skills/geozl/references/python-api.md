@@ -116,8 +116,9 @@ chain[1].max_error         # 2
   value, hash, pickle and cross threads and processes.
 - `chain.to_list()` returns what JSON can hold,
   `[{"name": "Nodata", "value": -9999}, ..., {"name": "Planar", "axis": -2}, ...]`, and
-  `geozl.Chain.from_list(items)` reads it. JSON has no NaN, and `Nodata()` leaves its value
-  out. JavaScript takes the same list. R and Julia count `axis` from 1, so theirs differs.
+  `geozl.Chain.from_list(items)` reads it. JSON has no NaN and no infinity. `Nodata()` leaves
+  its value out, and an infinite one is the text `"Infinity"` or `"-Infinity"`. JavaScript
+  takes the same list. R and Julia count `axis` from 1, so theirs differs.
 - OpenZL codec names in that list start with `openzl.`, such as
   `{"name": "openzl.Zigzag"}`. `from_list` requires that prefix for OpenZL codecs.
 - `geozl.openzl` has the 19 OpenZL codecs that a chain takes. The separate `openzl`

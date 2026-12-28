@@ -241,7 +241,7 @@ geozl.coeffs(frame)                         # ((1, 2, 3), (4,))</code></pre>
       <p>The type <code>geozl.chain</code> returns. It is a tuple of codecs and holds no state, so it can be compared, hashed, pickled and shared by threads. <code>print</code> shows the code that builds it, which runs after <code>import geozl</code>.</p>
 <pre><code class="sig language-python">geozl.Chain.to_list() -&gt; list[dict[str, Any]]
 geozl.Chain.from_list(items) -&gt; Chain</code></pre>
-      <p><code>to_list</code> gives the names and arguments of the codecs as a list that JSON can hold, and <code>from_list</code> reads it back. The JavaScript package takes the same list. Frames do not need it, because each one carries the graph that decodes it.</p>
+      <p><code>to_list</code> gives the names and arguments of the codecs as a list that JSON can hold, and <code>from_list</code> reads it back. JSON has no infinity, so <code>Nodata(float("inf"))</code> keeps its value there as the text <code>"Infinity"</code>, or <code>"-Infinity"</code> for the negative one. The JavaScript package takes the same list. Frames do not need it, because each one carries the graph that decodes it.</p>
 <pre><code class="language-python">chain = geozl.chain(
     geozl.Planar(axis=0),
     geozl.openzl.Zigzag(),
