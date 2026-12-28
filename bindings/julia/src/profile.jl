@@ -82,7 +82,7 @@ function _candidates(full, code, dims)
                   length(out), full, code, shape, length(shape), found, length(found))
         n == 0 && return out
         push!(out, Tuple(map(found[1:n]) do c
-            T = _CODECS[c.kind+1]
+            T = findfirst(==(c.kind), _KINDS)
             # C counts an axis from the last one when negative, or from 0.
             T <: _Predictor ? T(axis = c.axis < 0 ? -c.axis : length(dims) - c.axis) : T()
         end))
@@ -93,11 +93,11 @@ end
     profile(x; full=false, error=nothing, nodata=nothing, reps=5, verify=false) -> Profile
 
 Compress and decompress `x` with the chains that suit it and rank them by ratio.
-By default it tries [`Planar`](@ref) with each ending, from the row above and from
-the previous band, and the endings alone. A vector gets [`Delta`](@ref) in its
-place. `full = true` tries the other predictors too. A chain that cannot take the
-tile is left out, and when none can, the first failure is thrown as
-[`compress`](@ref) would throw it.
+By default it tries the usual endings, alone and after [`Planar`](@ref), from the
+row above and from the previous band. A vector gets [`Delta`](@ref) in its place.
+`full = true` tries the other predictors too. A chain that cannot take the tile is
+left out, and when none can, the first failure is thrown as [`compress`](@ref)
+would throw it.
 
 `error` puts a quantizer in front of every chain. A number is
 [`QuantLinear`](@ref), a text such as `"1%"` is [`QuantLog`](@ref), and any of the

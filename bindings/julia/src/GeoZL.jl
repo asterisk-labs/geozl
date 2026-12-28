@@ -18,6 +18,8 @@ export GeoZLError
 
 include("lib.jl")
 include("error.jl")
+include("codecs.jl")
+include("openzl.jl")
 include("chain.jl")
 include("api.jl")
 include("profile.jl")

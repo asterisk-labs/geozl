@@ -35,11 +35,6 @@ _storable(T) = (_primitive(T) || T isa DataType && T <: Complex &&
 const _NOT_STORABLE = "GeoZL stores primitive elements of 1, 2, 4 or 8 bytes other than " *
                       "pointers, or complex numbers of them, not"
 
-function _flag(value, name)
-    value isa Bool || throw(ArgumentError("`$name` must be true or false, got $(repr(value))"))
-    return value
-end
-
 function _convert_nodata(::Type{T}, nodata) where {T}
     _number(nodata, "nodata")
     name = _dtype_name(T)

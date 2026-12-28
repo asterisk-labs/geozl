@@ -7,22 +7,24 @@ and R, and reads theirs.
 
 ```julia
 using GeoZL
-using GeoZL: Planar, Zigzag, Pfor
+using GeoZL: Planar, Pfor, OpenZL
 
 tile = [UInt16(2000 + 5 * (x - 1) + 8 * (y - 1)) for x in 1:1024, y in 1:1024]
 
-chain = GeoZL.chain(Planar(), Zigzag(), Pfor())
+chain = GeoZL.chain(Planar(), OpenZL.Zigzag(), Pfor())
 frame = GeoZL.compress(tile, chain)
 back = GeoZL.decompress(UInt16, frame, size(tile)...)
 back == tile
 ```
 
 `Planar()` guesses each pixel from its neighbours and keeps the difference,
-`Zigzag()` writes those signed differences as small unsigned numbers, and `Pfor()`
-packs them in few bits.
-`?GeoZL.chain` lists the other codecs. If you do not know which ones suit your
-data, `GeoZL.profile` tries the usual chains on a tile and puts the one with the
-smallest frame first.
+`OpenZL.Zigzag()` writes those signed differences as small unsigned numbers, and
+`Pfor()` packs them in few bits. `Zigzag()` comes from OpenZL, the library GeoZL is
+built on, so it has `OpenZL.` in front. `?GeoZL.chain` lists the codecs of GeoZL and
+`?GeoZL.OpenZL` those of OpenZL.
+
+If you do not know which ones suit your data, `GeoZL.profile` tries the usual chains
+on a tile and puts the one with the smallest frame first.
 
 ```julia
 rows = GeoZL.profile(tile)
@@ -33,7 +35,7 @@ A chain holds no data, so one serves tiles of different shapes and types, also f
 several tasks at once.
 
 The names of the codecs are not exported, because other packages have a
-`Transpose` or a `Categorical` too. Bring in the ones that you use, as above, or
+`Categorical` too. Bring in the ones that you use, as above, or
 write `GeoZL.Planar()`.
 
 ## Install
