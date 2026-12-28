@@ -80,7 +80,7 @@ which releases and recipes wrote them, how to find their frames and how to
 compress the tiles again.
 
 In their place GeoZL now writes the predictor and OpenZL's Zigzag as two codecs.
-GeoZL 0.30 through 0.38 use OpenZL 0.3 and read these frames. Readers on an earlier
+GeoZL 0.19 through 0.38 use OpenZL 0.3 and read these frames. Readers on an earlier
 OpenZL version refuse them.
 
 ## APIs
