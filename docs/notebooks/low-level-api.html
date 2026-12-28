@@ -99,12 +99,16 @@ def decode(frame, dtype):
     geozl.register_decoders(dctx)
     return dctx.decompress(frame)[0].content.as_nparray().view(dtype)</code></pre></div>
 <h2 class="part">A chain by hand</h2>
-<p><code>geozl.chain(Planar(), Zigzag(), Entropy())</code> written as nodes. <code>Planar</code> is GeoZL's, <a href="https://openzl.org/api/py/codecs/zigzag/" rel="noopener noreferrer"><code>Zigzag</code></a> and <a href="https://openzl.org/api/py/codecs/entropy/" rel="noopener noreferrer"><code>Entropy</code></a> are OpenZL's. Each node takes the compressor and the node after it, so the code starts from the tail.</p>
+<p>This is the chain <code>Planar(), openzl.Zigzag(), openzl.Entropy()</code> written as nodes. <code>Planar</code> is GeoZL's, <a href="https://openzl.org/api/py/codecs/zigzag/" rel="noopener noreferrer"><code>Zigzag</code></a> and <a href="https://openzl.org/api/py/codecs/entropy/" rel="noopener noreferrer"><code>Entropy</code></a> are OpenZL's. Each node takes the compressor and the node after it, so the code starts from the tail.</p>
 <p><img class="nb-figure" src="low-level-tail.svg" alt="The data flows from Planar to Zigzag to Entropy, while the code builds Entropy first, Zigzag second and Planar last."></p>
 <div class="nb-cell"><pre><code class="language-python">frame = encode(
     lambda c: geozl.lossless.Planar(W)(c, zl.nodes.Zigzag()(c, zl.graphs.Entropy()(c))),
     tile)
-chain = geozl.chain(geozl.Planar(), geozl.Zigzag(), geozl.Entropy())
+chain = geozl.chain(
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 
 print(f"by hand  {len(frame):7,} bytes")
 print(f"chain    {len(geozl.compress(tile, chain)):7,} bytes")
@@ -113,7 +117,7 @@ chain    116,475 bytes
 True</pre></div></div>
 <p>The two frames come out within a few hundred bytes of each other, and the hand-built one decodes to the same tile.</p>
 <h2 class="part">Any codec after the predictor</h2>
-<p>The tail can be any OpenZL graph, including ones that a chain does not have, such as <code>Huffman</code>, <code>Fse</code> or <code>Bitpack</code>. OpenZL's <a href="https://openzl.org/api/py/codecs/introduction/" rel="noopener noreferrer">codec list</a> has them all. The loop keeps <code>Planar</code> and <code>Zigzag</code> and swaps the last step, then times <code>geozl.decompress</code> on each frame.</p>
+<p>The tail can be any OpenZL graph. OpenZL's <a href="https://openzl.org/api/py/codecs/introduction/" rel="noopener noreferrer">codec list</a> has them all, and a chain takes the ones in <a href="https://asterisk.coop/geozl/api-python.html#openzl" rel="noopener noreferrer"><code>geozl.openzl</code></a>. The loop keeps <code>Planar</code> and <code>Zigzag</code> and swaps the last step, then times <code>geozl.decompress</code> on each frame.</p>
 <div class="nb-cell"><pre><code class="language-python">TAILS = {
     "Entropy": lambda c: zl.graphs.Entropy()(c),
     "Huffman": lambda c: zl.graphs.Huffman()(c),
@@ -142,13 +146,13 @@ print(f"{'tail':8} {'ratio':&gt;6} {'decode MB/s':&gt;12}")
 for name, tail in TAILS.items():
     f = encode(planar_zigzag(tail), tile)
     print(f"{name:8} {raw/len(f):6.2f} {best_decode(f):12,.0f}")</code></pre><div class="nb-out"><pre class="nb-text">tail      ratio  decode MB/s
-Entropy    4.49        1,675
-Huffman    4.49        1,678
-Fse        3.37          770
-Zstd       3.39          913
-FieldLz    3.71          766
-Bitpack    1.45        1,562
-Pfor       3.79        4,552</pre></div></div>
+Entropy    4.49        1,680
+Huffman    4.49        1,690
+Fse        3.37          767
+Zstd       3.39          908
+FieldLz    3.71          774
+Bitpack    1.45        1,451
+Pfor       3.79        4,585</pre></div></div>
 <p>Here <code>Huffman</code> ties <code>Entropy</code> on size, and <code>Pfor</code> decodes about three times faster for a lower ratio.</p>
 <h2 class="part">A lossy chain</h2>
 <p>The quantizer is one more node. Here <a href="https://asterisk.coop/geozl/api-python.html#lossy" rel="noopener noreferrer"><code>QuantLinear</code></a> rounds the tile to a 2 m grid before <a href="https://asterisk.coop/geozl/api-python.html#lossless" rel="noopener noreferrer"><code>Planar</code></a>, <a href="https://openzl.org/api/py/codecs/zigzag/" rel="noopener noreferrer"><code>Zigzag</code></a> and <a href="https://openzl.org/api/py/codecs/entropy/" rel="noopener noreferrer"><code>Entropy</code></a>. It takes the dtype too, because a stream does not carry it. The <a href="https://asterisk.coop/geozl/near-lossless.html" rel="noopener noreferrer">near-lossless page</a> describes the grid, which is cut for each tile, as in a chain.</p>

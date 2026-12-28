@@ -70,7 +70,6 @@ import pandas as pd
 import rasterio
 import rumi
 import torch
-from geozl import Lanes, Pfor, Planar, Zigzag
 
 rumi.set_num_threads(1)
 print("Rumi", rumi.__version__, "· GeoZL", geozl.__version__)
@@ -122,8 +121,8 @@ plt.show()</code></pre><div class="nb-out"><img class="nb-figure" src="data:imag
     dst.write(rgb)
 
 headers = {}
-for name, last in (("pfor", Pfor()), ("pivco", Lanes())):
-    chain = geozl.chain(Planar(), Zigzag(), last)
+for name, last in (("pfor", geozl.Pfor()), ("pivco", geozl.Lanes())):
+    chain = geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), last)
     frames = rumi.frames(rgb, "b (row h) (col w) -&gt; row col b (h w)", tile_size=512)
     for frame in frames:
         frame.compressed = geozl.compress(frame.data, chain)
