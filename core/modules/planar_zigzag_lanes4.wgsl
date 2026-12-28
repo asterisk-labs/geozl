@@ -75,6 +75,7 @@ struct plane_task_std430_0
     @align(4) outBase_3 : u32,
     @align(4) width_0 : u32,
     @align(4) rows_0 : u32,
+    @align(4) firstColumn_0 : u32,
 };
 
 @binding(12) @group(0) var<storage, read> planes_0 : array<plane_task_std430_0>;
@@ -1888,6 +1889,14 @@ fn scan_rows(@builtin(workgroup_id) group_4 : vec3<u32>, @builtin(local_invocati
     }
     else
     {
+        _S213 = (task_1.firstColumn_0) != u32(0);
+    }
+    if(_S213)
+    {
+        _S213 = true;
+    }
+    else
+    {
         _S213 = y_1 >= (task_1.rows_0);
     }
     if(_S213)
@@ -1941,7 +1950,7 @@ fn scan_rows(@builtin(workgroup_id) group_4 : vec3<u32>, @builtin(local_invocati
 fn scan_columns(@builtin(workgroup_id) group_5 : vec3<u32>, @builtin(local_invocation_id) thread_5 : vec3<u32>)
 {
     var task_2 : plane_task_std430_0 = planes_0[group_5.x + groupBase_0.x_0];
-    var x_1 : u32 = group_5.y * u32(128) + thread_5.x;
+    var x_1 : u32 = task_2.firstColumn_0 + group_5.y * u32(128) + thread_5.x;
     var _S219 : bool;
     if((task_2.width_0) <= u32(256))
     {

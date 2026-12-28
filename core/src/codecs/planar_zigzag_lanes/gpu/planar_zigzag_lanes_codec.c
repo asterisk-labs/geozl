@@ -84,15 +84,16 @@ static int build(GeozlGpuJob *job, char *error, size_t errorCapacity) {
 
   size_t *count = &job->work.dispatchCount;
   if (geozl_gpu_dispatch_add(lanes->dispatches, count, SCAN_PLANES,
-                             plan.count / 4, 1, error, errorCapacity))
+                             plan.count / 4, 1, error, errorCapacity) ||
+      (plan.rowTasks != 0 &&
+       geozl_gpu_dispatch_add(lanes->dispatches, count, SCAN_ROWS,
+                              plan.rowTasks, plan.rowsPerTask / 4, error,
+                              errorCapacity)))
     return 1;
-  return plan.maxWidth > GEOZL_GPU_SCAN_SEGMENT &&
-         (geozl_gpu_dispatch_add(lanes->dispatches, count, SCAN_ROWS,
-                                 plan.count, (plan.maxRows + 3) / 4, error,
-                                 errorCapacity) ||
-          geozl_gpu_dispatch_add(lanes->dispatches, count, SCAN_COLUMNS,
-                                 plan.count, (plan.maxWidth + 127) / 128, error,
-                                 errorCapacity));
+  return plan.columnTasks != 0 &&
+         geozl_gpu_dispatch_add(lanes->dispatches, count, SCAN_COLUMNS,
+                                plan.columnTasks, plan.columnsPerTask / 128,
+                                error, errorCapacity);
 }
 
 const GeozlGpuCodec geozl_planar_zigzag_lanes_gpu_codec = {

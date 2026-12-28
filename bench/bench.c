@@ -8,7 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 
-_Static_assert(sizeof(PlaneTask) == 12, "PlaneTask must match Slang");
+_Static_assert(sizeof(PlaneTask) == 16, "PlaneTask must match Slang");
 
 double now_seconds(void) {
   struct timespec ts;
@@ -209,7 +209,7 @@ Planes plane_tasks(const Shape *shapes, size_t nShapes) {
     for (uint32_t k = 0; k < s->planes; ++k) {
       PlaneTask *t = &p.tasks[p.n++];
       *t = (PlaneTask){(uint32_t)(s->outOff + k * planeElts),
-                       (uint32_t)s->width, (uint32_t)(planeElts / s->width)};
+                       (uint32_t)s->width, (uint32_t)(planeElts / s->width), 0};
       if (t->width > p.maxWidth)
         p.maxWidth = t->width;
       if (t->rows > p.maxRows)

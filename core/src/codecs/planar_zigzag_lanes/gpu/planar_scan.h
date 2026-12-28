@@ -19,14 +19,19 @@ typedef struct {
   uint32_t outBase;
   uint32_t width;
   uint32_t rows;
+  uint32_t firstColumn;
 } GeozlGpuPlaneTask;
 
+// Each pass takes the tasks from the first one. Those of scan_columns come
+// first, then what else scan_rows takes, then what only scan_planes does.
 typedef struct {
   GeozlGpuPlaneTask *tasks;
-  size_t count;
-  uint32_t maxWidth;
-  uint32_t maxRows; // over planes wider than GEOZL_GPU_SCAN_SEGMENT
-  int borrowed;     // tasks belong to the allocator the plan was built with
+  size_t count; // a multiple of 4, as scan_planes takes them
+  size_t rowTasks;
+  size_t rowsPerTask; // that scan_rows covers, a multiple of 4
+  size_t columnTasks;
+  size_t columnsPerTask; // that scan_columns covers, a multiple of 128
+  int borrowed; // tasks belong to the allocator the plan was built with
 } GeozlGpuPlanePlan;
 
 // A checked planar shape returns zero when it should decode on the host.

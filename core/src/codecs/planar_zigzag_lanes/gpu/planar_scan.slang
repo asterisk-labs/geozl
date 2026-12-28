@@ -4,6 +4,7 @@ struct plane_task {
   uint outBase;
   uint width;
   uint rows;
+  uint firstColumn; // not 0 in a task that only scan_columns takes
 };
 
 StructuredBuffer<plane_task> planes;
@@ -72,7 +73,7 @@ void scan_rows(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   uint t = thread.x % WAVE;
   plane_task task = planes[GROUP_X(group)];
   uint y = group.y * WAVES_PER_GROUP + thread.x / WAVE;
-  if (task.width <= SEGMENT || y >= task.rows)
+  if (task.width <= SEGMENT || task.firstColumn != 0 || y >= task.rows)
     return;
   uint o0 = task.outBase + y * task.width;
   uint rowCarry = 0;
@@ -102,7 +103,7 @@ static const uint COLUMNS_PER_GROUP = WAVES_PER_GROUP * WAVE;
 [numthreads(COLUMNS_PER_GROUP, 1, 1)]
 void scan_columns(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   plane_task task = planes[GROUP_X(group)];
-  uint x = group.y * COLUMNS_PER_GROUP + thread.x;
+  uint x = task.firstColumn + group.y * COLUMNS_PER_GROUP + thread.x;
   if (task.width <= SEGMENT || x >= task.width)
     return;
   uint carry = 0;

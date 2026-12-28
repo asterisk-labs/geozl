@@ -5995,21 +5995,21 @@ $L__BB2_17:
 {
 	.reg .pred 	%p<86>;
 	.reg .b16 	%rs<5>;
-	.reg .b32 	%r<417>;
-	.reg .b64 	%rd<101>;
+	.reg .b32 	%r<418>;
+	.reg .b64 	%rd<102>;
 
 
 	mov.pred 	%p2, -1;
-	mov.u32 	%r160, -1;
-	vote.sync.ballot.b32 	%r1, %p2, %r160;
+	mov.u32 	%r161, -1;
+	vote.sync.ballot.b32 	%r1, %p2, %r161;
 	mov.u32 	%r2, %tid.x;
-	mov.u32 	%r161, %ctaid.x;
-	shl.b32 	%r162, %r161, 2;
-	shr.u32 	%r163, %r2, 5;
-	add.s32 	%r164, %r162, %r163;
-	ld.const.u64 	%rd6, [SLANG_globalParams+192];
-	mul.wide.u32 	%rd7, %r164, 12;
-	add.s64 	%rd3, %rd6, %rd7;
+	mov.u32 	%r162, %ctaid.x;
+	shl.b32 	%r163, %r162, 2;
+	shr.u32 	%r164, %r2, 5;
+	add.s32 	%r165, %r163, %r164;
+	ld.const.u64 	%rd7, [SLANG_globalParams+192];
+	mul.wide.u32 	%rd8, %r165, 16;
+	add.s64 	%rd3, %rd7, %rd8;
 	// begin inline asm
 	ld.global.nc.u32 %r157, [%rd3];
 	// end inline asm
@@ -6021,199 +6021,203 @@ $L__BB2_17:
 	// begin inline asm
 	ld.global.nc.u32 %r159, [%rd5];
 	// end inline asm
+	add.s64 	%rd6, %rd3, 12;
+	// begin inline asm
+	ld.global.nc.u32 %r160, [%rd6];
+	// end inline asm
 	setp.gt.u32 	%p4, %r158, 256;
-	vote.sync.ballot.b32 	%r165, %p4, %r1;
+	vote.sync.ballot.b32 	%r166, %p4, %r1;
 	@%p4 bra 	$L__BB3_2;
 	bra.uni 	$L__BB3_1;
 
 $L__BB3_2:
-	vote.sync.ballot.b32 	%r352, %p2, %r1;
+	vote.sync.ballot.b32 	%r353, %p2, %r1;
 	mov.u16 	%rs4, 1;
 	bra.uni 	$L__BB3_3;
 
 $L__BB3_1:
 	setp.eq.s32 	%p6, %r159, 0;
 	selp.u16 	%rs4, 1, 0, %p6;
-	vote.sync.ballot.b32 	%r352, %p2, %r1;
+	vote.sync.ballot.b32 	%r353, %p2, %r1;
 
 $L__BB3_3:
 	setp.ne.s16 	%p11, %rs4, 0;
-	vote.sync.ballot.b32 	%r166, %p11, %r352;
+	vote.sync.ballot.b32 	%r167, %p11, %r353;
 	@%p11 bra 	$L__BB3_25;
 
 	mov.pred 	%p13, -1;
-	vote.sync.ballot.b32 	%r167, %p13, %r352;
+	vote.sync.ballot.b32 	%r168, %p13, %r353;
 	mov.pred 	%p15, 0;
-	vote.sync.ballot.b32 	%r168, %p15, %r167;
-	vote.sync.ballot.b32 	%r169, %p15, %r167;
-	vote.sync.ballot.b32 	%r385, %p13, %r167;
-	shl.b32 	%r170, %r2, 3;
-	and.b32  	%r10, %r170, 248;
+	vote.sync.ballot.b32 	%r169, %p15, %r168;
+	vote.sync.ballot.b32 	%r170, %p15, %r168;
+	vote.sync.ballot.b32 	%r386, %p13, %r168;
+	shl.b32 	%r171, %r2, 3;
+	and.b32  	%r10, %r171, 248;
 	add.s32 	%r11, %r10, 8;
 	setp.gt.u32 	%p18, %r11, %r158;
 	@%p18 bra 	$L__BB3_7;
 
 	add.s32 	%r12, %r157, %r10;
-	and.b32  	%r171, %r12, 7;
-	setp.ne.s32 	%p19, %r171, 0;
+	and.b32  	%r172, %r12, 7;
+	setp.ne.s32 	%p19, %r172, 0;
 	@%p19 bra 	$L__BB3_7;
 	bra.uni 	$L__BB3_6;
 
 $L__BB3_7:
 	setp.ge.u32 	%p20, %r10, %r158;
-	mov.u32 	%r366, 0;
-	mov.u32 	%r367, %r366;
+	mov.u32 	%r367, 0;
+	mov.u32 	%r368, %r367;
 	@%p20 bra 	$L__BB3_9;
 
-	add.s32 	%r205, %r157, %r10;
-	ld.const.u64 	%rd18, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd19, %rd18;
-	mul.wide.u32 	%rd20, %r205, 2;
-	add.s64 	%rd21, %rd19, %rd20;
-	ld.global.u16 	%r367, [%rd21];
+	add.s32 	%r206, %r157, %r10;
+	ld.const.u64 	%rd19, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd20, %rd19;
+	mul.wide.u32 	%rd21, %r206, 2;
+	add.s64 	%rd22, %rd20, %rd21;
+	ld.global.u16 	%r368, [%rd22];
 
 $L__BB3_9:
 	add.s32 	%r23, %r10, 1;
 	setp.ge.u32 	%p21, %r23, %r158;
 	@%p21 bra 	$L__BB3_11;
 
-	add.s32 	%r207, %r23, %r157;
-	ld.const.u64 	%rd22, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd23, %rd22;
-	mul.wide.u32 	%rd24, %r207, 2;
-	add.s64 	%rd25, %rd23, %rd24;
-	ld.global.u16 	%r366, [%rd25];
+	add.s32 	%r208, %r23, %r157;
+	ld.const.u64 	%rd23, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd24, %rd23;
+	mul.wide.u32 	%rd25, %r208, 2;
+	add.s64 	%rd26, %rd24, %rd25;
+	ld.global.u16 	%r367, [%rd26];
 
 $L__BB3_11:
 	add.s32 	%r26, %r10, 2;
 	setp.ge.u32 	%p22, %r26, %r158;
-	mov.u32 	%r364, 0;
-	mov.u32 	%r365, %r364;
+	mov.u32 	%r365, 0;
+	mov.u32 	%r366, %r365;
 	@%p22 bra 	$L__BB3_13;
 
-	add.s32 	%r209, %r26, %r157;
-	ld.const.u64 	%rd26, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd27, %rd26;
-	mul.wide.u32 	%rd28, %r209, 2;
-	add.s64 	%rd29, %rd27, %rd28;
-	ld.global.u16 	%r365, [%rd29];
+	add.s32 	%r210, %r26, %r157;
+	ld.const.u64 	%rd27, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd28, %rd27;
+	mul.wide.u32 	%rd29, %r210, 2;
+	add.s64 	%rd30, %rd28, %rd29;
+	ld.global.u16 	%r366, [%rd30];
 
 $L__BB3_13:
 	add.s32 	%r29, %r10, 3;
 	setp.ge.u32 	%p23, %r29, %r158;
 	@%p23 bra 	$L__BB3_15;
 
-	add.s32 	%r211, %r29, %r157;
-	ld.const.u64 	%rd30, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd31, %rd30;
-	mul.wide.u32 	%rd32, %r211, 2;
-	add.s64 	%rd33, %rd31, %rd32;
-	ld.global.u16 	%r364, [%rd33];
+	add.s32 	%r212, %r29, %r157;
+	ld.const.u64 	%rd31, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd32, %rd31;
+	mul.wide.u32 	%rd33, %r212, 2;
+	add.s64 	%rd34, %rd32, %rd33;
+	ld.global.u16 	%r365, [%rd34];
 
 $L__BB3_15:
 	add.s32 	%r32, %r10, 4;
 	setp.ge.u32 	%p24, %r32, %r158;
-	mov.u32 	%r362, 0;
-	mov.u32 	%r363, %r362;
+	mov.u32 	%r363, 0;
+	mov.u32 	%r364, %r363;
 	@%p24 bra 	$L__BB3_17;
 
-	add.s32 	%r213, %r32, %r157;
-	ld.const.u64 	%rd34, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd35, %rd34;
-	mul.wide.u32 	%rd36, %r213, 2;
-	add.s64 	%rd37, %rd35, %rd36;
-	ld.global.u16 	%r363, [%rd37];
+	add.s32 	%r214, %r32, %r157;
+	ld.const.u64 	%rd35, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd36, %rd35;
+	mul.wide.u32 	%rd37, %r214, 2;
+	add.s64 	%rd38, %rd36, %rd37;
+	ld.global.u16 	%r364, [%rd38];
 
 $L__BB3_17:
 	add.s32 	%r35, %r10, 5;
 	setp.ge.u32 	%p25, %r35, %r158;
 	@%p25 bra 	$L__BB3_19;
 
-	add.s32 	%r215, %r35, %r157;
-	ld.const.u64 	%rd38, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd39, %rd38;
-	mul.wide.u32 	%rd40, %r215, 2;
-	add.s64 	%rd41, %rd39, %rd40;
-	ld.global.u16 	%r362, [%rd41];
+	add.s32 	%r216, %r35, %r157;
+	ld.const.u64 	%rd39, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd40, %rd39;
+	mul.wide.u32 	%rd41, %r216, 2;
+	add.s64 	%rd42, %rd40, %rd41;
+	ld.global.u16 	%r363, [%rd42];
 
 $L__BB3_19:
 	add.s32 	%r38, %r10, 6;
 	setp.ge.u32 	%p26, %r38, %r158;
-	mov.u32 	%r368, 0;
-	mov.u32 	%r361, %r368;
+	mov.u32 	%r369, 0;
+	mov.u32 	%r362, %r369;
 	@%p26 bra 	$L__BB3_21;
 
-	add.s32 	%r217, %r38, %r157;
-	ld.const.u64 	%rd42, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd43, %rd42;
-	mul.wide.u32 	%rd44, %r217, 2;
-	add.s64 	%rd45, %rd43, %rd44;
-	ld.global.u16 	%r361, [%rd45];
+	add.s32 	%r218, %r38, %r157;
+	ld.const.u64 	%rd43, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd44, %rd43;
+	mul.wide.u32 	%rd45, %r218, 2;
+	add.s64 	%rd46, %rd44, %rd45;
+	ld.global.u16 	%r362, [%rd46];
 
 $L__BB3_21:
 	add.s32 	%r41, %r10, 7;
 	setp.ge.u32 	%p27, %r41, %r158;
 	@%p27 bra 	$L__BB3_23;
 
-	add.s32 	%r219, %r41, %r157;
-	ld.const.u64 	%rd46, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd47, %rd46;
-	mul.wide.u32 	%rd48, %r219, 2;
-	add.s64 	%rd49, %rd47, %rd48;
-	ld.global.u16 	%r368, [%rd49];
+	add.s32 	%r220, %r41, %r157;
+	ld.const.u64 	%rd47, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd48, %rd47;
+	mul.wide.u32 	%rd49, %r220, 2;
+	add.s64 	%rd50, %rd48, %rd49;
+	ld.global.u16 	%r369, [%rd50];
 	bra.uni 	$L__BB3_23;
 
 $L__BB3_6:
-	shl.b32 	%r172, %r12, 1;
-	ld.const.u64 	%rd8, [SLANG_globalParams+32];
-	cvta.to.global.u64 	%rd9, %rd8;
-	cvt.u64.u32 	%rd10, %r172;
-	add.s64 	%rd11, %rd9, %rd10;
-	add.s32 	%r173, %r172, 4;
-	cvt.u64.u32 	%rd12, %r173;
-	add.s64 	%rd13, %rd9, %rd12;
-	add.s32 	%r174, %r172, 8;
-	cvt.u64.u32 	%rd14, %r174;
-	add.s64 	%rd15, %rd9, %rd14;
-	add.s32 	%r175, %r172, 12;
-	cvt.u64.u32 	%rd16, %r175;
-	add.s64 	%rd17, %rd9, %rd16;
-	ld.global.u8 	%r176, [%rd11];
-	ld.global.u8 	%r177, [%rd11+1];
-	prmt.b32 	%r178, %r177, %r176, 30212;
-	ld.global.u8 	%r179, [%rd11+2];
-	ld.global.u8 	%r180, [%rd11+3];
-	prmt.b32 	%r181, %r180, %r179, 30212;
-	prmt.b32 	%r182, %r181, %r178, 4180;
-	and.b32  	%r367, %r182, 65535;
-	shr.u32 	%r366, %r182, 16;
-	ld.global.u8 	%r183, [%rd13];
-	ld.global.u8 	%r184, [%rd13+1];
-	prmt.b32 	%r185, %r184, %r183, 30212;
-	ld.global.u8 	%r186, [%rd13+2];
-	ld.global.u8 	%r187, [%rd13+3];
-	prmt.b32 	%r188, %r187, %r186, 30212;
-	prmt.b32 	%r189, %r188, %r185, 4180;
-	and.b32  	%r365, %r189, 65535;
-	shr.u32 	%r364, %r189, 16;
-	ld.global.u8 	%r190, [%rd15];
-	ld.global.u8 	%r191, [%rd15+1];
-	prmt.b32 	%r192, %r191, %r190, 30212;
-	ld.global.u8 	%r193, [%rd15+2];
-	ld.global.u8 	%r194, [%rd15+3];
-	prmt.b32 	%r195, %r194, %r193, 30212;
-	prmt.b32 	%r196, %r195, %r192, 4180;
-	and.b32  	%r363, %r196, 65535;
-	shr.u32 	%r362, %r196, 16;
-	ld.global.u8 	%r197, [%rd17];
-	ld.global.u8 	%r198, [%rd17+1];
-	prmt.b32 	%r199, %r198, %r197, 30212;
-	ld.global.u8 	%r200, [%rd17+2];
-	ld.global.u8 	%r201, [%rd17+3];
-	prmt.b32 	%r202, %r201, %r200, 30212;
-	prmt.b32 	%r203, %r202, %r199, 4180;
-	and.b32  	%r361, %r203, 65535;
-	shr.u32 	%r368, %r203, 16;
+	shl.b32 	%r173, %r12, 1;
+	ld.const.u64 	%rd9, [SLANG_globalParams+32];
+	cvta.to.global.u64 	%rd10, %rd9;
+	cvt.u64.u32 	%rd11, %r173;
+	add.s64 	%rd12, %rd10, %rd11;
+	add.s32 	%r174, %r173, 4;
+	cvt.u64.u32 	%rd13, %r174;
+	add.s64 	%rd14, %rd10, %rd13;
+	add.s32 	%r175, %r173, 8;
+	cvt.u64.u32 	%rd15, %r175;
+	add.s64 	%rd16, %rd10, %rd15;
+	add.s32 	%r176, %r173, 12;
+	cvt.u64.u32 	%rd17, %r176;
+	add.s64 	%rd18, %rd10, %rd17;
+	ld.global.u8 	%r177, [%rd12];
+	ld.global.u8 	%r178, [%rd12+1];
+	prmt.b32 	%r179, %r178, %r177, 30212;
+	ld.global.u8 	%r180, [%rd12+2];
+	ld.global.u8 	%r181, [%rd12+3];
+	prmt.b32 	%r182, %r181, %r180, 30212;
+	prmt.b32 	%r183, %r182, %r179, 4180;
+	and.b32  	%r368, %r183, 65535;
+	shr.u32 	%r367, %r183, 16;
+	ld.global.u8 	%r184, [%rd14];
+	ld.global.u8 	%r185, [%rd14+1];
+	prmt.b32 	%r186, %r185, %r184, 30212;
+	ld.global.u8 	%r187, [%rd14+2];
+	ld.global.u8 	%r188, [%rd14+3];
+	prmt.b32 	%r189, %r188, %r187, 30212;
+	prmt.b32 	%r190, %r189, %r186, 4180;
+	and.b32  	%r366, %r190, 65535;
+	shr.u32 	%r365, %r190, 16;
+	ld.global.u8 	%r191, [%rd16];
+	ld.global.u8 	%r192, [%rd16+1];
+	prmt.b32 	%r193, %r192, %r191, 30212;
+	ld.global.u8 	%r194, [%rd16+2];
+	ld.global.u8 	%r195, [%rd16+3];
+	prmt.b32 	%r196, %r195, %r194, 30212;
+	prmt.b32 	%r197, %r196, %r193, 4180;
+	and.b32  	%r364, %r197, 65535;
+	shr.u32 	%r363, %r197, 16;
+	ld.global.u8 	%r198, [%rd18];
+	ld.global.u8 	%r199, [%rd18+1];
+	prmt.b32 	%r200, %r199, %r198, 30212;
+	ld.global.u8 	%r201, [%rd18+2];
+	ld.global.u8 	%r202, [%rd18+3];
+	prmt.b32 	%r203, %r202, %r201, 30212;
+	prmt.b32 	%r204, %r203, %r200, 4180;
+	and.b32  	%r362, %r204, 65535;
+	shr.u32 	%r369, %r204, 16;
 
 $L__BB3_23:
 	add.s32 	%r51, %r10, 1;
@@ -6223,57 +6227,57 @@ $L__BB3_23:
 	add.s32 	%r55, %r10, 5;
 	add.s32 	%r56, %r10, 6;
 	add.s32 	%r57, %r10, 7;
-	mov.u32 	%r229, %ntid.y;
-	mov.u32 	%r230, %tid.z;
-	mov.u32 	%r231, %tid.y;
-	mad.lo.s32 	%r232, %r230, %r229, %r231;
-	mov.u32 	%r233, %ntid.x;
-	mad.lo.s32 	%r234, %r232, %r233, %r2;
-	and.b32  	%r58, %r234, 31;
-	ld.const.u64 	%rd50, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd1, %rd50;
-	ld.const.u64 	%rd51, [SLANG_globalParams+32];
-	cvta.to.global.u64 	%rd2, %rd51;
-	mov.u32 	%r376, 0;
-	mov.u32 	%r377, %r376;
-	mov.u32 	%r378, %r376;
-	mov.u32 	%r379, %r376;
-	mov.u32 	%r380, %r376;
-	mov.u32 	%r381, %r376;
-	mov.u32 	%r382, %r376;
-	mov.u32 	%r383, %r376;
-	mov.u32 	%r384, %r376;
+	mov.u32 	%r230, %ntid.y;
+	mov.u32 	%r231, %tid.z;
+	mov.u32 	%r232, %tid.y;
+	mad.lo.s32 	%r233, %r231, %r230, %r232;
+	mov.u32 	%r234, %ntid.x;
+	mad.lo.s32 	%r235, %r233, %r234, %r2;
+	and.b32  	%r58, %r235, 31;
+	ld.const.u64 	%rd51, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd1, %rd51;
+	ld.const.u64 	%rd52, [SLANG_globalParams+32];
+	cvta.to.global.u64 	%rd2, %rd52;
+	mov.u32 	%r377, 0;
+	mov.u32 	%r378, %r377;
+	mov.u32 	%r379, %r377;
+	mov.u32 	%r380, %r377;
+	mov.u32 	%r381, %r377;
+	mov.u32 	%r382, %r377;
+	mov.u32 	%r383, %r377;
+	mov.u32 	%r384, %r377;
+	mov.u32 	%r385, %r377;
 	bra.uni 	$L__BB3_24;
 
 $L__BB3_79:
 	mov.pred 	%p84, -1;
-	vote.sync.ballot.b32 	%r385, %p84, %r385;
-	mov.u32 	%r368, %r400;
-	mov.u32 	%r361, %r393;
+	vote.sync.ballot.b32 	%r386, %p84, %r386;
+	mov.u32 	%r369, %r401;
 	mov.u32 	%r362, %r394;
 	mov.u32 	%r363, %r395;
 	mov.u32 	%r364, %r396;
 	mov.u32 	%r365, %r397;
 	mov.u32 	%r366, %r398;
 	mov.u32 	%r367, %r399;
+	mov.u32 	%r368, %r400;
 
 $L__BB3_24:
-	setp.lt.u32 	%p28, %r384, %r159;
-	vote.sync.ballot.b32 	%r235, %p28, %r385;
+	setp.lt.u32 	%p28, %r385, %r159;
+	vote.sync.ballot.b32 	%r236, %p28, %r386;
 	@%p28 bra 	$L__BB3_26;
 	bra.uni 	$L__BB3_25;
 
 $L__BB3_26:
 	mov.pred 	%p30, -1;
-	vote.sync.ballot.b32 	%r236, %p30, %r385;
-	mad.lo.s32 	%r78, %r384, %r158, %r157;
+	vote.sync.ballot.b32 	%r237, %p30, %r386;
+	mad.lo.s32 	%r78, %r385, %r158, %r157;
 	mov.pred 	%p32, 0;
-	vote.sync.ballot.b32 	%r237, %p32, %r236;
-	vote.sync.ballot.b32 	%r238, %p32, %r236;
-	vote.sync.ballot.b32 	%r79, %p30, %r236;
-	add.s32 	%r384, %r384, 1;
-	setp.lt.u32 	%p36, %r384, %r159;
-	vote.sync.ballot.b32 	%r239, %p36, %r79;
+	vote.sync.ballot.b32 	%r238, %p32, %r237;
+	vote.sync.ballot.b32 	%r239, %p32, %r237;
+	vote.sync.ballot.b32 	%r79, %p30, %r237;
+	add.s32 	%r385, %r385, 1;
+	setp.lt.u32 	%p36, %r385, %r159;
+	vote.sync.ballot.b32 	%r240, %p36, %r79;
 	@%p36 bra 	$L__BB3_28;
 	bra.uni 	$L__BB3_27;
 
@@ -6282,273 +6286,273 @@ $L__BB3_28:
 	@%p18 bra 	$L__BB3_31;
 
 	add.s32 	%r83, %r82, %r10;
-	and.b32  	%r240, %r83, 7;
-	setp.ne.s32 	%p41, %r240, 0;
+	and.b32  	%r241, %r83, 7;
+	setp.ne.s32 	%p41, %r241, 0;
 	@%p41 bra 	$L__BB3_31;
 	bra.uni 	$L__BB3_30;
 
 $L__BB3_31:
 	setp.ge.u32 	%p42, %r10, %r158;
-	mov.u32 	%r398, 0;
-	mov.u32 	%r399, %r398;
+	mov.u32 	%r399, 0;
+	mov.u32 	%r400, %r399;
 	@%p42 bra 	$L__BB3_33;
 
-	add.s32 	%r274, %r82, %r10;
-	mul.wide.u32 	%rd60, %r274, 2;
-	add.s64 	%rd61, %rd1, %rd60;
-	ld.global.u16 	%r399, [%rd61];
+	add.s32 	%r275, %r82, %r10;
+	mul.wide.u32 	%rd61, %r275, 2;
+	add.s64 	%rd62, %rd1, %rd61;
+	ld.global.u16 	%r400, [%rd62];
 
 $L__BB3_33:
 	setp.ge.u32 	%p43, %r51, %r158;
 	@%p43 bra 	$L__BB3_35;
 
-	add.s32 	%r276, %r51, %r82;
-	mul.wide.u32 	%rd62, %r276, 2;
-	add.s64 	%rd63, %rd1, %rd62;
-	ld.global.u16 	%r398, [%rd63];
+	add.s32 	%r277, %r51, %r82;
+	mul.wide.u32 	%rd63, %r277, 2;
+	add.s64 	%rd64, %rd1, %rd63;
+	ld.global.u16 	%r399, [%rd64];
 
 $L__BB3_35:
 	setp.ge.u32 	%p44, %r52, %r158;
-	mov.u32 	%r396, 0;
-	mov.u32 	%r397, %r396;
+	mov.u32 	%r397, 0;
+	mov.u32 	%r398, %r397;
 	@%p44 bra 	$L__BB3_37;
 
-	add.s32 	%r278, %r52, %r82;
-	mul.wide.u32 	%rd64, %r278, 2;
-	add.s64 	%rd65, %rd1, %rd64;
-	ld.global.u16 	%r397, [%rd65];
+	add.s32 	%r279, %r52, %r82;
+	mul.wide.u32 	%rd65, %r279, 2;
+	add.s64 	%rd66, %rd1, %rd65;
+	ld.global.u16 	%r398, [%rd66];
 
 $L__BB3_37:
 	setp.ge.u32 	%p45, %r53, %r158;
 	@%p45 bra 	$L__BB3_39;
 
-	add.s32 	%r280, %r53, %r82;
-	mul.wide.u32 	%rd66, %r280, 2;
-	add.s64 	%rd67, %rd1, %rd66;
-	ld.global.u16 	%r396, [%rd67];
+	add.s32 	%r281, %r53, %r82;
+	mul.wide.u32 	%rd67, %r281, 2;
+	add.s64 	%rd68, %rd1, %rd67;
+	ld.global.u16 	%r397, [%rd68];
 
 $L__BB3_39:
 	setp.ge.u32 	%p46, %r54, %r158;
-	mov.u32 	%r394, 0;
-	mov.u32 	%r395, %r394;
+	mov.u32 	%r395, 0;
+	mov.u32 	%r396, %r395;
 	@%p46 bra 	$L__BB3_41;
 
-	add.s32 	%r282, %r54, %r82;
-	mul.wide.u32 	%rd68, %r282, 2;
-	add.s64 	%rd69, %rd1, %rd68;
-	ld.global.u16 	%r395, [%rd69];
+	add.s32 	%r283, %r54, %r82;
+	mul.wide.u32 	%rd69, %r283, 2;
+	add.s64 	%rd70, %rd1, %rd69;
+	ld.global.u16 	%r396, [%rd70];
 
 $L__BB3_41:
 	setp.ge.u32 	%p47, %r55, %r158;
 	@%p47 bra 	$L__BB3_43;
 
-	add.s32 	%r284, %r55, %r82;
-	mul.wide.u32 	%rd70, %r284, 2;
-	add.s64 	%rd71, %rd1, %rd70;
-	ld.global.u16 	%r394, [%rd71];
+	add.s32 	%r285, %r55, %r82;
+	mul.wide.u32 	%rd71, %r285, 2;
+	add.s64 	%rd72, %rd1, %rd71;
+	ld.global.u16 	%r395, [%rd72];
 
 $L__BB3_43:
 	setp.ge.u32 	%p48, %r56, %r158;
-	mov.u32 	%r400, 0;
-	mov.u32 	%r393, %r400;
+	mov.u32 	%r401, 0;
+	mov.u32 	%r394, %r401;
 	@%p48 bra 	$L__BB3_45;
 
-	add.s32 	%r286, %r56, %r82;
-	mul.wide.u32 	%rd72, %r286, 2;
-	add.s64 	%rd73, %rd1, %rd72;
-	ld.global.u16 	%r393, [%rd73];
+	add.s32 	%r287, %r56, %r82;
+	mul.wide.u32 	%rd73, %r287, 2;
+	add.s64 	%rd74, %rd1, %rd73;
+	ld.global.u16 	%r394, [%rd74];
 
 $L__BB3_45:
 	setp.ge.u32 	%p49, %r57, %r158;
 	@%p49 bra 	$L__BB3_47;
 
-	add.s32 	%r288, %r57, %r82;
-	mul.wide.u32 	%rd74, %r288, 2;
-	add.s64 	%rd75, %rd1, %rd74;
-	ld.global.u16 	%r400, [%rd75];
+	add.s32 	%r289, %r57, %r82;
+	mul.wide.u32 	%rd75, %r289, 2;
+	add.s64 	%rd76, %rd1, %rd75;
+	ld.global.u16 	%r401, [%rd76];
 	bra.uni 	$L__BB3_47;
 
 $L__BB3_27:
-	vote.sync.ballot.b32 	%r409, %p30, %r79;
-	mov.u32 	%r400, %r368;
-	mov.u32 	%r393, %r361;
+	vote.sync.ballot.b32 	%r410, %p30, %r79;
+	mov.u32 	%r401, %r369;
 	mov.u32 	%r394, %r362;
 	mov.u32 	%r395, %r363;
 	mov.u32 	%r396, %r364;
 	mov.u32 	%r397, %r365;
 	mov.u32 	%r398, %r366;
 	mov.u32 	%r399, %r367;
+	mov.u32 	%r400, %r368;
 	bra.uni 	$L__BB3_48;
 
 $L__BB3_30:
-	shl.b32 	%r241, %r83, 1;
-	cvt.u64.u32 	%rd52, %r241;
-	add.s64 	%rd53, %rd2, %rd52;
-	add.s32 	%r242, %r241, 4;
-	cvt.u64.u32 	%rd54, %r242;
-	add.s64 	%rd55, %rd2, %rd54;
-	add.s32 	%r243, %r241, 8;
-	cvt.u64.u32 	%rd56, %r243;
-	add.s64 	%rd57, %rd2, %rd56;
-	add.s32 	%r244, %r241, 12;
-	cvt.u64.u32 	%rd58, %r244;
-	add.s64 	%rd59, %rd2, %rd58;
-	ld.global.u8 	%r245, [%rd53];
-	ld.global.u8 	%r246, [%rd53+1];
-	prmt.b32 	%r247, %r246, %r245, 30212;
-	ld.global.u8 	%r248, [%rd53+2];
-	ld.global.u8 	%r249, [%rd53+3];
-	prmt.b32 	%r250, %r249, %r248, 30212;
-	prmt.b32 	%r251, %r250, %r247, 4180;
-	and.b32  	%r399, %r251, 65535;
-	shr.u32 	%r398, %r251, 16;
-	ld.global.u8 	%r252, [%rd55];
-	ld.global.u8 	%r253, [%rd55+1];
-	prmt.b32 	%r254, %r253, %r252, 30212;
-	ld.global.u8 	%r255, [%rd55+2];
-	ld.global.u8 	%r256, [%rd55+3];
-	prmt.b32 	%r257, %r256, %r255, 30212;
-	prmt.b32 	%r258, %r257, %r254, 4180;
-	and.b32  	%r397, %r258, 65535;
-	shr.u32 	%r396, %r258, 16;
-	ld.global.u8 	%r259, [%rd57];
-	ld.global.u8 	%r260, [%rd57+1];
-	prmt.b32 	%r261, %r260, %r259, 30212;
-	ld.global.u8 	%r262, [%rd57+2];
-	ld.global.u8 	%r263, [%rd57+3];
-	prmt.b32 	%r264, %r263, %r262, 30212;
-	prmt.b32 	%r265, %r264, %r261, 4180;
-	and.b32  	%r395, %r265, 65535;
-	shr.u32 	%r394, %r265, 16;
-	ld.global.u8 	%r266, [%rd59];
-	ld.global.u8 	%r267, [%rd59+1];
-	prmt.b32 	%r268, %r267, %r266, 30212;
-	ld.global.u8 	%r269, [%rd59+2];
-	ld.global.u8 	%r270, [%rd59+3];
-	prmt.b32 	%r271, %r270, %r269, 30212;
-	prmt.b32 	%r272, %r271, %r268, 4180;
-	and.b32  	%r393, %r272, 65535;
-	shr.u32 	%r400, %r272, 16;
+	shl.b32 	%r242, %r83, 1;
+	cvt.u64.u32 	%rd53, %r242;
+	add.s64 	%rd54, %rd2, %rd53;
+	add.s32 	%r243, %r242, 4;
+	cvt.u64.u32 	%rd55, %r243;
+	add.s64 	%rd56, %rd2, %rd55;
+	add.s32 	%r244, %r242, 8;
+	cvt.u64.u32 	%rd57, %r244;
+	add.s64 	%rd58, %rd2, %rd57;
+	add.s32 	%r245, %r242, 12;
+	cvt.u64.u32 	%rd59, %r245;
+	add.s64 	%rd60, %rd2, %rd59;
+	ld.global.u8 	%r246, [%rd54];
+	ld.global.u8 	%r247, [%rd54+1];
+	prmt.b32 	%r248, %r247, %r246, 30212;
+	ld.global.u8 	%r249, [%rd54+2];
+	ld.global.u8 	%r250, [%rd54+3];
+	prmt.b32 	%r251, %r250, %r249, 30212;
+	prmt.b32 	%r252, %r251, %r248, 4180;
+	and.b32  	%r400, %r252, 65535;
+	shr.u32 	%r399, %r252, 16;
+	ld.global.u8 	%r253, [%rd56];
+	ld.global.u8 	%r254, [%rd56+1];
+	prmt.b32 	%r255, %r254, %r253, 30212;
+	ld.global.u8 	%r256, [%rd56+2];
+	ld.global.u8 	%r257, [%rd56+3];
+	prmt.b32 	%r258, %r257, %r256, 30212;
+	prmt.b32 	%r259, %r258, %r255, 4180;
+	and.b32  	%r398, %r259, 65535;
+	shr.u32 	%r397, %r259, 16;
+	ld.global.u8 	%r260, [%rd58];
+	ld.global.u8 	%r261, [%rd58+1];
+	prmt.b32 	%r262, %r261, %r260, 30212;
+	ld.global.u8 	%r263, [%rd58+2];
+	ld.global.u8 	%r264, [%rd58+3];
+	prmt.b32 	%r265, %r264, %r263, 30212;
+	prmt.b32 	%r266, %r265, %r262, 4180;
+	and.b32  	%r396, %r266, 65535;
+	shr.u32 	%r395, %r266, 16;
+	ld.global.u8 	%r267, [%rd60];
+	ld.global.u8 	%r268, [%rd60+1];
+	prmt.b32 	%r269, %r268, %r267, 30212;
+	ld.global.u8 	%r270, [%rd60+2];
+	ld.global.u8 	%r271, [%rd60+3];
+	prmt.b32 	%r272, %r271, %r270, 30212;
+	prmt.b32 	%r273, %r272, %r269, 4180;
+	and.b32  	%r394, %r273, 65535;
+	shr.u32 	%r401, %r273, 16;
 
 $L__BB3_47:
 	mov.pred 	%p50, -1;
-	vote.sync.ballot.b32 	%r409, %p50, %r79;
+	vote.sync.ballot.b32 	%r410, %p50, %r79;
 
 $L__BB3_48:
-	add.s32 	%r125, %r367, %r366;
-	add.s32 	%r126, %r125, %r365;
-	add.s32 	%r127, %r126, %r364;
-	add.s32 	%r128, %r127, %r363;
-	add.s32 	%r129, %r128, %r362;
-	add.s32 	%r130, %r129, %r361;
-	add.s32 	%r131, %r130, %r368;
+	add.s32 	%r125, %r368, %r367;
+	add.s32 	%r126, %r125, %r366;
+	add.s32 	%r127, %r126, %r365;
+	add.s32 	%r128, %r127, %r364;
+	add.s32 	%r129, %r128, %r363;
+	add.s32 	%r130, %r129, %r362;
+	add.s32 	%r131, %r130, %r369;
 	mov.pred 	%p52, 0;
-	vote.sync.ballot.b32 	%r290, %p52, %r409;
-	vote.sync.ballot.b32 	%r291, %p52, %r409;
+	vote.sync.ballot.b32 	%r291, %p52, %r410;
+	vote.sync.ballot.b32 	%r292, %p52, %r410;
 	mov.pred 	%p55, -1;
-	vote.sync.ballot.b32 	%r132, %p55, %r409;
+	vote.sync.ballot.b32 	%r132, %p55, %r410;
 	setp.eq.s32 	%p57, %r132, -1;
-	mov.u32 	%r410, 32;
+	mov.u32 	%r411, 32;
 	@%p57 bra 	$L__BB3_52;
 
-	add.s32 	%r292, %r132, 1;
-	and.b32  	%r293, %r292, %r132;
-	setp.ne.s32 	%p58, %r293, 0;
+	add.s32 	%r293, %r132, 1;
+	and.b32  	%r294, %r293, %r132;
+	setp.ne.s32 	%p58, %r294, 0;
 	@%p58 bra 	$L__BB3_51;
 
-	clz.b32 	%r294, %r132;
-	mov.u32 	%r295, 32;
-	sub.s32 	%r410, %r295, %r294;
-	mov.u32 	%r296, 31;
-	sub.s32 	%r297, %r296, %r294;
-	and.b32  	%r298, %r297, %r410;
-	setp.eq.s32 	%p59, %r298, 0;
+	clz.b32 	%r295, %r132;
+	mov.u32 	%r296, 32;
+	sub.s32 	%r411, %r296, %r295;
+	mov.u32 	%r297, 31;
+	sub.s32 	%r298, %r297, %r295;
+	and.b32  	%r299, %r298, %r411;
+	setp.eq.s32 	%p59, %r299, 0;
 	@%p59 bra 	$L__BB3_52;
 
 $L__BB3_51:
-	mov.u32 	%r410, 0;
+	mov.u32 	%r411, 0;
 
 $L__BB3_52:
-	setp.gt.s32 	%p60, %r410, 0;
+	setp.gt.s32 	%p60, %r411, 0;
 	@%p60 bra 	$L__BB3_56;
 	bra.uni 	$L__BB3_53;
 
 $L__BB3_56:
-	setp.eq.s32 	%p65, %r410, 1;
-	mov.u32 	%r415, %r131;
+	setp.eq.s32 	%p65, %r411, 1;
+	mov.u32 	%r416, %r131;
 	@%p65 bra 	$L__BB3_59;
 
-	shl.b32 	%r313, %r410, 8;
-	mov.u32 	%r314, 8192;
-	sub.s32 	%r139, %r314, %r313;
-	mov.u32 	%r413, 1;
-	mov.u32 	%r415, %r131;
+	shl.b32 	%r314, %r411, 8;
+	mov.u32 	%r315, 8192;
+	sub.s32 	%r139, %r315, %r314;
+	mov.u32 	%r414, 1;
+	mov.u32 	%r416, %r131;
 
 $L__BB3_58:
-	shfl.sync.up.b32 	%r315|%p66, %r415, %r413, %r139, %r132;
-	setp.lt.s32 	%p67, %r58, %r413;
-	selp.b32 	%r316, 0, %r315, %p67;
-	add.s32 	%r415, %r316, %r415;
-	shl.b32 	%r413, %r413, 1;
-	setp.lt.s32 	%p68, %r413, %r410;
+	shfl.sync.up.b32 	%r316|%p66, %r416, %r414, %r139, %r132;
+	setp.lt.s32 	%p67, %r58, %r414;
+	selp.b32 	%r317, 0, %r316, %p67;
+	add.s32 	%r416, %r317, %r416;
+	shl.b32 	%r414, %r414, 1;
+	setp.lt.s32 	%p68, %r414, %r411;
 	@%p68 bra 	$L__BB3_58;
 
 $L__BB3_59:
-	sub.s32 	%r416, %r415, %r131;
+	sub.s32 	%r417, %r416, %r131;
 	bra.uni 	$L__BB3_60;
 
 $L__BB3_53:
-	add.s32 	%r301, %r132, -1;
-	and.b32  	%r302, %r301, %r132;
-	setp.eq.s32 	%p61, %r302, 0;
-	mov.u32 	%r416, 0;
+	add.s32 	%r302, %r132, -1;
+	and.b32  	%r303, %r302, %r132;
+	setp.eq.s32 	%p61, %r303, 0;
+	mov.u32 	%r417, 0;
 	@%p61 bra 	$L__BB3_60;
 
-	mov.u32 	%r411, %r132;
+	mov.u32 	%r412, %r132;
 
 $L__BB3_55:
-	neg.s32 	%r304, %r411;
-	and.b32  	%r305, %r411, %r304;
-	brev.b32 	%r306, %r305;
-	bfind.shiftamt.u32 	%r307, %r306;
-	add.s32 	%r308, %r307, 1;
-	mov.u32 	%r309, 31;
-	shfl.sync.idx.b32 	%r310|%p62, %r131, %r307, %r309, %r132;
-	setp.gt.s32 	%p63, %r308, %r58;
-	selp.b32 	%r311, 0, %r310, %p63;
-	add.s32 	%r416, %r311, %r416;
-	xor.b32  	%r411, %r305, %r411;
-	setp.eq.s32 	%p64, %r411, 0;
+	neg.s32 	%r305, %r412;
+	and.b32  	%r306, %r412, %r305;
+	brev.b32 	%r307, %r306;
+	bfind.shiftamt.u32 	%r308, %r307;
+	add.s32 	%r309, %r308, 1;
+	mov.u32 	%r310, 31;
+	shfl.sync.idx.b32 	%r311|%p62, %r131, %r308, %r310, %r132;
+	setp.gt.s32 	%p63, %r309, %r58;
+	selp.b32 	%r312, 0, %r311, %p63;
+	add.s32 	%r417, %r312, %r417;
+	xor.b32  	%r412, %r306, %r412;
+	setp.eq.s32 	%p64, %r412, 0;
 	@%p64 bra 	$L__BB3_60;
 	bra.uni 	$L__BB3_55;
 
 $L__BB3_60:
-	add.s32 	%r317, %r376, %r367;
-	add.s32 	%r376, %r317, %r416;
-	add.s32 	%r318, %r377, %r125;
-	add.s32 	%r377, %r318, %r416;
-	add.s32 	%r319, %r378, %r126;
-	add.s32 	%r378, %r319, %r416;
-	add.s32 	%r320, %r379, %r127;
-	add.s32 	%r379, %r320, %r416;
-	add.s32 	%r321, %r380, %r128;
-	add.s32 	%r380, %r321, %r416;
-	add.s32 	%r322, %r381, %r129;
-	add.s32 	%r381, %r322, %r416;
-	add.s32 	%r323, %r382, %r130;
-	add.s32 	%r382, %r323, %r416;
-	add.s32 	%r324, %r383, %r131;
-	add.s32 	%r383, %r324, %r416;
+	add.s32 	%r318, %r377, %r368;
+	add.s32 	%r377, %r318, %r417;
+	add.s32 	%r319, %r378, %r125;
+	add.s32 	%r378, %r319, %r417;
+	add.s32 	%r320, %r379, %r126;
+	add.s32 	%r379, %r320, %r417;
+	add.s32 	%r321, %r380, %r127;
+	add.s32 	%r380, %r321, %r417;
+	add.s32 	%r322, %r381, %r128;
+	add.s32 	%r381, %r322, %r417;
+	add.s32 	%r323, %r382, %r129;
+	add.s32 	%r382, %r323, %r417;
+	add.s32 	%r324, %r383, %r130;
+	add.s32 	%r383, %r324, %r417;
+	add.s32 	%r325, %r384, %r131;
+	add.s32 	%r384, %r325, %r417;
 	mov.pred 	%p69, 0;
-	vote.sync.ballot.b32 	%r325, %p69, %r132;
 	vote.sync.ballot.b32 	%r326, %p69, %r132;
+	vote.sync.ballot.b32 	%r327, %p69, %r132;
 	mov.pred 	%p72, -1;
-	vote.sync.ballot.b32 	%r327, %p72, %r132;
+	vote.sync.ballot.b32 	%r328, %p72, %r132;
 	@%p18 bra 	$L__BB3_63;
 
 	add.s32 	%r155, %r78, %r10;
-	and.b32  	%r328, %r155, 7;
-	setp.ne.s32 	%p75, %r328, 0;
+	and.b32  	%r329, %r155, 7;
+	setp.ne.s32 	%p75, %r329, 0;
 	@%p75 bra 	$L__BB3_63;
 	bra.uni 	$L__BB3_62;
 
@@ -6556,104 +6560,104 @@ $L__BB3_63:
 	setp.ge.u32 	%p76, %r10, %r158;
 	@%p76 bra 	$L__BB3_65;
 
-	add.s32 	%r344, %r78, %r10;
-	mul.wide.u32 	%rd85, %r344, 2;
-	add.s64 	%rd86, %rd1, %rd85;
-	st.global.u16 	[%rd86], %r376;
+	add.s32 	%r345, %r78, %r10;
+	mul.wide.u32 	%rd86, %r345, 2;
+	add.s64 	%rd87, %rd1, %rd86;
+	st.global.u16 	[%rd87], %r377;
 
 $L__BB3_65:
 	setp.ge.u32 	%p77, %r51, %r158;
 	@%p77 bra 	$L__BB3_67;
 
-	add.s32 	%r345, %r51, %r78;
-	mul.wide.u32 	%rd87, %r345, 2;
-	add.s64 	%rd88, %rd1, %rd87;
-	st.global.u16 	[%rd88], %r377;
+	add.s32 	%r346, %r51, %r78;
+	mul.wide.u32 	%rd88, %r346, 2;
+	add.s64 	%rd89, %rd1, %rd88;
+	st.global.u16 	[%rd89], %r378;
 
 $L__BB3_67:
 	setp.ge.u32 	%p78, %r52, %r158;
 	@%p78 bra 	$L__BB3_69;
 
-	add.s32 	%r346, %r52, %r78;
-	mul.wide.u32 	%rd89, %r346, 2;
-	add.s64 	%rd90, %rd1, %rd89;
-	st.global.u16 	[%rd90], %r378;
+	add.s32 	%r347, %r52, %r78;
+	mul.wide.u32 	%rd90, %r347, 2;
+	add.s64 	%rd91, %rd1, %rd90;
+	st.global.u16 	[%rd91], %r379;
 
 $L__BB3_69:
 	setp.ge.u32 	%p79, %r53, %r158;
 	@%p79 bra 	$L__BB3_71;
 
-	add.s32 	%r347, %r53, %r78;
-	mul.wide.u32 	%rd91, %r347, 2;
-	add.s64 	%rd92, %rd1, %rd91;
-	st.global.u16 	[%rd92], %r379;
+	add.s32 	%r348, %r53, %r78;
+	mul.wide.u32 	%rd92, %r348, 2;
+	add.s64 	%rd93, %rd1, %rd92;
+	st.global.u16 	[%rd93], %r380;
 
 $L__BB3_71:
 	setp.ge.u32 	%p80, %r54, %r158;
 	@%p80 bra 	$L__BB3_73;
 
-	add.s32 	%r348, %r54, %r78;
-	mul.wide.u32 	%rd93, %r348, 2;
-	add.s64 	%rd94, %rd1, %rd93;
-	st.global.u16 	[%rd94], %r380;
+	add.s32 	%r349, %r54, %r78;
+	mul.wide.u32 	%rd94, %r349, 2;
+	add.s64 	%rd95, %rd1, %rd94;
+	st.global.u16 	[%rd95], %r381;
 
 $L__BB3_73:
 	setp.ge.u32 	%p81, %r55, %r158;
 	@%p81 bra 	$L__BB3_75;
 
-	add.s32 	%r349, %r55, %r78;
-	mul.wide.u32 	%rd95, %r349, 2;
-	add.s64 	%rd96, %rd1, %rd95;
-	st.global.u16 	[%rd96], %r381;
+	add.s32 	%r350, %r55, %r78;
+	mul.wide.u32 	%rd96, %r350, 2;
+	add.s64 	%rd97, %rd1, %rd96;
+	st.global.u16 	[%rd97], %r382;
 
 $L__BB3_75:
 	setp.ge.u32 	%p82, %r56, %r158;
 	@%p82 bra 	$L__BB3_77;
 
-	add.s32 	%r350, %r56, %r78;
-	mul.wide.u32 	%rd97, %r350, 2;
-	add.s64 	%rd98, %rd1, %rd97;
-	st.global.u16 	[%rd98], %r382;
+	add.s32 	%r351, %r56, %r78;
+	mul.wide.u32 	%rd98, %r351, 2;
+	add.s64 	%rd99, %rd1, %rd98;
+	st.global.u16 	[%rd99], %r383;
 
 $L__BB3_77:
 	setp.ge.u32 	%p83, %r57, %r158;
 	@%p83 bra 	$L__BB3_79;
 
-	add.s32 	%r351, %r57, %r78;
-	mul.wide.u32 	%rd99, %r351, 2;
-	add.s64 	%rd100, %rd1, %rd99;
-	st.global.u16 	[%rd100], %r383;
+	add.s32 	%r352, %r57, %r78;
+	mul.wide.u32 	%rd100, %r352, 2;
+	add.s64 	%rd101, %rd1, %rd100;
+	st.global.u16 	[%rd101], %r384;
 	bra.uni 	$L__BB3_79;
 
 $L__BB3_62:
-	and.b32  	%r329, %r378, 65535;
-	prmt.b32 	%r330, %r379, %r329, 4180;
-	and.b32  	%r331, %r380, 65535;
-	prmt.b32 	%r332, %r381, %r331, 4180;
-	and.b32  	%r333, %r382, 65535;
-	prmt.b32 	%r334, %r383, %r333, 4180;
-	and.b32  	%r335, %r376, 65535;
-	prmt.b32 	%r336, %r377, %r335, 4180;
-	shl.b32 	%r337, %r155, 1;
-	cvt.u64.u32 	%rd76, %r337;
-	and.b64  	%rd77, %rd76, 4294967292;
-	add.s64 	%rd78, %rd2, %rd77;
-	st.global.u32 	[%rd78], %r336;
-	add.s32 	%r338, %r337, 4;
-	and.b32  	%r339, %r338, -4;
-	cvt.u64.u32 	%rd79, %r339;
-	add.s64 	%rd80, %rd2, %rd79;
-	st.global.u32 	[%rd80], %r330;
-	add.s32 	%r340, %r337, 8;
-	and.b32  	%r341, %r340, -4;
-	cvt.u64.u32 	%rd81, %r341;
-	add.s64 	%rd82, %rd2, %rd81;
-	st.global.u32 	[%rd82], %r332;
-	add.s32 	%r342, %r337, 12;
-	and.b32  	%r343, %r342, -4;
-	cvt.u64.u32 	%rd83, %r343;
-	add.s64 	%rd84, %rd2, %rd83;
-	st.global.u32 	[%rd84], %r334;
+	and.b32  	%r330, %r379, 65535;
+	prmt.b32 	%r331, %r380, %r330, 4180;
+	and.b32  	%r332, %r381, 65535;
+	prmt.b32 	%r333, %r382, %r332, 4180;
+	and.b32  	%r334, %r383, 65535;
+	prmt.b32 	%r335, %r384, %r334, 4180;
+	and.b32  	%r336, %r377, 65535;
+	prmt.b32 	%r337, %r378, %r336, 4180;
+	shl.b32 	%r338, %r155, 1;
+	cvt.u64.u32 	%rd77, %r338;
+	and.b64  	%rd78, %rd77, 4294967292;
+	add.s64 	%rd79, %rd2, %rd78;
+	st.global.u32 	[%rd79], %r337;
+	add.s32 	%r339, %r338, 4;
+	and.b32  	%r340, %r339, -4;
+	cvt.u64.u32 	%rd80, %r340;
+	add.s64 	%rd81, %rd2, %rd80;
+	st.global.u32 	[%rd81], %r331;
+	add.s32 	%r341, %r338, 8;
+	and.b32  	%r342, %r341, -4;
+	cvt.u64.u32 	%rd82, %r342;
+	add.s64 	%rd83, %rd2, %rd82;
+	st.global.u32 	[%rd83], %r333;
+	add.s32 	%r343, %r338, 12;
+	and.b32  	%r344, %r343, -4;
+	cvt.u64.u32 	%rd84, %r344;
+	add.s64 	%rd85, %rd2, %rd84;
+	st.global.u32 	[%rd85], %r335;
 	bra.uni 	$L__BB3_79;
 
 $L__BB3_25:
@@ -6663,519 +6667,540 @@ $L__BB3_25:
 	// .globl	scan_rows
 .visible .entry scan_rows()
 {
-	.reg .pred 	%p<70>;
-	.reg .b16 	%rs<5>;
-	.reg .b32 	%r<288>;
-	.reg .b64 	%rd<59>;
+	.reg .pred 	%p<78>;
+	.reg .b16 	%rs<9>;
+	.reg .b32 	%r<295>;
+	.reg .b64 	%rd<60>;
 
 
 	mov.pred 	%p2, -1;
-	mov.u32 	%r105, -1;
-	vote.sync.ballot.b32 	%r1, %p2, %r105;
+	mov.u32 	%r110, -1;
+	vote.sync.ballot.b32 	%r1, %p2, %r110;
 	mov.u32 	%r2, %tid.x;
-	mov.u32 	%r106, %ctaid.x;
-	ld.const.u64 	%rd6, [SLANG_globalParams+192];
-	mul.wide.u32 	%rd7, %r106, 12;
-	add.s64 	%rd3, %rd6, %rd7;
+	mov.u32 	%r111, %ctaid.x;
+	ld.const.u64 	%rd7, [SLANG_globalParams+192];
+	mul.wide.u32 	%rd8, %r111, 16;
+	add.s64 	%rd3, %rd7, %rd8;
 	// begin inline asm
-	ld.global.nc.u32 %r102, [%rd3];
+	ld.global.nc.u32 %r106, [%rd3];
 	// end inline asm
 	add.s64 	%rd4, %rd3, 4;
 	// begin inline asm
-	ld.global.nc.u32 %r103, [%rd4];
+	ld.global.nc.u32 %r107, [%rd4];
 	// end inline asm
 	add.s64 	%rd5, %rd3, 8;
 	// begin inline asm
-	ld.global.nc.u32 %r104, [%rd5];
+	ld.global.nc.u32 %r108, [%rd5];
 	// end inline asm
-	mov.u32 	%r107, %ctaid.y;
-	shl.b32 	%r108, %r107, 2;
-	shr.u32 	%r109, %r2, 5;
-	add.s32 	%r6, %r108, %r109;
-	setp.lt.u32 	%p4, %r103, 257;
-	vote.sync.ballot.b32 	%r110, %p4, %r1;
+	add.s64 	%rd6, %rd3, 12;
+	// begin inline asm
+	ld.global.nc.u32 %r109, [%rd6];
+	// end inline asm
+	mov.u32 	%r112, %ctaid.y;
+	shl.b32 	%r113, %r112, 2;
+	shr.u32 	%r114, %r2, 5;
+	add.s32 	%r7, %r113, %r114;
+	setp.lt.u32 	%p4, %r107, 257;
+	vote.sync.ballot.b32 	%r115, %p4, %r1;
 	@%p4 bra 	$L__BB4_2;
 	bra.uni 	$L__BB4_1;
 
 $L__BB4_2:
-	vote.sync.ballot.b32 	%r257, %p2, %r1;
-	mov.u16 	%rs4, 1;
+	vote.sync.ballot.b32 	%r263, %p2, %r1;
+	mov.u16 	%rs7, 1;
 	bra.uni 	$L__BB4_3;
 
 $L__BB4_1:
-	setp.ge.u32 	%p6, %r6, %r104;
-	selp.u16 	%rs4, 1, 0, %p6;
-	vote.sync.ballot.b32 	%r257, %p2, %r1;
+	setp.ne.s32 	%p6, %r109, 0;
+	selp.u16 	%rs7, 1, 0, %p6;
+	vote.sync.ballot.b32 	%r263, %p2, %r1;
 
 $L__BB4_3:
-	setp.ne.s16 	%p11, %rs4, 0;
-	vote.sync.ballot.b32 	%r111, %p11, %r257;
-	@%p11 bra 	$L__BB4_6;
+	setp.ne.s16 	%p11, %rs7, 0;
+	vote.sync.ballot.b32 	%r116, %p11, %r263;
+	setp.eq.s16 	%p13, %rs7, 0;
+	@%p13 bra 	$L__BB4_5;
 
-	mov.pred 	%p13, -1;
-	vote.sync.ballot.b32 	%r259, %p13, %r257;
-	mad.lo.s32 	%r11, %r103, %r6, %r102;
-	add.s32 	%r114, %r103, 255;
-	shr.u32 	%r12, %r114, 8;
-	shl.b32 	%r115, %r2, 3;
-	and.b32  	%r13, %r115, 248;
-	ld.const.u64 	%rd8, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd1, %rd8;
-	mov.u32 	%r116, %ntid.y;
-	mov.u32 	%r117, %tid.z;
-	mov.u32 	%r118, %tid.y;
-	mad.lo.s32 	%r119, %r117, %r116, %r118;
-	mov.u32 	%r120, %ntid.x;
-	mad.lo.s32 	%r121, %r119, %r120, %r2;
-	and.b32  	%r14, %r121, 31;
-	ld.const.u64 	%rd9, [SLANG_globalParams+32];
-	cvta.to.global.u64 	%rd2, %rd9;
-	add.s32 	%r15, %r11, 1;
-	add.s32 	%r16, %r11, 2;
-	add.s32 	%r17, %r11, 3;
-	add.s32 	%r18, %r11, 4;
-	add.s32 	%r19, %r11, 5;
-	add.s32 	%r20, %r11, 6;
-	add.s32 	%r21, %r11, 7;
-	mov.u32 	%r258, 0;
-	mov.u32 	%r260, %r258;
-	bra.uni 	$L__BB4_5;
-
-$L__BB4_65:
-	mov.pred 	%p68, -1;
-	vote.sync.ballot.b32 	%r259, %p68, %r259;
-	add.s32 	%r258, %r258, 1;
-
-$L__BB4_5:
-	setp.lt.u32 	%p15, %r258, %r12;
-	vote.sync.ballot.b32 	%r122, %p15, %r259;
-	@%p15 bra 	$L__BB4_7;
+	mov.pred 	%p14, -1;
+	vote.sync.ballot.b32 	%r264, %p14, %r263;
+	mov.u16 	%rs8, 1;
 	bra.uni 	$L__BB4_6;
 
-$L__BB4_7:
+$L__BB4_5:
+	setp.ge.u32 	%p16, %r7, %r108;
+	selp.u16 	%rs8, 1, 0, %p16;
 	mov.pred 	%p17, -1;
-	vote.sync.ballot.b32 	%r25, %p17, %r259;
-	shl.b32 	%r123, %r258, 8;
-	or.b32  	%r26, %r123, %r13;
-	add.s32 	%r124, %r26, 8;
-	setp.gt.u32 	%p18, %r124, %r103;
-	@%p18 bra 	$L__BB4_10;
+	vote.sync.ballot.b32 	%r264, %p17, %r263;
 
-	add.s32 	%r27, %r26, %r11;
-	and.b32  	%r125, %r27, 7;
-	setp.ne.s32 	%p19, %r125, 0;
-	@%p19 bra 	$L__BB4_10;
+$L__BB4_6:
+	setp.ne.s16 	%p19, %rs8, 0;
+	vote.sync.ballot.b32 	%r117, %p19, %r264;
+	@%p19 bra 	$L__BB4_9;
+
+	mov.pred 	%p21, -1;
+	vote.sync.ballot.b32 	%r266, %p21, %r264;
+	mad.lo.s32 	%r15, %r107, %r7, %r106;
+	add.s32 	%r120, %r107, 255;
+	shr.u32 	%r16, %r120, 8;
+	shl.b32 	%r121, %r2, 3;
+	and.b32  	%r17, %r121, 248;
+	ld.const.u64 	%rd9, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd1, %rd9;
+	mov.u32 	%r122, %ntid.y;
+	mov.u32 	%r123, %tid.z;
+	mov.u32 	%r124, %tid.y;
+	mad.lo.s32 	%r125, %r123, %r122, %r124;
+	mov.u32 	%r126, %ntid.x;
+	mad.lo.s32 	%r127, %r125, %r126, %r2;
+	and.b32  	%r18, %r127, 31;
+	ld.const.u64 	%rd10, [SLANG_globalParams+32];
+	cvta.to.global.u64 	%rd2, %rd10;
+	add.s32 	%r19, %r15, 1;
+	add.s32 	%r20, %r15, 2;
+	add.s32 	%r21, %r15, 3;
+	add.s32 	%r22, %r15, 4;
+	add.s32 	%r23, %r15, 5;
+	add.s32 	%r24, %r15, 6;
+	add.s32 	%r25, %r15, 7;
+	mov.u32 	%r265, 0;
+	mov.u32 	%r267, %r265;
+	bra.uni 	$L__BB4_8;
+
+$L__BB4_68:
+	mov.pred 	%p76, -1;
+	vote.sync.ballot.b32 	%r266, %p76, %r266;
+	add.s32 	%r265, %r265, 1;
+
+$L__BB4_8:
+	setp.lt.u32 	%p23, %r265, %r16;
+	vote.sync.ballot.b32 	%r128, %p23, %r266;
+	@%p23 bra 	$L__BB4_10;
 	bra.uni 	$L__BB4_9;
 
 $L__BB4_10:
-	setp.ge.u32 	%p20, %r26, %r103;
-	mov.u32 	%r269, 0;
-	mov.u32 	%r268, %r269;
-	@%p20 bra 	$L__BB4_12;
+	mov.pred 	%p25, -1;
+	vote.sync.ballot.b32 	%r29, %p25, %r266;
+	shl.b32 	%r129, %r265, 8;
+	or.b32  	%r30, %r129, %r17;
+	add.s32 	%r130, %r30, 8;
+	setp.gt.u32 	%p26, %r130, %r107;
+	@%p26 bra 	$L__BB4_13;
 
-	add.s32 	%r159, %r26, %r11;
-	mul.wide.u32 	%rd18, %r159, 2;
-	add.s64 	%rd19, %rd1, %rd18;
-	ld.global.u16 	%r268, [%rd19];
+	add.s32 	%r31, %r30, %r15;
+	and.b32  	%r131, %r31, 7;
+	setp.ne.s32 	%p27, %r131, 0;
+	@%p27 bra 	$L__BB4_13;
+	bra.uni 	$L__BB4_12;
+
+$L__BB4_13:
+	setp.ge.u32 	%p28, %r30, %r107;
+	mov.u32 	%r276, 0;
+	mov.u32 	%r275, %r276;
+	@%p28 bra 	$L__BB4_15;
+
+	add.s32 	%r165, %r30, %r15;
+	mul.wide.u32 	%rd19, %r165, 2;
+	add.s64 	%rd20, %rd1, %rd19;
+	ld.global.u16 	%r275, [%rd20];
+
+$L__BB4_15:
+	add.s32 	%r167, %r30, 1;
+	setp.ge.u32 	%p29, %r167, %r107;
+	@%p29 bra 	$L__BB4_17;
+
+	add.s32 	%r168, %r19, %r30;
+	mul.wide.u32 	%rd21, %r168, 2;
+	add.s64 	%rd22, %rd1, %rd21;
+	ld.global.u16 	%r276, [%rd22];
+
+$L__BB4_17:
+	add.s32 	%r170, %r30, 2;
+	setp.ge.u32 	%p30, %r170, %r107;
+	mov.u32 	%r278, 0;
+	mov.u32 	%r277, %r278;
+	@%p30 bra 	$L__BB4_19;
+
+	add.s32 	%r171, %r20, %r30;
+	mul.wide.u32 	%rd23, %r171, 2;
+	add.s64 	%rd24, %rd1, %rd23;
+	ld.global.u16 	%r277, [%rd24];
+
+$L__BB4_19:
+	add.s32 	%r173, %r30, 3;
+	setp.ge.u32 	%p31, %r173, %r107;
+	@%p31 bra 	$L__BB4_21;
+
+	add.s32 	%r174, %r21, %r30;
+	mul.wide.u32 	%rd25, %r174, 2;
+	add.s64 	%rd26, %rd1, %rd25;
+	ld.global.u16 	%r278, [%rd26];
+
+$L__BB4_21:
+	add.s32 	%r176, %r30, 4;
+	setp.ge.u32 	%p32, %r176, %r107;
+	mov.u32 	%r280, 0;
+	mov.u32 	%r279, %r280;
+	@%p32 bra 	$L__BB4_23;
+
+	add.s32 	%r177, %r22, %r30;
+	mul.wide.u32 	%rd27, %r177, 2;
+	add.s64 	%rd28, %rd1, %rd27;
+	ld.global.u16 	%r279, [%rd28];
+
+$L__BB4_23:
+	add.s32 	%r179, %r30, 5;
+	setp.ge.u32 	%p33, %r179, %r107;
+	@%p33 bra 	$L__BB4_25;
+
+	add.s32 	%r180, %r23, %r30;
+	mul.wide.u32 	%rd29, %r180, 2;
+	add.s64 	%rd30, %rd1, %rd29;
+	ld.global.u16 	%r280, [%rd30];
+
+$L__BB4_25:
+	add.s32 	%r182, %r30, 6;
+	setp.ge.u32 	%p34, %r182, %r107;
+	mov.u32 	%r282, 0;
+	mov.u32 	%r281, %r282;
+	@%p34 bra 	$L__BB4_27;
+
+	add.s32 	%r183, %r24, %r30;
+	mul.wide.u32 	%rd31, %r183, 2;
+	add.s64 	%rd32, %rd1, %rd31;
+	ld.global.u16 	%r281, [%rd32];
+
+$L__BB4_27:
+	add.s32 	%r185, %r30, 7;
+	setp.ge.u32 	%p35, %r185, %r107;
+	@%p35 bra 	$L__BB4_29;
+
+	add.s32 	%r186, %r25, %r30;
+	mul.wide.u32 	%rd33, %r186, 2;
+	add.s64 	%rd34, %rd1, %rd33;
+	ld.global.u16 	%r282, [%rd34];
+	bra.uni 	$L__BB4_29;
 
 $L__BB4_12:
-	add.s32 	%r161, %r26, 1;
-	setp.ge.u32 	%p21, %r161, %r103;
-	@%p21 bra 	$L__BB4_14;
-
-	add.s32 	%r162, %r15, %r26;
-	mul.wide.u32 	%rd20, %r162, 2;
-	add.s64 	%rd21, %rd1, %rd20;
-	ld.global.u16 	%r269, [%rd21];
-
-$L__BB4_14:
-	add.s32 	%r164, %r26, 2;
-	setp.ge.u32 	%p22, %r164, %r103;
-	mov.u32 	%r271, 0;
-	mov.u32 	%r270, %r271;
-	@%p22 bra 	$L__BB4_16;
-
-	add.s32 	%r165, %r16, %r26;
-	mul.wide.u32 	%rd22, %r165, 2;
-	add.s64 	%rd23, %rd1, %rd22;
-	ld.global.u16 	%r270, [%rd23];
-
-$L__BB4_16:
-	add.s32 	%r167, %r26, 3;
-	setp.ge.u32 	%p23, %r167, %r103;
-	@%p23 bra 	$L__BB4_18;
-
-	add.s32 	%r168, %r17, %r26;
-	mul.wide.u32 	%rd24, %r168, 2;
-	add.s64 	%rd25, %rd1, %rd24;
-	ld.global.u16 	%r271, [%rd25];
-
-$L__BB4_18:
-	add.s32 	%r170, %r26, 4;
-	setp.ge.u32 	%p24, %r170, %r103;
-	mov.u32 	%r273, 0;
-	mov.u32 	%r272, %r273;
-	@%p24 bra 	$L__BB4_20;
-
-	add.s32 	%r171, %r18, %r26;
-	mul.wide.u32 	%rd26, %r171, 2;
-	add.s64 	%rd27, %rd1, %rd26;
-	ld.global.u16 	%r272, [%rd27];
-
-$L__BB4_20:
-	add.s32 	%r173, %r26, 5;
-	setp.ge.u32 	%p25, %r173, %r103;
-	@%p25 bra 	$L__BB4_22;
-
-	add.s32 	%r174, %r19, %r26;
-	mul.wide.u32 	%rd28, %r174, 2;
-	add.s64 	%rd29, %rd1, %rd28;
-	ld.global.u16 	%r273, [%rd29];
-
-$L__BB4_22:
-	add.s32 	%r176, %r26, 6;
-	setp.ge.u32 	%p26, %r176, %r103;
-	mov.u32 	%r275, 0;
-	mov.u32 	%r274, %r275;
-	@%p26 bra 	$L__BB4_24;
-
-	add.s32 	%r177, %r20, %r26;
-	mul.wide.u32 	%rd30, %r177, 2;
-	add.s64 	%rd31, %rd1, %rd30;
-	ld.global.u16 	%r274, [%rd31];
-
-$L__BB4_24:
-	add.s32 	%r179, %r26, 7;
-	setp.ge.u32 	%p27, %r179, %r103;
-	@%p27 bra 	$L__BB4_26;
-
-	add.s32 	%r180, %r21, %r26;
-	mul.wide.u32 	%rd32, %r180, 2;
-	add.s64 	%rd33, %rd1, %rd32;
-	ld.global.u16 	%r275, [%rd33];
-	bra.uni 	$L__BB4_26;
-
-$L__BB4_9:
-	shl.b32 	%r126, %r27, 1;
-	cvt.u64.u32 	%rd10, %r126;
-	add.s64 	%rd11, %rd2, %rd10;
-	add.s32 	%r127, %r126, 4;
-	cvt.u64.u32 	%rd12, %r127;
-	add.s64 	%rd13, %rd2, %rd12;
-	add.s32 	%r128, %r126, 8;
-	cvt.u64.u32 	%rd14, %r128;
-	add.s64 	%rd15, %rd2, %rd14;
-	add.s32 	%r129, %r126, 12;
-	cvt.u64.u32 	%rd16, %r129;
-	add.s64 	%rd17, %rd2, %rd16;
-	ld.global.u8 	%r130, [%rd11];
-	ld.global.u8 	%r131, [%rd11+1];
-	prmt.b32 	%r132, %r131, %r130, 30212;
-	ld.global.u8 	%r133, [%rd11+2];
-	ld.global.u8 	%r134, [%rd11+3];
-	prmt.b32 	%r135, %r134, %r133, 30212;
-	prmt.b32 	%r136, %r135, %r132, 4180;
-	and.b32  	%r268, %r136, 65535;
-	shr.u32 	%r269, %r136, 16;
-	ld.global.u8 	%r137, [%rd13];
-	ld.global.u8 	%r138, [%rd13+1];
-	prmt.b32 	%r139, %r138, %r137, 30212;
-	ld.global.u8 	%r140, [%rd13+2];
-	ld.global.u8 	%r141, [%rd13+3];
-	prmt.b32 	%r142, %r141, %r140, 30212;
-	prmt.b32 	%r143, %r142, %r139, 4180;
-	and.b32  	%r270, %r143, 65535;
-	shr.u32 	%r271, %r143, 16;
-	ld.global.u8 	%r144, [%rd15];
-	ld.global.u8 	%r145, [%rd15+1];
-	prmt.b32 	%r146, %r145, %r144, 30212;
-	ld.global.u8 	%r147, [%rd15+2];
-	ld.global.u8 	%r148, [%rd15+3];
-	prmt.b32 	%r149, %r148, %r147, 30212;
-	prmt.b32 	%r150, %r149, %r146, 4180;
-	and.b32  	%r272, %r150, 65535;
-	shr.u32 	%r273, %r150, 16;
-	ld.global.u8 	%r151, [%rd17];
-	ld.global.u8 	%r152, [%rd17+1];
-	prmt.b32 	%r153, %r152, %r151, 30212;
-	ld.global.u8 	%r154, [%rd17+2];
-	ld.global.u8 	%r155, [%rd17+3];
-	prmt.b32 	%r156, %r155, %r154, 30212;
-	prmt.b32 	%r157, %r156, %r153, 4180;
-	and.b32  	%r274, %r157, 65535;
-	shr.u32 	%r275, %r157, 16;
-
-$L__BB4_26:
-	add.s32 	%r59, %r269, %r268;
-	add.s32 	%r60, %r59, %r270;
-	add.s32 	%r61, %r60, %r271;
-	add.s32 	%r62, %r61, %r272;
-	add.s32 	%r63, %r62, %r273;
-	add.s32 	%r64, %r63, %r274;
-	add.s32 	%r65, %r64, %r275;
-	mov.pred 	%p28, 0;
-	vote.sync.ballot.b32 	%r182, %p28, %r25;
-	vote.sync.ballot.b32 	%r183, %p28, %r25;
-	mov.pred 	%p31, -1;
-	vote.sync.ballot.b32 	%r66, %p31, %r25;
-	setp.eq.s32 	%p33, %r66, -1;
-	mov.u32 	%r276, 32;
-	@%p33 bra 	$L__BB4_30;
-
-	add.s32 	%r184, %r66, 1;
-	and.b32  	%r185, %r184, %r66;
-	setp.ne.s32 	%p34, %r185, 0;
-	@%p34 bra 	$L__BB4_29;
-
-	clz.b32 	%r186, %r66;
-	mov.u32 	%r187, 32;
-	sub.s32 	%r276, %r187, %r186;
-	mov.u32 	%r188, 31;
-	sub.s32 	%r189, %r188, %r186;
-	and.b32  	%r190, %r189, %r276;
-	setp.eq.s32 	%p35, %r190, 0;
-	@%p35 bra 	$L__BB4_30;
+	shl.b32 	%r132, %r31, 1;
+	cvt.u64.u32 	%rd11, %r132;
+	add.s64 	%rd12, %rd2, %rd11;
+	add.s32 	%r133, %r132, 4;
+	cvt.u64.u32 	%rd13, %r133;
+	add.s64 	%rd14, %rd2, %rd13;
+	add.s32 	%r134, %r132, 8;
+	cvt.u64.u32 	%rd15, %r134;
+	add.s64 	%rd16, %rd2, %rd15;
+	add.s32 	%r135, %r132, 12;
+	cvt.u64.u32 	%rd17, %r135;
+	add.s64 	%rd18, %rd2, %rd17;
+	ld.global.u8 	%r136, [%rd12];
+	ld.global.u8 	%r137, [%rd12+1];
+	prmt.b32 	%r138, %r137, %r136, 30212;
+	ld.global.u8 	%r139, [%rd12+2];
+	ld.global.u8 	%r140, [%rd12+3];
+	prmt.b32 	%r141, %r140, %r139, 30212;
+	prmt.b32 	%r142, %r141, %r138, 4180;
+	and.b32  	%r275, %r142, 65535;
+	shr.u32 	%r276, %r142, 16;
+	ld.global.u8 	%r143, [%rd14];
+	ld.global.u8 	%r144, [%rd14+1];
+	prmt.b32 	%r145, %r144, %r143, 30212;
+	ld.global.u8 	%r146, [%rd14+2];
+	ld.global.u8 	%r147, [%rd14+3];
+	prmt.b32 	%r148, %r147, %r146, 30212;
+	prmt.b32 	%r149, %r148, %r145, 4180;
+	and.b32  	%r277, %r149, 65535;
+	shr.u32 	%r278, %r149, 16;
+	ld.global.u8 	%r150, [%rd16];
+	ld.global.u8 	%r151, [%rd16+1];
+	prmt.b32 	%r152, %r151, %r150, 30212;
+	ld.global.u8 	%r153, [%rd16+2];
+	ld.global.u8 	%r154, [%rd16+3];
+	prmt.b32 	%r155, %r154, %r153, 30212;
+	prmt.b32 	%r156, %r155, %r152, 4180;
+	and.b32  	%r279, %r156, 65535;
+	shr.u32 	%r280, %r156, 16;
+	ld.global.u8 	%r157, [%rd18];
+	ld.global.u8 	%r158, [%rd18+1];
+	prmt.b32 	%r159, %r158, %r157, 30212;
+	ld.global.u8 	%r160, [%rd18+2];
+	ld.global.u8 	%r161, [%rd18+3];
+	prmt.b32 	%r162, %r161, %r160, 30212;
+	prmt.b32 	%r163, %r162, %r159, 4180;
+	and.b32  	%r281, %r163, 65535;
+	shr.u32 	%r282, %r163, 16;
 
 $L__BB4_29:
-	mov.u32 	%r276, 0;
+	add.s32 	%r63, %r276, %r275;
+	add.s32 	%r64, %r63, %r277;
+	add.s32 	%r65, %r64, %r278;
+	add.s32 	%r66, %r65, %r279;
+	add.s32 	%r67, %r66, %r280;
+	add.s32 	%r68, %r67, %r281;
+	add.s32 	%r69, %r68, %r282;
+	mov.pred 	%p36, 0;
+	vote.sync.ballot.b32 	%r188, %p36, %r29;
+	vote.sync.ballot.b32 	%r189, %p36, %r29;
+	mov.pred 	%p39, -1;
+	vote.sync.ballot.b32 	%r70, %p39, %r29;
+	setp.eq.s32 	%p41, %r70, -1;
+	mov.u32 	%r283, 32;
+	@%p41 bra 	$L__BB4_33;
 
-$L__BB4_30:
-	setp.gt.s32 	%p36, %r276, 0;
-	@%p36 bra 	$L__BB4_34;
-	bra.uni 	$L__BB4_31;
+	add.s32 	%r190, %r70, 1;
+	and.b32  	%r191, %r190, %r70;
+	setp.ne.s32 	%p42, %r191, 0;
+	@%p42 bra 	$L__BB4_32;
 
-$L__BB4_34:
-	setp.eq.s32 	%p41, %r276, 1;
-	mov.u32 	%r281, %r65;
-	@%p41 bra 	$L__BB4_37;
+	clz.b32 	%r192, %r70;
+	mov.u32 	%r193, 32;
+	sub.s32 	%r283, %r193, %r192;
+	mov.u32 	%r194, 31;
+	sub.s32 	%r195, %r194, %r192;
+	and.b32  	%r196, %r195, %r283;
+	setp.eq.s32 	%p43, %r196, 0;
+	@%p43 bra 	$L__BB4_33;
 
-	shl.b32 	%r205, %r276, 8;
-	mov.u32 	%r206, 8192;
-	sub.s32 	%r73, %r206, %r205;
-	mov.u32 	%r279, 1;
-	mov.u32 	%r281, %r65;
-
-$L__BB4_36:
-	shfl.sync.up.b32 	%r207|%p42, %r281, %r279, %r73, %r66;
-	setp.lt.s32 	%p43, %r14, %r279;
-	selp.b32 	%r208, 0, %r207, %p43;
-	add.s32 	%r281, %r281, %r208;
-	shl.b32 	%r279, %r279, 1;
-	setp.lt.s32 	%p44, %r279, %r276;
-	@%p44 bra 	$L__BB4_36;
-
-$L__BB4_37:
-	sub.s32 	%r282, %r281, %r65;
-	bra.uni 	$L__BB4_38;
-
-$L__BB4_31:
-	add.s32 	%r193, %r66, -1;
-	and.b32  	%r194, %r193, %r66;
-	setp.eq.s32 	%p37, %r194, 0;
-	mov.u32 	%r282, 0;
-	@%p37 bra 	$L__BB4_38;
-
-	mov.u32 	%r277, %r66;
+$L__BB4_32:
+	mov.u32 	%r283, 0;
 
 $L__BB4_33:
-	neg.s32 	%r196, %r277;
-	and.b32  	%r197, %r277, %r196;
-	brev.b32 	%r198, %r197;
-	bfind.shiftamt.u32 	%r199, %r198;
-	add.s32 	%r200, %r199, 1;
-	mov.u32 	%r201, 31;
-	shfl.sync.idx.b32 	%r202|%p38, %r65, %r199, %r201, %r66;
-	setp.gt.s32 	%p39, %r200, %r14;
-	selp.b32 	%r203, 0, %r202, %p39;
-	add.s32 	%r282, %r282, %r203;
-	xor.b32  	%r277, %r197, %r277;
-	setp.eq.s32 	%p40, %r277, 0;
-	@%p40 bra 	$L__BB4_38;
-	bra.uni 	$L__BB4_33;
+	setp.gt.s32 	%p44, %r283, 0;
+	@%p44 bra 	$L__BB4_37;
+	bra.uni 	$L__BB4_34;
 
-$L__BB4_38:
-	@%p36 bra 	$L__BB4_43;
-	bra.uni 	$L__BB4_39;
+$L__BB4_37:
+	setp.eq.s32 	%p49, %r283, 1;
+	mov.u32 	%r288, %r69;
+	@%p49 bra 	$L__BB4_40;
 
-$L__BB4_43:
-	setp.eq.s32 	%p50, %r276, 1;
-	mov.u32 	%r287, %r65;
-	@%p50 bra 	$L__BB4_46;
-
-	mov.u32 	%r287, %r65;
-
-$L__BB4_45:
-	shr.s32 	%r87, %r276, 1;
-	mov.u32 	%r219, 31;
-	shfl.sync.bfly.b32 	%r220|%p51, %r287, %r87, %r219, %r66;
-	add.s32 	%r287, %r220, %r287;
-	setp.gt.s32 	%p52, %r276, 3;
-	mov.u32 	%r276, %r87;
-	@%p52 bra 	$L__BB4_45;
-	bra.uni 	$L__BB4_46;
+	shl.b32 	%r211, %r283, 8;
+	mov.u32 	%r212, 8192;
+	sub.s32 	%r77, %r212, %r211;
+	mov.u32 	%r286, 1;
+	mov.u32 	%r288, %r69;
 
 $L__BB4_39:
-	add.s32 	%r209, %r66, -1;
-	and.b32  	%r210, %r209, %r66;
-	setp.eq.s32 	%p46, %r210, 0;
-	mov.u32 	%r287, %r65;
-	@%p46 bra 	$L__BB4_46;
+	shfl.sync.up.b32 	%r213|%p50, %r288, %r286, %r77, %r70;
+	setp.lt.s32 	%p51, %r18, %r286;
+	selp.b32 	%r214, 0, %r213, %p51;
+	add.s32 	%r288, %r288, %r214;
+	shl.b32 	%r286, %r286, 1;
+	setp.lt.s32 	%p52, %r286, %r283;
+	@%p52 bra 	$L__BB4_39;
 
-	setp.eq.s32 	%p47, %r66, 0;
-	mov.u32 	%r287, 0;
-	@%p47 bra 	$L__BB4_46;
+$L__BB4_40:
+	sub.s32 	%r289, %r288, %r69;
+	bra.uni 	$L__BB4_41;
 
-	mov.u32 	%r283, %r66;
+$L__BB4_34:
+	add.s32 	%r199, %r70, -1;
+	and.b32  	%r200, %r199, %r70;
+	setp.eq.s32 	%p45, %r200, 0;
+	mov.u32 	%r289, 0;
+	@%p45 bra 	$L__BB4_41;
 
-$L__BB4_42:
-	neg.s32 	%r213, %r283;
-	and.b32  	%r214, %r283, %r213;
-	brev.b32 	%r215, %r214;
-	bfind.shiftamt.u32 	%r216, %r215;
-	mov.u32 	%r217, 31;
-	shfl.sync.idx.b32 	%r218|%p48, %r65, %r216, %r217, %r66;
-	add.s32 	%r287, %r218, %r287;
-	xor.b32  	%r283, %r214, %r283;
-	setp.eq.s32 	%p49, %r283, 0;
-	@%p49 bra 	$L__BB4_46;
+	mov.u32 	%r284, %r70;
+
+$L__BB4_36:
+	neg.s32 	%r202, %r284;
+	and.b32  	%r203, %r284, %r202;
+	brev.b32 	%r204, %r203;
+	bfind.shiftamt.u32 	%r205, %r204;
+	add.s32 	%r206, %r205, 1;
+	mov.u32 	%r207, 31;
+	shfl.sync.idx.b32 	%r208|%p46, %r69, %r205, %r207, %r70;
+	setp.gt.s32 	%p47, %r206, %r18;
+	selp.b32 	%r209, 0, %r208, %p47;
+	add.s32 	%r289, %r289, %r209;
+	xor.b32  	%r284, %r203, %r284;
+	setp.eq.s32 	%p48, %r284, 0;
+	@%p48 bra 	$L__BB4_41;
+	bra.uni 	$L__BB4_36;
+
+$L__BB4_41:
+	@%p44 bra 	$L__BB4_46;
 	bra.uni 	$L__BB4_42;
 
 $L__BB4_46:
-	add.s32 	%r221, %r282, %r260;
-	add.s32 	%r260, %r287, %r260;
-	add.s32 	%r91, %r221, %r268;
-	add.s32 	%r92, %r221, %r59;
-	add.s32 	%r93, %r221, %r60;
-	add.s32 	%r94, %r221, %r61;
-	add.s32 	%r95, %r221, %r62;
-	add.s32 	%r96, %r221, %r63;
-	add.s32 	%r97, %r221, %r64;
-	add.s32 	%r98, %r221, %r65;
-	mov.pred 	%p54, 0;
-	vote.sync.ballot.b32 	%r223, %p54, %r66;
-	vote.sync.ballot.b32 	%r224, %p54, %r66;
-	mov.pred 	%p57, -1;
-	vote.sync.ballot.b32 	%r225, %p57, %r66;
-	@%p18 bra 	$L__BB4_49;
+	setp.eq.s32 	%p58, %r283, 1;
+	mov.u32 	%r294, %r69;
+	@%p58 bra 	$L__BB4_49;
 
-	add.s32 	%r99, %r26, %r11;
-	and.b32  	%r226, %r99, 7;
-	setp.ne.s32 	%p59, %r226, 0;
-	@%p59 bra 	$L__BB4_49;
-	bra.uni 	$L__BB4_48;
-
-$L__BB4_49:
-	setp.ge.u32 	%p60, %r26, %r103;
-	@%p60 bra 	$L__BB4_51;
-
-	add.s32 	%r242, %r26, %r11;
-	mul.wide.u32 	%rd43, %r242, 2;
-	add.s64 	%rd44, %rd1, %rd43;
-	st.global.u16 	[%rd44], %r91;
-
-$L__BB4_51:
-	add.s32 	%r243, %r26, 1;
-	setp.ge.u32 	%p61, %r243, %r103;
-	@%p61 bra 	$L__BB4_53;
-
-	add.s32 	%r244, %r15, %r26;
-	mul.wide.u32 	%rd45, %r244, 2;
-	add.s64 	%rd46, %rd1, %rd45;
-	st.global.u16 	[%rd46], %r92;
-
-$L__BB4_53:
-	add.s32 	%r245, %r26, 2;
-	setp.ge.u32 	%p62, %r245, %r103;
-	@%p62 bra 	$L__BB4_55;
-
-	add.s32 	%r246, %r16, %r26;
-	mul.wide.u32 	%rd47, %r246, 2;
-	add.s64 	%rd48, %rd1, %rd47;
-	st.global.u16 	[%rd48], %r93;
-
-$L__BB4_55:
-	add.s32 	%r247, %r26, 3;
-	setp.ge.u32 	%p63, %r247, %r103;
-	@%p63 bra 	$L__BB4_57;
-
-	add.s32 	%r248, %r17, %r26;
-	mul.wide.u32 	%rd49, %r248, 2;
-	add.s64 	%rd50, %rd1, %rd49;
-	st.global.u16 	[%rd50], %r94;
-
-$L__BB4_57:
-	add.s32 	%r249, %r26, 4;
-	setp.ge.u32 	%p64, %r249, %r103;
-	@%p64 bra 	$L__BB4_59;
-
-	add.s32 	%r250, %r18, %r26;
-	mul.wide.u32 	%rd51, %r250, 2;
-	add.s64 	%rd52, %rd1, %rd51;
-	st.global.u16 	[%rd52], %r95;
-
-$L__BB4_59:
-	add.s32 	%r251, %r26, 5;
-	setp.ge.u32 	%p65, %r251, %r103;
-	@%p65 bra 	$L__BB4_61;
-
-	add.s32 	%r252, %r19, %r26;
-	mul.wide.u32 	%rd53, %r252, 2;
-	add.s64 	%rd54, %rd1, %rd53;
-	st.global.u16 	[%rd54], %r96;
-
-$L__BB4_61:
-	add.s32 	%r253, %r26, 6;
-	setp.ge.u32 	%p66, %r253, %r103;
-	@%p66 bra 	$L__BB4_63;
-
-	add.s32 	%r254, %r20, %r26;
-	mul.wide.u32 	%rd55, %r254, 2;
-	add.s64 	%rd56, %rd1, %rd55;
-	st.global.u16 	[%rd56], %r97;
-
-$L__BB4_63:
-	add.s32 	%r255, %r26, 7;
-	setp.ge.u32 	%p67, %r255, %r103;
-	@%p67 bra 	$L__BB4_65;
-
-	add.s32 	%r256, %r21, %r26;
-	mul.wide.u32 	%rd57, %r256, 2;
-	add.s64 	%rd58, %rd1, %rd57;
-	st.global.u16 	[%rd58], %r98;
-	bra.uni 	$L__BB4_65;
+	mov.u32 	%r294, %r69;
 
 $L__BB4_48:
-	and.b32  	%r227, %r93, 65535;
-	prmt.b32 	%r228, %r94, %r227, 4180;
-	and.b32  	%r229, %r95, 65535;
-	prmt.b32 	%r230, %r96, %r229, 4180;
-	and.b32  	%r231, %r97, 65535;
-	prmt.b32 	%r232, %r98, %r231, 4180;
-	and.b32  	%r233, %r91, 65535;
-	prmt.b32 	%r234, %r92, %r233, 4180;
-	shl.b32 	%r235, %r99, 1;
-	cvt.u64.u32 	%rd34, %r235;
-	and.b64  	%rd35, %rd34, 4294967292;
-	add.s64 	%rd36, %rd2, %rd35;
-	st.global.u32 	[%rd36], %r234;
-	add.s32 	%r236, %r235, 4;
-	and.b32  	%r237, %r236, -4;
-	cvt.u64.u32 	%rd37, %r237;
-	add.s64 	%rd38, %rd2, %rd37;
-	st.global.u32 	[%rd38], %r228;
-	add.s32 	%r238, %r235, 8;
-	and.b32  	%r239, %r238, -4;
-	cvt.u64.u32 	%rd39, %r239;
-	add.s64 	%rd40, %rd2, %rd39;
-	st.global.u32 	[%rd40], %r230;
-	add.s32 	%r240, %r235, 12;
-	and.b32  	%r241, %r240, -4;
-	cvt.u64.u32 	%rd41, %r241;
-	add.s64 	%rd42, %rd2, %rd41;
-	st.global.u32 	[%rd42], %r232;
-	bra.uni 	$L__BB4_65;
+	shr.s32 	%r91, %r283, 1;
+	mov.u32 	%r225, 31;
+	shfl.sync.bfly.b32 	%r226|%p59, %r294, %r91, %r225, %r70;
+	add.s32 	%r294, %r226, %r294;
+	setp.gt.s32 	%p60, %r283, 3;
+	mov.u32 	%r283, %r91;
+	@%p60 bra 	$L__BB4_48;
+	bra.uni 	$L__BB4_49;
 
-$L__BB4_6:
+$L__BB4_42:
+	add.s32 	%r215, %r70, -1;
+	and.b32  	%r216, %r215, %r70;
+	setp.eq.s32 	%p54, %r216, 0;
+	mov.u32 	%r294, %r69;
+	@%p54 bra 	$L__BB4_49;
+
+	setp.eq.s32 	%p55, %r70, 0;
+	mov.u32 	%r294, 0;
+	@%p55 bra 	$L__BB4_49;
+
+	mov.u32 	%r290, %r70;
+
+$L__BB4_45:
+	neg.s32 	%r219, %r290;
+	and.b32  	%r220, %r290, %r219;
+	brev.b32 	%r221, %r220;
+	bfind.shiftamt.u32 	%r222, %r221;
+	mov.u32 	%r223, 31;
+	shfl.sync.idx.b32 	%r224|%p56, %r69, %r222, %r223, %r70;
+	add.s32 	%r294, %r224, %r294;
+	xor.b32  	%r290, %r220, %r290;
+	setp.eq.s32 	%p57, %r290, 0;
+	@%p57 bra 	$L__BB4_49;
+	bra.uni 	$L__BB4_45;
+
+$L__BB4_49:
+	add.s32 	%r227, %r289, %r267;
+	add.s32 	%r267, %r294, %r267;
+	add.s32 	%r95, %r227, %r275;
+	add.s32 	%r96, %r227, %r63;
+	add.s32 	%r97, %r227, %r64;
+	add.s32 	%r98, %r227, %r65;
+	add.s32 	%r99, %r227, %r66;
+	add.s32 	%r100, %r227, %r67;
+	add.s32 	%r101, %r227, %r68;
+	add.s32 	%r102, %r227, %r69;
+	mov.pred 	%p62, 0;
+	vote.sync.ballot.b32 	%r229, %p62, %r70;
+	vote.sync.ballot.b32 	%r230, %p62, %r70;
+	mov.pred 	%p65, -1;
+	vote.sync.ballot.b32 	%r231, %p65, %r70;
+	@%p26 bra 	$L__BB4_52;
+
+	add.s32 	%r103, %r30, %r15;
+	and.b32  	%r232, %r103, 7;
+	setp.ne.s32 	%p67, %r232, 0;
+	@%p67 bra 	$L__BB4_52;
+	bra.uni 	$L__BB4_51;
+
+$L__BB4_52:
+	setp.ge.u32 	%p68, %r30, %r107;
+	@%p68 bra 	$L__BB4_54;
+
+	add.s32 	%r248, %r30, %r15;
+	mul.wide.u32 	%rd44, %r248, 2;
+	add.s64 	%rd45, %rd1, %rd44;
+	st.global.u16 	[%rd45], %r95;
+
+$L__BB4_54:
+	add.s32 	%r249, %r30, 1;
+	setp.ge.u32 	%p69, %r249, %r107;
+	@%p69 bra 	$L__BB4_56;
+
+	add.s32 	%r250, %r19, %r30;
+	mul.wide.u32 	%rd46, %r250, 2;
+	add.s64 	%rd47, %rd1, %rd46;
+	st.global.u16 	[%rd47], %r96;
+
+$L__BB4_56:
+	add.s32 	%r251, %r30, 2;
+	setp.ge.u32 	%p70, %r251, %r107;
+	@%p70 bra 	$L__BB4_58;
+
+	add.s32 	%r252, %r20, %r30;
+	mul.wide.u32 	%rd48, %r252, 2;
+	add.s64 	%rd49, %rd1, %rd48;
+	st.global.u16 	[%rd49], %r97;
+
+$L__BB4_58:
+	add.s32 	%r253, %r30, 3;
+	setp.ge.u32 	%p71, %r253, %r107;
+	@%p71 bra 	$L__BB4_60;
+
+	add.s32 	%r254, %r21, %r30;
+	mul.wide.u32 	%rd50, %r254, 2;
+	add.s64 	%rd51, %rd1, %rd50;
+	st.global.u16 	[%rd51], %r98;
+
+$L__BB4_60:
+	add.s32 	%r255, %r30, 4;
+	setp.ge.u32 	%p72, %r255, %r107;
+	@%p72 bra 	$L__BB4_62;
+
+	add.s32 	%r256, %r22, %r30;
+	mul.wide.u32 	%rd52, %r256, 2;
+	add.s64 	%rd53, %rd1, %rd52;
+	st.global.u16 	[%rd53], %r99;
+
+$L__BB4_62:
+	add.s32 	%r257, %r30, 5;
+	setp.ge.u32 	%p73, %r257, %r107;
+	@%p73 bra 	$L__BB4_64;
+
+	add.s32 	%r258, %r23, %r30;
+	mul.wide.u32 	%rd54, %r258, 2;
+	add.s64 	%rd55, %rd1, %rd54;
+	st.global.u16 	[%rd55], %r100;
+
+$L__BB4_64:
+	add.s32 	%r259, %r30, 6;
+	setp.ge.u32 	%p74, %r259, %r107;
+	@%p74 bra 	$L__BB4_66;
+
+	add.s32 	%r260, %r24, %r30;
+	mul.wide.u32 	%rd56, %r260, 2;
+	add.s64 	%rd57, %rd1, %rd56;
+	st.global.u16 	[%rd57], %r101;
+
+$L__BB4_66:
+	add.s32 	%r261, %r30, 7;
+	setp.ge.u32 	%p75, %r261, %r107;
+	@%p75 bra 	$L__BB4_68;
+
+	add.s32 	%r262, %r25, %r30;
+	mul.wide.u32 	%rd58, %r262, 2;
+	add.s64 	%rd59, %rd1, %rd58;
+	st.global.u16 	[%rd59], %r102;
+	bra.uni 	$L__BB4_68;
+
+$L__BB4_51:
+	and.b32  	%r233, %r97, 65535;
+	prmt.b32 	%r234, %r98, %r233, 4180;
+	and.b32  	%r235, %r99, 65535;
+	prmt.b32 	%r236, %r100, %r235, 4180;
+	and.b32  	%r237, %r101, 65535;
+	prmt.b32 	%r238, %r102, %r237, 4180;
+	and.b32  	%r239, %r95, 65535;
+	prmt.b32 	%r240, %r96, %r239, 4180;
+	shl.b32 	%r241, %r103, 1;
+	cvt.u64.u32 	%rd35, %r241;
+	and.b64  	%rd36, %rd35, 4294967292;
+	add.s64 	%rd37, %rd2, %rd36;
+	st.global.u32 	[%rd37], %r240;
+	add.s32 	%r242, %r241, 4;
+	and.b32  	%r243, %r242, -4;
+	cvt.u64.u32 	%rd38, %r243;
+	add.s64 	%rd39, %rd2, %rd38;
+	st.global.u32 	[%rd39], %r234;
+	add.s32 	%r244, %r241, 8;
+	and.b32  	%r245, %r244, -4;
+	cvt.u64.u32 	%rd40, %r245;
+	add.s64 	%rd41, %rd2, %rd40;
+	st.global.u32 	[%rd41], %r236;
+	add.s32 	%r246, %r241, 12;
+	and.b32  	%r247, %r246, -4;
+	cvt.u64.u32 	%rd42, %r247;
+	add.s64 	%rd43, %rd2, %rd42;
+	st.global.u32 	[%rd43], %r238;
+	bra.uni 	$L__BB4_68;
+
+$L__BB4_9:
 	ret;
 
 }
@@ -7183,104 +7208,111 @@ $L__BB4_6:
 .visible .entry scan_columns()
 {
 	.reg .pred 	%p<10>;
-	.reg .b32 	%r<71>;
-	.reg .b64 	%rd<18>;
+	.reg .b32 	%r<76>;
+	.reg .b64 	%rd<19>;
 
 
-	mov.u32 	%r37, %ctaid.x;
-	ld.const.u64 	%rd5, [SLANG_globalParams+192];
-	mul.wide.u32 	%rd6, %r37, 12;
-	add.s64 	%rd2, %rd5, %rd6;
+	mov.u32 	%r39, %ctaid.x;
+	ld.const.u64 	%rd6, [SLANG_globalParams+192];
+	mul.wide.u32 	%rd7, %r39, 16;
+	add.s64 	%rd2, %rd6, %rd7;
 	// begin inline asm
-	ld.global.nc.u32 %r34, [%rd2];
+	ld.global.nc.u32 %r35, [%rd2];
 	// end inline asm
 	add.s64 	%rd3, %rd2, 4;
 	// begin inline asm
-	ld.global.nc.u32 %r35, [%rd3];
+	ld.global.nc.u32 %r36, [%rd3];
 	// end inline asm
 	add.s64 	%rd4, %rd2, 8;
 	// begin inline asm
-	ld.global.nc.u32 %r36, [%rd4];
+	ld.global.nc.u32 %r37, [%rd4];
 	// end inline asm
-	mov.u32 	%r38, %ctaid.y;
-	shl.b32 	%r4, %r38, 7;
-	mov.u32 	%r5, %tid.x;
-	add.s32 	%r39, %r4, %r5;
-	setp.lt.u32 	%p1, %r35, 257;
-	setp.ge.u32 	%p2, %r39, %r35;
+	add.s64 	%rd5, %rd2, 12;
+	// begin inline asm
+	ld.global.nc.u32 %r38, [%rd5];
+	// end inline asm
+	mov.u32 	%r40, %ctaid.y;
+	shl.b32 	%r5, %r40, 7;
+	mov.u32 	%r6, %tid.x;
+	add.s32 	%r41, %r5, %r6;
+	add.s32 	%r42, %r41, %r38;
+	setp.lt.u32 	%p1, %r36, 257;
+	setp.ge.u32 	%p2, %r42, %r36;
 	or.pred  	%p3, %p1, %p2;
-	setp.eq.s32 	%p4, %r36, 0;
+	setp.eq.s32 	%p4, %r37, 0;
 	or.pred  	%p5, %p3, %p4;
 	@%p5 bra 	$L__BB5_7;
 
-	ld.const.u64 	%rd7, [SLANG_globalParams+16];
-	cvta.to.global.u64 	%rd1, %rd7;
-	and.b32  	%r70, %r36, 3;
-	add.s32 	%r42, %r36, -1;
-	setp.lt.u32 	%p6, %r42, 3;
-	mov.u32 	%r66, 0;
-	mov.u32 	%r67, %r66;
+	ld.const.u64 	%rd8, [SLANG_globalParams+16];
+	cvta.to.global.u64 	%rd1, %rd8;
+	and.b32  	%r75, %r37, 3;
+	add.s32 	%r45, %r37, -1;
+	setp.lt.u32 	%p6, %r45, 3;
+	mov.u32 	%r71, 0;
+	mov.u32 	%r72, %r71;
 	@%p6 bra 	$L__BB5_4;
 
-	add.s32 	%r45, %r34, %r35;
-	add.s32 	%r46, %r45, %r5;
-	add.s32 	%r63, %r46, %r4;
-	shl.b32 	%r8, %r35, 2;
-	add.s32 	%r47, %r34, %r5;
-	add.s32 	%r60, %r47, %r4;
-	shl.b32 	%r48, %r35, 1;
-	add.s32 	%r62, %r60, %r48;
-	mad.lo.s32 	%r61, %r35, 3, %r60;
-	sub.s32 	%r12, %r70, %r36;
+	add.s32 	%r48, %r38, %r35;
+	add.s32 	%r49, %r48, %r36;
+	add.s32 	%r50, %r49, %r6;
+	add.s32 	%r68, %r50, %r5;
+	shl.b32 	%r9, %r36, 2;
+	add.s32 	%r51, %r48, %r6;
+	add.s32 	%r65, %r51, %r5;
+	shl.b32 	%r52, %r36, 1;
+	add.s32 	%r67, %r65, %r52;
+	mad.lo.s32 	%r66, %r36, 3, %r65;
+	sub.s32 	%r13, %r75, %r37;
 
 $L__BB5_3:
-	mul.wide.u32 	%rd8, %r60, 2;
-	add.s64 	%rd9, %rd1, %rd8;
-	ld.global.u16 	%r49, [%rd9];
-	add.s32 	%r50, %r66, %r49;
-	st.global.u16 	[%rd9], %r50;
-	mul.wide.u32 	%rd10, %r63, 2;
-	add.s64 	%rd11, %rd1, %rd10;
-	ld.global.u16 	%r51, [%rd11];
-	add.s32 	%r52, %r50, %r51;
-	st.global.u16 	[%rd11], %r52;
-	mul.wide.u32 	%rd12, %r62, 2;
-	add.s64 	%rd13, %rd1, %rd12;
-	ld.global.u16 	%r53, [%rd13];
-	add.s32 	%r54, %r52, %r53;
-	st.global.u16 	[%rd13], %r54;
-	mul.wide.u32 	%rd14, %r61, 2;
-	add.s64 	%rd15, %rd1, %rd14;
-	ld.global.u16 	%r55, [%rd15];
-	add.s32 	%r66, %r54, %r55;
-	st.global.u16 	[%rd15], %r66;
-	add.s32 	%r63, %r63, %r8;
-	add.s32 	%r62, %r62, %r8;
-	add.s32 	%r61, %r61, %r8;
-	add.s32 	%r60, %r60, %r8;
-	add.s32 	%r67, %r67, 4;
-	add.s32 	%r56, %r12, %r67;
-	setp.ne.s32 	%p7, %r56, 0;
+	mul.wide.u32 	%rd9, %r65, 2;
+	add.s64 	%rd10, %rd1, %rd9;
+	ld.global.u16 	%r53, [%rd10];
+	add.s32 	%r54, %r71, %r53;
+	st.global.u16 	[%rd10], %r54;
+	mul.wide.u32 	%rd11, %r68, 2;
+	add.s64 	%rd12, %rd1, %rd11;
+	ld.global.u16 	%r55, [%rd12];
+	add.s32 	%r56, %r54, %r55;
+	st.global.u16 	[%rd12], %r56;
+	mul.wide.u32 	%rd13, %r67, 2;
+	add.s64 	%rd14, %rd1, %rd13;
+	ld.global.u16 	%r57, [%rd14];
+	add.s32 	%r58, %r56, %r57;
+	st.global.u16 	[%rd14], %r58;
+	mul.wide.u32 	%rd15, %r66, 2;
+	add.s64 	%rd16, %rd1, %rd15;
+	ld.global.u16 	%r59, [%rd16];
+	add.s32 	%r71, %r58, %r59;
+	st.global.u16 	[%rd16], %r71;
+	add.s32 	%r68, %r68, %r9;
+	add.s32 	%r67, %r67, %r9;
+	add.s32 	%r66, %r66, %r9;
+	add.s32 	%r65, %r65, %r9;
+	add.s32 	%r72, %r72, 4;
+	add.s32 	%r60, %r13, %r72;
+	setp.ne.s32 	%p7, %r60, 0;
 	@%p7 bra 	$L__BB5_3;
 
 $L__BB5_4:
-	setp.eq.s32 	%p8, %r70, 0;
+	setp.eq.s32 	%p8, %r75, 0;
 	@%p8 bra 	$L__BB5_7;
 
-	add.s32 	%r57, %r34, %r5;
-	mad.lo.s32 	%r58, %r35, %r67, %r57;
-	add.s32 	%r68, %r58, %r4;
+	add.s32 	%r61, %r38, %r35;
+	add.s32 	%r62, %r61, %r6;
+	mad.lo.s32 	%r63, %r36, %r72, %r62;
+	add.s32 	%r73, %r63, %r5;
 
 $L__BB5_6:
 	.pragma "nounroll";
-	mul.wide.u32 	%rd16, %r68, 2;
-	add.s64 	%rd17, %rd1, %rd16;
-	ld.global.u16 	%r59, [%rd17];
-	add.s32 	%r66, %r66, %r59;
-	st.global.u16 	[%rd17], %r66;
-	add.s32 	%r68, %r68, %r35;
-	add.s32 	%r70, %r70, -1;
-	setp.ne.s32 	%p9, %r70, 0;
+	mul.wide.u32 	%rd17, %r73, 2;
+	add.s64 	%rd18, %rd1, %rd17;
+	ld.global.u16 	%r64, [%rd18];
+	add.s32 	%r71, %r71, %r64;
+	st.global.u16 	[%rd18], %r71;
+	add.s32 	%r73, %r73, %r36;
+	add.s32 	%r75, %r75, -1;
+	setp.ne.s32 	%p9, %r75, 0;
 	@%p9 bra 	$L__BB5_6;
 
 $L__BB5_7:

@@ -48,6 +48,7 @@ typedef struct {
   uint32_t outBase;
   uint32_t width;
   uint32_t rows;
+  uint32_t firstColumn;
 } PlaneTask;
 
 typedef struct {

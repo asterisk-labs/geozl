@@ -114,6 +114,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written.
 - Vulkan could return wrong samples for `planar_zigzag_lanes` and `lanes`
   frames on AMD Radeon GPUs.
+- A GPU batch with one much taller or wider `planar_zigzag_lanes` frame was
+  slow, because the small planes started groups they did not need.
 - The checked `memcpy` in macOS headers slowed `lanes` decoding by
   blocking vectorization of the loop that joins byte lanes into samples.
 - `geozl.register_decoders` could crash Python on a context that already had a

@@ -60,6 +60,7 @@ struct plane_task_0
     uint outBase_3;
     uint width_0;
     uint rows_0;
+    uint firstColumn_0;
 };
 
 struct KernelContext_0
@@ -1882,6 +1883,14 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     }
     else
     {
+        _S221 = (task_1.firstColumn_0) != 0U;
+    }
+    if(_S221)
+    {
+        _S221 = true;
+    }
+    else
+    {
         _S221 = y_1 >= (task_1.rows_0);
     }
     if(_S221)
@@ -1967,7 +1976,7 @@ void store_row_0(uint o0_1, uint x0_1, uint width_2, const array<uint, int(8)> t
     threadgroup array<uint, int(256)> partOnes_6;
     (&kernelContext_24)->partOnes_0 = &partOnes_6;
     plane_task_0 task_2 = planes_6[group_5.x];
-    uint x_0 = group_5.y * 128U + thread_5.x;
+    uint x_0 = task_2.firstColumn_0 + group_5.y * 128U + thread_5.x;
     bool _S228;
     if((task_2.width_0) <= 256U)
     {

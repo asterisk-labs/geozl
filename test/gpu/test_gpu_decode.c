@@ -363,6 +363,25 @@ static int check_mixed(GeozlGpu *gpu, size_t bytes) {
   return failed;
 }
 
+// The planner spreads the rows of a tall plane among short ones over tasks.
+static int check_plane_heights(GeozlGpu *gpu, size_t bytes) {
+  static const Shape heights[] = {{1, 500, 257}, {6, 1, 300},  {1, 2, 4000},
+                                  {3, 40, 64},   {2, 3, 1000}, {1, 1, 5000}};
+  Batch batch = {0};
+  int failed = 0;
+  for (size_t s = 0; s < sizeof(heights) / sizeof(heights[0]) && !failed; ++s) {
+    failed = add_frame(&batch, &planarLanesChain, &heights[s], bytes);
+    if (!failed)
+      add_whole_copy(&batch, batch.count - 1, bytes);
+  }
+  char name[32];
+  snprintf(name, sizeof(name), "plane heights u%zu", bytes * 8);
+  if (!failed)
+    failed = run(gpu, &batch, bytes, bytes, name);
+  clear(&batch);
+  return failed;
+}
+
 static const Scene scenes[] = {
     {{.kind = GEOZL_CODEC_EC_L1C, .error = 20}, {13, 70, 200}, {0}},
     {{.kind = GEOZL_CODEC_EC_L2A, .error = 3}, {12, 96, 64}, {0}},
@@ -1362,7 +1381,9 @@ int main(void) {
     return 1;
   }
   const int failed =
-      check_mixed(gpu, 2) || check_mixed(gpu, 1) || check_host_widths(gpu) ||
+      check_mixed(gpu, 2) || check_mixed(gpu, 1) ||
+      check_plane_heights(gpu, 1) || check_plane_heights(gpu, 2) ||
+      check_plane_heights(gpu, 4) || check_host_widths(gpu) ||
       check_refusals(gpu) || check_download_refusals(gpu) ||
       check_download_ranges() || check_capture_errors(gpu) ||
       check_segmented_frames(gpu, 1) || check_segmented_frames(gpu, 2) ||
