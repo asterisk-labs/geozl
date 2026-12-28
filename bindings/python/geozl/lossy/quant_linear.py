@@ -2,7 +2,7 @@ from typing import Any
 
 from numpy.typing import DTypeLike
 
-from .._chain_codecs import plain_number
+from .._chain_codecs import Number, plain_number
 from .._codec import quantizer
 
 _Node: Any
@@ -18,7 +18,7 @@ class QuantLinear(_Node):
     grid is resolved from each stream the node encodes.
     """
 
-    def __init__(self, max_error: float, dtype: DTypeLike) -> None:
+    def __init__(self, max_error: Number, dtype: DTypeLike) -> None:
         super().__init__({"max_error": plain_number(max_error, "max_error")}, dtype)
 
 

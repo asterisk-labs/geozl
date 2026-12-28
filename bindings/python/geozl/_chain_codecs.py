@@ -1,5 +1,6 @@
 import math
 import operator
+import sys
 from dataclasses import dataclass, field, fields
 from decimal import Decimal, InvalidOperation
 from typing import Any, ClassVar
@@ -7,6 +8,8 @@ from typing import Any, ClassVar
 import numpy as np
 
 from ._dtype import is_nan, nodata_bits, refuse_non_number
+
+Number = int | float | np.integer | np.floating
 
 
 def plain_number(value: Any, name: str) -> int | float:
@@ -16,19 +19,28 @@ def plain_number(value: Any, name: str) -> int | float:
         value = value.item()
     if is_nan(value):
         return math.nan
+    if math.inf > abs(value) > sys.float_info.max:
+        raise ValueError(f"{name} does not fit a float64")
     if isinstance(value, float) or abs(value) == math.inf or value != int(value):
         return float(value)
     return int(value)
 
 
-def whole_number(value: Any, name: str) -> int:
-    """Return a whole number. ``int()`` would truncate 3.7 and parse a text."""
-    if not isinstance(value, (bool, np.bool_)):
-        try:
-            return operator.index(value)
-        except TypeError:
-            pass
-    raise TypeError(f"{name} must be a whole number")
+def whole_number(value: Any, name: str, lowest: int = -(2**31),
+                 highest: int = 2**31 - 1) -> int:
+    """Return a whole number that C can hold, in an int unless told otherwise.
+
+    ``int()`` would truncate 3.7 and parse a text.
+    """
+    try:
+        if isinstance(value, (bool, np.bool_)):
+            raise TypeError
+        number = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{name} must be a whole number") from None
+    if not lowest <= number <= highest:
+        raise ValueError(f"{name} must be from {lowest} to {highest}, got {number}")
+    return number
 
 
 def percent(value: Any) -> float:
@@ -78,7 +90,7 @@ class Nodata(Codec):
 
     _kind = 0
     _reads_values = True
-    value: int | float | None = None
+    value: Number | None = None
 
     def __post_init__(self) -> None:
         if self.value is not None:
@@ -96,7 +108,7 @@ class QuantLinear(Codec):
 
     _kind = 1
     _reads_values = True
-    max_error: int | float
+    max_error: Number
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "max_error", plain_number(self.max_error, "max_error"))
@@ -131,9 +143,9 @@ class QuantSqrt(Codec):
 
     _kind = 3
     _reads_values = True
-    max_error: int | float
-    a: int | float | None = field(default=None, kw_only=True)
-    b: int | float | None = field(default=None, kw_only=True)
+    max_error: Number
+    a: Number | None = field(default=None, kw_only=True)
+    b: Number | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "max_error", plain_number(self.max_error, "max_error"))
@@ -154,7 +166,7 @@ class QuantSqrt(Codec):
 
 @dataclass(frozen=True, repr=False)
 class _Predictor(Codec):
-    axis: int = field(default=-2, kw_only=True)
+    axis: int | np.integer = field(default=-2, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "axis", whole_number(self.axis, "axis"))
@@ -172,7 +184,7 @@ class Delta(_Predictor):
     """
 
     _kind = 4
-    axis: int = field(default=-1, kw_only=True)
+    axis: int | np.integer = field(default=-1, kw_only=True)
 
 
 @dataclass(frozen=True, repr=False)
@@ -258,7 +270,7 @@ class Lanes(Codec):
 @dataclass(frozen=True, repr=False)
 class _EarthCompress(Codec):
     _reads_values = True
-    rmse: int | float = field(kw_only=True)
+    rmse: Number = field(kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "rmse", plain_number(self.rmse, "rmse"))

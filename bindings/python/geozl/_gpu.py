@@ -8,6 +8,7 @@ from numpy.typing import DTypeLike
 
 from ._2d import decompress as _host_decompress
 from ._2d import show_notice
+from ._chain_codecs import whole_number
 from ._error import GeoZLError
 from ._ffi import _load_lib_full, _ptr, ffi
 from ._gpu_array import CardPixels, GpuArray, HostPixels, download, error_text
@@ -21,14 +22,7 @@ _ROW = 1 << 31  # Keep each copy's width below the uint32 limit.
 _SAMPLES = (1 << 32) - 1  # Largest sample count one call can address.
 _ALIGN = 256  # Where DLPack wants an array to start.
 _BLOCKS = 32  # The most a decoder keeps, so that the search for a free one stays short.
-
-
-def _whole(value: Any, name: str, low: int) -> int:
-    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
-        raise TypeError(f"{name} must be a whole number")
-    if value < low:
-        raise ValueError(f"{name} must be at least {low}")
-    return int(value)
+_SIZE_MAX = 2**64 - 1
 
 
 class GpuDecoder:
@@ -55,9 +49,10 @@ class GpuDecoder:
     __slots__ = ("device", "index", "_gpu", "_memory", "_memory_bytes",
                  "_blocks", "_max", "_verify", "_lock", "_lib")
 
-    def __init__(self, device: str = "vulkan", index: int = 0, *,
-                 threads: int = 1, max_batch_bytes: int = 256 << 20,
-                 verify: bool = True) -> None:
+    def __init__(self, device: str = "vulkan", index: int | np.integer = 0, *,
+                 threads: int | np.integer = 1,
+                 max_batch_bytes: int | np.integer = 256 << 20,
+                 verify: bool | np.bool_ = True) -> None:
         if device not in _DEVICES:
             raise ValueError("device must be cuda, hip, metal or vulkan, got "
                              f"{device!r}")
@@ -65,9 +60,9 @@ class GpuDecoder:
             raise TypeError("verify must be a boolean")
         self._verify = bool(verify)
         self.device = device
-        self.index = _whole(index, "index", 0)
-        threads = _whole(threads, "threads", 1)
-        self._max = _whole(max_batch_bytes, "max_batch_bytes", 1)
+        self.index = whole_number(index, "index", 0)
+        threads = whole_number(threads, "threads", 1, _SIZE_MAX)
+        self._max = whole_number(max_batch_bytes, "max_batch_bytes", 1, _SIZE_MAX)
         self._lib = _load_lib_full()
         self._gpu = ffi.NULL
         self._memory = ffi.NULL

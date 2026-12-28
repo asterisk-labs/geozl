@@ -45,13 +45,11 @@ class DivideBy(_OpenZLCodec):
     """
 
     _kind = 102
-    divisor: int | None = field(default=None, kw_only=True)
+    divisor: int | np.integer | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.divisor is not None:
-            divisor = whole_number(self.divisor, "divisor")
-            if not 1 <= divisor < 2**64:
-                raise ValueError(f"divisor must be from 1 to 2**64 - 1, got {divisor}")
+            divisor = whole_number(self.divisor, "divisor", 1, 2**64 - 1)
             object.__setattr__(self, "divisor", divisor)
 
     def _fill(self, c: Any, dtype: np.dtype | None) -> None:
@@ -84,7 +82,7 @@ class TokenizeNumeric(_OpenZLCodec):
     """
 
     _kind = 105
-    sort: bool = field(default=False, kw_only=True)
+    sort: bool | np.bool_ = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
         if not isinstance(self.sort, (bool, np.bool_)):
@@ -146,7 +144,7 @@ class Fse(_OpenZLCodec):
 
 @dataclass(frozen=True, repr=False)
 class _Lz(_OpenZLCodec):
-    compression_level: int | None = field(default=None, kw_only=True)
+    compression_level: int | np.integer | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.compression_level is not None:

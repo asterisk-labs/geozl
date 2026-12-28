@@ -1,4 +1,6 @@
 """The wavelet codec from Python, as a node with groups and as the Ec codecs."""
+import typing
+
 import numpy as np
 import pytest
 
@@ -203,13 +205,37 @@ def test_a_node_refuses_a_shape_that_is_not_whole(width, planes, name):
         Wavelet(width, planes, [Group([0], 20)])
 
 
+def test_a_node_names_a_number_that_c_cannot_hold():
+    with pytest.raises(ValueError, match="^planes must be from 0 to 2147483647, got "):
+        Wavelet(64, 2**64, [Group([0], 20)])
+    with pytest.raises(ValueError, match="^rmse does not fit a float64$"):
+        Wavelet(64, 1, [Group([0], 10**400)])
+
+
 def test_a_node_takes_the_integers_of_numpy():
-    Wavelet(np.int64(64), np.uint8(1), [Group([0], 20)])
+    Wavelet(np.int64(64), np.uint8(1), [Group([np.int8(0)], 20)])
+
+
+def test_a_decoder_takes_the_integers_of_numpy():
+    frame = _write(_l2a()[:8], [Group([plane], 20) for plane in range(8)])
+    last = _read(frame, WaveletDecoder([7]))
+    for kind in (np.int8, np.uint8, np.int64):
+        assert np.array_equal(_read(frame, WaveletDecoder([kind(7)])), last)
+
+
+@pytest.mark.parametrize("call, name", [
+    (Group, "planes"), (Wavelet.__init__, "width"), (Wavelet.__init__, "planes"),
+    (WaveletDecoder.__init__, "groups"),
+])
+def test_the_hints_take_the_integers_of_numpy(call, name):
+    assert "int | numpy.integer" in str(typing.get_type_hints(call)[name])
 
 
 def test_a_decoder_refuses_a_group_that_no_frame_has():
     with pytest.raises(ValueError, match="no group 8"):
         WaveletDecoder([8])
+    with pytest.raises(TypeError, match="^group must be a whole number$"):
+        WaveletDecoder([1.0])
 
 
 @pytest.mark.parametrize("raster,checksum,reason", [

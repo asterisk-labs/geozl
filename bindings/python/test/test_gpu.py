@@ -329,6 +329,9 @@ def test_refuses_bad_arguments():
         geozl.GpuDecoder("vulkan", 1.5)
     with pytest.raises(ValueError, match="threads"):
         geozl.GpuDecoder("vulkan", threads=0)
+    for name in ("index", "threads", "max_batch_bytes"):
+        with pytest.raises(ValueError, match=name):
+            geozl.GpuDecoder("vulkan", **{name: 2**70})
     with pytest.raises(TypeError, match="verify"):
         geozl.GpuDecoder("vulkan", verify=1)
 

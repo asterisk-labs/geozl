@@ -9,6 +9,7 @@ from ._chain import Chain, candidates
 from ._chain_codecs import (
     Codec,
     Nodata,
+    Number,
     QuantLinear,
     QuantLog,
     QuantSqrt,
@@ -33,9 +34,7 @@ else:
 # An OpenZL numeric stream is 1, 2, 4 or 8 bytes per element.
 _ELT_WIDTHS = frozenset((1, 2, 4, 8))
 
-_REPS_MAX = 2**31 - 1
-
-Error = int | float | np.integer | np.floating | str | QuantLinear | QuantLog | QuantSqrt | None
+Error = Number | str | QuantLinear | QuantLog | QuantSqrt | None
 
 
 def _is_native(dt: np.dtype) -> bool:
@@ -184,7 +183,7 @@ def show_notice(notice: Any, stacklevel: int = 3) -> None:
 
 
 def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
-               max_output_size: int | float | np.integer | np.floating | None = None,
+               max_output_size: Number | None = None,
                ) -> np.ndarray:
     """Decompress a frame into a flat ``uint8`` array.
 
@@ -211,7 +210,7 @@ def decompress(frame: "Buffer", *, verify: bool | np.bool_ = True,
             valid_limit = (not isinstance(max_output_size, (bool, np.bool_)) and
                            math.isfinite(max_output_size) and
                            max_output_size >= 0)
-        except TypeError:
+        except (TypeError, OverflowError):
             valid_limit = False
         if not valid_limit:
             raise ValueError("max_output_size must be a finite, non-negative number")
@@ -285,9 +284,7 @@ def profile(tile: ArrayLike, *, full: bool | np.bool_ = False, error: Error = No
     """
     full = _flag(full, "full")
     verify = _flag(verify, "verify")
-    reps = whole_number(reps, "reps")
-    if not 1 <= reps <= _REPS_MAX:
-        raise ValueError(f"reps must be from 1 to {_REPS_MAX}, got {reps}")
+    reps = whole_number(reps, "reps", 1)
     front = (() if nodata is None else (Nodata(nodata),)) + _quantizer(error)
     lib = _load_lib_full()
     arr, code = _as_tile(tile, front)

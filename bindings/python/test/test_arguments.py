@@ -18,7 +18,11 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     QuantSqrt,
     _2d,
 )
-from geozl.openzl import Zigzag, Zstd  # noqa: E402  after importorskip, on purpose
+from geozl.openzl import (  # noqa: E402  after importorskip, on purpose
+    FieldLz,
+    Zigzag,
+    Zstd,
+)
 
 try:
     _2d._load_lib_full()
@@ -58,6 +62,28 @@ def test_a_codec_takes_one_real_number(value):
         EcL2A(rmse=value)
 
 
+@pytest.mark.parametrize("value", [10**400, -10**400, Decimal(f"{10**400}.5"),
+                                   Fraction(10**400, 3)],
+                         ids=["int", "negative", "Decimal", "Fraction"])
+def test_a_number_past_float64_is_a_value_error(value):
+    for name, call in (("nodata", lambda: Nodata(value)),
+                       ("max_error", lambda: QuantLinear(value)),
+                       ("a", lambda: QuantSqrt(1, a=value, b=1)),
+                       ("b", lambda: QuantSqrt(1, a=1, b=value)),
+                       ("rmse", lambda: EcL2A(rmse=value)),
+                       ("error", lambda: geozl.profile(_tile(), error=value))):
+        with pytest.raises(ValueError, match=f"^{name} does not fit a float64$"):
+            call()
+
+
+@pytest.mark.parametrize("value", [2**31, -(2**31) - 1, 2**70, np.uint64(2**63)])
+def test_an_axis_and_a_level_go_in_an_int32(value):
+    for name, codec in (("axis", Planar), ("compression_level", Zstd),
+                        ("compression_level", FieldLz)):
+        with pytest.raises(ValueError, match=f"^{name} must be from -2147483648 to 2147483647, "):
+            codec(**{name: value})
+
+
 @pytest.mark.parametrize("value", [0, -1, float("nan"), float("inf")])
 def test_an_error_is_a_positive_number(value):
     for codec in (QuantLinear(value), QuantSqrt(value)):
@@ -83,9 +109,9 @@ def test_a_noise_needs_a_and_b(noise):
 
 @pytest.mark.parametrize("value, dtype", [
     (300, np.uint8), (-1, np.uint64), (2**64, np.uint64), (np.int64(-1), np.uint16),
-    (float("inf"), np.int32), (1e300, np.float32), (10**400, np.float64),
-    (Decimal("Infinity"), np.int32), (Decimal("1e400"), np.float64),
-    (Fraction(10**400), np.float64), (Fraction(70000), np.uint16),
+    (float("inf"), np.int32), (1e300, np.float32), (10**300, np.float32),
+    (Decimal("Infinity"), np.int32), (Decimal("1e300"), np.float32),
+    (Fraction(10**300), np.float32), (Fraction(70000), np.uint16),
 ])
 def test_a_sentinel_outside_the_dtype_is_a_value_error(value, dtype):
     with pytest.raises(ValueError, match="^nodata does not fit the dtype$") as caught:

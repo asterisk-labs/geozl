@@ -258,7 +258,8 @@ def test_max_output_size_refuses_before_allocating():
     assert geozl.decompress(frame, max_output_size=arr.nbytes).nbytes == arr.nbytes
 
 
-@pytest.mark.parametrize("limit", [float("nan"), float("inf"), -1, "1024", True])
+@pytest.mark.parametrize("limit", [float("nan"), float("inf"), -1, "1024", True, 10**400],
+                         ids=str)
 def test_max_output_size_rejects_invalid_limits(limit):
     with pytest.raises(ValueError, match="finite, non-negative"):
         geozl.decompress(geozl.compress(_tile(), CHAIN), max_output_size=limit)

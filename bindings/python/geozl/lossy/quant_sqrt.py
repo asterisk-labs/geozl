@@ -2,7 +2,7 @@ from typing import Any
 
 from numpy.typing import DTypeLike
 
-from .._chain_codecs import plain_number
+from .._chain_codecs import Number, plain_number
 from .._codec import quantizer
 
 _Node: Any
@@ -18,7 +18,8 @@ class QuantSqrt(_Node):
     measures ``a`` and ``b``, and ``dtype`` is the sample type.
     """
 
-    def __init__(self, max_error: float, a: float, b: float, dtype: DTypeLike) -> None:
+    def __init__(self, max_error: Number, a: Number, b: Number,
+                 dtype: DTypeLike) -> None:
         super().__init__({"k": plain_number(max_error, "max_error"),
                           "a": plain_number(a, "a"), "b": plain_number(b, "b")},
                          dtype)

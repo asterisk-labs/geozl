@@ -39,12 +39,13 @@ These come from the codec or from `geozl.chain`, before any tile. Bad arguments 
 | `the error of QuantLinear is in units of the tile, so it goes first or right after Nodata` | a quantizer or an `Ec` codec after another one | put it in front |
 | `max_error must be a number, got '2'` | text in `QuantLinear` or `QuantSqrt` | pass a number |
 | `max_error is a percentage of each sample, such as "1%", got 1` | a number in `QuantLog` | `QuantLog("1%")` |
-| `divisor must be from 1 to 2**64 - 1, got 0` | zero in `DivideBy` | omit `divisor` to use the greatest common one |
+| `divisor must be from 1 to 18446744073709551615, got 0` | zero in `DivideBy` | omit `divisor` to use the greatest common one |
 | `divisor must be a whole number` | text or float in `DivideBy` | pass an integer |
 | `sort must be a boolean`, `compression_level must be a whole number` | another type | pass `True` or `False`, or an `int` |
 | `max_error must be above 0% and below 100%`, `max_error must be a positive number` | bound out of range | use a valid bound; for lossless leave the quantizer out |
 | `QuantSqrt takes both a and b, or neither` | only one of them | take both from `geozl.lossy.fit_noise` |
 | `axis must be a whole number` | float, bool or text | pass an `int` |
+| `axis must be from -2147483648 to 2147483647, got ...`, `max_error does not fit a float64` | a number that C cannot hold | pass a smaller one |
 | `Planar.__init__() takes 1 positional argument but 2 were given` | `Planar(0)` | `Planar(axis=0)` |
 | `EcL2A.__init__() takes 1 positional argument but 2 were given` | `EcL2A(20)` | `EcL2A(rmse=20)` |
 | `nodata must be a number, got 'x'` | text, bool or complex | pass a number |

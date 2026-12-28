@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from openzl import ext as _ext
 
-from .._chain_codecs import whole_number
+from .._chain_codecs import Number, plain_number, whole_number
 from .._codec import _CHECKSUM_DISABLE
 from .._ffi import _ptr, ffi, lib
 
@@ -35,8 +35,8 @@ class Group:
     of times in those of this group is left out.
     """
 
-    planes: Sequence[int]
-    rmse: float
+    planes: Sequence[int | np.integer]
+    rmse: Number
     predicted_by: Sequence["Group"] = ()
 
 
@@ -53,7 +53,7 @@ def _pack(groups: Sequence[Group], planes: int):
                                  f"there are {planes}")
             out[i].planes[k] = plane
         out[i].numPlanes = len(group.planes)
-        out[i].rmse = group.rmse
+        out[i].rmse = plain_number(group.rmse, "rmse")
         for other in group.predicted_by:
             at = next((k for k in range(min(i, _MAX_GROUPS))
                        if groups[k] is other), None)
@@ -122,7 +122,7 @@ class WaveletDecoder(_ext.CustomDecoder):
     group and an empty list reads none.
     """
 
-    def __init__(self, groups: Iterable[int] | None = None):
+    def __init__(self, groups: Iterable[int | np.integer] | None = None):
         super().__init__()
         self._want = 0xFFFFFFFF
         if groups is not None:
@@ -130,7 +130,7 @@ class WaveletDecoder(_ext.CustomDecoder):
             for group in groups:
                 if not 0 <= group < _MAX_GROUPS:
                     raise ValueError(f"{_NAME}: there is no group {group}")
-                self._want |= 1 << group
+                self._want |= 1 << whole_number(group, "group")
 
     def multi_input_description(self):
         return _DESC
@@ -171,9 +171,10 @@ class Wavelet:
     comes back as 0. The successor gets compressed bytes, so give it ``Store``.
     """
 
-    def __init__(self, width: int, planes: int, groups: Sequence[Group]):
+    def __init__(self, width: int | np.integer, planes: int | np.integer,
+                 groups: Sequence[Group]):
         self._width = whole_number(width, "width")
-        self._planes = whole_number(planes, "planes")
+        self._planes = whole_number(planes, "planes", 0)
         if not 1 <= self._width <= 1 << 20:
             raise ValueError(f"{_NAME}: a row has 1 to {1 << 20} samples, not "
                              f"{width}")
