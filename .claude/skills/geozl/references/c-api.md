@@ -380,8 +380,15 @@ if (failed || synced)
   Windows. The caller closes it unless a Linux import takes ownership. If the backend or
   driver cannot export it, the call fails with `GPU memory cannot be exported`. Use
   `geozl_gpu_alloc` and copy the samples then.
+- `geozl_gpu_alloc_sycl` allocates a Vulkan target for PyTorch on Intel. `queue` is
+  the address in `torch.xpu.current_stream().sycl_queue`, and `*pointer` receives the
+  address for the queue's kernels. `geozl_gpu_sycl_device` gives the Vulkan device to
+  pass to `geozl_gpu_create`. Wait for the stream before decoding into the same
+  memory again; `geozl_gpu_free` waits for that queue and for no other. SYCL 8 or 9 and
+  Level Zero must be in the process.
 - Vulkan (`GEOZL_GPU_DEVICE_VULKAN`) opens its own `VkDevice`, so its targets
-  must come from `geozl_gpu_alloc` or `geozl_gpu_alloc_export` on that device. Align `target->offset` for
+  must come from `geozl_gpu_alloc`, `geozl_gpu_alloc_export` or
+  `geozl_gpu_alloc_sycl` on that device. Align `target->offset` for
   storage buffers. Device indices put non-CPU devices before CPU
   implementations, and devices without full 32-lane subgroups are rejected.
 - WebGPU (`GEOZL_GPU_DEVICE_WEBGPU`, 15) is available through the JavaScript

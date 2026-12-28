@@ -53,6 +53,10 @@ BENCHES := pfor pivco decode
 CHECKS := test_bench test_pfor_capture test_pivco_capture test_pivco_plan \
 	test_planar_scan test_runtime_validation test_vulkan_memory test_c_api \
 	test_gpu_decode_mock
+# SYCL is only on Linux and Windows.
+ifeq ($(UNAME),Linux)
+CHECKS += test_gpu_sycl
+endif
 
 .PHONY: metal cuda vulkan hosts-cuda check check-metal check-cuda \
 	check-vulkan check-hip check-gpu-decode check-runtime-metal \
@@ -148,3 +152,19 @@ build/test_gpu_decode_mock: $(TESTS)/test_gpu_decode_mock.c \
 		$(wildcard $(CORE)/src/codecs/*/gpu/*.c) geozl-static | build
 	$(CC) $(CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \
 		-DGEOZL_GPU_HIP $(filter %.c,$^) $(LIBS) -o $@
+
+# Stand-ins for Intel's libraries, with their names. The one in older lacks a
+# method.
+FAKE_SYCL = $(CXX) $(filter-out -std=gnu11,$(CFLAGS)) -std=c++17 -fPIC -shared
+build/libsycl.so.%: $(TESTS)/fake_sycl.cpp $(TESTS)/fake_sycl.h | build
+	$(FAKE_SYCL) -DFAKE_SYCL=$* -Wl,-soname,$(@F) $< -o $@
+build/older/libsycl.so.8: $(TESTS)/fake_sycl.cpp $(TESTS)/fake_sycl.h | build
+	mkdir -p $(@D)
+	$(FAKE_SYCL) -DFAKE_SYCL=8 -Dget_context=other -Wl,-soname,$(@F) $< -o $@
+build/libze_loader.so.1: $(TESTS)/fake_level_zero.c $(TESTS)/fake_sycl.h \
+		$(RUNTIME)/sycl_api.h | build
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,$(@F) $< -o $@
+build/test_gpu_sycl: $(TESTS)/test_gpu_sycl.c geozl-static \
+		build/libsycl.so.8 build/libsycl.so.9 build/older/libsycl.so.8 \
+		build/libze_loader.so.1 | build
+	$(CC) $(CFLAGS) $< $(LIBS) -o $@

@@ -921,6 +921,34 @@ static VulkanDevice *device_acquire(int index, char *error,
   return device;
 }
 
+// The uuid goes first, because on Windows a driver over Direct3D can have the
+// LUID of the same GPU.
+static int vulkan_device_find(const uint8_t uuid[16], const uint8_t luid[8],
+                              char *error, size_t errorCapacity) {
+  int found = -1, adapter = -1;
+  pthread_mutex_lock(&vulkanLock);
+  const int failed = create_instance_locked(error, errorCapacity);
+  for (uint32_t i = 0; !failed && found < 0 && i < physicalCount; ++i) {
+    VkPhysicalDeviceIDProperties identity = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+        .pNext = &identity};
+    vki.vkGetPhysicalDeviceProperties2(physicals[i], &properties);
+    if (geozl_gpu_same_id(uuid, identity.deviceUUID, 16))
+      found = (int)i;
+    else if (adapter < 0 && identity.deviceLUIDValid &&
+             geozl_gpu_same_id(luid, identity.deviceLUID, 8))
+      adapter = (int)i;
+  }
+  pthread_mutex_unlock(&vulkanLock);
+  if (found < 0)
+    found = adapter;
+  if (!failed && found < 0)
+    geozl_gpu_error(error, errorCapacity, "no Vulkan device is this GPU");
+  return found;
+}
+
 static void device_release(VulkanDevice *device) {
   if (device == NULL)
     return;
@@ -2011,6 +2039,7 @@ const GeozlGpuBackendOps geozl_gpu_vulkan_ops = {
     .program_create = vulkan_program_create,
     .program_destroy = vulkan_program_destroy,
     .program_device = vulkan_program_device,
+    .device_find = vulkan_device_find,
     .binding_alignment = vulkan_binding_alignment,
     .integrated = vulkan_integrated,
     .staging_create = vulkan_staging_create,

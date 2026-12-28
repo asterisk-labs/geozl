@@ -34,6 +34,18 @@ int geozl_gpu_backend_available(GeozlGpuBackendId backend) {
   return backend_ops(backend) != NULL;
 }
 
+int geozl_gpu_find_device(GeozlGpuBackendId backend, const uint8_t uuid[16],
+                          const uint8_t luid[8], char *error,
+                          size_t errorCapacity) {
+  const GeozlGpuBackendOps *ops = backend_ops(backend);
+  if (ops == NULL || ops->device_find == NULL) {
+    geozl_gpu_error(error, errorCapacity,
+                    "this GPU backend cannot look for a device");
+    return -1;
+  }
+  return ops->device_find(uuid, luid, error, errorCapacity);
+}
+
 GeozlGpuProgram *geozl_gpu_program_create(GeozlGpuBackendId backend,
                                           const void *module, size_t moduleSize,
                                           int device,
@@ -326,8 +338,11 @@ static int last_reference(GeozlGpuMemory *memory) {
 }
 
 void geozl_gpu_memory_destroy(GeozlGpuMemory *memory) {
-  if (last_reference(memory))
-    memory->ops->memory_destroy(memory);
+  if (!last_reference(memory))
+    return;
+  if (memory->import != NULL)
+    memory->import->release(memory->import);
+  memory->ops->memory_destroy(memory);
 }
 
 int geozl_gpu_memory_ordered(const GeozlGpuProgram *program) {

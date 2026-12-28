@@ -215,6 +215,39 @@ GEOZL_API GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
                                                  char *error,
                                                  size_t errorCapacity);
 
+// PyTorch on Intel reads only memory of its own SYCL context. The next two
+// calls put a target there. queue is the address of a sycl::queue on a Level
+// Zero device, as torch.xpu.current_stream().sycl_queue gives it. A process
+// with a queue has loaded SYCL and Level Zero, and GeoZL finds them there, so
+// building it needs neither. It knows SYCL 8 and 9, which come with oneAPI 2025
+// and 2026.
+
+// The Vulkan device that is the GPU of the queue, for geozl_gpu_create, or -1
+// when there is none.
+GEOZL_API int geozl_gpu_sycl_device(const void *queue, char *error,
+                                    size_t errorCapacity);
+
+// Allocates a target like geozl_gpu_alloc that kernels of the queue read
+// without a copy. gpu is a Vulkan decoder on the queue's GPU. *pointer receives
+// the address for those kernels, which is USM device memory in the queue's
+// context. GeozlGpuTarget.memory still takes geozl_gpu_pointer. On failure
+// *pointer is NULL. Use geozl_gpu_alloc then, and copy the samples.
+//
+// Vulkan waits for the decode, so the samples are there when geozl_gpu_decode
+// returns. Before decoding into the memory again, wait for the queue and for
+// any other that reads it. In PyTorch wait for the stream, because
+// torch.xpu.synchronize of PyTorch 2.14.0 returns too early on an Arc A-Series
+// with Windows, which is PyTorch issue 197520.
+//
+// geozl_gpu_free waits for the queue unless it records a graph or the device is
+// lost, then frees the memory for both APIs. It knows no other queue, so keep
+// the memory, or a DLPack object over it, until the work of the others has
+// ended. The memory keeps the queue alive.
+GEOZL_API GeozlGpuMemory *geozl_gpu_alloc_sycl(GeozlGpu *gpu, size_t bytes,
+                                               const void *queue,
+                                               void **pointer, char *error,
+                                               size_t errorCapacity);
+
 #if defined(__cplusplus)
 }
 #endif

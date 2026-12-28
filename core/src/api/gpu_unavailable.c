@@ -100,6 +100,25 @@ GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
   return NULL;
 }
 
+int geozl_gpu_sycl_device(const void *queue, char *error,
+                          size_t errorCapacity) {
+  (void)queue;
+  unavailable(error, errorCapacity);
+  return -1;
+}
+
+GeozlGpuMemory *geozl_gpu_alloc_sycl(GeozlGpu *gpu, size_t bytes,
+                                     const void *queue, void **pointer,
+                                     char *error, size_t errorCapacity) {
+  (void)gpu;
+  (void)bytes;
+  (void)queue;
+  if (pointer != NULL)
+    *pointer = NULL;
+  unavailable(error, errorCapacity);
+  return NULL;
+}
+
 void *geozl_gpu_pointer(const GeozlGpuMemory *memory) {
   (void)memory;
   return NULL;

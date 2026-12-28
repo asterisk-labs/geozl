@@ -259,6 +259,7 @@ if(GEOZL_BUILD_FULL)
         target_sources(geozl PRIVATE
             src/api/gpu_decode.c
             src/api/gpu_dlpack.c
+            src/api/gpu_sycl.c
             ${GEOZL_CODEC_GPU}
             src/runtime/codec.c
             src/runtime/runtime.c

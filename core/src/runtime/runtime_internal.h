@@ -31,6 +31,13 @@ struct GeozlGpuBatch {
   int queued;
 };
 
+// Exported memory as another API has it. release runs before the memory goes.
+typedef struct GeozlGpuImport GeozlGpuImport;
+struct GeozlGpuImport {
+  void *pointer;
+  void (*release)(GeozlGpuImport *import);
+};
+
 struct GeozlGpuMemory {
   const GeozlGpuBackendOps *ops;
   atomic_int references;
@@ -39,6 +46,7 @@ struct GeozlGpuMemory {
   int device;
   size_t bytes;
   size_t elementBytes;
+  GeozlGpuImport *import; // NULL for most memory
 };
 
 struct GeozlGpuStaging {
@@ -59,6 +67,9 @@ struct GeozlGpuBackendOps {
                                      size_t errorCapacity);
   void (*program_destroy)(GeozlGpuProgram *program);
   const char *(*program_device)(const GeozlGpuProgram *program);
+  // Optional. The index of the device with this uuid or LUID, or -1.
+  int (*device_find)(const uint8_t uuid[16], const uint8_t luid[8], char *error,
+                     size_t errorCapacity);
   // External buffer offset alignment. Defaults to 1 when absent.
   size_t (*binding_alignment)(const GeozlGpuProgram *program);
   // The largest buffer that a kernel can have. No limit when absent.
@@ -152,6 +163,14 @@ static inline int geozl_gpu_error(char *error, size_t capacity,
     va_end(args);
   }
   return 1;
+}
+
+// Whether two APIs give a GPU the same uuid or LUID. Drivers fill the ones that
+// they lack with zeros, as the LUID on Linux.
+static inline int geozl_gpu_same_id(const uint8_t *id, const uint8_t *other,
+                                    size_t bytes) {
+  static const uint8_t none[16];
+  return memcmp(id, none, bytes) != 0 && memcmp(id, other, bytes) == 0;
 }
 
 static inline int geozl_gpu_external_valid(const GeozlGpuBuffer *buffer) {

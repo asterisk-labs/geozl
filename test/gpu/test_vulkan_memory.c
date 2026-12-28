@@ -1,6 +1,7 @@
 // Checks which memory type each buffer gets, with the lists of real drivers,
-// and what an exported target asks a driver for. Level Zero imports a dma_buf
-// as uncompressed, while an NT handle describes its memory.
+// what an exported target asks a driver for and how a GPU of another API is
+// found. Level Zero imports a dma_buf as uncompressed, while an NT handle
+// describes its memory.
 
 #include "runtime/runtime_vulkan.c"
 
@@ -159,6 +160,59 @@ static int check_export(void) {
   return 1;
 }
 
+// Device 1 is a driver over Direct3D, with the LUID of device 2. Device 3 has a
+// LUID that is not valid.
+static const struct {
+  uint8_t uuid[16];
+  uint8_t luid[8];
+  VkBool32 luidValid;
+} gpus[] = {{{1}, {1}, 1}, {{2}, {7}, 1}, {{3}, {7}, 1}, {{4}, {9}, 0}};
+
+static void fake_properties(VkPhysicalDevice physical,
+                            VkPhysicalDeviceProperties2 *properties) {
+  const size_t i = (size_t)(uintptr_t)physical;
+  VkPhysicalDeviceIDProperties *identity = properties->pNext;
+  memcpy(identity->deviceUUID, gpus[i].uuid, sizeof(gpus[i].uuid));
+  memcpy(identity->deviceLUID, gpus[i].luid, sizeof(gpus[i].luid));
+  identity->deviceLUIDValid = gpus[i].luidValid;
+}
+
+static int check_find(void) {
+  static const struct {
+    const char *name;
+    uint8_t uuid[16];
+    uint8_t luid[8];
+    int want;
+  } wanted[] = {
+      {"both ids", {3}, {7}, 2},
+      {"a uuid", {4}, {0}, 3},
+      {"a LUID", {0}, {1}, 0},
+      {"another uuid with a LUID", {8}, {1}, 0},
+      {"a LUID of two drivers", {0}, {7}, 1},
+      {"a LUID that is not valid", {0}, {9}, -1},
+      {"no ids", {0}, {0}, -1},
+      {"unknown ids", {8}, {8}, -1},
+  };
+  int wrong = 0;
+  for (size_t i = 0; i < 4; ++i)
+    physicals[i] = (VkPhysicalDevice)(uintptr_t)i;
+  vulkanInstance = (VkInstance)&driver;
+  physicalCount = 4;
+  vki.vkGetPhysicalDeviceProperties2 = fake_properties;
+  for (size_t i = 0; i < sizeof(wanted) / sizeof(wanted[0]); ++i) {
+    char error[64] = "";
+    const int found =
+        geozl_gpu_find_device(GEOZL_GPU_BACKEND_VULKAN, wanted[i].uuid,
+                              wanted[i].luid, error, sizeof(error));
+    if (found == wanted[i].want && (found < 0) == (error[0] != '\0'))
+      continue;
+    fprintf(stderr, "test_vulkan_memory: %s found device %d, \"%s\"\n",
+            wanted[i].name, found, error);
+    ++wrong;
+  }
+  return wrong;
+}
+
 int main(void) {
   static VulkanDevice device = {.memory.memoryTypeCount = TYPES};
   int failures = 0;
@@ -180,7 +234,7 @@ int main(void) {
       ++failures;
     }
   }
-  failures += check_export();
+  failures += check_export() + check_find();
   if (failures != 0)
     return 1;
   puts("test_vulkan_memory: ok");

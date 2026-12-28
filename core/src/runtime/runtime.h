@@ -66,6 +66,12 @@ typedef struct {
 
 int geozl_gpu_backend_available(GeozlGpuBackendId backend);
 
+// The device of a backend that another API names by its uuid or its LUID, or
+// -1. Only Vulkan can answer.
+int geozl_gpu_find_device(GeozlGpuBackendId backend, const uint8_t uuid[16],
+                          const uint8_t luid[8], char *error,
+                          size_t errorCapacity);
+
 // module is Slang-built Metal source, CUDA PTX, HIP source or Vulkan SPIR-V.
 // WebGPU uses a name because JavaScript supplies WGSL. Returns NULL when the
 // backend is not built in.
