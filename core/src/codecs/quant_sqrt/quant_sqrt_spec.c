@@ -32,9 +32,7 @@ int quant_sqrt_spec_refused(const quant_sqrt_spec *sp, char *err,
   if (!(sp->k > 0.0) || !isfinite(sp->k))
     return geozl_fail(err, errSize, "max_error must be a positive number");
   if (!(sp->a >= 0.0) || !isfinite(sp->a))
-    return geozl_fail(err, errSize,
-                      "a is the variance of the noise where the signal is 0, "
-                      "so it cannot be negative");
+    return geozl_fail(err, errSize, "a must be 0 or a positive number");
   // With b at 0 the noise does not grow with the signal, a flat curve.
   if (!(sp->b > 0.0) || !isfinite(sp->b))
     return geozl_fail(err, errSize, "b must be a positive number");

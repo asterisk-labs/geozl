@@ -219,17 +219,27 @@ static void a_spec_is_refused_by_its_numbers(void) {
 
   static const struct {
     quant_sqrt_spec sp;
-    int refused;
+    const char *says; // empty for a spec that is taken
   } cases[] = {
-      {{0.5, 0, 0}, 1},        {{0.5, 100, 1}, 0}, {{0.5, 0, 1}, 0},
-      {{0, 100, 1}, 1},        {{-1, 100, 1}, 1},  {{NAN, 100, 1}, 1},
-      {{INFINITY, 100, 1}, 1}, {{0.5, -1, 1}, 1},  {{0.5, NAN, 1}, 1},
-      {{0.5, 1, 0}, 1},        {{0.5, 1, -1}, 1},  {{0.5, 1, INFINITY}, 1},
+      {{0.5, 100, 1}, ""},
+      {{0.5, 0, 1}, ""},
+      {{0, 100, 1}, "max_error must be a positive number"},
+      {{-1, 100, 1}, "max_error must be a positive number"},
+      {{NAN, 100, 1}, "max_error must be a positive number"},
+      {{INFINITY, 100, 1}, "max_error must be a positive number"},
+      {{0.5, -1, 1}, "a must be 0 or a positive number"},
+      {{0.5, NAN, 1}, "a must be 0 or a positive number"},
+      {{0.5, INFINITY, 1}, "a must be 0 or a positive number"},
+      {{0.5, 0, 0}, "b must be a positive number"},
+      {{0.5, 1, 0}, "b must be a positive number"},
+      {{0.5, 1, -1}, "b must be a positive number"},
+      {{0.5, 1, INFINITY}, "b must be a positive number"},
   };
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
     char err[256] = {0};
     const int r = quant_sqrt_spec_refused(&cases[i].sp, err, sizeof(err));
-    CHECKF(r == cases[i].refused, "case %zu, %s", i, err);
+    CHECKF(r == (cases[i].says[0] != 0) && strcmp(err, cases[i].says) == 0,
+           "case %zu, %s", i, err);
   }
 }
 
