@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from openzl import ext as _ext
 
-from .._chain import whole_number
+from .._chain_codecs import whole_number
 from .._codec import _CHECKSUM_DISABLE
 from .._ffi import _ptr, ffi, lib
 

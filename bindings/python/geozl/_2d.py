@@ -5,14 +5,13 @@ from typing import TYPE_CHECKING, Any, SupportsIndex
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._chain import (
-    Chain,
+from ._chain import Chain, candidates
+from ._chain_codecs import (
     Codec,
     Nodata,
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    candidates,
     plain_number,
     whole_number,
 )
@@ -77,6 +76,11 @@ def _flag(value: Any, name: str) -> bool:
     return bool(value)
 
 
+def _short(codecs: tuple[Codec, ...]) -> str:
+    """Return the codecs as the table shows them, without ``geozl.``."""
+    return ", ".join(codec._short() for codec in codecs)
+
+
 class ProfileResults(list[dict[str, Any]]):
     """Profile rows with the input and benchmark settings used to make them.
 
@@ -111,7 +115,7 @@ class ProfileResults(list[dict[str, Any]]):
             2: "rows, columns",
             3: "bands, rows, columns",
         }.get(len(self.shape), "..., bands, rows, columns")
-        front = ", ".join(map(repr, self._front))
+        front = _short(self._front)
         lines = [
             "input",
             f"  shape    {self.shape}  [{axes}]",
@@ -125,7 +129,7 @@ class ProfileResults(list[dict[str, Any]]):
             return "\n".join(lines)
 
         title = f"chain  {front}, ..." if front else "chain"
-        names = [", ".join(map(repr, row["chain"][len(self._front):])) for row in self]
+        names = [_short(row["chain"][len(self._front):]) for row in self]
         width = max(map(len, [title, *names]))
         lines.append(f"{title:{width}} {'ratio':>6} {'enc MB/s':>9} {'dec MB/s':>9} "
                      f"{'shan%':>6} {'gpu':>4}")
@@ -266,9 +270,9 @@ def profile(tile: ArrayLike, *, full: bool | np.bool_ = False, error: Error = No
             verify: bool | np.bool_ = False) -> ProfileResults:
     """Try the chains that suit ``tile`` and sort them by compression ratio.
 
-    By default it tries ``Planar()`` with each ending, from the row above and from the
-    previous band, and the endings alone. A tile of one axis gets ``Delta()`` in its
-    place. ``full=True`` tries the other predictors too.
+    By default it tries the usual endings, alone and after ``Planar()``, from the row
+    above and from the previous band. A tile of one axis gets ``Delta()`` in its place.
+    ``full=True`` tries the other predictors too.
 
     ``error`` puts a quantizer in front of every chain. ``2`` is ``QuantLinear(2)``,
     ``"1%"`` is ``QuantLog("1%")``, and any of the three can be given as it is.

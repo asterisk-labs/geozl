@@ -1,19 +1,17 @@
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
-from . import lossy
+from . import lossy, openzl
 from ._2d import ProfileResults, compress, decompress, profile
-from ._chain import (
+from ._chain import Chain, chain
+from ._chain_codecs import (
     Average,
     Categorical,
-    Chain,
     Delta,
     EcL1C,
     EcL2A,
     EcLandsatL1,
     EcLandsatL2,
-    Entropy,
-    FieldLz,
     Lanes,
     Med,
     Nodata,
@@ -23,12 +21,7 @@ from ._chain import (
     QuantLog,
     QuantSqrt,
     Sparse,
-    Tokenize,
-    Transpose,
     WpStatic,
-    Zigzag,
-    Zstd,
-    chain,
 )
 from ._coeffs import coeffs
 from ._error import GeoZLError
@@ -70,12 +63,15 @@ def register_decoders(dctx: Any) -> None:
 __all__ = [
     # the four functions, and what they return
     "profile", "chain", "compress", "decompress", "Chain", "ProfileResults",
-    # the codecs of a chain
-    "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Tokenize", "Delta",
-    "Planar", "Med", "Average", "WpStatic", "Zigzag", "Transpose", "Entropy",
-    "Zstd", "FieldLz", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
-    "EcL2A", "EcLandsatL1", "EcLandsatL2",
+    # the codecs of a chain, with those of OpenZL in their own module
+    "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Delta", "Planar", "Med",
+    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
+    "EcL2A", "EcLandsatL1", "EcLandsatL2", "openzl",
     # everything else
     "GeoZLError", "GpuDecoder", *_LOW_LEVEL, "lossy", "coeffs",
     "register_decoders", "simd_info", "__version__",
 ]
+
+
+def __dir__() -> list[str]:
+    return __all__

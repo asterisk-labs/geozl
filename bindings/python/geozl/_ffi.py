@@ -100,7 +100,7 @@ int geozl_2d_decompress_c(const void* frame, size_t frame_size, void* dst, size_
 int geozl_2d_frame_coeffs_c(const void* frame, size_t frame_size, void* dst, size_t dst_capacity, size_t* out_size);
 
 #define GEOZL_CHAIN_MAX 64
-typedef struct { int kind; int axis; double error; double a; double b; uint64_t nodata; } geozl_codec;
+typedef struct { int kind; int axis; double error; double a; double b; uint64_t nodata; uint64_t divisor; int level; int sort; } geozl_codec;
 int geozl_2d_chain_check_c(const geozl_codec* chain, size_t length, char* err_ctx, size_t err_ctx_size);
 int geozl_2d_chain_on_gpu_c(const geozl_codec* chain, size_t length, int dtype);
 size_t geozl_2d_candidate_c(size_t index, int full, int dtype, const size_t* shape, size_t ndim, geozl_codec* chain, size_t capacity);

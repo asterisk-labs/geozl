@@ -9,21 +9,25 @@ tile through one, and `decompress` needs nothing but the frame.
 ```python
 import numpy as np
 import geozl
-from geozl import Entropy, Planar, Transpose, Zigzag
 
 tile = np.fromfile("b04.raw", dtype=np.uint16).reshape(1024, 1024)
 
-chain = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
+chain = geozl.chain(
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frame = geozl.compress(tile, chain)
 back = geozl.decompress(frame).view(np.uint16).reshape(1024, 1024)
 ```
 
-`Planar` keeps how far each pixel is from a guess made with its neighbours.
-`Zigzag` writes those signed differences as small unsigned numbers, `Transpose`
-groups the bytes of the samples by position, and `Entropy` gives the shortest
-codes to the most common bytes. The same chain serves tiles of other shapes. On a
-`(bands, rows, columns)` tile, `Planar(axis=0)` compares each band with the one
-before it.
+`Planar()` keeps how far each pixel is from a guess made with its neighbours.
+`Zigzag()` writes those signed differences as small unsigned numbers, and
+`Entropy()` gives the shortest codes to the most common ones. Those two come from
+OpenZL, the library GeoZL is built on, so they are in `geozl.openzl`.
+
+The same chain serves tiles of other shapes. On a `(bands, rows, columns)` tile,
+`Planar(axis=0)` compares each band with the one before it.
 
 `profile` tries several chains on a tile and sorts them by ratio. Print the
 result to see the table, and take the chain of the first row. With `full=True` it
@@ -44,10 +48,13 @@ sensor does, and `geozl.lossy.fit_noise` measures `a` and `b` on a tile.
 they were.
 
 ```python
-from geozl import Nodata, QuantLinear
-
-chain = geozl.chain(Nodata(0), QuantLinear(2), Planar(), Zigzag(), Transpose(),
-                    Entropy())
+chain = geozl.chain(
+    geozl.Nodata(0),
+    geozl.QuantLinear(2),
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 rows = geozl.profile(tile, error=2, nodata=0)
 ```
 
@@ -57,10 +64,8 @@ is `uint16` with one plane for each band, and the bands of coarser pixels are
 repeated to the finest grid.
 
 ```python
-from geozl import EcL2A
-
 bands = np.fromfile("l2a.raw", dtype=np.uint16).reshape(12, 1024, 1024)
-frame = geozl.compress(bands, geozl.chain(EcL2A(rmse=20)))
+frame = geozl.compress(bands, geozl.chain(geozl.EcL2A(rmse=20)))
 ```
 
 A chain is one codec after another. For a graph with branches, `geozl.lossless`

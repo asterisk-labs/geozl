@@ -2,7 +2,7 @@ from typing import Any
 
 from numpy.typing import DTypeLike
 
-from .._chain import percent
+from .._chain_codecs import percent
 from .._codec import quantizer
 
 _Node: Any

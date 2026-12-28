@@ -2,7 +2,7 @@ from typing import Any
 
 from numpy.typing import DTypeLike
 
-from .._chain import plain_number
+from .._chain_codecs import plain_number
 from .._codec import quantizer
 
 _Node: Any
