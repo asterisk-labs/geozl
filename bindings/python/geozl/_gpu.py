@@ -1,6 +1,6 @@
 import threading
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NoReturn
 
 import numpy as np
 from numpy.typing import DTypeLike
@@ -82,6 +82,10 @@ class GpuDecoder:
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+    def __reduce__(self) -> NoReturn:
+        raise TypeError("geozl.GpuDecoder cannot be copied or pickled. "
+                        "Open another one")
 
     def __del__(self) -> None:
         try:

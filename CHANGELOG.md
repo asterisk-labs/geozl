@@ -110,6 +110,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `geozl.register_decoders` could crash Python on a context that already had a
   decoder for one of its codecs, such as a `WaveletDecoder` that reads some
   groups. The context dropped the new decoder and still pointed at it.
+- `copy.copy` of a `GpuDecoder` shared its device and could crash Python when
+  both copies closed. Copying or pickling one now raises `TypeError`.
 
 ## [0.38.0] - 2026-12-21
 

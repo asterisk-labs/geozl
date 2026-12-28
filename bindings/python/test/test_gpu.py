@@ -4,9 +4,11 @@ GEOZL_TEST_GPU=vulkan, cuda, hip or metal picks the backend and fails when it is
 missing. Without it the test uses the first backend that opens and skips when
 none does.
 """
+import copy
 import hashlib
 import json
 import os
+import pickle
 import warnings
 from pathlib import Path
 
@@ -230,6 +232,12 @@ def test_refuses_bad_arguments():
         geozl.GpuDecoder("vulkan", threads=0)
     with pytest.raises(TypeError, match="verify"):
         geozl.GpuDecoder("vulkan", verify=1)
+
+
+def test_refuses_to_be_copied(decoder):
+    for duplicate in (copy.copy, copy.deepcopy, pickle.dumps):
+        with pytest.raises(TypeError, match="cannot be copied or pickled"):
+            duplicate(decoder)
 
 
 def test_close_is_final():
