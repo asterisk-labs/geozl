@@ -789,6 +789,15 @@ static void an_empty_tile_needs_no_pointer(void) {
   CHECK(geozl_2d_bench_c(zstd, 1, GEOZL_DT_U16, none, 2, NULL, 1, 1, 1, NULL,
                          NULL, NULL, err, sizeof err) == 0);
 
+  // It is empty wherever the 0 is, also after axes whose product overflows.
+  const size_t big = SIZE_MAX / 4;
+  const size_t last[] = {big, big, 0}, first[] = {0, big, big};
+  CHECK(geozl_2d_compress_c(zstd, 1, GEOZL_DT_U16, last, 3, NULL, NULL, 0, a,
+                            sizeof a, &na, err, sizeof err) == 0);
+  CHECK(geozl_2d_compress_c(zstd, 1, GEOZL_DT_U16, first, 3, NULL, NULL, 0, b,
+                            sizeof b, &nb, err, sizeof err) == 0);
+  CHECK(na != 0 && na == nb && memcmp(a, b, na) == 0);
+
   // OpenZL decodes a NULL dst into a buffer of its own and drops it.
   CHECK(geozl_2d_compress_c(zstd, 1, GEOZL_DT_U16, small, 2, src, NULL, 0, a,
                             sizeof a, &na, err, sizeof err) == 0);

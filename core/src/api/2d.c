@@ -174,12 +174,13 @@ static int tile_refused(geozl_tile *tile, char *err, size_t errSize) {
                       tile->ndim);
   const size_t width = geozl_dtype_width(tile->dtype);
   tile->numElts = 1;
-  for (size_t i = 0; i < tile->ndim; ++i) {
+  for (size_t i = 0; i < tile->ndim; ++i)
+    if (tile->shape[i] == 0)
+      tile->numElts = 0;
+  for (size_t i = 0; i < tile->ndim && tile->numElts != 0; ++i) {
     if (tile->shape[i] > SIZE_MAX / width / tile->numElts)
       return geozl_fail(err, errSize, "the bytes of the tile overflow size_t");
     tile->numElts *= tile->shape[i];
-    if (tile->numElts == 0)
-      break;
   }
   if (tile->src == NULL && tile->numElts != 0)
     return geozl_fail(err, errSize, "src is NULL but the tile has %zu samples",
