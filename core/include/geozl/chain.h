@@ -78,9 +78,12 @@ typedef struct {
   int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
 } geozl_codec;
 
-// Return nonzero, with the reason in errCtx, for a chain that no tile can use.
-// NODATA goes first. A quantizer or an EC codec goes first or right after
-// NODATA. The other codecs take any order and can repeat.
+// Check the order of the codecs and the numbers of a quantizer or an EC codec,
+// before there is a tile. Return nonzero, with the reason in errCtx, when one
+// is wrong. NODATA goes first, a quantizer or an EC codec first or right after
+// it, and the codec that ends the chain last. The others take any order and can
+// repeat. geozl_2d_compress_c also refuses what depends on the tile, such as an
+// axis that it lacks.
 GEOZL_API int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
                                      char *errCtx, size_t errCtxSize);
 

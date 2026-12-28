@@ -124,9 +124,9 @@ chain[1].max_error         # 2
 - `geozl.openzl` has the 19 OpenZL codecs that a chain takes. The separate `openzl`
   Python package is needed for low-level graphs only. Write `geozl.openzl.Zigzag()` in
   full, because `from geozl import openzl` hides that package.
-- A text in place of a codec raises `TypeError`, and a chain that no tile can use raises
+- A text in place of a codec raises `TypeError`, and a chain in the wrong order raises
   `ValueError`. Codecs check their own arguments, `QuantLinear("2")` is a `TypeError` and
-  `QuantLog(1)` a `ValueError`.
+  `QuantLog(1)` a `ValueError`. Whether a chain can take a tile is up to `compress`.
 - Bounds, `a`, `b`, `rmse` and `axis` accept NumPy scalars and keep plain Python numbers.
 
 ## 4. `compress`

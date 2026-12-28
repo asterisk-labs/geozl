@@ -129,6 +129,6 @@ chain. So do [`EcL1C`](@ref), [`EcL2A`](@ref), [`EcLandsatL1`](@ref) and
 [`GeoZL.OpenZL`](@ref) has the codecs of OpenZL that a chain takes, some for the
 middle and some for the end.
 
-A chain that no tile can use throws `ArgumentError`.
+A wrong order or error bound throws `ArgumentError`.
 """
 chain(codecs...) = Chain(codecs)

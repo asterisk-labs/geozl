@@ -110,7 +110,7 @@ rules of the order and `core/src/api/chain.c` the code.
 
 | Function | Purpose |
 | --- | --- |
-| `geozl_2d_chain_check_c(chain, length, errCtx, errCtxSize)` | nonzero with the reason for a chain that no tile can use |
+| `geozl_2d_chain_check_c(chain, length, errCtx, errCtxSize)` | nonzero with the reason when the order or the numbers of a quantizer or an `EC` codec are wrong, before there is a tile |
 | `geozl_2d_chain_on_gpu_c(chain, length, dtype)` | whether `geozl_gpu_decode` opens its frames on the GPU |
 | `geozl_2d_candidate_c(index, full, dtype, shape, ndim, chain, capacity)` | the lossless chains `profile` tries, by number. Returns the length, 0 past the last |
 | `geozl_2d_compress_c(chain, length, dtype, shape, ndim, src, coeffs, coeffsSize, dst, dstCapacity, &outSize, errCtx, errCtxSize)` | compress a tile. `shape` in C order, `coeffs` a `geozl_coeffs_pack` blob or `NULL` with 0 |
