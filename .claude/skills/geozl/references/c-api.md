@@ -350,6 +350,17 @@ if (failed || synced)
   on success and writes a failure reason to `error`. With a `NULL` decoder it
   copies without waiting, even during a decode or after `geozl_gpu_destroy`.
   Finish every write first.
+- `geozl_gpu_dlpack(memory, offset, count, code, bits, versioned, error,
+  errorCapacity)` describes CUDA, HIP or Metal samples as a 1D DLPack
+  object that another library can read without a copy. It returns a
+  `DLManagedTensorVersioned`, or a `DLManagedTensor` when `versioned` is 0. The
+  object keeps memory alive until its deleter runs, even after `geozl_gpu_free`
+  and `geozl_gpu_destroy`. Finish every write first. Vulkan memory fails with
+  `GPU memory cannot be exported to DLPack`.
+- `geozl_gpu_idle(memory)` is nonzero when a decode may reuse shared memory. On CUDA and
+  HIP the last DLPack deleter waits for all work queued on the card, and this call never
+  waits. On Metal, Vulkan, SYCL and WebGPU it is always 0, because GeoZL cannot tell when
+  another library has finished. It cannot see a decode that you queued.
 - Changing streams waits for pending calls, and so does growing device scratch
   on CUDA without memory pools. The decoder keeps two pinned staging arenas
   until destruction. They grow with the compressed and host-decoded bytes of a

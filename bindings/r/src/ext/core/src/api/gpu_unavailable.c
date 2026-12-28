@@ -63,6 +63,24 @@ int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
   return 1;
 }
 
+void *geozl_gpu_dlpack(GeozlGpuMemory *memory, size_t offset, size_t count,
+                       uint8_t code, uint8_t bits, int versioned, char *error,
+                       size_t errorCapacity) {
+  (void)memory;
+  (void)offset;
+  (void)count;
+  (void)code;
+  (void)bits;
+  (void)versioned;
+  unavailable(error, errorCapacity);
+  return NULL;
+}
+
+int geozl_gpu_idle(const GeozlGpuMemory *memory) {
+  (void)memory;
+  return 0;
+}
+
 GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes, char *error,
                                 size_t errorCapacity) {
   (void)gpu;

@@ -5,6 +5,7 @@
 #include "runtime.h"
 
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -32,6 +33,9 @@ struct GeozlGpuBatch {
 
 struct GeozlGpuMemory {
   const GeozlGpuBackendOps *ops;
+  atomic_int references;
+  atomic_int objects; // of geozl_gpu_dlpack
+  atomic_int busy;    // the same, until the card finished what used them
   int device;
   size_t bytes;
   size_t elementBytes;
@@ -45,6 +49,10 @@ struct GeozlGpuStaging {
 
 struct GeozlGpuBackendOps {
   const char *name;
+  // DLPack's device type. 0 when no other library can read the memory.
+  int dlpackDevice;
+  // DLPack keeps the offset separate when memory_data is a handle.
+  int dlpackHandle;
   GeozlGpuProgram *(*program_create)(const void *module, size_t moduleSize,
                                      int device, const char *const kernels[],
                                      size_t kernelCount, char *error,
@@ -96,6 +104,8 @@ struct GeozlGpuBackendOps {
                                  size_t bytes, char *error,
                                  size_t errorCapacity);
   void (*memory_destroy)(GeozlGpuMemory *memory);
+  // Optional. Waits for all work of the device, as memory_destroy does.
+  int (*memory_wait)(const GeozlGpuMemory *memory);
   // Optional. Device memory from the program's pool, ordered on a stream.
   int (*memory_ordered)(const GeozlGpuProgram *program);
   GeozlGpuMemory *(*memory_create_on)(GeozlGpuProgram *program, size_t bytes,

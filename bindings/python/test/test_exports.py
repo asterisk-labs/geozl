@@ -26,7 +26,8 @@ def libgeozl():
 
 
 @pytest.mark.parametrize("symbol", ["geozl_2d_compress_c", "geozl_2d_chain_check_c",
-                                    "geozl_2d_chain_on_gpu_c", "geozl_2d_candidate_c"])
+                                    "geozl_2d_chain_on_gpu_c", "geozl_2d_candidate_c",
+                                    "geozl_gpu_dlpack", "geozl_gpu_idle"])
 def test_the_api_is_exported(libgeozl, symbol):
     assert hasattr(libgeozl, symbol)
 

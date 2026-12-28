@@ -9,6 +9,7 @@
 
 #include "codecs/planar_zigzag_pfor/gpu/band_plan.h"
 #include "codecs/wavelet/gpu/wavelet_plan.h"
+#include "runtime/dlpack_api.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
 #include "runtime/runtime_internal.h"
@@ -50,6 +51,9 @@ typedef CONDITION_VARIABLE pthread_cond_t;
 #define OUTSIDE "a copy reaches outside its frame or the target"
 #define NO_EXPORT "GPU memory cannot be exported as a dma_buf"
 #define INVALID_EXPORT "invalid GPU export"
+#define NO_DLPACK "GPU memory cannot be exported to DLPack"
+#define INVALID_DLPACK "invalid DLPack export"
+#define OTHER_DEVICE "GPU memory belongs to another device"
 
 enum { PLACE, PFOR, LANES, WAVELET };
 
@@ -71,9 +75,11 @@ typedef struct {
 
 // refuse makes PFOR and wavelet batches report frame 0. failPlace fails place
 // batches. failWait marks new batches to fail on wait. hold parks the next PFOR
-// batch until released is set. lanesBatches counts the batches of lanes.
+// batch until released is set. lanesBatches counts the batches of lanes, and
+// memories the allocations that nobody freed yet.
 static int refuse, failPlace, failWait, hold, held, released;
 static size_t lanesBatches;
+static atomic_int memories;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static int failures;
@@ -249,6 +255,7 @@ static GeozlGpuMemory *new_memory(void *data, int owned, char *error,
   }
   memory->data = data;
   memory->owned = owned;
+  atomic_fetch_add(&memories, 1);
   return &memory->base;
 }
 
@@ -271,6 +278,7 @@ static void memory_destroy(GeozlGpuMemory *base) {
   if (memory->owned)
     free(memory->data);
   free(memory);
+  atomic_fetch_sub(&memories, 1);
 }
 
 static void *memory_data(const GeozlGpuMemory *memory) {
@@ -287,24 +295,24 @@ static int memory_download(const GeozlGpuMemory *memory, size_t offset,
   return 0;
 }
 
-#define MOCK_OPS(backend)                                                      \
+#define MOCK_OPS(backend, dlpack, handle)                                      \
   {                                                                            \
-    .name = backend, .program_create = program_create,                         \
-    .program_destroy = program_destroy, .program_device = program_device,      \
-    .staging_create = staging_create, .staging_destroy = staging_destroy,      \
-    .batch_create = batch_create, .batch_destroy = batch_destroy,              \
-    .dispatches_fit = dispatches_fit, .batch_run = batch_run,                  \
-    .batch_enqueue = batch_enqueue, .batch_wait = batch_wait,                  \
-    .batch_download = batch_download, .batch_take = batch_take,                \
-    .memory_create = memory_create, .memory_wrap = memory_wrap,                \
-    .memory_destroy = memory_destroy, .memory_data = memory_data,              \
-    .memory_download = memory_download,                                        \
+    .name = backend, .dlpackDevice = dlpack, .dlpackHandle = handle,           \
+    .program_create = program_create, .program_destroy = program_destroy,      \
+    .program_device = program_device, .staging_create = staging_create,        \
+    .staging_destroy = staging_destroy, .batch_create = batch_create,          \
+    .batch_destroy = batch_destroy, .dispatches_fit = dispatches_fit,          \
+    .batch_run = batch_run, .batch_enqueue = batch_enqueue,                    \
+    .batch_wait = batch_wait, .batch_download = batch_download,                \
+    .batch_take = batch_take, .memory_create = memory_create,                  \
+    .memory_wrap = memory_wrap, .memory_destroy = memory_destroy,              \
+    .memory_data = memory_data, .memory_download = memory_download,            \
   }
 
-const GeozlGpuBackendOps geozl_gpu_cuda_ops = MOCK_OPS("cuda");
-const GeozlGpuBackendOps geozl_gpu_metal_ops = MOCK_OPS("metal");
-const GeozlGpuBackendOps geozl_gpu_vulkan_ops = MOCK_OPS("vulkan");
-const GeozlGpuBackendOps geozl_gpu_hip_ops = MOCK_OPS("hip");
+const GeozlGpuBackendOps geozl_gpu_cuda_ops = MOCK_OPS("cuda", kDLCUDA, 0);
+const GeozlGpuBackendOps geozl_gpu_metal_ops = MOCK_OPS("metal", kDLMetal, 1);
+const GeozlGpuBackendOps geozl_gpu_vulkan_ops = MOCK_OPS("vulkan", 0, 0);
+const GeozlGpuBackendOps geozl_gpu_hip_ops = MOCK_OPS("hip", kDLROCM, 0);
 
 static const unsigned char module[1] = {0};
 #define MOCK_MODULES(kind)                                                     \
@@ -364,6 +372,7 @@ static size_t device_frame(uint8_t *dst, size_t capacity, const void *src,
 
 typedef struct {
   const char *device;
+  int type;
   int deferred;
   GeozlGpu *gpu;
   GeozlGpuTarget target;
@@ -590,6 +599,35 @@ static void check_wavelet(const Run *run) {
   synchronize_expect(run, "synchronize again", NULL);
 }
 
+// A decoder downloads the memory of its own device and backend only.
+static void check_other_devices(const Run *run) {
+  const int other = run->type == GEOZL_GPU_DEVICE_CUDA ? GEOZL_GPU_DEVICE_HIP
+                                                       : GEOZL_GPU_DEVICE_CUDA;
+  const int devices[][2] = {{run->type, 1}, {other, 0}};
+  for (size_t i = 0; i < 2; ++i) {
+    char error[256] = "";
+    GeozlGpu *gpu = geozl_gpu_create(devices[i][0], devices[i][1], 1, 1 << 20,
+                                     0, error, sizeof(error));
+    GeozlGpuMemory *memory =
+        gpu == NULL ? NULL : geozl_gpu_alloc(gpu, 64, error, sizeof(error));
+    check(run, "memory of another device", memory == NULL, error, NULL);
+    if (memory == NULL) {
+      geozl_gpu_destroy(gpu);
+      return;
+    }
+    uint8_t byte;
+    check(run, "a download from its device",
+          geozl_gpu_download(gpu, memory, 63, &byte, 1, error, sizeof(error)),
+          error, NULL);
+    check(run, "a download from another device",
+          geozl_gpu_download(run->gpu, memory, 63, &byte, 1, error,
+                             sizeof(error)),
+          error, OTHER_DEVICE);
+    geozl_gpu_free(memory);
+    geozl_gpu_destroy(gpu);
+  }
+}
+
 // The mock backends cannot export.
 static void check_export(const Run *run) {
   GeozlGpuExport out;
@@ -614,6 +652,210 @@ static void check_export(const Run *run) {
       ++failures;
     }
     geozl_gpu_free(memory);
+  }
+}
+
+static void expect_memories(const Run *run, const char *step, int want) {
+  const int got = atomic_load(&memories);
+  if (got == want)
+    return;
+  fprintf(stderr, "test_gpu_decode_mock: %s, %s: %d allocations, want %d\n",
+          run->device, step, got, want);
+  ++failures;
+}
+
+// Metal gives a handle, so its offset stays apart. The others give addresses.
+static void expect_tensor(const Run *run, const DLTensor *tensor, uint8_t *data,
+                          size_t offset, int64_t count) {
+  const int handle = run->type == GEOZL_GPU_DEVICE_METAL;
+  if (count == 0)
+    data = NULL, offset = 0;
+  else if (!handle)
+    data += offset;
+  if (tensor->data == data &&
+      tensor->byte_offset == (uint64_t)(handle ? offset : 0) &&
+      tensor->device.device_type == run->type &&
+      tensor->device.device_id == 1 && tensor->ndim == 1 &&
+      tensor->shape[0] == count && tensor->strides[0] == 1 &&
+      tensor->dtype.code == 1 && tensor->dtype.bits == 16 &&
+      tensor->dtype.lanes == 1)
+    return;
+  fprintf(stderr, "test_gpu_decode_mock: %s: wrong tensor of %lld samples\n",
+          run->device, (long long)count);
+  ++failures;
+}
+
+static void *delete_versioned(void *object) {
+  ((DLManagedTensorVersioned *)object)->deleter(object);
+  return NULL;
+}
+
+// A consumer reads the pixels after the decoder and its caller are gone, and
+// deletes from a thread of its own. Device 1 has to come out in the tensor.
+static void check_dlpack(const Run *run) {
+  const int before = atomic_load(&memories);
+  char error[256] = "";
+  GeozlGpu *gpu =
+      geozl_gpu_create(run->type, 1, 1, 1 << 20, 0, error, sizeof(error));
+  GeozlGpuMemory *memory =
+      gpu == NULL ? NULL : geozl_gpu_alloc(gpu, 64, error, sizeof(error));
+  check(run, "memory for DLPack", memory == NULL, error, NULL);
+  if (memory == NULL) {
+    geozl_gpu_destroy(gpu);
+    return;
+  }
+  uint8_t *data = geozl_gpu_pointer(memory);
+  data[16] = 42;
+  DLManagedTensorVersioned *part =
+      geozl_gpu_dlpack(memory, 16, 24, 1, 16, 1, error, sizeof(error));
+  DLManagedTensor *whole =
+      geozl_gpu_dlpack(memory, 0, 32, 1, 16, 0, error, sizeof(error));
+  DLManagedTensorVersioned *empty =
+      geozl_gpu_dlpack(memory, 64, 0, 1, 16, 1, error, sizeof(error));
+  geozl_gpu_free(memory);
+  geozl_gpu_destroy(gpu);
+  if (run->type == GEOZL_GPU_DEVICE_VULKAN) {
+    check(run, "Vulkan to DLPack", part || whole || empty, error, NULL);
+    check(run, "Vulkan to DLPack", 1, error, NO_DLPACK);
+    expect_memories(run, "after a refused export", before);
+    return;
+  }
+  check(run, "three DLPack objects", !part || !whole || !empty, error, NULL);
+  if (!part || !whole || !empty)
+    return;
+  expect_tensor(run, &part->dl_tensor, data, 16, 24);
+  expect_tensor(run, &whole->dl_tensor, data, 0, 32);
+  expect_tensor(run, &empty->dl_tensor, data, 64, 0);
+  check(run, "the version",
+        part->version.major != 1 || part->version.minor != 0 ||
+            part->flags != 0,
+        "", NULL);
+  empty->deleter(empty);
+  whole->deleter(whole);
+  expect_memories(run, "with one object left", before + 1);
+  check(run, "a sample after destroy", data[16] != 42, "", NULL);
+  pthread_t thread;
+  if (pthread_create(&thread, NULL, delete_versioned, part) != 0)
+    delete_versioned(part);
+  else
+    pthread_join(thread, NULL);
+  expect_memories(run, "after the last deleter", before);
+}
+
+enum { DELETERS = 4, OBJECTS = 256 };
+
+static void *delete_all(void *objects) {
+  for (size_t i = 0; i < OBJECTS; ++i)
+    delete_versioned(((void **)objects)[i]);
+  return NULL;
+}
+
+// The owner frees while consumers delete, and only the last one frees.
+static void check_dlpack_threads(const Run *run) {
+  if (run->type == GEOZL_GPU_DEVICE_VULKAN)
+    return;
+  const int before = atomic_load(&memories);
+  static void *objects[DELETERS][OBJECTS];
+  char error[256] = "";
+  GeozlGpuMemory *memory = geozl_gpu_alloc(run->gpu, 64, error, sizeof(error));
+  int failed = memory == NULL;
+  for (size_t i = 0; i < DELETERS * OBJECTS && !failed; ++i) {
+    void *object = geozl_gpu_dlpack(memory, 0, 64, 1, 8, 1, error, 256);
+    objects[i / OBJECTS][i % OBJECTS] = object;
+    failed = object == NULL;
+  }
+  check(run, "many DLPack objects", failed, error, NULL);
+  if (failed)
+    return;
+  pthread_t threads[DELETERS];
+  int started[DELETERS];
+  for (size_t t = 0; t < DELETERS; ++t)
+    started[t] = pthread_create(&threads[t], NULL, delete_all, objects[t]) == 0;
+  geozl_gpu_free(memory);
+  for (size_t t = 0; t < DELETERS; ++t) {
+    if (started[t])
+      pthread_join(threads[t], NULL);
+    else
+      delete_all(objects[t]);
+  }
+  expect_memories(run, "after every deleter", before);
+}
+
+// The largest count times two bytes wraps to two, which would fit.
+static void check_dlpack_refusals(const Run *run) {
+  char error[256] = "";
+  GeozlGpuMemory *memory = geozl_gpu_alloc(run->gpu, 64, error, sizeof(error));
+  const struct {
+    GeozlGpuMemory *memory;
+    size_t offset, count;
+    uint8_t bits;
+  } calls[] = {
+      {NULL, 0, 1, 16},         {memory, 0, 1, 0},
+      {memory, 0, 1, 12},       {memory, 1, 1, 16},
+      {memory, 66, 0, 16},      {memory, 64, 1, 16},
+      {memory, 0, 33, 16},      {memory, 2, SIZE_MAX / 2 + 2, 16},
+      {memory, SIZE_MAX, 1, 8},
+  };
+  for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
+    const void *object =
+        geozl_gpu_dlpack(calls[i].memory, calls[i].offset, calls[i].count, 1,
+                         calls[i].bits, 1, error, sizeof(error));
+    check(run, "an invalid DLPack export", object == NULL, error,
+          INVALID_DLPACK);
+  }
+  geozl_gpu_free(memory);
+}
+
+// What the destructor needs from a PyCapsule.
+typedef struct {
+  const char *name;
+  void *pointer;
+} Capsule;
+
+static int capsule_is_valid(void *capsule, const char *name) {
+  return strcmp(((Capsule *)capsule)->name, name) == 0;
+}
+
+static void *capsule_get_pointer(void *capsule, const char *name) {
+  (void)name;
+  return ((Capsule *)capsule)->pointer;
+}
+
+// Only a capsule that nobody renamed still owns its object.
+static void check_capsule(const Run *run) {
+  if (run->type == GEOZL_GPU_DEVICE_VULKAN)
+    return;
+  int (*isValid)(void *, const char *) = capsule_is_valid;
+  void *(*getPointer)(void *, const char *) = capsule_get_pointer;
+  void *arguments[2];
+  memcpy(&arguments[0], &isValid, sizeof(isValid));
+  memcpy(&arguments[1], &getPointer, sizeof(getPointer));
+  void *address = geozl_gpu_capsule_destructor(arguments[0], arguments[1]);
+  void (*destroy)(void *);
+  memcpy(&destroy, &address, sizeof(address));
+
+  const int before = atomic_load(&memories);
+  static const char *const names[] = {"dltensor", "dltensor_versioned"};
+  for (int versioned = 0; versioned < 2; ++versioned) {
+    for (int used = 0; used < 2; ++used) {
+      char error[256] = "";
+      GeozlGpuMemory *memory =
+          geozl_gpu_alloc(run->gpu, 64, error, sizeof(error));
+      void *object = geozl_gpu_dlpack(memory, 0, 64, 1, 8, versioned, error,
+                                      sizeof(error));
+      geozl_gpu_free(memory);
+      check(run, "an object for a capsule", object == NULL, error, NULL);
+      if (object == NULL)
+        return;
+      Capsule capsule = {used ? "used" : names[versioned], object};
+      destroy(&capsule);
+      expect_memories(run, "after the capsule", before + used);
+      if (used && versioned)
+        delete_versioned(object);
+      else if (used)
+        ((DLManagedTensor *)object)->deleter(object);
+      expect_memories(run, "after its consumer", before);
+    }
   }
 }
 
@@ -673,6 +915,7 @@ int main(void) {
   for (size_t d = 0; d < sizeof(devices) / sizeof(devices[0]); ++d) {
     char error[256] = "";
     Run run = {devices[d].name,
+               devices[d].type,
                devices[d].deferred,
                geozl_gpu_create(devices[d].type, 0, 2, 1 << 20, 0, error,
                                 sizeof(error)),
@@ -697,9 +940,15 @@ int main(void) {
     check_overlap(&run);
     check_lanes(&run);
     check_wavelet(&run);
+    check_other_devices(&run);
     check_export(&run);
+    check_dlpack(&run);
+    check_dlpack_threads(&run);
+    check_dlpack_refusals(&run);
+    check_capsule(&run);
     geozl_gpu_free(memory);
     geozl_gpu_destroy(run.gpu);
+    expect_memories(&run, "at the end", 0);
   }
   if (failures != 0)
     return 1;

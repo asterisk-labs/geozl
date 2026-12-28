@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
+#include "dlpack_api.h"
 #include "runtime_internal.h"
 
 #include <stdint.h>
@@ -559,9 +560,12 @@ static GeozlGpuMemory *metal_memory_wrap(GeozlGpuProgram *program, void *data,
 }
 
 static void metal_memory_destroy(GeozlGpuMemory *base) {
-  MetalMemory *memory = (MetalMemory *)base;
-  CFBridgingRelease(memory->metal);
-  free(memory);
+  // A DLPack deleter may run on a thread that has no pool.
+  @autoreleasepool {
+    MetalMemory *memory = (MetalMemory *)base;
+    CFBridgingRelease(memory->metal);
+    free(memory);
+  }
 }
 
 static void *metal_memory_data(const GeozlGpuMemory *memory) {
@@ -606,6 +610,8 @@ static int metal_memory_download(const GeozlGpuMemory *memory, size_t offset,
 
 const GeozlGpuBackendOps geozl_gpu_metal_ops = {
     .name = "metal",
+    .dlpackDevice = kDLMetal,
+    .dlpackHandle = 1,
     .program_create = metal_program_create,
     .program_destroy = metal_program_destroy,
     .program_device = metal_program_device,

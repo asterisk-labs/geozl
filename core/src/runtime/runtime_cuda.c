@@ -1,4 +1,5 @@
 #include "cuda_api.h"
+#include "dlpack_api.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -944,6 +945,13 @@ static void cuda_memory_destroy(GeozlGpuMemory *base) {
   free(memory);
 }
 
+static int cuda_memory_wait(const GeozlGpuMemory *memory) {
+  if (!push_context(((const CudaMemory *)memory)->context, NULL, 0))
+    return 1;
+  const int failed = cuCtxSynchronize() != CUDA_SUCCESS;
+  return !pop_context(NULL, 0) || failed;
+}
+
 static void *cuda_memory_data(const GeozlGpuMemory *memory) {
   return (void *)(uintptr_t)((const CudaMemory *)memory)->pointer;
 }
@@ -965,9 +973,11 @@ static int cuda_memory_download(const GeozlGpuMemory *base, size_t offset,
 #ifdef GEOZL_HIP
 const GeozlGpuBackendOps geozl_gpu_hip_ops = {
     .name = "hip",
+    .dlpackDevice = kDLROCM,
 #else
 const GeozlGpuBackendOps geozl_gpu_cuda_ops = {
     .name = "cuda",
+    .dlpackDevice = kDLCUDA,
 #endif
     .program_create = cuda_program_create,
     .program_destroy = cuda_program_destroy,
@@ -985,6 +995,7 @@ const GeozlGpuBackendOps geozl_gpu_cuda_ops = {
     .memory_create = cuda_memory_create,
     .memory_wrap = cuda_memory_wrap,
     .memory_destroy = cuda_memory_destroy,
+    .memory_wait = cuda_memory_wait,
     .memory_ordered = cuda_memory_ordered,
     .memory_create_on = cuda_memory_create_on,
     .memory_destroy_on = cuda_memory_destroy_on,

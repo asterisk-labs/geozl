@@ -156,6 +156,31 @@ GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
                                  size_t offset, void *dst, size_t bytes,
                                  char *error, size_t errorCapacity);
 
+// Describes count samples of memory, starting at offset, as a DLPack object
+// that another library can take without a copy. The result is a
+// DLManagedTensorVersioned, or the DLManagedTensor from before DLPack 1 when
+// versioned is 0. It has one dimension. code and bits are the fields of
+// DLDataType for a sample, and offset is a multiple of its size. data is the
+// address of the first sample. On Metal it is the id<MTLBuffer>, with offset in
+// byte_offset.
+//
+// The object keeps the memory alive until its deleter runs. Any thread may call
+// that, even after geozl_gpu_free and geozl_gpu_destroy. Finish every write
+// before handing the object over. Vulkan memory fails, because another library
+// cannot read a VkBuffer without its VkDevice.
+GEOZL_API void *geozl_gpu_dlpack(GeozlGpuMemory *memory, size_t offset,
+                                 size_t count, uint8_t code, uint8_t bits,
+                                 int versioned, char *error,
+                                 size_t errorCapacity);
+
+// Nonzero when every object of geozl_gpu_dlpack over memory is gone and a
+// decode may reuse it. On CUDA and HIP the deleter of the last object waits for
+// all work of the device, as geozl_gpu_free does, and this call never waits. On
+// Metal, Vulkan, SYCL and WebGPU it is always 0, because GeoZL cannot tell when
+// another library has finished. It cannot see work that the caller queued on
+// geozl_gpu_pointer, such as a decode.
+GEOZL_API int geozl_gpu_idle(const GeozlGpuMemory *memory);
+
 // fd is a Linux dma_buf that starts at the first byte of the target. bytes is
 // the size to import and may exceed the size asked for. uuid is Vulkan's
 // deviceUUID, which finds the same GPU in another API.

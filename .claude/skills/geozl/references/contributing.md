@@ -31,6 +31,7 @@ core/
     decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
     codec_list.h        GEOZL_CODECS, active codecs and lossy flags; GEOZL_GPU_CODECS, GPU folders
     gpu_decode.c        GPU batch decoder (GEOZL_BUILD_GPU)
+    gpu_dlpack.c        DLPack objects over the memory it allocates
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
                         (wavelet/ has its decoder in decode/ and its encoder in encode/)
     gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes, planar_zigzag_lanes and wavelet

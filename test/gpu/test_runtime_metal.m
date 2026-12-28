@@ -1,3 +1,9 @@
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+
+#include "geozl/gpu.h"
+
+#include "runtime/dlpack_api.h"
 #include "runtime/runtime.h"
 #include "runtime/staging_arena.h"
 
@@ -128,6 +134,57 @@ static int check_arena(void) {
   return failed ? fail("the staging arena did not merge its chunks") : 0;
 }
 
+// Reads a DLPack object as another library would, with a queue of its own.
+static int read_tensor(const DLTensor *tensor, uint32_t *out, size_t bytes) {
+  id<MTLBuffer> buffer = (__bridge id<MTLBuffer>)tensor->data;
+  id<MTLBuffer> host =
+      [buffer.device newBufferWithLength:bytes
+                                 options:MTLResourceStorageModeShared];
+  id<MTLCommandBuffer> command =
+      [[buffer.device newCommandQueue] commandBuffer];
+  id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
+  [blit copyFromBuffer:buffer
+           sourceOffset:tensor->byte_offset
+               toBuffer:host
+      destinationOffset:0
+                   size:bytes];
+  [blit endEncoding];
+  [command commit];
+  [command waitUntilCompleted];
+  memcpy(out, host.contents, bytes);
+  return command.status != MTLCommandBufferStatusCompleted;
+}
+
+// Takes memory, which holds i * 3 + 1 in every sample. The object keeps the
+// buffer after its owner drops it, and the deleter gives it back.
+static int check_dlpack(GeozlGpuMemory *memory) {
+  enum { FIRST = 5, COUNT = 40 };
+  char error[256] = "";
+  uint32_t output[COUNT] = {0};
+  __weak id<MTLBuffer> buffer = nil;
+  @autoreleasepool {
+    buffer = (__bridge id<MTLBuffer>)geozl_gpu_memory_data(memory);
+    DLManagedTensorVersioned *object =
+        geozl_gpu_dlpack(memory, FIRST * sizeof(uint32_t), COUNT, 1, 32, 1,
+                         error, sizeof(error));
+    geozl_gpu_memory_destroy(memory);
+    if (object == NULL)
+      return fail(error);
+    const DLTensor *tensor = &object->dl_tensor;
+    const int failed = tensor->device.device_type != GEOZL_GPU_DEVICE_METAL ||
+                       tensor->data != (__bridge void *)buffer ||
+                       read_tensor(tensor, output, sizeof(output)) != 0;
+    object->deleter(object);
+    if (failed)
+      return fail("the DLPack object does not give the buffer");
+  }
+  for (uint32_t i = 0; i < COUNT; ++i) {
+    if (output[i] != (i + FIRST) * 3 + 1)
+      return fail("a DLPack consumer reads other samples");
+  }
+  return buffer == nil ? 0 : fail("the deleter did not free the buffer");
+}
+
 int main(void) {
   if (check_staging() != 0 || check_arena() != 0)
     return 1;
@@ -232,7 +289,8 @@ int main(void) {
     }
   }
 
-  geozl_gpu_memory_destroy(memory);
+  if (check_dlpack(memory) != 0)
+    return 1;
   puts("test_runtime_metal: ok");
   return 0;
 }

@@ -143,8 +143,8 @@ build/test_vulkan_memory: $(TESTS)/test_vulkan_memory.c \
 
 # Replaces the four backends, so it builds the decoder again without them.
 build/test_gpu_decode_mock: $(TESTS)/test_gpu_decode_mock.c \
-		$(CORE)/src/api/gpu_decode.c $(RUNTIME)/codec.c $(RUNTIME)/runtime.c \
-		$(RUNTIME)/staging_arena.c $(wildcard $(CORE)/src/codecs/*/gpu/*.c) \
-		geozl-static | build
+		$(CORE)/src/api/gpu_decode.c $(CORE)/src/api/gpu_dlpack.c \
+		$(RUNTIME)/codec.c $(RUNTIME)/runtime.c $(RUNTIME)/staging_arena.c \
+		$(wildcard $(CORE)/src/codecs/*/gpu/*.c) geozl-static | build
 	$(CC) $(CFLAGS) -DGEOZL_GPU_CUDA -DGEOZL_GPU_METAL -DGEOZL_GPU_VULKAN \
 		-DGEOZL_GPU_HIP $(filter %.c,$^) $(LIBS) -o $@

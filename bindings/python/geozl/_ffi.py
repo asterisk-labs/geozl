@@ -121,6 +121,15 @@ GeozlGpuMemory* geozl_gpu_alloc(GeozlGpu* gpu, size_t bytes, char* error, size_t
 void* geozl_gpu_pointer(const GeozlGpuMemory* memory);
 void geozl_gpu_free(GeozlGpuMemory* memory);
 int geozl_gpu_download(GeozlGpu* gpu, const GeozlGpuMemory* memory, size_t offset, void* dst, size_t bytes, char* error, size_t errorCapacity);
+void* geozl_gpu_dlpack(GeozlGpuMemory* memory, size_t offset, size_t count, uint8_t code, uint8_t bits, int versioned, char* error, size_t errorCapacity);
+int geozl_gpu_idle(const GeozlGpuMemory* memory);
+void* geozl_gpu_capsule_destructor(void* isValid, void* getPointer);
+
+// What geozl_gpu_dlpack returns when versioned is 0.
+typedef struct { int32_t device_type; int32_t device_id; } DLDevice;
+typedef struct { uint8_t code; uint8_t bits; uint16_t lanes; } DLDataType;
+typedef struct { void* data; DLDevice device; int32_t ndim; DLDataType dtype; int64_t* shape; int64_t* strides; uint64_t byte_offset; } DLTensor;
+typedef struct DLManagedTensor { DLTensor dl_tensor; void* manager_ctx; void (*deleter)(struct DLManagedTensor* self); } DLManagedTensor;
 
 unsigned geozl_simd_built(void);
 unsigned geozl_simd_cpu(void);

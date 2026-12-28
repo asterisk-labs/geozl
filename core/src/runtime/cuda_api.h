@@ -76,6 +76,7 @@ typedef struct {
     (char *, int, CUdevice))                                                   \
   X(cuDeviceGetAttribute, "cuDeviceGetAttribute", "hipDeviceGetAttribute",     \
     (int *, int, CUdevice))                                                    \
+  X(cuCtxSynchronize, "cuCtxSynchronize", "hipDeviceSynchronize", (void))      \
   X(cuModuleUnload, "cuModuleUnload", "hipModuleUnload", (CUmodule))           \
   X(cuModuleGetFunction, "cuModuleGetFunction", "hipModuleGetFunction",        \
     (CUfunction *, CUmodule, const char *))                                    \
@@ -116,7 +117,6 @@ typedef struct {
 // Memory pool calls. When the driver lacks them, each program keeps a few
 // freed buffers to reuse, its spares.
 #define CU_POOL_API(X)                                                         \
-  X(cuCtxSynchronize, "cuCtxSynchronize", "hipDeviceSynchronize", (void))      \
   X(cuMemPoolCreate, "cuMemPoolCreate", "hipMemPoolCreate",                    \
     (CUmemoryPool *, const CudaPoolProps *))                                   \
   X(cuMemPoolDestroy, "cuMemPoolDestroy", "hipMemPoolDestroy", (CUmemoryPool)) \

@@ -240,6 +240,21 @@ int geozl_gpu_batch_download(GeozlGpuBatch *batch, char *error,
   return batch->program->ops->batch_download(batch, error, errorCapacity);
 }
 
+static GeozlGpuMemory *memory_init(GeozlGpuMemory *memory,
+                                   const GeozlGpuProgram *program,
+                                   size_t bytes) {
+  if (memory != NULL) {
+    memory->ops = program->ops;
+    atomic_init(&memory->references, 1);
+    atomic_init(&memory->objects, 0);
+    atomic_init(&memory->busy, 0);
+    memory->device = program->device;
+    memory->bytes = bytes;
+    memory->elementBytes = 1;
+  }
+  return memory;
+}
+
 GeozlGpuMemory *geozl_gpu_batch_take(GeozlGpuBatch *batch, size_t bufferIndex,
                                      char *error, size_t errorCapacity) {
   if (batch == NULL || !batch->completed || batch->detached ||
@@ -251,27 +266,13 @@ GeozlGpuMemory *geozl_gpu_batch_take(GeozlGpuBatch *batch, size_t bufferIndex,
                     "GPU buffer cannot become an owned result");
     return NULL;
   }
-  GeozlGpuMemory *memory =
-      batch->program->ops->batch_take(batch, bufferIndex, error, errorCapacity);
+  GeozlGpuMemory *memory = memory_init(
+      batch->program->ops->batch_take(batch, bufferIndex, error, errorCapacity),
+      batch->program, batch->buffers[bufferIndex].bytes);
   if (memory == NULL)
     return NULL;
-  memory->ops = batch->program->ops;
-  memory->device = batch->program->device;
-  memory->bytes = batch->buffers[bufferIndex].bytes;
   memory->elementBytes = batch->buffers[bufferIndex].elementBytes;
   batch->detached = 1;
-  return memory;
-}
-
-static GeozlGpuMemory *memory_init(GeozlGpuMemory *memory,
-                                   const GeozlGpuProgram *program,
-                                   size_t bytes) {
-  if (memory != NULL) {
-    memory->ops = program->ops;
-    memory->device = program->device;
-    memory->bytes = bytes;
-    memory->elementBytes = 1;
-  }
   return memory;
 }
 
@@ -317,8 +318,17 @@ GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
       program, bytes);
 }
 
+GeozlGpuMemory *geozl_gpu_memory_retain(GeozlGpuMemory *memory) {
+  atomic_fetch_add(&memory->references, 1);
+  return memory;
+}
+
+static int last_reference(GeozlGpuMemory *memory) {
+  return memory != NULL && atomic_fetch_sub(&memory->references, 1) == 1;
+}
+
 void geozl_gpu_memory_destroy(GeozlGpuMemory *memory) {
-  if (memory != NULL)
+  if (last_reference(memory))
     memory->ops->memory_destroy(memory);
 }
 
@@ -340,7 +350,7 @@ GeozlGpuMemory *geozl_gpu_memory_create_on(GeozlGpuProgram *program,
 }
 
 void geozl_gpu_memory_destroy_on(GeozlGpuMemory *memory, void *stream) {
-  if (memory == NULL)
+  if (!last_reference(memory))
     return;
   if (memory->ops->memory_destroy_on != NULL)
     memory->ops->memory_destroy_on(memory, stream);

@@ -146,6 +146,9 @@ GeozlGpuMemory *geozl_gpu_memory_create_export(GeozlGpuProgram *program,
 GeozlGpuMemory *geozl_gpu_memory_wrap(GeozlGpuProgram *program, void *data,
                                       size_t bytes, char *error,
                                       size_t errorCapacity);
+// New memory has one reference. geozl_gpu_memory_destroy and _destroy_on drop
+// one, and the last of them frees the memory. Any thread may call these.
+GeozlGpuMemory *geozl_gpu_memory_retain(GeozlGpuMemory *memory);
 void geozl_gpu_memory_destroy(GeozlGpuMemory *memory);
 // Nonzero when the program has a memory pool. Memory from
 // geozl_gpu_memory_create_on can be used by work queued on stream after the
