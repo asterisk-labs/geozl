@@ -15,9 +15,10 @@ geozl_profile(
 )
 }
 \arguments{
-\item{x}{Tile samples, a double, integer or raw vector or array. A raw one
-holds native samples of \code{dtype} already. When a sample has more than one
-byte they are its first dimension, as in \code{c(2, columns, rows)} for uint16.}
+\item{x}{Tile samples, a double, integer, bit64 \code{integer64} or raw vector or
+array. A raw one holds native samples of \code{dtype} already. When a sample has
+more than one byte they are its first dimension, as in
+\code{c(2, columns, rows)} for uint16.}
 
 \item{full}{\code{TRUE} tries the other predictors too.}
 
@@ -35,8 +36,8 @@ carry checksums either way.}
 
 \item{dtype}{Storage type, such as \code{"uint16"}, terra's \code{"INT2U"} or GDAL's
 \code{"UInt16"}, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
-floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double and
-\code{"uint8"} for raw input.}
+floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double,
+\code{"int64"} for bit64 \code{integer64} and \code{"uint8"} for raw input.}
 }
 \value{
 A data frame with a row for each chain and the columns \code{chain},

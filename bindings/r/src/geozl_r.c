@@ -275,12 +275,24 @@ SEXP geozl_r_pack(SEXP x, SEXP dtype_s, SEXP nodata_s) {
   uint8_t *dst = RAW(out);
   const int *ix = TYPEOF(x) == INTSXP ? INTEGER(x) : NULL;
   const double *dx = ix ? NULL : REAL(x);
+  // bit64 holds an int64 in the bytes of each double, the smallest one as NA.
+  int wide = dx != NULL && Rf_inherits(x, "integer64");
   for (R_xlen_t i = 0; i < n; ++i) {
     double v;
     int missing;
     if (ix) {
       missing = ix[i] == NA_INTEGER;
       v = missing ? NA_REAL : ix[i];
+    } else if (wide) {
+      int64_t t;
+      memcpy(&t, &dx[i], 8);
+      missing = t == INT64_MIN;
+      v = missing ? NA_REAL : (double)t;
+      // Past 2^53 the double lost digits.
+      if (!missing && (d == GEOZL_DT_I64 || (d == GEOZL_DT_U64 && t >= 0))) {
+        memcpy(dst + (size_t)i * w, &t, 8);
+        continue;
+      }
     } else {
       v = dx[i];
       missing = ISNAN(v);

@@ -38,14 +38,15 @@
 #' `geozl_error`, whose `code` is `NA` when there is none. Every error has a
 #' `NULL` call.
 #'
-#' @param x Tile samples, a double, integer or raw vector or array. A raw one
-#'   holds native samples of `dtype` already. When a sample has more than one
-#'   byte they are its first dimension, as in `c(2, columns, rows)` for uint16.
+#' @param x Tile samples, a double, integer, bit64 `integer64` or raw vector or
+#'   array. A raw one holds native samples of `dtype` already. When a sample has
+#'   more than one byte they are its first dimension, as in
+#'   `c(2, columns, rows)` for uint16.
 #' @param chain A chain from [geozl_chain()].
 #' @param dtype Storage type, such as `"uint16"`, terra's `"INT2U"` or GDAL's
 #'   `"UInt16"`, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
-#'   floats. Defaults to `"int32"` for integer, `"float64"` for double and
-#'   `"uint8"` for raw input.
+#'   floats. Defaults to `"int32"` for integer, `"float64"` for double,
+#'   `"int64"` for bit64 `integer64` and `"uint8"` for raw input.
 #' @param coeffs Optional list of integer vectors to attach to this frame. Read
 #'   them back with [geozl_coeffs()]; geozl assigns them no meaning.
 #' @return The frame, as a raw vector.

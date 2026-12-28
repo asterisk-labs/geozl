@@ -171,9 +171,9 @@ frame &lt;- geozl_compress(bands, band_before, "uint16")</code></pre>
 <pre><code class="sig language-r">geozl_compress(x, chain, dtype = NULL, coeffs = NULL)</code></pre>
       <p>Compresses one tile with a chain and returns the frame as a raw vector. The columns, rows and bands come from <code>dim(x)</code>. A vector without dimensions is a single row, so it has no row above for <code>Planar()</code>.</p>
       <table class="spec">
-        <tr><th>x</th><td>A double, integer or raw vector or array. A raw one holds native samples of <code>dtype</code> already. When a sample has more than one byte they are its first dimension, as in <code>c(2, columns, rows)</code> for uint16.</td></tr>
+        <tr><th>x</th><td>A double, integer, bit64 <code>integer64</code> or raw vector or array. A raw one holds native samples of <code>dtype</code> already. When a sample has more than one byte they are its first dimension, as in <code>c(2, columns, rows)</code> for uint16.</td></tr>
         <tr><th>chain</th><td>A chain from <code>geozl_chain</code> or <code>geozl_profile</code>.</td></tr>
-        <tr><th>dtype</th><td>The storage type, as numpy (<code>"uint16"</code>), terra (<code>"INT2U"</code>) or GDAL (<code>"UInt16"</code>) names it, for 8 to 64 bit integers and 16 to 64 bit floats. Defaults to <code>"int32"</code> for integer, <code>"float64"</code> for double and <code>"uint8"</code> for raw input.</td></tr>
+        <tr><th>dtype</th><td>The storage type, as numpy (<code>"uint16"</code>), terra (<code>"INT2U"</code>) or GDAL (<code>"UInt16"</code>) names it, for 8 to 64 bit integers and 16 to 64 bit floats. Defaults to <code>"int32"</code> for integer, <code>"float64"</code> for double, <code>"int64"</code> for bit64 <code>integer64</code> and <code>"uint8"</code> for raw input.</td></tr>
         <tr><th>coeffs</th><td>A list of integer vectors stored in the frame header, read back with <a href="#geozl_coeffs"><code>geozl_coeffs</code></a>. GeoZL gives them no meaning.</td></tr>
       </table>
       <p>Samples are converted to <code>dtype</code> first. Integer types refuse values that are not whole or do not fit, and float types round to nearest. <code>NA</code> and <code>NaN</code> are stored as the value of the <code>Nodata</code> in the chain. Without one a float type stores them as NaN, and an integer type refuses them.</p>

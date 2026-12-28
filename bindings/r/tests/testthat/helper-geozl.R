@@ -11,6 +11,11 @@ le64 <- function(hi, lo) {
   c(word(lo), word(hi))
 }
 
+# Little-endian int64 bytes as bit64 holds them, each one in a double.
+integer64 <- function(bytes, dim = NULL)
+  structure(readBin(bytes, "double", length(bytes) / 8, endian = "little"),
+            dim = dim, class = "integer64")
+
 # The golden corpus the Python tests keep, found from the repository or
 # from GEOZL_GOLDEN_DIR.
 golden_dir <- function() {

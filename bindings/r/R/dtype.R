@@ -21,7 +21,8 @@
     if (is.null(x))
       stop("`dtype` is required", call. = FALSE)
     dtype <- switch(typeof(x),
-      raw = "uint8", integer = "int32", double = "float64",
+      raw = "uint8", integer = "int32",
+      double = if (inherits(x, "integer64")) "int64" else "float64",
       stop(sprintf("`x` must be a double, integer or raw vector, not %s",
                    typeof(x)), call. = FALSE))
   }

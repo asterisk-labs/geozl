@@ -87,4 +87,49 @@ test_that("the dtype defaults from the R type", {
   expect_identical(geozl:::.dtype(NULL, 1L)$name, "int32")
   expect_identical(geozl:::.dtype(NULL, 1)$name, "float64")
   expect_identical(geozl:::.dtype(NULL, as.raw(1))$name, "uint8")
+  expect_identical(geozl:::.dtype(NULL, integer64(le64(0, 1)))$name, "int64")
+})
+
+test_that("integer64 gives the frames of the numbers it holds", {
+  # As doubles, the bytes of a negative one are a NaN.
+  # Adding 0 turns the -0 of round() into 0, since integers have only one.
+  x <- round(smooth_raster(40, 24, -1000, 1000)) + 0
+  samples <- geozl_decompress(geozl_compress(x, geozl_chain(openzl$Store()),
+                                             "int64"))
+  wide <- integer64(samples, dim(x))
+  for (chain in list(geozl_chain(Planar(), openzl$Zigzag(), openzl$Zstd()),
+                     geozl_chain(QuantLinear(2), openzl$Zstd()),
+                     geozl_chain(Nodata(-7), QuantLog("20%"), openzl$Zstd()))) {
+    expect_identical(geozl_compress(wide, chain),
+                     geozl_compress(x, chain, "int64"), label = format(chain))
+    for (dtype in c("int16", "int64", "float32", "float64"))
+      expect_identical(geozl_compress(wide, chain, dtype),
+                       geozl_compress(x, chain, dtype), label = dtype)
+  }
+  expect_identical(geozl_profile(wide, error = 2, reps = 1)$bytes,
+                   geozl_profile(x, error = 2, reps = 1, dtype = "int64")$bytes)
+  expect_error(geozl_compress(wide, geozl_chain(openzl$Zstd()), "uint8"),
+               "does not fit uint8")
+})
+
+test_that("integer64 keeps every digit and has its own NA", {
+  chain <- geozl_chain(openzl$Zstd())
+  # 2^53 + 1, 2^63 - 1 and the smallest that is not NA.
+  bytes <- c(le64(2^21, 1), le64(2^31 - 1, 2^32 - 1), le64(2^31, 1))
+  expect_identical(geozl_decompress(geozl_compress(integer64(bytes), chain)),
+                   bytes)
+  positive <- bytes[1:16]
+  expect_identical(
+    geozl_decompress(geozl_compress(integer64(positive), chain, "uint64")),
+    positive)
+  expect_error(geozl_compress(integer64(bytes), chain, "uint64"),
+               "position 3 does not fit uint64")
+
+  holes <- integer64(c(le64(0, 5), le64(2^31, 0)))
+  expect_error(geozl_compress(holes, chain), "NA at position 2")
+  marked <- geozl_chain(Nodata(-9999), openzl$Zstd())
+  expect_identical(geozl_decompress(geozl_compress(holes, marked), "int64"),
+                   c(5, -9999))
+  expect_identical(geozl_decompress(geozl_compress(holes, chain, "float64"),
+                                    "float64", nodata = NA), c(5, NA))
 })

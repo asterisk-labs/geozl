@@ -85,6 +85,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `QuantLog` and `QuantSqrt` could leave a sample outside its error bound when
   an int64 tile marked a negative NoData value close to the samples. GeoZL
   rounded that value when finding which samples could land on it.
+- R's bit64 `integer64` tiles could silently store zeros with a quantizer or
+  float dtype, or treat samples as NA with `dtype = "int64"`. GeoZL now reads
+  their integer values and defaults to `int64`. A tile with bit64's NA now
+  needs `Nodata`, as any integer tile with NA.
 - NaN came back as 0 when a tile was compressed with an error bound and a graph
   built from another tile without NaN. A quantizer now keeps the NaN of every tile.
 - Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs

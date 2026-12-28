@@ -7,16 +7,17 @@
 geozl_compress(x, chain, dtype = NULL, coeffs = NULL)
 }
 \arguments{
-\item{x}{Tile samples, a double, integer or raw vector or array. A raw one
-holds native samples of \code{dtype} already. When a sample has more than one
-byte they are its first dimension, as in \code{c(2, columns, rows)} for uint16.}
+\item{x}{Tile samples, a double, integer, bit64 \code{integer64} or raw vector or
+array. A raw one holds native samples of \code{dtype} already. When a sample has
+more than one byte they are its first dimension, as in
+\code{c(2, columns, rows)} for uint16.}
 
 \item{chain}{A chain from \code{\link[=geozl_chain]{geozl_chain()}}.}
 
 \item{dtype}{Storage type, such as \code{"uint16"}, terra's \code{"INT2U"} or GDAL's
 \code{"UInt16"}, for 8, 16, 32 and 64 bit integers and 16, 32 and 64 bit
-floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double and
-\code{"uint8"} for raw input.}
+floats. Defaults to \code{"int32"} for integer, \code{"float64"} for double,
+\code{"int64"} for bit64 \code{integer64} and \code{"uint8"} for raw input.}
 
 \item{coeffs}{Optional list of integer vectors to attach to this frame. Read
 them back with \code{\link[=geozl_coeffs]{geozl_coeffs()}}; geozl assigns them no meaning.}
