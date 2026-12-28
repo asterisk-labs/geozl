@@ -8,8 +8,10 @@ on:
       - 'bench/**'
       - 'core/include/geozl/gpu.h'
       - 'core/modules/**'
+      - 'core/src/api/codec_list.h'
       - 'core/src/api/gpu_decode.c'
       - 'core/src/api/gpu_dlpack.c'
+      - 'core/src/common/**'
       - 'core/src/runtime/**'
       - 'test/gpu/**'
       # The codecs with a GPU decoder.
@@ -22,6 +24,10 @@ on:
       - 'contrib/blosc/**'
       - 'extern/openzl'
       - '.github/workflows/gpu.yml'
+      # The rented cards do not run WebGPU. The last match of a path decides.
+      - '!core/src/**/*webgpu*'
+      - '!core/modules/*.wgsl'
+      - '!core/modules/sources.sha256'
   workflow_dispatch: {}
 
 permissions:
