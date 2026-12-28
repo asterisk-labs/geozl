@@ -407,7 +407,7 @@ static ZL_GraphID build(const builder *b, size_t i, stream in) {
                  geozl_codec_name(codec->kind));
       return ZL_GRAPH_ILLEGAL;
     }
-    // Planar, Zigzag and the ending are one codec when a GPU can decode it.
+    // Planar, Zigzag and a final Pfor or Lanes form one codec.
     if (codec->kind == GEOZL_CODEC_PLANAR && i + 3 == b->length &&
         codec[1].kind == GEOZL_OPENZL_ZIGZAG) {
       if (codec[2].kind == GEOZL_CODEC_PFOR)

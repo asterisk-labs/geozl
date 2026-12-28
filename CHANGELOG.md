@@ -56,8 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `Planar()` or `Med()` followed by `openzl.Zigzag()` is stored as two codecs, unless a
-  GPU can decode the chain. Readers on OpenZL 0.3 decode these frames.
+- `Planar()` or `Med()` followed by `openzl.Zigzag()` is stored as two codecs. Only
+  `Planar(), openzl.Zigzag()` right before a final `Pfor()` or `Lanes()` stays one
+  codec with it. Readers on OpenZL 0.3 decode these frames.
 - The low-level quantizer nodes take numbers, as in
   `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
 - Decompression contexts keep memory between tiles, a few times the size
