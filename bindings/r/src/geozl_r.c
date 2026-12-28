@@ -32,7 +32,7 @@
 #define fail(...) Rf_errorcall(R_NilValue, __VA_ARGS__)
 
 // A corrupt frame can report any ZL code; it is never an invalid request.
-enum { FRAME = 0, REQUEST = 1 };
+enum { OTHER = 0, REQUEST = 1 };
 
 // Invalid requests are plain errors that also carry the class geozl_invalid;
 // other refusals are geozl_error. Both retain the ZL code.
@@ -75,7 +75,7 @@ static void refuse(int what, int code, const char *fmt, ...) {
 // configure builds OpenZL to call this in place of abort(), so a failed
 // internal check raises an R error instead of ending the session.
 void geozl_r_abort(void) {
-  refuse(FRAME, 0, "OpenZL failed an internal check");
+  refuse(OTHER, 0, "OpenZL failed an internal check");
 }
 
 static const size_t kWidth[] = {1, 2, 4, 8, 1, 2, 4, 8, 2, 4, 8};
@@ -507,7 +507,7 @@ SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
   size_t dsize = 0;
   int rc = geozl_2d_frame_dsize_c(src, len, &dsize);
   if (rc != 0)
-    refuse(FRAME, rc, "geozl_decompress: unreadable frame (ZL error code %d)",
+    refuse(OTHER, rc, "geozl_decompress: unreadable frame (ZL error code %d)",
            rc);
   if (!Rf_isNull(max_s) && (double)dsize > Rf_asReal(max_s))
     fail("geozl_decompress: the frame declares %.0f bytes of output, above "
@@ -516,7 +516,7 @@ SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
   // Refused before the cast to R_xlen_t, which would turn it negative or
   // past the longest vector R allocates.
   if (dsize > (size_t)R_XLEN_T_MAX)
-    refuse(FRAME, 0, "geozl_decompress: the frame declares %.0f bytes of "
+    refuse(OTHER, 0, "geozl_decompress: the frame declares %.0f bytes of "
                      "output, more than an R vector holds",
            (double)dsize);
   // An empty frame still gets a writable byte, so the pointer is never NULL.
@@ -529,10 +529,10 @@ SEXP geozl_r_decompress(SEXP frame, SEXP verify_s, SEXP max_s) {
                              Rf_asLogical(verify_s), err, sizeof err);
   const char *notice = geozl_legacy_notice();
   if (rc != 0)
-    refuse(FRAME, rc, "geozl_decompress failed: %s (ZL error code %d)", err,
+    refuse(OTHER, rc, "geozl_decompress failed: %s (ZL error code %d)", err,
            rc);
   if (outSize != dsize)
-    refuse(FRAME, 0, "geozl_decompress: the frame held %.0f bytes, not %.0f",
+    refuse(OTHER, 0, "geozl_decompress: the frame held %.0f bytes, not %.0f",
            (double)outSize, (double)dsize);
   SEXP result = PROTECT(shrink(out, outSize));
   show_notice(notice);
@@ -600,14 +600,14 @@ SEXP geozl_r_coeffs(SEXP frame) {
   if (rc < 0)
     return R_NilValue;
   if (rc == (int)ZL_ErrorCode_formatVersion_unsupported)
-    refuse(FRAME, rc, "geozl_coeffs: the frame predates OpenZL format %d, "
+    refuse(OTHER, rc, "geozl_coeffs: the frame predates OpenZL format %d, "
                       "which GeoZL does not read", GEOZL_COEFFS_FORMAT_MIN);
   if (rc != 0)
-    refuse(FRAME, rc, "geozl_coeffs: unreadable frame (ZL error code %d)", rc);
+    refuse(OTHER, rc, "geozl_coeffs: unreadable frame (ZL error code %d)", rc);
   uint8_t *blob = (uint8_t *)R_alloc(size > 0 ? size : 1, 1);
   rc = geozl_2d_frame_coeffs_c(src, len, blob, size, &size);
   if (rc != 0)
-    refuse(FRAME, rc, "geozl_coeffs: unreadable frame (ZL error code %d)", rc);
+    refuse(OTHER, rc, "geozl_coeffs: unreadable frame (ZL error code %d)", rc);
   size_t nv = 0, nvals = 0;
   rc = geozl_coeffs_parse(blob, size, NULL, 0, NULL, 0, &nv, &nvals);
   if (rc == 1)

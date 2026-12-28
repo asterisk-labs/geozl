@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `QuantLog` and `QuantSqrt` could leave a sample outside its error bound when
   an int64 tile marked a negative NoData value close to the samples. GeoZL
   rounded that value when finding which samples could land on it.
+- The R package did not compile on R 4.5 and older because its `FRAME` constant
+  conflicted with a function in R's headers. The constant has been renamed.
 - R's bit64 `integer64` tiles could silently store zeros with a quantizer or
   float dtype, or treat samples as NA with `dtype = "int64"`. GeoZL now reads
   their integer values and defaults to `int64`. A tile with bit64's NA now
