@@ -130,7 +130,7 @@ const back = new Uint16Array(
       <table class="spec">
         <tr><th>openzl.Zigzag</th><td>Stores the signed differences of a predictor as small unsigned numbers. 0, −1, 1, −2 and 2 become 0, 1, 2, 3 and 4. A chain without it works too, but small negative differences look like large numbers there, and the frame is usually larger.</td></tr>
         <tr><th>openzl.DeltaInt</th><td>Subtracts the previous sample, with the tile as a single row. <code>Delta</code> starts again in every row and can take another axis.</td></tr>
-        <tr><th>openzl.DivideBy</th><td>Divides every sample by <code>divisor</code>, which has to divide them all. Without one it takes the greatest that divides every sample of the tile. Write a value past 2<sup>53</sup> as a BigInt.</td></tr>
+        <tr><th>openzl.DivideBy</th><td>Divides every sample by <code>divisor</code>, which has to divide them all. Without one it takes the greatest that divides every sample of the tile. It reads signed samples as unsigned numbers, so it refuses negative multiples of <code>divisor</code> unless that is a power of two. Write a value past 2<sup>53</sup> as a BigInt.</td></tr>
         <tr><th>openzl.RangePack</th><td>Subtracts the smallest sample and keeps the bytes that the largest one needs.</td></tr>
         <tr><th>openzl.TransposeSplit</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap the axes of the tile.</td></tr>
         <tr><th>openzl.TokenizeNumeric</th><td>Replaces each value by its position in a table of the tile's values. It suits tiles with few distinct ones. <code>sort: true</code> sorts the table, so close values have nearby positions for a predictor after it.</td></tr>

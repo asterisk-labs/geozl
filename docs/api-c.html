@@ -147,7 +147,7 @@ typedef struct {
         <tr><th>error</th><td>The bound of the three quantizers, with 0.01 for 1&nbsp;% in <code>QUANT_LOG</code>, and the root mean square error of the <code>EC</code> codecs.</td></tr>
         <tr><th>a, b</th><td>The noise of <code>QUANT_SQRT</code>. Leave both at 0 to fit them to each tile.</td></tr>
         <tr><th>nodata</th><td>The sentinel of <code>NODATA</code> as the bits of one sample. Any NaN marks every NaN.</td></tr>
-        <tr><th>divisor</th><td>What <code>DIVIDE_BY</code> divides by. 0 takes the greatest that divides every sample.</td></tr>
+        <tr><th>divisor</th><td>What <code>DIVIDE_BY</code> divides by. 0 takes the greatest that divides every sample. <code>DIVIDE_BY</code> reads signed samples as unsigned numbers, so it refuses negative multiples of <code>divisor</code> unless that is a power of two.</td></tr>
         <tr><th>level</th><td>The compression level of <code>ZSTD</code> and <code>FIELD_LZ</code>. 0 is the default of OpenZL.</td></tr>
         <tr><th>sort</th><td>Nonzero sorts the table of <code>TOKENIZE_NUMERIC</code>, so close values have nearby positions for a predictor after it.</td></tr>
       </table>

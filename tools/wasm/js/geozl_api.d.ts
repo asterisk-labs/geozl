@@ -72,7 +72,9 @@ export type OpenZLCodec =
       name: 'openzl.DivideBy';
       /**
        * It has to divide every sample. Without one it is the greatest that
-       * divides them all. Write a value past 2^53 as a BigInt.
+       * divides them all. It reads signed samples as unsigned numbers, so it
+       * refuses negative multiples of the divisor unless that is a power of
+       * two. Write a value past 2^53 as a BigInt.
        */
       divisor?: number | bigint;
     }

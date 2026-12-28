@@ -44,7 +44,8 @@ struct DeltaInt <: _OpenZLCodec end
     DivideBy(; divisor = nothing)
 
 Divide every sample by `divisor`, which has to divide them all. Without one it takes
-the greatest that divides every sample of the tile.
+the greatest that divides every sample of the tile. It reads signed samples as unsigned
+numbers, so it refuses negative multiples of `divisor` unless that is a power of two.
 """
 struct DivideBy <: _OpenZLCodec
     divisor::Union{Nothing,UInt64}

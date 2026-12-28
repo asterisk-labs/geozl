@@ -92,6 +92,7 @@ typedef struct {
   uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
 
   uint64_t divisor; // DIVIDE_BY, 0 for the greatest that divides every sample
+                    // read as an unsigned number
   int level;        // ZSTD and FIELD_LZ, 0 for the default of OpenZL
   int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
 } geozl_codec;

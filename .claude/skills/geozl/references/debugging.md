@@ -65,7 +65,7 @@ reason, as `geozl.profile failed: ...`. The rows below without a class are both
 | `Planar works along an axis that a tile of 1 axis does not have. Reshape the tile or change the axis` | a flat tile, or an `axis` past the last one | give the tile with its shape, or another `axis` |
 | `Entropy takes samples of 1 or 2 bytes, and these have 4. Put TransposeSplit before it` | wide samples in `Entropy`, `Huffman` or `Categorical` | `openzl.TransposeSplit()` in front, or another ending |
 | `Constant takes samples that are all the same` | the tile has differing samples | choose another ending |
-| `DivideBy has a divisor that does not divide every sample` | the divisor does not fit this tile | omit it or choose another divisor |
+| `DivideBy has a divisor that does not divide every sample, read as an unsigned number` | the divisor does not fit this tile, or the tile has negative samples and the divisor is not a power of two | omit it or choose another divisor |
 | `Float32Deconstruct takes samples of 4 bytes, and these have 2` | wrong sample width | use a float32 tile or another codec |
 | `Planar needs every sample of the tile, and DeltaInt leaves out the first one` | `DeltaInt()` before a predictor on several rows | use `Delta()` |
 | `Entropy takes samples of 1 or 2 bytes, and this tile leaves wider ones` | `RangePack()` or `TokenizeNumeric()` left wide samples | put `openzl.TransposeSplit()` before the ending |

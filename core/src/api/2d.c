@@ -213,7 +213,7 @@ static int values_refused(const geozl_codec *chain, size_t length,
   if (strstr(ctx, "zl.divide_by") != NULL)
     return geozl_fail(err, errSize,
                       "DivideBy has a divisor that does not divide every "
-                      "sample");
+                      "sample, read as an unsigned number");
   if (strstr(ctx, "zl.private.constant") != NULL)
     return geozl_fail(err, errSize,
                       "Constant takes samples that are all the same");

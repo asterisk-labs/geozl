@@ -66,7 +66,7 @@ such as `{"name": "openzl.Zigzag"}`.
 | --- | --- |
 | `openzl.Zigzag()` | folds signed differences to unsigned numbers, 0, -1, 1, -2 to 0, 1, 2, 3 |
 | `openzl.DeltaInt()` | subtracts the previous sample across the tile and leaves out the first. A predictor after it is refused on tiles of more than one row |
-| `openzl.DivideBy(divisor=10)` | divides every sample, and refuses a tile with a sample that 10 does not divide. Without `divisor` it takes the greatest one that divides them all |
+| `openzl.DivideBy(divisor=10)` | divides every sample, and refuses a tile with a sample that 10 does not divide. Without `divisor` it takes the greatest one that divides them all. It reads signed samples as unsigned numbers, so it refuses negative multiples of a divisor unless it is a power of two |
 | `openzl.RangePack()` | subtracts the minimum and leaves samples as narrow as values allow |
 | `openzl.TransposeSplit()` | puts the first byte of every sample together, then the second, and so on, low byte first. The rest of the chain takes each stream. It does not swap axes. Samples of 1 byte pass as they are |
 | `openzl.TokenizeNumeric(sort=True)` | replaces each value by its position in a table sorted by unsigned bit pattern. The positions take 1, 2 or 4 bytes. It suits lossless data with few distinct values, and `profile` does not try it |

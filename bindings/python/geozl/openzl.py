@@ -40,6 +40,8 @@ class DivideBy(_OpenZLCodec):
     """Divide every sample by ``divisor``, which has to divide them all.
 
     Without one it takes the greatest that divides every sample of the tile.
+    It reads signed samples as unsigned numbers, so it refuses negative multiples
+    of ``divisor`` unless that is a power of two.
     """
 
     _kind = 102

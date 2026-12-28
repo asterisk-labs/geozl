@@ -22,7 +22,8 @@
 #'   dimension.
 #' * `openzl$DivideBy()` divides every sample by `divisor`, which has to divide
 #'   them all. Without one it takes the greatest that divides every sample of
-#'   the tile.
+#'   the tile. It reads signed samples as unsigned numbers, so it refuses
+#'   negative multiples of `divisor` unless that is a power of two.
 #' * `openzl$RangePack()` subtracts the smallest sample and keeps the bytes that
 #'   the largest one needs.
 #' * `openzl$TransposeSplit()` puts the first byte of every sample together,

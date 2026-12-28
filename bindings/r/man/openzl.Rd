@@ -27,7 +27,8 @@ single row. \code{\link[=Delta]{Delta()}} starts again in every row and can take
 dimension.
 \item \code{openzl$DivideBy()} divides every sample by \code{divisor}, which has to divide
 them all. Without one it takes the greatest that divides every sample of
-the tile.
+the tile. It reads signed samples as unsigned numbers, so it refuses
+negative multiples of \code{divisor} unless that is a power of two.
 \item \code{openzl$RangePack()} subtracts the smallest sample and keeps the bytes that
 the largest one needs.
 \item \code{openzl$TransposeSplit()} puts the first byte of every sample together,
