@@ -22,8 +22,8 @@ Base.size(p::Profile) = size(p.rows)
 Base.getindex(p::Profile, i::Int) = p.rows[i]
 
 function Base.show(io::IO, ::MIME"text/plain", p::Profile{T}) where {T}
-    axes = get(Dict(1 => "samples", 2 => "columns, rows", 3 => "columns, rows, planes"),
-               length(p.dims), "columns, rows, ..., planes")
+    axes = get(Dict(1 => "samples", 2 => "columns, rows", 3 => "columns, rows, bands"),
+               length(p.dims), "columns, rows, bands, ...")
     println(io, "input")
     println(io, "  dims     ", p.dims, "  [", axes, "]")
     println(io, "  dtype    ", p.dtype, "  [", sizeof(T), " bytes/sample]")

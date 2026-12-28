@@ -52,6 +52,13 @@ test_that("profile prints a table with the chains", {
   out <- capture.output(print(p))
   expect_match(out[7], "chain  Nodata(0), QuantLinear(2), ... ", fixed = TRUE)
   expect_true(any(startsWith(out, "Planar(), openzl$Zigzag(), openzl$Zstd() ")))
+
+  label <- function(...) capture.output(print(
+    geozl_profile(array(x, c(...)), dtype = "uint16", reps = 1)))[2]
+  expect_identical(label(32, 32, 3),
+                   "  dim      c(32, 32, 3)  [columns, rows, bands]")
+  expect_identical(label(32, 16, 3, 2),
+                   "  dim      c(32, 16, 3, 2)  [columns, rows, bands, ...]")
 })
 
 test_that("a profile where every chain fails stops with the first reason", {

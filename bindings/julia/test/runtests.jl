@@ -429,6 +429,10 @@ end
                          "  dtype    uint16  [2 bytes/sample]", "  raw      0.01 MB",
                          "  profile  1 rep", ""]
     @test occursin(r"^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$", lines[7])
+    label(dims...) = split(sprint(show, MIME"text/plain"(), GeoZL.profile(reshape(x, dims); reps = 1)), '\n')[2]
+    @test label(3072) == "  dims     (3072,)  [samples]"
+    @test label(32, 32, 3) == "  dims     (32, 32, 3)  [columns, rows, bands]"
+    @test label(32, 16, 3, 2) == "  dims     (32, 16, 3, 2)  [columns, rows, bands, ...]"
     @test any(contains(r"^Planar\(\), OpenZL\.Zigzag\(\), Pfor\(\) .* yes$"), lines)
     # Every chain starts with nodata and error, so only the title has them.
     lossy = GeoZL.profile(x; error = 2, nodata = 0, reps = 1)

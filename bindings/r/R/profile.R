@@ -93,8 +93,8 @@ geozl_profile <- function(x, full = FALSE, error = NULL, nodata = NULL,
 print.geozl_profile <- function(x, ...) {
   d <- attr(x, "dims")
   axes <- switch(as.character(length(d)), "1" = "samples",
-                 "2" = "columns, rows", "3" = "columns, rows, planes",
-                 "columns, rows, ..., planes")
+                 "2" = "columns, rows", "3" = "columns, rows, bands",
+                 "columns, rows, bands, ...")
   reps <- attr(x, "reps")
   cat("input\n")
   cat(sprintf("  dim      c(%s)  [%s]\n", paste(d, collapse = ", "), axes))
