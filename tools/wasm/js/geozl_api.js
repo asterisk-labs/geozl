@@ -93,6 +93,8 @@ function refuseOthers(name, others, known) {
 
 // Return the bits of a nodata value as a sample of dtype.
 function nodataBits(value, dtype) {
+  // JSON has no infinity, so a chain saved from Python holds it as a text.
+  if (value === 'Infinity' || value === '-Infinity') return nodataBits(Number(value), dtype);
   if (typeof value !== 'number' && typeof value !== 'bigint') {
     throw new TypeError('Nodata needs value as a number or a BigInt');
   }
@@ -102,13 +104,14 @@ function nodataBits(value, dtype) {
     }
     return 0x7e00n;
   }
-  if (dtype === 'float32') {
-    if (Number.isFinite(value) && !Number.isFinite(Math.fround(value))) {
-      throw new RangeError(`the value ${value} of Nodata does not fit float32`);
+  if (dtype === 'float32' || dtype === 'float64') {
+    const wide = dtype === 'float64';
+    const sample = (wide ? Float64Array : Float32Array).of(Number(value));
+    if (!Number.isFinite(sample[0]) && (typeof value === 'bigint' || Number.isFinite(value))) {
+      throw new RangeError(`the value ${value} of Nodata does not fit ${dtype}`);
     }
-    return BigInt(new Uint32Array(Float32Array.of(value).buffer)[0]);
+    return wide ? new BigUint64Array(sample.buffer)[0] : BigInt(new Uint32Array(sample.buffer)[0]);
   }
-  if (dtype === 'float64') return new BigUint64Array(Float64Array.of(value).buffer)[0];
 
   if (typeof value === 'number' && !Number.isInteger(value)) {
     throw new RangeError(`Nodata needs value as a whole number on ${dtype}, got ${value}`);
@@ -170,7 +173,9 @@ function packChain(chain, dtype) {
         out.setBigUint64(at, nodataBits(value, dtype), true);
       } else if (field === 'axis' || field === 'compression_level') {
         // An int32 in C, and what does not fit would become another number.
-        if (value !== (value | 0)) throw new TypeError(`${name} needs ${field} as a whole number`);
+        if (!Number.isInteger(value) || value !== (value | 0)) {
+          throw new TypeError(`${name} needs ${field} as a whole number`);
+        }
         out.setInt32(at, value, true);
       } else if (field === 'sort') {
         if (typeof value !== 'boolean') throw new TypeError(`${name} needs sort as a boolean`);

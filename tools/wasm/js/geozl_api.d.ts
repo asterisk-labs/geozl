@@ -18,9 +18,10 @@ export type Codec =
       name: 'Nodata';
       /**
        * The sample that comes back exactly, NaN when it is left out. On 64-bit
-       * integers write a value past 2^53 as a BigInt.
+       * integers write a value past 2^53 as a BigInt. JSON has no infinity, so
+       * a chain from Python holds it as a text.
        */
-      value?: number | bigint;
+      value?: number | bigint | 'Infinity' | '-Infinity';
     }
   | {
       name: 'QuantLinear';

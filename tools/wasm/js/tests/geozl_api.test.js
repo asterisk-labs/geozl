@@ -118,6 +118,23 @@ describe('GeoZL wasm64', () => {
     assert.throws(() => geozl.compress(new Uint8Array(8), {chain, shape: [1], dtype: 'int64'}), /BigInt/);
   });
 
+  it('takes a BigInt and the infinities of Python in Nodata', async () => {
+    const geozl = await createGeoZL();
+    for (const [dtype, type] of [['float32', Float32Array], ['float64', Float64Array]]) {
+      const frame = (sample, value) => {
+        const tile = type.from({length: 64}, (_, i) => (i % 5 ? i : sample));
+        const chain = [{name: 'Nodata', value}, {name: 'QuantLinear', max_error: 2}, {name: 'openzl.Zstd'}];
+        return geozl.compress(new Uint8Array(tile.buffer), {chain, shape: [64], dtype});
+      };
+      assert.deepEqual(frame(-9999, -9999n), frame(-9999, -9999), dtype);
+      for (const value of [Infinity, -Infinity]) {
+        assert.deepEqual(frame(value, String(value)), frame(value, value), dtype);
+      }
+      assert.throws(() => frame(0, 10n ** 400n), {name: 'RangeError', message: new RegExp(`does not fit ${dtype}`)});
+      assert.throws(() => frame(0, '5'), {name: 'TypeError', message: /a number or a BigInt/});
+    }
+  });
+
   it('predicts along the axis of a codec', async () => {
     const geozl = await createGeoZL();
     // A row repeats one random value, and the bands are equal.
@@ -141,10 +158,12 @@ describe('GeoZL wasm64', () => {
     assert.throws(compress({name: 'Planar', axes: 0}, pfor), {name: 'TypeError', message: /axis/});
     // The int32 of this one would be -2, another axis.
     assert.throws(compress({name: 'Planar', axis: 2 ** 32 - 2}, pfor), {name: 'TypeError', message: /axis/});
+    assert.throws(compress({name: 'Planar', axis: 0n}, pfor), {name: 'TypeError', message: /axis/});
     assert.throws(compress({name: 'QuantLinear'}, pfor), {name: 'TypeError', message: /max_error/});
     assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 4}, pfor), /both a and/);
     assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 0, b: 0}, pfor), /positive b/);
     assert.throws(compress({name: 'Nodata', value: 256}, pfor), /does not fit uint8/);
+    assert.throws(compress({name: 'Nodata', value: 'Infinity'}, pfor), /whole number on uint8/);
     assert.throws(compress(pfor, {name: 'openzl.Zigzag'}), {code: 21, message: /Pfor/});
     for (const divisor of [0, 1.5, -2, 2 ** 53, 2n ** 64n, '10']) {
       assert.throws(compress({name: 'openzl.DivideBy', divisor}, pfor), {name: 'RangeError', message: /divisor/});
