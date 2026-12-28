@@ -113,9 +113,10 @@ def test_api_page_python_signatures_match_the_code():
     assert expected <= names, f"undocumented: {sorted(expected - names)}"
 
 
-# Exported for isinstance and annotations, but only chain() and profile() make
-# them, so the page shows them under a heading and without a call signature.
-RETURNED_TYPES = ("Chain", "ProfileResults")
+# Exported for isinstance and annotations, but only chain(), profile() and a
+# GpuDecoder make them, so the page shows them under a heading and without a call
+# signature.
+RETURNED_TYPES = ("Chain", "ProfileResults", "GpuArray")
 
 
 def test_api_page_lists_the_returned_types_without_a_constructor():

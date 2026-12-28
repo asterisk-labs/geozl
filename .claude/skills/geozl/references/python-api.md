@@ -1,7 +1,7 @@
 # Python API
 
-Sources: `bindings/python/geozl/_chain.py`, `_2d.py`, `_coeffs.py`, `_dtype.py`, `_gpu.py`
-and `_simd.py`.
+Sources: `bindings/python/geozl/_chain.py`, `_2d.py`, `_coeffs.py`, `_dtype.py`, `_gpu.py`,
+`_gpu_array.py` and `_simd.py`.
 
 ## Contents
 
@@ -9,7 +9,7 @@ and `_simd.py`.
 2. `profile`
 3. `chain` and `Chain`
 4. `compress`
-5. `decompress` and `GpuDecoder`
+5. `decompress`, `GpuDecoder` and `GpuArray`
 6. `coeffs`
 7. `register_decoders` and `simd_info`
 8. Supported dtypes
@@ -148,7 +148,7 @@ geozl.compress(tile, chain, *, coeffs=None) -> bytes
   frame, incompressible data and coefficients included.
 - `coeffs` attaches integer metadata to this frame only (section 6).
 
-## 5. `decompress` and `GpuDecoder`
+## 5. `decompress`, `GpuDecoder` and `GpuArray`
 
 ```text
 geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
@@ -174,18 +174,43 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
   `GeoZLError("geozl.decompress: the frame held N bytes, not M")` with `code` `None`,
   instead of returning the short array.
 
-### `GpuDecoder`
+### `GpuDecoder` and `GpuArray`
 
 `geozl.GpuDecoder(device="vulkan", index=0, *, threads=1,
 max_batch_bytes=268435456, verify=True)` needs a GPU-enabled `libgeozl` and
 a device it can open. Choose `"vulkan"`, `"cuda"`, `"hip"` or `"metal"`;
 `"hip"` needs ROCm 7 or later at run time. Its `decompress(frames, dtype)`
-returns one flat NumPy array per frame in input order. Frames without a GPU
-path decode through OpenZL on up to `threads` host threads before their samples
-go to the device.
+returns one flat `geozl.GpuArray` per frame in input order, once their decode has
+finished. Frames without a GPU path decode through OpenZL on up to `threads` host
+threads before their samples go to the device.
 Frames with empty output decode on the host, where checksum verification runs
-when enabled. Both paths return their results in NumPy arrays.
+when enabled.
 Frames of a retired codec decode on the CPU and give the same `FutureWarning`.
+
+```python
+with geozl.GpuDecoder("cuda") as gpu:
+    arrays = gpu.decompress(frames, np.uint16)
+tiles = [torch.from_dlpack(x).reshape(shape) for x in arrays]
+```
+
+- A `GpuArray` has `dtype`, `shape`, `size`, `nbytes`, `device`, `numpy()` and the two
+  methods of DLPack. Indexing, `reshape` and arithmetic are up to the framework.
+- With CUDA, HIP and Metal the samples stay on the card. PyTorch cannot read the memory of
+  Vulkan, so there they are in host memory. `x.device` is a string such as `"cuda:0"` or
+  `"cpu"`.
+- `x.numpy()` copies them to the host from any card. `np.asarray(x)` raises `TypeError`.
+  `np.from_dlpack(x)` works when they are in host memory, and from a card it needs
+  `device="cpu"` and NumPy 2.1, and copies.
+- On Metal use PyTorch 2.10 or later. PyTorch 2.9 reads the first array of a batch in place
+  of the others and raises no error.
+- The arrays of a batch share one allocation, which stays while an array or a tensor uses
+  it, even after `close()`. With CUDA and HIP the decoder then reuses it for its next
+  batches. It keeps up to about twice `max_batch_bytes`, and always the memory of the last
+  two batches. In a loop, make `max_batch_bytes` at least the size of a request and drop
+  the arrays you do not need.
+- With CUDA and HIP, dropping the last array or tensor of a batch waits for all work queued
+  on the card.
+- `copy.copy` and `pickle` of an array or of a decoder raise `TypeError`.
 
 Use a native byte-order boolean, integer or floating-point dtype with 1, 2,
 4 or 8 bytes per sample. The frame's decoded byte count must hold a whole
@@ -194,7 +219,8 @@ still pass that size check, then fails during decoding with `GeoZLError`.
 Requests split at frame boundaries to stay within `max_batch_bytes`. A frame
 above the limit raises `ValueError`. `close()` waits for queued work before
 freeing the decoder, and a `with` block calls it automatically. An unavailable
-backend, unreadable frame or failed decode raises `GeoZLError`.
+backend, unreadable frame or failed decode raises `GeoZLError`, and a DLPack request
+that the array cannot serve raises `BufferError`.
 
 ## 6. `coeffs`
 

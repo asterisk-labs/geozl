@@ -73,6 +73,20 @@ and `geozl.lossy` have the codecs as nodes, apart from `lanes` and
 `planar_zigzag_lanes`, to place in an OpenZL graph yourself.
 `geozl.register_decoders` teaches a `DCtx` to read what they wrote.
 
+`geozl.GpuDecoder` decodes frames on a GPU. `geozl.profile` marks
+[chains a GPU can decode](https://asterisk.coop/geozl/guide.html#gpu). Other frames
+decode on the CPU before their samples move to the GPU. With CUDA, HIP and Metal the
+samples stay on the card, and PyTorch takes them there without a copy. On Metal that
+needs PyTorch 2.10 or later. `x.numpy()` copies them to the host.
+
+```python
+import torch
+
+with geozl.GpuDecoder("cuda") as gpu:
+    pixels, = gpu.decompress([frame], np.uint16)
+bands = torch.from_dlpack(pixels).reshape(12, 1024, 1024)
+```
+
 Prebuilt wheels are published for Linux x86-64 with CUDA, HIP and Vulkan,
 Linux arm64 with CUDA and Vulkan, macOS arm64 with Metal and Windows x86-64.
 Use `geozl.GpuDecoder("hip")` on an AMD GPU with ROCm 7 or later. Device decode

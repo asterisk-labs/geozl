@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Frames using either codec still decode, with a warning, until GeoZL 1.0.
   Compress their tiles again before then. A C program gets the warning from
   `geozl_legacy_notice`. Their CTids, `0x72D70F` and `0x72D711`, are retired.
+- `GpuDecoder.decompress` now returns `geozl.GpuArray` instead of NumPy arrays.
+  CUDA, HIP and Metal samples stay on the card, which needs room for all the
+  arrays of one call. `torch.from_dlpack(x)` reads them without a copy. On Metal,
+  this needs PyTorch 2.10 or later. `x.numpy()` copies them to the host. With
+  CUDA and HIP the decoder uses their memory again once they are gone. See
+  [From NumPy to GpuArray](docs/compatibility.md#from-numpy-to-gpuarray).
 - `geozl_gpu_download` now takes `offset` before `dst` to select the first byte.
   With a `NULL` decoder, it copies without waiting.
 

@@ -391,7 +391,7 @@ lanes = GeoZL.chain(Planar(), OpenZL.Zigzag(), Lanes())
 length(GeoZL.compress(tile, pfor))          # 43925
 length(GeoZL.compress(tile, lanes))         # 41528</code></pre>
 </div>
-      <p>All three packages write these frames and decode them on the CPU. Python also has <a href="api-python.html#gpudecoder"><code>GpuDecoder</code></a>, which decodes them on a GPU and returns NumPy arrays. The C API in <code>geozl/gpu.h</code> can leave the samples in GPU memory, and a library of tensors binds it, as <a href="https://asterisk.coop/rumi/" rel="noopener noreferrer">Rumi</a> does. <a href="pfor.html">How PFOR works</a> explains <code>Pfor()</code>, and <a href="pivco.html">How PivCo works</a> explains the codes of <code>Lanes()</code>.</p>
+      <p>All three packages write these frames and decode them on the CPU. Python's <a href="api-python.html#gpudecoder"><code>GpuDecoder</code></a> decodes them on a GPU for PyTorch and other frameworks. The C API in <code>geozl/gpu.h</code> writes into memory you provide, as <a href="https://asterisk.coop/rumi/" rel="noopener noreferrer">Rumi</a> does. See <a href="pfor.html">How PFOR works</a> for <code>Pfor()</code> and <a href="pivco.html">How PivCo works</a> for <code>Lanes()</code>.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="docs.html"><span>Previous</span>Overview</a>

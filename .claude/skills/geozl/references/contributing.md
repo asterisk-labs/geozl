@@ -49,6 +49,7 @@ bindings/python/
   geozl/_2d.py          profile, compress, decompress
   geozl/_codec.py       spatial_predictor and quantizer factories
   geozl/_error.py       GeoZLError and the class each ZL error code raises
+  geozl/_gpu.py _gpu_array.py  GpuDecoder and the arrays that it returns
   geozl/_dtype.py _coeffs.py _simd.py
   geozl/lossless/ lossy/  one module per exposed codec
   test/                 pytest suites, golden/ frames and manifest

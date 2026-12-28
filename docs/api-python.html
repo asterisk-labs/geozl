@@ -209,23 +209,26 @@ frame = geozl.compress(tile, rows[0]["chain"])</code></pre>
       <h3 id="gpudecoder">GpuDecoder</h3>
 <pre><code class="sig language-python">geozl.GpuDecoder(device='vulkan', index=0, *, threads=1,
     max_batch_bytes=268435456, verify=True)</code></pre>
-      <p><code>GpuDecoder</code> opens a device once and reuses it across calls. It needs a GPU-enabled <code>libgeozl</code> and a device the library can open. Release wheels include GPU support, while a default local <code>make lib</code> build does not. Vulkan is the default and can use supported integrated GPUs as well as discrete ones. Frames with a GPU path expand on the device. Other frames decode through OpenZL on host threads, then their samples are copied to the device. Nonempty results are downloaded into flat NumPy arrays. <a href="api-gpu.html#routing">GPU decoding</a> describes the routing.</p>
+      <p><code>GpuDecoder</code> opens a device once and reuses it across calls. It needs a GPU-enabled <code>libgeozl</code> and a device the library can open. Release wheels include GPU support, while a default local <code>make lib</code> build does not. Vulkan is the default and can use supported integrated GPUs as well as discrete ones. Frames with a GPU path expand on the device. Other frames decode through OpenZL on host threads, then their samples are copied to the device. With CUDA, HIP and Metal the samples stay there. With Vulkan they come to host memory. <a href="api-gpu.html#routing">GPU decoding</a> describes the routing.</p>
       <table class="spec">
         <tr><th>device</th><td><code>"vulkan"</code>, <code>"cuda"</code>, <code>"hip"</code> or <code>"metal"</code>. HIP needs ROCm 7 or later at run time.</td></tr>
         <tr><th>index</th><td>The device index for that backend, starting at 0.</td></tr>
         <tr><th>threads</th><td>At most this many host threads prepare one batch.</td></tr>
-        <tr><th>max_batch_bytes</th><td>The decoded byte limit for one GPU batch. Larger requests split at frame boundaries. A frame above the limit raises <code>ValueError</code>.</td></tr>
+        <tr><th>max_batch_bytes</th><td>The decoded byte limit for one GPU batch. Larger requests split at frame boundaries. When the samples stay on the card, the whole request must fit there. A frame above the limit raises <code>ValueError</code>. In a loop with CUDA or HIP, make it at least the size of a request, so that each step can reuse the memory of an earlier one.</td></tr>
         <tr><th>verify</th><td>Enable checksum checks. GPU frames check the compressed checksum. Frames decoded on the host check both checksums.</td></tr>
       </table>
-<pre><code class="sig language-python">geozl.GpuDecoder.decompress(frames, dtype) -&gt; list[ndarray]</code></pre>
-      <p>Pass a sequence of frames and a native byte-order boolean, integer or floating-point dtype with 1, 2, 4 or 8 bytes per sample. The result has one flat array per frame in input order. Save each frame's dtype and shape separately, then use <code>reshape</code> to restore the shape. Arrays from one GPU batch share a host allocation.</p>
+<pre><code class="sig language-python">geozl.GpuDecoder.decompress(frames, dtype) -&gt; list[GpuArray]</code></pre>
+      <p>Pass a sequence of frames and a native byte-order boolean, integer or floating-point dtype with 1, 2, 4 or 8 bytes per sample. The result has one flat <a href="#gpuarray"><code>GpuArray</code></a> per frame in input order. Decoding is complete when the call returns. Save each frame's dtype and shape separately, then use the framework's <code>reshape</code>. An array keeps its batch memory alive until it and every tensor over it are gone.</p>
       <p>A frame of a retired codec decodes on the CPU and gives the same <code>FutureWarning</code> as <a href="#decompress"><code>decompress</code></a>.</p>
       <p>The call checks that each decoded byte count holds a whole number of <code>dtype</code> samples. It cannot tell the frame's element width from that count. If the count fits but a nonempty frame has another element width, decoding raises <a href="#geozlerror"><code>GeoZLError</code></a>. Invalid arguments and frames over the batch limit raise <code>TypeError</code> or <code>ValueError</code>. An unavailable backend, unreadable frame or failed decode raises <code>GeoZLError</code>.</p>
 <pre><code class="sig language-python">geozl.GpuDecoder.close() -&gt; None</code></pre>
-      <p><code>close</code> waits for queued work before freeing device memory and the decoder. Repeated calls do nothing. A closed decoder cannot decompress more frames, and a <code>with</code> block closes it when the block ends.</p>
-<pre data-run="skip"><code class="language-python">with geozl.GpuDecoder("vulkan") as gpu:
-    tiles = gpu.decompress(frames, np.uint16)
-tiles = [tile.reshape(shape) for tile in tiles]</code></pre>
+      <p><code>close</code> waits for queued work before freeing the decoder. The arrays that <code>decompress</code> returned stay valid. Repeated calls do nothing. A closed decoder cannot decompress more frames, and a <code>with</code> block closes it when the block ends.</p>
+<pre data-run="skip"><code class="language-python">import torch
+
+with geozl.GpuDecoder("cuda") as gpu:
+    arrays = gpu.decompress(frames, np.uint16)
+tiles = [torch.from_dlpack(x).reshape(shape) for x in arrays]
+tiles[0].device                             # cuda:0</code></pre>
 
       <h3 id="coeffs">coeffs</h3>
 <pre><code class="sig language-python">geozl.coeffs(frame) -&gt; tuple[tuple[int, ...], ...] | None</code></pre>
@@ -252,6 +255,14 @@ assert geozl.Chain.from_list(chain.to_list()) == chain</code></pre>
       <h3 id="profileresults">ProfileResults</h3>
       <p>The type <code>geozl.profile</code> returns. It is exported for <code>isinstance</code> checks and annotations, and calling it raises <code>TypeError</code>.</p>
       <p>It is a list of profile rows that also keeps the input as the attributes <code>shape</code>, <code>dtype</code>, <code>raw_bytes</code> and <code>reps</code>. <code>print(rows)</code> shows them above a table with one line per chain. The codecs that every chain has, from <code>nodata</code> and <code>error</code>, are in the title of the first column. The table leaves out <code>geozl.</code> from every name.</p>
+
+      <h3 id="gpuarray">GpuArray</h3>
+      <p>The type of each array that <a href="#gpudecoder"><code>GpuDecoder</code></a> returns. It holds the samples of one frame and leaves indexing, <code>reshape</code> and arithmetic to a framework. <code>dtype</code>, <code>shape</code>, <code>size</code> and <code>nbytes</code> mean the same as in NumPy, and <code>device</code> is a string such as <code>"cuda:0"</code> or <code>"cpu"</code>.</p>
+      <p>Frameworks take it through <a href="https://dmlc.github.io/dlpack/latest/" rel="noopener noreferrer">DLPack</a>. <code>torch.from_dlpack(x)</code> gives a tensor over the same memory, on the card with CUDA, HIP and Metal. PyTorch cannot read the memory of Vulkan, so there the samples are in host memory, and <code>np.from_dlpack(x)</code> takes them too.</p>
+      <p>On Metal, use PyTorch 2.10 or later. PyTorch 2.9 ignores the tensor offset without an error, so it can read the wrong array in a batch.</p>
+<pre><code class="sig language-python">geozl.GpuArray.numpy() -&gt; ndarray</code></pre>
+      <p>Copies the samples to a new NumPy array, from any card. It does not wait for another library, so if you wrote to the samples through a tensor, call <code>torch.mps.synchronize()</code> or the <code>synchronize</code> of the stream first. <code>np.asarray(x)</code> raises <code>TypeError</code>, so no copy goes unnoticed. With NumPy 2.1 or later, <code>np.from_dlpack(x, device="cpu")</code> also reads them from the card, and copies them twice.</p>
+      <p>The arrays of one batch share an allocation, which stays while an array or a tensor uses it, even after the decoder closes. With CUDA and HIP, dropping the last one waits for all work queued on the card, even work that did not read it. The decoder then reuses that memory for its next batches. It keeps up to about twice <code>max_batch_bytes</code>, and always the memory of the last two batches, until it closes. With <code>sycl_queue</code> GeoZL waits only for that queue, so keep the tensor until other streams have finished with it. Later calls do not write over the arrays that you still have. Arrays and decoders cannot be copied or pickled.</p>
 
       <h3 id="geozlerror">GeoZLError</h3>
 <pre><code class="sig language-python">geozl.GeoZLError(message, code=None)</code></pre>
@@ -389,6 +400,7 @@ frame = geozl.compress(counts, chain)</code></pre>
         <li><a href="#coeffs">coeffs</a></li>
         <li><a href="#chain-class">Chain</a></li>
         <li><a href="#profileresults">ProfileResults</a></li>
+        <li><a href="#gpuarray">GpuArray</a></li>
         <li><a href="#geozlerror">GeoZLError</a></li>
         <li><a href="#simd_info">simd_info</a></li>
         <li><a href="#register_decoders">register_decoders</a></li>

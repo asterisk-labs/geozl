@@ -26,6 +26,7 @@ from ._chain_codecs import (
 from ._coeffs import coeffs
 from ._error import GeoZLError
 from ._gpu import GpuDecoder
+from ._gpu_array import GpuArray
 from ._simd import simd_info
 
 # OpenZL publishes wheels for a few platforms only. Where it has none the
@@ -68,7 +69,7 @@ __all__ = [
     "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
     "EcL2A", "EcLandsatL1", "EcLandsatL2", "openzl",
     # everything else
-    "GeoZLError", "GpuDecoder", *_LOW_LEVEL, "lossy", "coeffs",
+    "GeoZLError", "GpuDecoder", "GpuArray", *_LOW_LEVEL, "lossy", "coeffs",
     "register_decoders", "simd_info", "__version__",
 ]
 

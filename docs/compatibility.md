@@ -131,6 +131,25 @@ In C, `geozl_2d_compress_c` takes the codecs as an array and replaces
 `geozl_2d_graph_open_c` and the three calls that used its graph. In JavaScript the
 chain is a list of objects, as in `{name: 'Planar', axis: -2}`.
 
+### From NumPy to GpuArray
+
+In GeoZL 0.38, `GpuDecoder.decompress` returned NumPy arrays on the host. Now it
+returns `geozl.GpuArray`. CUDA, HIP and Metal samples stay on the card. Vulkan
+samples come to host memory because PyTorch cannot read its buffers directly.
+
+When the samples stay on the card, all the arrays from one call must fit there.
+GeoZL 0.38 needed room for one batch. If they do not fit, use fewer frames per
+call. With CUDA and HIP the decoder uses the memory again once the arrays and
+their tensors are gone. On Metal, `torch.from_dlpack` needs PyTorch 2.10 or
+later. PyTorch 2.9 reads the wrong array without an error.
+
+| GeoZL 0.38 | Now |
+| --- | --- |
+| `x` as a NumPy array | `x.numpy()` |
+| `torch.from_numpy(x).to("cuda")` | `torch.from_dlpack(x)` |
+| `x.reshape(shape)` | `torch.from_dlpack(x).reshape(shape)` or `x.numpy().reshape(shape)` |
+| `geozl_gpu_download(gpu, memory, dst, ...)` | `geozl_gpu_download(gpu, memory, 0, dst, ...)` |
+
 ## OpenZL
 
 GeoZL frames are OpenZL frames, so OpenZL container compatibility follows

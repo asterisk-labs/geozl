@@ -128,7 +128,7 @@ rows = GeoZL.profile(tile)      # or let GeoZL try the usual chains
 frame = GeoZL.compress(tile, rows[1].chain)</code></pre>
 </div>
       <p>A frame stores no dtype or shape. The same tile gives the same frame in all three languages. Keep the dtype and shape beside it, as <a href="https://asterisk.coop/rumi/" rel="noopener noreferrer">Rumi</a> does.</p>
-      <p>Frames can also decode on a GPU. Python's <a href="api-python.html#gpudecoder"><code>GpuDecoder</code></a> returns NumPy arrays, and the C API can leave the samples in device memory, as <a href="api-gpu.html">GPU decoding</a> walks through. The other bindings decode on the CPU only.</p>
+      <p>Frames can also decode on a GPU. Python's <a href="api-python.html#gpudecoder"><code>GpuDecoder</code></a> gives the samples to PyTorch and other frameworks, and with CUDA, HIP and Metal they stay on the card. In a browser, JavaScript's <a href="api-js.html#createGpuDecoder"><code>createGpuDecoder</code></a> leaves them in a <code>GPUBuffer</code>. The C API writes them into device memory of yours, as <a href="api-gpu.html">GPU decoding</a> walks through. R and Julia decode on the CPU only.</p>
 
       <h2 class="part" id="languages">Languages</h2>
       <table class="spec">
