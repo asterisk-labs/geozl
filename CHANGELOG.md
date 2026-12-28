@@ -78,6 +78,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `QuantLog` and `QuantSqrt` could leave a sample outside its error bound when
+  an int64 tile marked a negative NoData value close to the samples. GeoZL
+  rounded that value when finding which samples could land on it.
 - NaN came back as 0 when a tile was compressed with an error bound and a graph
   built from another tile without NaN. A quantizer now keeps the NaN of every tile.
 - Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs

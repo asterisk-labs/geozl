@@ -390,6 +390,12 @@ def _both_sides_f64():
     return a
 
 
+def _around_minus_seven_i64():
+    a = np.resize(np.arange(-20, 5), (ROWS, COLS)).astype(np.int64)
+    a[_holes()] = -7
+    return a
+
+
 def _far_below_f32():
     a = _smooth(np.float32)
     a[_holes()] = np.finfo(np.float32).min
@@ -410,6 +416,7 @@ _COLLISIONS = [
     ("f32 far below the data", _far_below_f32, np.finfo(np.float32).min, QuantLinear(0.01)),
     ("f64 inside the data", _both_sides_f64, -9999.0, QuantLinear(1)),
     ("u16 inside, log", _around_hundred_u16, 100, QuantLog("5%")),
+    ("i64 negative, log", _around_minus_seven_i64, -7, QuantLog("20%")),
     ("u16 inside, sqrt", _around_hundred_u16, 100, QuantSqrt(1, a=1, b=1)),
 ]
 

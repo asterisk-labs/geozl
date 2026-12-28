@@ -192,7 +192,8 @@ static double sample_value(int dtype, uint64_t bits) {
   case GEOZL_DT_I16:
   case GEOZL_DT_I32:
   case GEOZL_DT_I64:
-    return (double)(bits & (sign - 1)) - ((bits & sign) ? (double)sign : 0.0);
+    // Negate as an integer, or a small negative int64 rounds to 0.
+    return (bits & sign) ? -(double)(sign - (bits & (sign - 1))) : (double)bits;
   case GEOZL_DT_F16:
     return (double)geozl_half_to_float((uint16_t)bits);
   case GEOZL_DT_F32: {
