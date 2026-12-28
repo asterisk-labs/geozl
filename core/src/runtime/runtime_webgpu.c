@@ -305,9 +305,10 @@ static GeozlGpuMemory *batch_take(GeozlGpuBatch *batch, size_t buffer,
   return NULL;
 }
 
-static int memory_download(const GeozlGpuMemory *memory, void *dst,
-                           size_t bytes, char *error, size_t errorCapacity) {
-  (void)memory, (void)dst, (void)bytes;
+static int memory_download(const GeozlGpuMemory *memory, size_t offset,
+                           void *dst, size_t bytes, char *error,
+                           size_t errorCapacity) {
+  (void)memory, (void)offset, (void)dst, (void)bytes;
   return geozl_gpu_error(error, errorCapacity, NO_WAIT);
 }
 

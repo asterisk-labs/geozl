@@ -291,8 +291,8 @@ static int run_shifted(GeozlGpu *gpu, const Batch *batch, size_t sampleBytes,
     if (geozl_gpu_decode(gpu, batch->frames, batch->count, batch->copies,
                          batch->copyCount, sampleBytes, elementBytes, &target,
                          forceHost, NULL, error, sizeof(error)) != 0 ||
-        geozl_gpu_download(gpu, memory, got, batch->targetBytes + shift, error,
-                           sizeof(error)) != 0) {
+        geozl_gpu_download(gpu, memory, 0, got, batch->targetBytes + shift,
+                           error, sizeof(error)) != 0) {
       fprintf(stderr, "%s: %s\n", name, error);
       goto done;
     }
@@ -543,20 +543,74 @@ static int check_download_refusals(GeozlGpu *gpu) {
     return 1;
   }
   int failed = 0;
-  if (geozl_gpu_download(gpu, memory, &byte, 17, error, sizeof(error)) == 0 ||
+  if (geozl_gpu_download(gpu, memory, 0, &byte, 17, error, sizeof(error)) ==
+          0 ||
       strcmp(error, "invalid GPU download") != 0) {
     fprintf(stderr, "a download past the allocation: %s\n", error);
     failed = 1;
   }
-  if (geozl_gpu_download(gpu, memory, NULL, 1, error, sizeof(error)) == 0) {
+  if (geozl_gpu_download(gpu, memory, 16, &byte, 1, error, sizeof(error)) ==
+          0 ||
+      geozl_gpu_download(NULL, memory, 17, &byte, 0, error, sizeof(error)) ==
+          0) {
+    fprintf(stderr, "a download from outside the allocation was accepted\n");
+    failed = 1;
+  }
+  if (geozl_gpu_download(gpu, memory, 0, NULL, 1, error, sizeof(error)) == 0) {
     fprintf(stderr, "a download into NULL was accepted\n");
     failed = 1;
   }
-  if (geozl_gpu_download(gpu, memory, NULL, 0, error, sizeof(error)) != 0) {
+  if (geozl_gpu_download(gpu, memory, 0, NULL, 0, error, sizeof(error)) != 0) {
     fprintf(stderr, "an empty download: %s\n", error);
     failed = 1;
   }
   geozl_gpu_free(memory);
+  return failed;
+}
+
+// Any range of the target comes back, with the decoder or after it is gone.
+static int check_download_ranges(void) {
+  static const size_t ranges[][2] = {{0, 1},   {1, 7},      {2, 4096},
+                                     {3, 255}, {255, 1025}, {4091, 5}};
+  enum { RANGES = sizeof(ranges) / sizeof(ranges[0]) };
+  const Shape shape = {1, 64, 64};
+  char error[512];
+  GeozlGpu *gpu =
+      geozl_gpu_create(testDevice, 0, 1, 1 << 20, 1, error, sizeof(error));
+  GeozlGpuMemory *memory =
+      gpu == NULL ? NULL : geozl_gpu_alloc(gpu, 8192, error, sizeof(error));
+  Batch batch = {0};
+  int failed = memory == NULL || add_frame(&batch, &planarPforChain, &shape, 1);
+  if (!failed) {
+    add_whole_copy(&batch, 0, 1);
+    const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0,
+                                   batch.targetBytes, NULL};
+    failed = geozl_gpu_decode(gpu, batch.frames, 1, batch.copies, 1, 1, 1,
+                              &target, NULL, NULL, error, sizeof(error)) != 0;
+  }
+  for (size_t i = 0; i < 2 * RANGES && !failed; ++i) {
+    const size_t *range = ranges[i % RANGES];
+    uint8_t got[4096];
+    if (i == RANGES) {
+      geozl_gpu_destroy(gpu);
+      gpu = NULL;
+    }
+    const size_t bytes = range[0] + range[1] > batch.targetBytes
+                             ? batch.targetBytes - range[0]
+                             : range[1];
+    failed = geozl_gpu_download(gpu, memory, range[0], got, bytes, error,
+                                sizeof(error)) != 0;
+    if (!failed && memcmp(got, batch.decoded[0] + range[0], bytes) != 0) {
+      snprintf(error, sizeof(error), "%zu bytes from %zu differ", bytes,
+               range[0]);
+      failed = 1;
+    }
+  }
+  if (failed)
+    fprintf(stderr, "download ranges: %s\n", error);
+  geozl_gpu_free(memory);
+  geozl_gpu_destroy(gpu);
+  clear(&batch);
   return failed;
 }
 
@@ -938,7 +992,7 @@ static int check_frame_status(GeozlGpu *gpu, size_t bytes) {
                        bytes, &target, NULL, status, error,
                        sizeof(error)) != 0 ||
       geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
-      geozl_gpu_memory_download(memory, got, batch.targetBytes, error,
+      geozl_gpu_memory_download(memory, 0, got, batch.targetBytes, error,
                                 sizeof(error)) != 0) {
     fprintf(stderr, "frame status u%zu: %s\n", bytes * 8, error);
     failed = 1;
@@ -1235,7 +1289,7 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
     }
     // Download waits for the queued calls on every stream.
     if (!failed)
-      failed = geozl_gpu_download(gpu, memory, got, total, error,
+      failed = geozl_gpu_download(gpu, memory, 0, got, total, error,
                                   sizeof(error)) != 0;
     for (size_t i = 0; i < total && !failed; ++i) {
       if (written[i] && got[i] != want[i]) {
@@ -1265,7 +1319,7 @@ static int check_waves(GeozlGpu *gpu, size_t bytes) {
     }
     if (!failed)
       failed = geozl_gpu_synchronize(gpu, error, sizeof(error)) != 0 ||
-               geozl_gpu_memory_download(memory, got, total, error,
+               geozl_gpu_memory_download(memory, 0, got, total, error,
                                          sizeof(error)) != 0;
     for (size_t i = 0; i < batches[0].targetBytes && !failed; ++i) {
       if (written[i] && got[i] != want[i]) {
@@ -1310,7 +1364,7 @@ int main(void) {
   const int failed =
       check_mixed(gpu, 2) || check_mixed(gpu, 1) || check_host_widths(gpu) ||
       check_refusals(gpu) || check_download_refusals(gpu) ||
-      check_capture_errors(gpu) ||
+      check_download_ranges() || check_capture_errors(gpu) ||
       check_segmented_frames(gpu, 1) || check_segmented_frames(gpu, 2) ||
       check_forced_host(gpu) || check_direct(gpu, 1) || check_direct(gpu, 2) ||
       check_direct(gpu, 4) || check_waves(gpu, 1) || check_waves(gpu, 2) ||

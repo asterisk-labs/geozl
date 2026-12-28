@@ -209,8 +209,8 @@ class GpuDecoder:
             self._lib.geozl_gpu_decode(self._gpu, frames, len(buffers), cdata,
                                        len(copies), item, item, target,
                                        ffi.NULL, ffi.NULL, err, len(err)) != 0
-            or self._lib.geozl_gpu_download(self._gpu, self._memory, _ptr(host),
-                                            total, err, len(err)) != 0)
+            or self._lib.geozl_gpu_download(self._gpu, self._memory, 0,
+                                            _ptr(host), total, err, len(err)) != 0)
         notice = self._lib.geozl_legacy_notice()
         if failed:
             raise GeoZLError(f"geozl.GpuDecoder could not finish the batch. "

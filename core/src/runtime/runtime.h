@@ -163,7 +163,9 @@ void *geozl_gpu_memory_data(const GeozlGpuMemory *memory);
 // the byte count returned by the decoder for the logical result size.
 size_t geozl_gpu_memory_capacity(const GeozlGpuMemory *memory);
 size_t geozl_gpu_memory_element_size(const GeozlGpuMemory *memory);
-int geozl_gpu_memory_download(const GeozlGpuMemory *memory, void *dst,
-                              size_t bytes, char *error, size_t errorCapacity);
+// The memory needs no program for this, only that its writes have finished.
+int geozl_gpu_memory_download(const GeozlGpuMemory *memory, size_t offset,
+                              void *dst, size_t bytes, char *error,
+                              size_t errorCapacity);
 
 #endif // GEOZL_GPU_RUNTIME_H

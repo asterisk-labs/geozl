@@ -51,10 +51,12 @@ int geozl_gpu_synchronize(GeozlGpu *gpu, char *error, size_t errorCapacity) {
   return 1;
 }
 
-int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory, void *dst,
-                       size_t bytes, char *error, size_t errorCapacity) {
+int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
+                       size_t offset, void *dst, size_t bytes, char *error,
+                       size_t errorCapacity) {
   (void)gpu;
   (void)memory;
+  (void)offset;
   (void)dst;
   (void)bytes;
   unavailable(error, errorCapacity);

@@ -568,13 +568,15 @@ static void *metal_memory_data(const GeozlGpuMemory *memory) {
   return (__bridge void *)metal_memory(memory).buffer;
 }
 
-static int metal_memory_download(const GeozlGpuMemory *memory, void *dst,
-                                 size_t bytes, char *errorBuffer,
+static int metal_memory_download(const GeozlGpuMemory *memory, size_t offset,
+                                 void *dst, size_t bytes, char *errorBuffer,
                                  size_t errorCapacity) {
   @autoreleasepool {
     GeozlMetalMemory *metal = metal_memory(memory);
-    const size_t copyBytes = blit_size(bytes);
-    if (copyBytes == 0 || copyBytes > metal.buffer.length)
+    // A blit also starts at a whole word.
+    const size_t skip = offset % 4;
+    const size_t copyBytes = blit_size(skip + bytes);
+    if (copyBytes == 0 || copyBytes > metal.buffer.length - (offset - skip))
       return geozl_gpu_error(errorBuffer, errorCapacity,
                              "invalid Metal result download");
     id<MTLBuffer> staging =
@@ -586,7 +588,7 @@ static int metal_memory_download(const GeozlGpuMemory *memory, void *dst,
       return geozl_gpu_error(errorBuffer, errorCapacity,
                              "Metal result download allocation failed");
     [blit copyFromBuffer:metal.buffer
-             sourceOffset:0
+             sourceOffset:offset - skip
                  toBuffer:staging
         destinationOffset:0
                      size:copyBytes];
@@ -597,7 +599,7 @@ static int metal_memory_download(const GeozlGpuMemory *memory, void *dst,
       return geozl_gpu_error(errorBuffer, errorCapacity,
                              "Metal result download failed: %s",
                              metal_message(command.error));
-    memcpy(dst, staging.contents, bytes);
+    memcpy(dst, (const uint8_t *)staging.contents + skip, bytes);
     return 0;
   }
 }

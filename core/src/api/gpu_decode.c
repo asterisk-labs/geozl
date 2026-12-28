@@ -441,13 +441,17 @@ void geozl_gpu_free(GeozlGpuMemory *memory) {
   geozl_gpu_memory_destroy(memory);
 }
 
-int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory, void *dst,
-                       size_t bytes, char *error, size_t errorCapacity) {
+int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
+                       size_t offset, void *dst, size_t bytes, char *error,
+                       size_t errorCapacity) {
   if (error != NULL && errorCapacity != 0)
     error[0] = '\0';
-  if (gpu == NULL || memory == NULL || bytes > memory->bytes ||
-      (dst == NULL && bytes != 0))
+  if (memory == NULL || offset > memory->bytes ||
+      bytes > memory->bytes - offset || (dst == NULL && bytes != 0))
     return geozl_gpu_error(error, errorCapacity, "invalid GPU download");
+  if (gpu == NULL)
+    return geozl_gpu_memory_download(memory, offset, dst, bytes, error,
+                                     errorCapacity);
   if (memory->ops != gpu->place[0]->ops ||
       memory->device != gpu->place[0]->device)
     return geozl_gpu_error(error, errorCapacity,
@@ -458,7 +462,7 @@ int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory, void *dst,
   if (take_refused(gpu, error, errorCapacity))
     finish_pending(gpu, 0, NULL, 0);
   else if (finish_pending(gpu, 1, error, errorCapacity) == 0)
-    failed = geozl_gpu_memory_download(memory, dst, bytes, error,
+    failed = geozl_gpu_memory_download(memory, offset, dst, bytes, error,
                                        errorCapacity) != 0;
   leave(gpu);
   return failed;

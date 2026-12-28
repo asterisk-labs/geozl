@@ -375,7 +375,7 @@ static BloscResult bring_back(BloscZstd *zstd, size_t bytes) {
   const BloscResult result = blosc_queue_finish(zstd->queue);
   if (result != BLOSC_DONE)
     return result;
-  return geozl_gpu_memory_download(zstd->memories[STAGE_FRAMES], zstd->head,
+  return geozl_gpu_memory_download(zstd->memories[STAGE_FRAMES], 0, zstd->head,
                                    bytes, zstd->queue->error,
                                    zstd->queue->errorCapacity) != 0
              ? BLOSC_FAILED

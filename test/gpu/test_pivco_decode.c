@@ -137,7 +137,7 @@ static int run_case(const char *modules, size_t blockSize) {
 
   uint8_t *output = malloc(laneBytes);
   failed = memory == NULL || output == NULL ||
-           geozl_gpu_memory_download(memory, output, count, error,
+           geozl_gpu_memory_download(memory, 0, output, count, error,
                                      sizeof(error)) != 0 ||
            memcmp(output, input, count) != 0;
   if (failed) {

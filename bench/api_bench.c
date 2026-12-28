@@ -123,7 +123,7 @@ static int differs(const Call *c, size_t cells, const uint16_t *orig,
   for (size_t f = 0; c->status != NULL && f < cells * c->perCell; ++f)
     bad |= c->status[f] != 0;
   memset(got, 0, bytes);
-  return bad || geozl_gpu_memory_download(c->memory, got, bytes, NULL, 0) ||
+  return bad || geozl_gpu_memory_download(c->memory, 0, got, bytes, NULL, 0) ||
          memcmp(got, orig, bytes) != 0;
 }
 

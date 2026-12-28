@@ -146,7 +146,8 @@ static int decode_batch(Batch *batch, uint8_t *status, uint8_t *got) {
       (geozl_blosc_decode(blosc, batch->chunks, batch->count, &target, status,
                           error, sizeof(error)) != 0 &&
        complain("decode", error)) ||
-      (geozl_gpu_download(gpu, memory, got, bytes, error, sizeof(error)) != 0 &&
+      (geozl_gpu_download(gpu, memory, 0, got, bytes, error, sizeof(error)) !=
+           0 &&
        complain("download", error));
   geozl_gpu_free(memory);
   return failed;
@@ -288,9 +289,10 @@ static int repeat_chunk(size_t times) {
     for (size_t i = 0; i < times; ++i)
       chunks[i] = (GeozlBloscChunk){chunk, size, CHUNK, i * CHUNK};
     const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0, bytes, NULL};
-    failed = geozl_blosc_decode(blosc, chunks, times, &target, NULL, error,
-                                sizeof(error)) ||
-             geozl_gpu_download(gpu, memory, got, bytes, error, sizeof(error));
+    failed =
+        geozl_blosc_decode(blosc, chunks, times, &target, NULL, error,
+                           sizeof(error)) ||
+        geozl_gpu_download(gpu, memory, 0, got, bytes, error, sizeof(error));
     for (size_t i = 0; i < times && !failed; ++i) {
       failed = memcmp(got + i * CHUNK, plain, CHUNK) != 0;
       if (failed)

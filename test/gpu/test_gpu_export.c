@@ -97,8 +97,8 @@ static int check_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
                           const Tile *tile) {
   static uint16_t got[COUNT];
   char error[512] = "";
-  if (geozl_gpu_download(gpu, memory, got, TILE_BYTES, error, sizeof(error)) !=
-      0)
+  if (geozl_gpu_download(gpu, memory, 0, got, TILE_BYTES, error,
+                         sizeof(error)) != 0)
     return fail(error);
   return memcmp(got, tile->samples, TILE_BYTES) != 0
              ? fail("a download differs from the samples")

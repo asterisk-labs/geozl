@@ -277,11 +277,13 @@ static void *memory_data(const GeozlGpuMemory *memory) {
   return ((const MockMemory *)memory)->data;
 }
 
-static int memory_download(const GeozlGpuMemory *memory, void *dst,
-                           size_t bytes, char *error, size_t errorCapacity) {
+static int memory_download(const GeozlGpuMemory *memory, size_t offset,
+                           void *dst, size_t bytes, char *error,
+                           size_t errorCapacity) {
   (void)error;
   (void)errorCapacity;
-  memcpy(dst, ((const MockMemory *)memory)->data, bytes);
+  memcpy(dst, (const uint8_t *)((const MockMemory *)memory)->data + offset,
+         bytes);
   return 0;
 }
 
@@ -515,6 +517,14 @@ static void check_overlap(const Run *run) {
   char error[256] = "";
   GeozlGpuMemory *memory = geozl_gpu_alloc(run->gpu, 64, error, sizeof(error));
   check(run, "an alloc during a decode", memory == NULL, error, NULL);
+  uint8_t byte;
+  check(
+      run, "a download during a decode",
+      geozl_gpu_download(run->gpu, memory, 63, &byte, 1, error, sizeof(error)),
+      error, BUSY);
+  check(run, "a download without the decoder",
+        geozl_gpu_download(NULL, memory, 63, &byte, 1, error, sizeof(error)),
+        error, NULL);
   geozl_gpu_free(memory);
   pthread_mutex_lock(&lock);
   released = 1;

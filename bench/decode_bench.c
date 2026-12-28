@@ -160,7 +160,7 @@ int main(int argc, char **argv) {
     }
     if (r == 0 || r == reps - 1)
       mismatch |= outputBytes != outBytes ||
-                  geozl_gpu_memory_download(memory, got, outBytes, err,
+                  geozl_gpu_memory_download(memory, 0, got, outBytes, err,
                                             sizeof err) != 0 ||
                   memcmp(got, orig, outBytes) != 0;
     geozl_gpu_memory_destroy(memory);

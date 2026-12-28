@@ -342,12 +342,14 @@ if (failed || synced)
   fails with `GPU decoder is serving another call`. `geozl_gpu_alloc`,
   `geozl_gpu_pointer` and `geozl_gpu_free` may run on other threads meanwhile;
   `geozl_gpu_destroy` must not overlap any call.
-- `geozl_gpu_download(gpu, memory, dst, bytes, error, errorCapacity)` waits
-  for this decoder's queued work, then copies `bytes` bytes from the start of
-  `memory` into host `dst`. GeoZL must have allocated it on
-  the same device, and the copy must fit it. Finish writes queued by another
+- `geozl_gpu_download(gpu, memory, offset, dst, bytes, error, errorCapacity)`
+  waits for this decoder's queued work, then copies `bytes` bytes of `memory`,
+  starting at `offset`, into host `dst`. GeoZL must have allocated it on
+  the same device, and the range must fit it. Finish writes queued by another
   decoder first. Invalid arguments fail before the wait. The call returns 0
-  on success and writes a failure reason to `error`.
+  on success and writes a failure reason to `error`. With a `NULL` decoder it
+  copies without waiting, even during a decode or after `geozl_gpu_destroy`.
+  Finish every write first.
 - Changing streams waits for pending calls, and so does growing device scratch
   on CUDA without memory pools. The decoder keeps two pinned staging arenas
   until destruction. They grow with the compressed and host-decoded bytes of a

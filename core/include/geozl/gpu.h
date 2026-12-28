@@ -143,15 +143,18 @@ GEOZL_API GeozlGpuMemory *geozl_gpu_alloc(GeozlGpu *gpu, size_t bytes,
 GEOZL_API void *geozl_gpu_pointer(const GeozlGpuMemory *memory);
 GEOZL_API void geozl_gpu_free(GeozlGpuMemory *memory);
 
-// Waits for this decoder's queued work, then copies bytes from the start of
-// memory into host dst. GeoZL must have allocated it on the same device, and
-// bytes must fit. The caller must finish any writes queued by another decoder
-// first. Invalid arguments fail before the wait. A concurrent decode,
+// Waits for this decoder's queued work, then copies bytes from memory, starting
+// at offset, into host dst. GeoZL must have allocated it on the same device,
+// and the range must fit. The caller must finish any writes queued by another
+// decoder first. Invalid arguments fail before the wait. A concurrent decode,
 // synchronize or download on this decoder also fails. WebGPU cannot download
 // here because a page cannot block while it waits for the GPU.
+//
+// A NULL gpu copies without waiting, so finish every write first. That works
+// during a decode and after geozl_gpu_destroy.
 GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
-                                 void *dst, size_t bytes, char *error,
-                                 size_t errorCapacity);
+                                 size_t offset, void *dst, size_t bytes,
+                                 char *error, size_t errorCapacity);
 
 // fd is a Linux dma_buf that starts at the first byte of the target. bytes is
 // the size to import and may exceed the size asked for. uuid is Vulkan's

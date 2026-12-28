@@ -103,8 +103,8 @@ struct GeozlGpuBackendOps {
                                       size_t errorCapacity);
   void (*memory_destroy_on)(GeozlGpuMemory *memory, void *stream);
   void *(*memory_data)(const GeozlGpuMemory *memory);
-  int (*memory_download)(const GeozlGpuMemory *memory, void *dst, size_t bytes,
-                         char *error, size_t errorCapacity);
+  int (*memory_download)(const GeozlGpuMemory *memory, size_t offset, void *dst,
+                         size_t bytes, char *error, size_t errorCapacity);
 };
 
 #ifdef GEOZL_GPU_METAL

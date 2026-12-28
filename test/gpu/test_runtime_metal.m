@@ -208,7 +208,7 @@ int main(void) {
   geozl_gpu_program_destroy(program);
 
   uint32_t output[COUNT];
-  if (geozl_gpu_memory_download(memory, output, sizeof(output), error,
+  if (geozl_gpu_memory_download(memory, 0, output, sizeof(output), error,
                                 sizeof(error)) != 0) {
     geozl_gpu_memory_destroy(memory);
     return fail(error);
@@ -217,6 +217,18 @@ int main(void) {
     if (output[i] != i * 3 + 1) {
       geozl_gpu_memory_destroy(memory);
       return fail("downloaded values differ");
+    }
+  }
+
+  // A blit moves whole words, and these ranges start and end inside of one.
+  for (size_t offset = 0; offset < 9; ++offset) {
+    const size_t bytes = sizeof(output) - 2 * offset;
+    uint8_t part[sizeof(output)];
+    if (geozl_gpu_memory_download(memory, offset, part, bytes, error,
+                                  sizeof(error)) != 0 ||
+        memcmp(part, (const uint8_t *)output + offset, bytes) != 0) {
+      geozl_gpu_memory_destroy(memory);
+      return fail("a part of the result differs");
     }
   }
 

@@ -368,11 +368,14 @@ size_t geozl_gpu_memory_element_size(const GeozlGpuMemory *memory) {
   return memory == NULL ? 0 : memory->elementBytes;
 }
 
-int geozl_gpu_memory_download(const GeozlGpuMemory *memory, void *dst,
-                              size_t bytes, char *error, size_t errorCapacity) {
-  if (memory == NULL || bytes > memory->bytes || (dst == NULL && bytes != 0))
+int geozl_gpu_memory_download(const GeozlGpuMemory *memory, size_t offset,
+                              void *dst, size_t bytes, char *error,
+                              size_t errorCapacity) {
+  if (memory == NULL || offset > memory->bytes ||
+      bytes > memory->bytes - offset || (dst == NULL && bytes != 0))
     return geozl_gpu_error(error, errorCapacity, "invalid GPU result download");
   if (bytes == 0)
     return 0;
-  return memory->ops->memory_download(memory, dst, bytes, error, errorCapacity);
+  return memory->ops->memory_download(memory, offset, dst, bytes, error,
+                                      errorCapacity);
 }

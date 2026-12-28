@@ -322,9 +322,9 @@ void geozl_gpu_destroy(GeozlGpu *gpu);</code></pre>
 void *geozl_gpu_pointer(const GeozlGpuMemory *memory);
 void geozl_gpu_free(GeozlGpuMemory *memory);
 int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
-                       void *dst, size_t bytes, char *error,
-                       size_t errorCapacity);</code></pre>
-      <p><code>geozl_gpu_alloc</code> makes caller-owned device memory for a target. Pass the handle from <code>geozl_gpu_pointer</code> as <code>GeozlGpuTarget.memory</code>, then free the allocation with <code>geozl_gpu_free</code> after its work finishes. Allocation, pointer access and free may run while another thread decodes. <code>geozl_gpu_download</code> waits for work queued on this decoder and copies <code>bytes</code> bytes from the start of an allocation on the same device into host <code>dst</code>. Finish any writes from another decoder first. Invalid arguments fail before the wait. The call returns 0 on success and writes the reason for a failure to <code>error</code>.</p>
+                       size_t offset, void *dst, size_t bytes,
+                       char *error, size_t errorCapacity);</code></pre>
+      <p><code>geozl_gpu_alloc</code> makes caller-owned device memory for a target. Pass the handle from <code>geozl_gpu_pointer</code> as <code>GeozlGpuTarget.memory</code>, then free the allocation with <code>geozl_gpu_free</code> after its work finishes. Allocation, pointer access and free may run while another thread decodes. <code>geozl_gpu_download</code> waits for work queued on this decoder and copies <code>bytes</code> bytes, starting at <code>offset</code>, from an allocation on the same device into host <code>dst</code>. Finish any writes from another decoder first. Invalid arguments fail before the wait. With a <code>NULL</code> decoder it copies without waiting, which also works during a decode and after <code>geozl_gpu_destroy</code>, so finish every write first. The call returns 0 on success and writes the reason for a failure to <code>error</code>.</p>
 <pre><code class="proto language-c">GeozlGpuMemory *geozl_gpu_alloc_export(GeozlGpu *gpu, size_t bytes,
                                        GeozlGpuExport *out, char *error,
                                        size_t errorCapacity);</code></pre>

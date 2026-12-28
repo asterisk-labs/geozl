@@ -1901,8 +1901,8 @@ vulkan_memory_create_export(GeozlGpuProgram *base, size_t bytes, int *fd,
   return memory;
 }
 
-static int vulkan_memory_download(const GeozlGpuMemory *base, void *dst,
-                                  size_t bytes, char *error,
+static int vulkan_memory_download(const GeozlGpuMemory *base, size_t offset,
+                                  void *dst, size_t bytes, char *error,
                                   size_t errorCapacity) {
   const VulkanMemory *memory = (const VulkanMemory *)base;
   VulkanDevice *device = memory->device;
@@ -1942,7 +1942,7 @@ static int vulkan_memory_download(const GeozlGpuMemory *base, void *dst,
   barrier(device, command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
           VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
           VK_ACCESS_TRANSFER_READ_BIT);
-  const VkBufferCopy region = {0, 0, bytes};
+  const VkBufferCopy region = {offset, 0, bytes};
   device->vk.vkCmdCopyBuffer(command, memory->alloc.buffer, readback.buffer, 1,
                              &region);
   barrier(device, command, VK_PIPELINE_STAGE_TRANSFER_BIT,

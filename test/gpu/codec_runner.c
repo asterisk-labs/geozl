@@ -228,7 +228,7 @@ int codec_runner_check(CodecRunner *runner, const void *const frames[],
                              "decoded %zu bytes instead of %zu", outputBytes,
                              expectedBytes);
   else
-    failed = geozl_gpu_memory_download(memory, output, expectedBytes, error,
+    failed = geozl_gpu_memory_download(memory, 0, output, expectedBytes, error,
                                        errorCapacity);
   if (!failed && memcmp(output, expected, expectedBytes) != 0) {
     size_t i = 0;

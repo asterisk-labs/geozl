@@ -948,14 +948,15 @@ static void *cuda_memory_data(const GeozlGpuMemory *memory) {
   return (void *)(uintptr_t)((const CudaMemory *)memory)->pointer;
 }
 
-static int cuda_memory_download(const GeozlGpuMemory *base, void *dst,
-                                size_t bytes, char *error,
+static int cuda_memory_download(const GeozlGpuMemory *base, size_t offset,
+                                void *dst, size_t bytes, char *error,
                                 size_t errorCapacity) {
   const CudaMemory *memory = (const CudaMemory *)base;
   if (!push_context(memory->context, error, errorCapacity))
     return 1;
-  const int failed = !cuda_ok(cuMemcpyDtoH(dst, memory->pointer, bytes),
-                              "cuMemcpyDtoH", error, errorCapacity);
+  const int failed =
+      !cuda_ok(cuMemcpyDtoH(dst, memory->pointer + offset, bytes),
+               "cuMemcpyDtoH", error, errorCapacity);
   if (!pop_context(failed ? NULL : error, failed ? 0 : errorCapacity))
     return 1;
   return failed;

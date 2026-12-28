@@ -94,7 +94,7 @@ static int run(GeozlGpuProgram *program, const GeozlGpuBuffer buffers[],
           : geozl_gpu_batch_take(batch, GEOZL_GPU_OUTPUT, error, errorCapacity);
   geozl_gpu_batch_destroy(batch);
   const int missing = memory == NULL ||
-                      geozl_gpu_memory_download(memory, result->output,
+                      geozl_gpu_memory_download(memory, 0, result->output,
                                                 buffers[GEOZL_GPU_OUTPUT].bytes,
                                                 error, errorCapacity) != 0;
   geozl_gpu_memory_destroy(memory);

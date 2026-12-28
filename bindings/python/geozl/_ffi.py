@@ -120,7 +120,7 @@ int geozl_gpu_synchronize(GeozlGpu* gpu, char* error, size_t errorCapacity);
 GeozlGpuMemory* geozl_gpu_alloc(GeozlGpu* gpu, size_t bytes, char* error, size_t errorCapacity);
 void* geozl_gpu_pointer(const GeozlGpuMemory* memory);
 void geozl_gpu_free(GeozlGpuMemory* memory);
-int geozl_gpu_download(GeozlGpu* gpu, const GeozlGpuMemory* memory, void* dst, size_t bytes, char* error, size_t errorCapacity);
+int geozl_gpu_download(GeozlGpu* gpu, const GeozlGpuMemory* memory, size_t offset, void* dst, size_t bytes, char* error, size_t errorCapacity);
 
 unsigned geozl_simd_built(void);
 unsigned geozl_simd_cpu(void);
