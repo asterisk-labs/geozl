@@ -38,6 +38,7 @@ test_that("a codec checks its arguments", {
     expect_error(QuantLog(max_error), "such as \"1%\"", fixed = TRUE)
   expect_error(QuantSqrt(1, a = 4), "both")
   expect_error(QuantSqrt(1, a = 4, b = 0), "positive")
+  expect_error(QuantSqrt(1, a = 0, b = 0), "positive")
   expect_error(Nodata("none"), "single number")
   for (divisor in list(0, 1.5, 2^54))
     expect_error(openzl$DivideBy(divisor), "`divisor` must be a whole number")

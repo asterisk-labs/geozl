@@ -214,6 +214,7 @@ end
     @test_throws ArgumentError QuantSqrt(1; a = 4)
     @test_throws ArgumentError QuantSqrt(1; b = 1)
     @test_throws ArgumentError QuantSqrt(1; a = 4, b = 0)
+    @test_throws ArgumentError QuantSqrt(1; a = 0, b = 0)
     for bad in (0, -1, 1.5, true, big(2)^64)
         @test_throws ArgumentError OpenZL.DivideBy(divisor = bad)
     end

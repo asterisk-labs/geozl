@@ -142,6 +142,7 @@ describe('GeoZL wasm64', () => {
     assert.throws(compress({name: 'Planar', axis: 2 ** 32 - 2}, pfor), {name: 'TypeError', message: /axis/});
     assert.throws(compress({name: 'QuantLinear'}, pfor), {name: 'TypeError', message: /max_error/});
     assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 4}, pfor), /both a and/);
+    assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 0, b: 0}, pfor), /positive b/);
     assert.throws(compress({name: 'Nodata', value: 256}, pfor), /does not fit uint8/);
     assert.throws(compress(pfor, {name: 'openzl.Zigzag'}), {code: 21, message: /Pfor/});
     for (const divisor of [0, 1.5, -2, 2 ** 53, 2n ** 64n, '10']) {

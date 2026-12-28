@@ -73,8 +73,9 @@ def test_a_relative_error_is_a_percentage(value):
         geozl.chain(QuantLog(value), *CHAIN)
 
 
-@pytest.mark.parametrize("noise", [{"a": 4}, {"b": 1}, {"a": 4, "b": 0}, {"a": 4, "b": -1},
-                                   {"a": -4, "b": 1}, {"a": float("nan"), "b": 1}], ids=repr)
+@pytest.mark.parametrize("noise", [{"a": 4}, {"b": 1}, {"a": 4, "b": 0}, {"a": 0, "b": 0},
+                                   {"a": 4, "b": -1}, {"a": -4, "b": 1},
+                                   {"a": float("nan"), "b": 1}], ids=repr)
 def test_a_noise_needs_a_and_b(noise):
     with pytest.raises(ValueError):
         geozl.chain(QuantSqrt(1, **noise), *CHAIN)
