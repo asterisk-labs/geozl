@@ -1,5 +1,6 @@
 #include "fuzzer.h"
 
+#include "api/quant.h"
 #include "codecs/quant_linear/decode_quant_linear_kernel.h"
 #include "codecs/quant_linear/encode_quant_linear_kernel.h"
 #include "codecs/quant_linear/quant_linear_dtype.h"
@@ -123,6 +124,27 @@ static void mode_block(const uint8_t *d, size_t n) {
   }
 }
 
+// The library scans a tile with geozl_quant_scan and the nodes of Python with
+// quant_linear_scan, so both have to give the same grid. A refusal has no p.
+static void check_library_grid(const quant_linear_spec *sp, int dtype,
+                               size_t elts, const quant_linear_params *p) {
+  const geozl_codec quant = {.kind = GEOZL_CODEC_QUANT_LINEAR,
+                             .error = sp->max_error};
+  const geozl_samples in = {.src = src, .numElts = elts, .dtype = dtype};
+  geozl_range range;
+  geozl_quant_params lib;
+  char err[256];
+  if (geozl_quant_scan(&in, &range, err, sizeof(err)) != 0)
+    return; // an infinity, which only the other scan passes over
+  const int refused =
+      geozl_quant_resolve(&quant, dtype, &range, &lib, err, sizeof(err)) != 0;
+  if (refused != (p == NULL))
+    abort();
+  if (p != NULL &&
+      !(p->flags == lib.as.linear.flags && p->step == lib.as.linear.step))
+    abort();
+}
+
 static void mode_roundtrip(const uint8_t *d, size_t n) {
   static const double kErrors[] = {0.5,  5.0,  1000.0, 0.001, 2.0,
                                    50.0, 1e-4, 12.5,   0.05};
@@ -146,8 +168,11 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   quant_linear_params p;
   quant_linear_stats sc;
   quant_linear_scan(src, dtype, elts, &sc);
-  if (quant_linear_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
-    return; // refused, so there is nothing to measure
+  const int refused =
+      quant_linear_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0;
+  check_library_grid(&sp, dtype, elts, refused ? NULL : &p);
+  if (refused)
+    return; // so there is nothing to measure
 
   if (quant_linear_encode(idx, src, &p, dtype, elts) != 0)
     abort(); // resolved parameters the kernels then reject

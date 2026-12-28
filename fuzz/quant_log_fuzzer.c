@@ -1,5 +1,6 @@
 #include "fuzzer.h"
 
+#include "api/quant.h"
 #include "codecs/quant_log/decode_quant_log_kernel.h"
 #include "codecs/quant_log/encode_quant_log_kernel.h"
 #include "codecs/quant_log/quant_log_dtype.h"
@@ -119,6 +120,27 @@ static void mode_block(const uint8_t *d, size_t n) {
   }
 }
 
+// The library scans a tile with geozl_quant_scan and the nodes of Python with
+// quant_log_scan, so both have to give the same grid. A refusal has no p.
+static void check_library_grid(const quant_log_spec *sp, int dtype, size_t elts,
+                               const quant_log_params *p) {
+  const geozl_codec quant = {.kind = GEOZL_CODEC_QUANT_LOG,
+                             .error = sp->rel_err};
+  const geozl_samples in = {.src = src, .numElts = elts, .dtype = dtype};
+  geozl_range range;
+  geozl_quant_params lib;
+  char err[256];
+  if (geozl_quant_scan(&in, &range, err, sizeof(err)) != 0)
+    return; // an infinity, which only the other scan passes over
+  const int refused =
+      geozl_quant_resolve(&quant, dtype, &range, &lib, err, sizeof(err)) != 0;
+  if (refused != (p == NULL))
+    abort();
+  if (p != NULL &&
+      !(p->flags == lib.as.log.flags && p->step == lib.as.log.step))
+    abort();
+}
+
 static void mode_roundtrip(const uint8_t *d, size_t n) {
   static const double kErrors[] = {0.01,    0.005, 0.05, 0.001,
                                    0.00002, 0.25,  0.1};
@@ -142,8 +164,11 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   quant_log_params p;
   quant_log_stats sc;
   quant_log_scan(src, dtype, elts, &sc);
-  if (quant_log_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
-    return; // refused, so there is nothing to measure
+  const int refused =
+      quant_log_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0;
+  check_library_grid(&sp, dtype, elts, refused ? NULL : &p);
+  if (refused)
+    return; // so there is nothing to measure
 
   if (quant_log_encode(idx, src, &p, dtype, elts) != 0)
     abort(); // resolved parameters the kernels then reject

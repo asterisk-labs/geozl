@@ -1,5 +1,6 @@
 #include "fuzzer.h"
 
+#include "api/quant.h"
 #include "codecs/quant_sqrt/decode_quant_sqrt_kernel.h"
 #include "codecs/quant_sqrt/encode_quant_sqrt_kernel.h"
 #include "codecs/quant_sqrt/quant_sqrt_dtype.h"
@@ -138,6 +139,28 @@ static void mode_block(const uint8_t *d, size_t n) {
   }
 }
 
+// The library scans a tile with geozl_quant_scan and the nodes of Python with
+// quant_sqrt_scan, so both have to give the same grid. A refusal has no p.
+static void check_library_grid(const quant_sqrt_spec *sp, int dtype,
+                               size_t elts, const quant_sqrt_params *p) {
+  const geozl_codec quant = {
+      .kind = GEOZL_CODEC_QUANT_SQRT, .error = sp->k, .a = sp->a, .b = sp->b};
+  const geozl_samples in = {.src = src, .numElts = elts, .dtype = dtype};
+  geozl_range range;
+  geozl_quant_params lib;
+  char err[256];
+  if (geozl_quant_scan(&in, &range, err, sizeof(err)) != 0)
+    return; // an infinity, which only the other scan passes over
+  const int refused =
+      geozl_quant_resolve(&quant, dtype, &range, &lib, err, sizeof(err)) != 0;
+  if (refused != (p == NULL))
+    abort();
+  if (p != NULL &&
+      !(p->flags == lib.as.sqrt.flags && p->step == lib.as.sqrt.step &&
+        p->offset == lib.as.sqrt.offset))
+    abort();
+}
+
 static void mode_roundtrip(const uint8_t *d, size_t n) {
   static const quant_sqrt_spec kSpecs[] = {
       {0.5, 100.0, 1.0},  {1.0, 100.0, 1.0}, {2.0, 25.0, 2.0},
@@ -164,8 +187,11 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   quant_sqrt_stats sc;
   if (quant_sqrt_scan(src, dtype, elts, &sc) != 0)
     return; // nothing finite in the tile
-  if (quant_sqrt_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0)
-    return; // refused, so there is nothing to measure
+  const int refused =
+      quant_sqrt_resolve(&sp, dtype, &sc, &p, err, sizeof(err)) != 0;
+  check_library_grid(&sp, dtype, elts, refused ? NULL : &p);
+  if (refused)
+    return; // so there is nothing to measure
 
   if (quant_sqrt_encode(idx, src, &p, dtype, elts) != 0)
     abort(); // resolved parameters the kernels then reject
