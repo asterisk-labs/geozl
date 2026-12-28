@@ -13,8 +13,8 @@ A low-level graph may still chain those three.
 
 ## Selection
 
-A chain that ends in `Planar(), Zigzag(), Pfor()` writes this codec. It is also
-available as a low-level node.
+A chain that ends in `Planar(), openzl.Zigzag(), Pfor()` writes this codec. It is
+also available as a low-level node.
 
 ## Inputs
 

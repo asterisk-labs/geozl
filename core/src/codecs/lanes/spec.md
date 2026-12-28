@@ -5,7 +5,7 @@ little-endian byte lanes and codes every lane independently with PivCo Huffman
 or byte PFOR. It does not apply a predictor or Zigzag mapping.
 
 A chain that ends in `Lanes()` writes this codec for one-, two-, four- and
-eight-byte elements, unless `Planar(), Zigzag()` go before it.
+eight-byte elements, unless `Planar(), openzl.Zigzag()` go before it.
 
 The codec has two outputs: the PivCo weights as one-byte numeric data and the
 lane payloads as serial data. Its header contains:

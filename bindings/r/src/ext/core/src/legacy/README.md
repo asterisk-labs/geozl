@@ -10,9 +10,9 @@ moving to 1.0.
 | `med_zigzag` | `0x72D711` | GeoZL 0.18.0 to 0.38.0, in every `med>zigzag>...` recipe |
 
 Each one joined a predictor and Zigzag in a single codec. A recipe was the text
-that named a graph in those releases. `Planar()` or `Med()` followed by `Zigzag()`
-is now stored as two codecs, and the low-level C nodes and Python classes that
-wrote these are gone.
+that named a graph in those releases. `Planar()` or `Med()` followed by
+`openzl.Zigzag()` is now stored as two codecs, and the low-level C nodes and Python
+classes that wrote these are gone.
 
 ## Find the frames
 
