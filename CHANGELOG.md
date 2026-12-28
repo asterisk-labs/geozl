@@ -107,6 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   float dtype, or treat samples as NA with `dtype = "int64"`. GeoZL now reads
   their integer values and defaults to `int64`. A tile with bit64's NA now
   needs `Nodata`, as any integer tile with NA.
+- Julia could not read a tile, a frame or a coefficient vector whose first index
+  was not 1, as in OffsetArrays.jl.
 - NaN came back as 0 when a tile was compressed with an error bound and a graph
   built from another tile without NaN. A quantizer now keeps the NaN of every tile.
 - Decoding `lanes` and `planar_zigzag_lanes` frames could be slow on CPUs

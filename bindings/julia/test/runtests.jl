@@ -37,6 +37,14 @@ struct Padded
     b::UInt16
 end
 
+# An array that starts at index 0, as OffsetArrays.jl can make them.
+struct FromZero{T,N} <: AbstractArray{T,N}
+    parent::Array{T,N}
+end
+Base.size(a::FromZero) = size(a.parent)
+Base.axes(a::FromZero) = map(n -> Base.IdentityUnitRange(0:n-1), size(a))
+Base.getindex(a::FromZero{T,N}, i::Vararg{Int,N}) where {T,N} = a.parent[(i .+ 1)...]
+
 roundtrip(x, codecs...) =
     GeoZL.decompress(eltype(x), GeoZL.compress(x, GeoZL.chain(codecs...)), size(x)...)
 
@@ -105,6 +113,11 @@ end
     # A view or a transpose is copied to dense samples first.
     @test roundtrip(view(x, 1:16, :), Planar(), OpenZL.Zigzag(), Pfor()) == x[1:16, :]
     @test roundtrip(permutedims(x), Planar(), OpenZL.Zigzag(), Pfor()) == permutedims(x)
+    @test roundtrip(FromZero(x), Planar(), OpenZL.Zigzag(), Pfor()) == x
+    stored = GeoZL.compress(x, chain; coeffs = ([1, 2],))
+    @test GeoZL.decompress(FromZero(stored)) == GeoZL.decompress(stored)
+    @test GeoZL.decompress(UInt16, FromZero(stored), size(x)) == x
+    @test GeoZL.coeffs(FromZero(stored)) == [[1, 2]]
 end
 
 @testset "golden frames" begin
@@ -363,6 +376,9 @@ end
     back = GeoZL.decompress(Int16, frame, size(x)...; nodata = -9999)
     @test isequal(back, x)
     @test GeoZL.decompress(Int16, frame, size(x)...)[[5, 77, 1200]] == fill(Int16(-9999), 3)
+    shifted = FromZero(x)
+    @test GeoZL.compress(shifted, GeoZL.chain(Nodata(-9999), Planar(), OpenZL.Zigzag(), Pfor())) == frame
+    @test GeoZL.profile(shifted; nodata = -9999, reps = 1).dims == size(x)
     @test occursin("Put Nodata(value) in the chain",
                    message(() -> GeoZL.compress(x, GeoZL.chain(Pfor()))))
 
@@ -439,6 +455,7 @@ end
     @test GeoZL.decompress(UInt16, frame, size(x)...) == x
     @test GeoZL.coeffs(GeoZL.compress(x, chain)) === nothing
     @test GeoZL.compress(x, chain; coeffs = ([1, 2, 3], [-5, 7], [typemax(Int32)])) == frame
+    @test GeoZL.compress(x, chain; coeffs = FromZero.(vectors)) == frame
     @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = ())
     @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = Int[])
     @test_throws ArgumentError GeoZL.compress(x, chain; coeffs = [Int[]])

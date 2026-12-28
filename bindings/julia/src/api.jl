@@ -63,20 +63,22 @@ end
 _nodata_bits(::Type{T}, nodata) where {T} =
     UInt64(reinterpret(_bits_type(T), _sentinel(T, nodata)))
 
+# Array{T}(x) refuses an x whose first index is not 1.
+_dense(::Type{T}, x) where {T} = x isa Array{T} ? x : copyto!(Array{T}(undef, size(x)), x)
+
 # Dense samples of x. Missing values take the value of Nodata, or NaN in a float
 # tile, so an array with missing values reads like a Rasters.jl one.
 function _samples(x::AbstractArray, codecs)
     T = nonmissingtype(eltype(x))
     _storable(T) ||
         throw(ArgumentError("$_NOT_STORABLE $(eltype(x))"))
-    eltype(x) === T && return x isa Array ? x : Array{T}(x)
-    any(ismissing, x) || return Array{T}(x)
+    (eltype(x) === T || !any(ismissing, x)) && return _dense(T, x)
     marked = !isempty(codecs) && codecs[1] isa Nodata
     marked || T <: _FLOAT ||
         throw(ArgumentError("`x` has missing values, which $(_dtype_name(T)) cannot hold. Put " *
                             "Nodata(value) in the chain, or give `nodata` to GeoZL.profile"))
     fill = marked ? _convert_nodata(T, codecs[1].value) : T(NaN)
-    return T[ismissing(v) ? fill : v for v in x]
+    return _dense(T, (ismissing(v) ? fill : v for v in x))
 end
 
 # A type outside Sample goes as the unsigned integer of its size, which is right
@@ -212,7 +214,7 @@ throws [`GeoZLError`](@ref).
 """
 function decompress(frame::AbstractVector{UInt8}; verify=true, max_output_size=nothing)
     verify = _flag(verify, "verify")
-    f = frame isa Vector{UInt8} ? frame : Vector{UInt8}(frame)
+    f = _dense(UInt8, frame)
     dsize = _frame_size(f, max_output_size)
     return _decompress!(_output(UInt8, (dsize,), dsize), f, verify)
 end
@@ -223,7 +225,7 @@ function decompress(::Type{T}, frame::AbstractVector{UInt8}, dims::Integer...;
         throw(ArgumentError("$_NOT_STORABLE $T"))
     verify = _flag(verify, "verify")
     sentinel = nodata === nothing ? nothing : _sentinel(T, nodata)
-    f = frame isa Vector{UInt8} ? frame : Vector{UInt8}(frame)
+    f = _dense(UInt8, frame)
     dsize = _frame_size(f, max_output_size)
     dsize % sizeof(T) == 0 ||
         throw(ArgumentError("GeoZL.decompress: $dsize bytes do not hold whole $T samples"))
@@ -263,7 +265,7 @@ function _pack_coeffs(vectors)
         isempty(v) && throw(ArgumentError("coeffs vector $j is empty"))
         used += 4 + 4 * length(v)
         used > _MAX_COEFF_BYTES && throw(ArgumentError("coeffs exceeds the $_MAX_COEFF_BYTES-byte limit"))
-        rows[j] = map(v) do c
+        rows[j] = map(_dense(eltype(v), v)) do c
             c isa Integer && !(c isa Bool) ||
                 throw(ArgumentError("coefficient $(repr(c)) in vector $j is not an integer"))
             typemin(Int32) <= c <= typemax(Int32) ||
@@ -297,7 +299,7 @@ The coefficient vectors attached to `frame`, or `nothing` when it carries
 none. Only the frame header is read.
 """
 function coeffs(frame::AbstractVector{UInt8})
-    f = frame isa Vector{UInt8} ? frame : Vector{UInt8}(frame)
+    f = _dense(UInt8, frame)
     blobsize = Ref{Csize_t}(0)
     rc = GC.@preserve f ccall(_sym(:geozl_2d_frame_coeffs_c), Cint,
         (Ptr{UInt8}, Csize_t, Ptr{UInt8}, Csize_t, Ref{Csize_t}), f, length(f), C_NULL, 0, blobsize)
