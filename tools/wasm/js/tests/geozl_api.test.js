@@ -47,6 +47,7 @@ describe('GeoZL wasm64', () => {
     assert.throws(() => geozl.compress(data, {...options, coeffs: [[1]]}), /coeffs/);
     const frame = geozl.compress(data, options);
     assert.throws(() => geozl.decompress(frame, {maxOutputSize: 63}), /maxOutputSize/);
+    assert.throws(() => geozl.decompress(frame, {max_output_size: 63}), {name: 'TypeError', message: /max_output_size/});
   });
 
   it('compresses noise into the bound and refuses an unreadable frame', async () => {

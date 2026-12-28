@@ -288,7 +288,11 @@ export async function createGeoZL(options = {}) {
       if (!(frame instanceof Uint8Array) || frame.length === 0) {
         throw new Error('decompress expects a non-empty Uint8Array');
       }
-      const {verify = true, maxOutputSize = null} = options;
+      const {verify = true, maxOutputSize = null, ...others} = options;
+      const [other] = Object.keys(others);
+      if (other !== undefined) {
+        throw new TypeError(`decompress has no option ${other}, only verify and maxOutputSize`);
+      }
       if (typeof verify !== 'boolean') throw new Error('verify must be boolean');
       if (
         maxOutputSize !== null &&

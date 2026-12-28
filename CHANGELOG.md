@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In JavaScript, `compress` takes the `chain`, the `shape` of the tile and its `dtype`
   as NumPy names it, such as `'uint16'`. `method`, `width`, `planes`, `error`,
   `nodataMode` and `nodataBits` are gone, and so are `DType` and `NoData`. An option
-  that it does not know is an error.
+  that `compress` or `decompress` does not know is an error.
 - A quantizer refuses a tile with an infinity, unless `Nodata` marks it. It used to
   come back as a finite value.
 - A lossless tile with NaN gets a NoData mask only when its chain has `Nodata()`.
