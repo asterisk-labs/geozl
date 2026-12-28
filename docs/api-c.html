@@ -106,16 +106,28 @@ typedef enum {
 <pre><code class="language-c">typedef enum {
   GEOZL_CODEC_NODATA = 0,
   GEOZL_CODEC_QUANT_LINEAR = 1, GEOZL_CODEC_QUANT_LOG = 2,
-  GEOZL_CODEC_QUANT_SQRT = 3, GEOZL_CODEC_TOKENIZE = 4,
-  GEOZL_CODEC_DELTA = 5, GEOZL_CODEC_PLANAR = 6, GEOZL_CODEC_MED = 7,
-  GEOZL_CODEC_AVERAGE = 8, GEOZL_CODEC_WP_STATIC = 9,
-  GEOZL_CODEC_ZIGZAG = 10, GEOZL_CODEC_TRANSPOSE = 11,
-  // One of these ends the chain.
-  GEOZL_CODEC_ENTROPY = 12, GEOZL_CODEC_ZSTD = 13, GEOZL_CODEC_FIELD_LZ = 14,
-  GEOZL_CODEC_CATEGORICAL = 15, GEOZL_CODEC_SPARSE = 16,
-  GEOZL_CODEC_PFOR = 17, GEOZL_CODEC_LANES = 18,
-  GEOZL_CODEC_EC_L1C = 19, GEOZL_CODEC_EC_L2A = 20,
-  GEOZL_CODEC_EC_LANDSAT_L1 = 21, GEOZL_CODEC_EC_LANDSAT_L2 = 22
+  GEOZL_CODEC_QUANT_SQRT = 3,
+  GEOZL_CODEC_DELTA = 4, GEOZL_CODEC_PLANAR = 5, GEOZL_CODEC_MED = 6,
+  GEOZL_CODEC_AVERAGE = 7, GEOZL_CODEC_WP_STATIC = 8,
+  // These end a chain.
+  GEOZL_CODEC_CATEGORICAL = 9, GEOZL_CODEC_SPARSE = 10,
+  GEOZL_CODEC_PFOR = 11, GEOZL_CODEC_LANES = 12,
+  GEOZL_CODEC_EC_L1C = 13, GEOZL_CODEC_EC_L2A = 14,
+  GEOZL_CODEC_EC_LANDSAT_L1 = 15, GEOZL_CODEC_EC_LANDSAT_L2 = 16,
+
+  // The codecs of OpenZL.
+  GEOZL_OPENZL_ZIGZAG = 100, GEOZL_OPENZL_DELTA_INT = 101,
+  GEOZL_OPENZL_DIVIDE_BY = 102, GEOZL_OPENZL_RANGE_PACK = 103,
+  GEOZL_OPENZL_TRANSPOSE_SPLIT = 104, GEOZL_OPENZL_TOKENIZE_NUMERIC = 105,
+  GEOZL_OPENZL_FLOAT16_DECONSTRUCT = 106,
+  GEOZL_OPENZL_BFLOAT16_DECONSTRUCT = 107,
+  GEOZL_OPENZL_FLOAT32_DECONSTRUCT = 108,
+  // These end a chain.
+  GEOZL_OPENZL_ENTROPY = 109, GEOZL_OPENZL_HUFFMAN = 110,
+  GEOZL_OPENZL_FSE = 111, GEOZL_OPENZL_ZSTD = 112,
+  GEOZL_OPENZL_FIELD_LZ = 113, GEOZL_OPENZL_BITPACK = 114,
+  GEOZL_OPENZL_FLATPACK = 115, GEOZL_OPENZL_CONSTANT = 116,
+  GEOZL_OPENZL_COMPRESS = 117, GEOZL_OPENZL_STORE = 118
 } geozl_codec_kind;
 
 typedef struct {
@@ -124,13 +136,20 @@ typedef struct {
   double error;
   double a, b;
   uint64_t nodata;
+  uint64_t divisor;
+  int level;
+  int sort;
 } geozl_codec;</code></pre>
-      <p>Each codec does what the <a href="api-python.html#codecs">one of the same name in Python</a> does and reads only the fields that it needs. Set the others to 0.</p>
+      <p>GeoZL is built on <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a>. A chain takes its codecs through the <code>GEOZL_OPENZL_</code> constants, named as in OpenZL's Python package. OpenZL alone can read a frame made only with these codecs.</p>
+      <p>Each codec does what the one of the same name in Python does, <a href="api-python.html#codecs">of GeoZL</a> or <a href="api-python.html#openzl">of OpenZL</a>, and reads only the fields that it needs. Set the others to 0.</p>
       <table class="spec">
         <tr><th>axis</th><td><code>DELTA</code> to <code>WP_STATIC</code>. It counts from the last axis when it is negative. Nothing is filled in for you, so write -1 for the pixel on the left and -2 for the row above.</td></tr>
         <tr><th>error</th><td>The bound of the three quantizers, with 0.01 for 1&nbsp;% in <code>QUANT_LOG</code>, and the root mean square error of the <code>EC</code> codecs.</td></tr>
         <tr><th>a, b</th><td>The noise of <code>QUANT_SQRT</code>. Leave both at 0 to fit them to each tile.</td></tr>
         <tr><th>nodata</th><td>The sentinel of <code>NODATA</code> as the bits of one sample. Any NaN marks every NaN.</td></tr>
+        <tr><th>divisor</th><td>What <code>DIVIDE_BY</code> divides by. 0 takes the greatest that divides every sample.</td></tr>
+        <tr><th>level</th><td>The compression level of <code>ZSTD</code> and <code>FIELD_LZ</code>. 0 is the default of OpenZL.</td></tr>
+        <tr><th>sort</th><td>Nonzero sorts the table of <code>TOKENIZE_NUMERIC</code>, so close values have nearby positions for a predictor after it.</td></tr>
       </table>
 <pre><code class="proto language-c">int geozl_2d_compress_c(const geozl_codec *chain, size_t length, int dtype,
                         const size_t *shape, size_t ndim, const void *src,
@@ -139,7 +158,7 @@ typedef struct {
                         size_t errCtxSize);</code></pre>
       <p>Compresses one tile. <code>src</code> holds the <code>ndim</code> axes of <code>shape</code> in C order, with the last one contiguous. <code>coeffs</code> is a blob from <code>geozl_coeffs_pack</code> for the frame header, or <code>NULL</code> and 0. Under a quantizer NaN goes to a mask and comes back as NaN, and an infinity that <code>NODATA</code> does not mark is refused. The call is safe across threads.</p>
 <pre><code class="language-c">const geozl_codec chain[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                             {.kind = GEOZL_CODEC_ZIGZAG},
+                             {.kind = GEOZL_OPENZL_ZIGZAG},
                              {.kind = GEOZL_CODEC_PFOR}};
 const size_t shape[] = {256, 256};
 size_t size;

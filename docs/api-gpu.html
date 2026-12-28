@@ -141,8 +141,8 @@ for (size_t i = 0; i &lt; TILES; ++i)
       <p>Any GeoZL frame works, and <a href="https://github.com/asterisk-labs/geozl/blob/main/core/src/api/gpu_decode.c#L485-L519" rel="noopener noreferrer">each frame is routed on its own</a>. The GPU path needs one chunk and one of the five GPU codecs, with no other codec before it in the frame. The CPU still reads the frame with OpenZL and captures the payload before the codec expands it. The expansion, any planar and Zigzag step and the copies run on the GPU.</p>
       <p>These <a href="api-python.html#chain">chains</a> write such a frame.</p>
       <table class="spec">
-        <tr><th>Pfor()</th><td>Alone or as <code>Planar(), Zigzag(), Pfor()</code>, for samples of 1 or 2 bytes.</td></tr>
-        <tr><th>Lanes()</th><td>Alone or as <code>Planar(), Zigzag(), Lanes()</code>, for samples of 1, 2 or 4 bytes.</td></tr>
+        <tr><th>Pfor()</th><td>Alone or as <code>Planar(), openzl.Zigzag(), Pfor()</code>, for samples of 1 or 2 bytes.</td></tr>
+        <tr><th>Lanes()</th><td>Alone or as <code>Planar(), openzl.Zigzag(), Lanes()</code>, for samples of 1, 2 or 4 bytes.</td></tr>
         <tr><th>EcL1C(rmse=20)</th><td>And <code>EcL2A</code>, <code>EcLandsatL1</code> and <code>EcLandsatL2</code>, for <code>uint16</code> samples.</td></tr>
       </table>
       <p>Everything else decodes on the CPU and goes up through the same copies. That covers <a href="https://github.com/facebook/zstd" rel="noopener noreferrer">zstd</a> and the other entropy graphs, NoData, quantized and raw frames, frames with more than one chunk, and multi-plane <code>planar_zigzag_lanes</code> frames whose planes are shorter than 256 samples.</p>

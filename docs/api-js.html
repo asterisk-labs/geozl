@@ -97,7 +97,7 @@ const bytes = new Uint8Array(tile.buffer);
 
 const geozl = await createGeoZL();
 const frame = geozl.compress(bytes, {
-  chain: [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}],
+  chain: [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}],
   shape: [256, 256],
   dtype: 'uint16',
 });
@@ -105,33 +105,49 @@ const back = new Uint16Array(
   geozl.decompress(frame, {maxOutputSize: bytes.length}).buffer);</code></pre>
 
       <h2 class="part" id="chains">Chains</h2>
-      <p>A tile goes through a <b>chain</b> of codecs, one after another. The first ones make the numbers small and repetitive, and the last one stores them. In the example <code>Planar</code> subtracts from each sample a guess made with its neighbours, <code>Zigzag</code> turns the signed differences into small unsigned numbers, and <code>Pfor</code> packs them in few bits. This chain is lossless.</p>
+      <p>A tile goes through a <b>chain</b> of codecs, one after another. The first ones make the numbers small and repetitive, and the last one stores them. In the example <code>Planar</code> subtracts from each sample a guess made with its neighbours, <code>openzl.Zigzag</code> turns the signed differences into small unsigned numbers, and <code>Pfor</code> packs them in few bits. This chain is lossless.</p>
       <p>A codec is an object with a <code>name</code>, and some have other fields.</p>
       <table class="spec">
         <tr><th><a href="streams.html#nodata">Nodata</a></th><td>Keeps the samples equal to <code>value</code> apart from the others, so they come back exactly. Without a <code>value</code> it keeps the NaN of a float tile.</td></tr>
         <tr><th><a href="near-lossless.html#quant_linear">QuantLinear</a></th><td>Rounds each sample to within <code>max_error</code> of its value.</td></tr>
         <tr><th><a href="near-lossless.html#quant_log">QuantLog</a></th><td>Rounds each sample to within a percentage of its value. <code>max_error</code> is a text such as <code>'1%'</code>.</td></tr>
         <tr><th><a href="near-lossless.html#quant_sqrt">QuantSqrt</a></th><td>Rounds each sample <code>x</code> to within <code>max_error * sqrt(a + b*x)</code>, which follows the noise of a sensor that counts photons. Without <code>a</code> and <code>b</code> every tile gets its own.</td></tr>
-        <tr><th>Tokenize</th><td>Replaces each value by its position in a sorted table of the tile's values.</td></tr>
         <tr><th>Delta</th><td>Subtracts the previous sample along <code>axis</code>.</td></tr>
         <tr><th><a href="predictors.html#planar">Planar</a></th><td>Subtracts left + above − above left.</td></tr>
         <tr><th><a href="predictors.html#med">Med</a></th><td>Subtracts the median of left, above and left + above − above left.</td></tr>
         <tr><th><a href="predictors.html#average">Average</a></th><td>Subtracts the mean of left and above.</td></tr>
         <tr><th><a href="predictors.html#wp_static">WpStatic</a></th><td>Subtracts left plus a weighted sum of four samples above, with weights fitted to each tile.</td></tr>
-        <tr><th>Zigzag</th><td>Turns the signed differences of those five into small unsigned numbers. 0, −1, 1, −2 and 2 become 0, 1, 2, 3 and 4.</td></tr>
-        <tr><th>Transpose</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap the axes of the tile.</td></tr>
-        <tr><th>Entropy</th><td>Ends a chain with short codes for frequent samples, of 1 or 2 bytes. Wider ones need <code>Transpose</code> before it.</td></tr>
-        <tr><th>Zstd</th><td>Ends a chain with Zstandard. Samples of 2 bytes or more usually do better with <code>Transpose</code> before it.</td></tr>
-        <tr><th>FieldLz</th><td>Ends a chain with an LZ that looks for repeated samples, not bytes.</td></tr>
-        <tr><th>Categorical</th><td>Ends a chain of classes or masks of 1 or 2 bytes. It works as <code>FieldLz</code> when one value fills almost all of the tile and as <code>Entropy</code> otherwise.</td></tr>
+        <tr><th>Categorical</th><td>Ends a chain of classes or masks of 1 or 2 bytes. It works as <code>openzl.FieldLz</code> when one value fills almost all of the tile and as <code>openzl.Entropy</code> otherwise.</td></tr>
         <tr><th>Sparse</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
         <tr><th><a href="streams.html#pfor">Pfor</a></th><td>Ends a chain with bit packing, which decodes fast. The name is short for patched frame of reference.</td></tr>
-        <tr><th><a href="streams.html#lanes">Lanes</a></th><td>Ends a chain with entropy coding that a GPU can decode. Each byte of the sample is a lane with its own codes. In WebAssembly it decodes slower than <code>Entropy</code>, so use it for frames that a GPU reads.</td></tr>
+        <tr><th><a href="streams.html#lanes">Lanes</a></th><td>Ends a chain with entropy coding that a GPU can decode. Each byte of the sample is a lane with its own codes. In WebAssembly it decodes slower than <code>openzl.Entropy</code>, so use it for frames that a GPU reads.</td></tr>
         <tr><th>EcL1C, EcL2A, EcLandsatL1, EcLandsatL2</th><td>End a chain with the <a href="near-lossless.html#wavelet">wavelet</a> codec. It stores all the bands of a Sentinel-2 or Landsat product together and keeps their root mean square error within <code>rmse</code>.</td></tr>
       </table>
       <p>The five that subtract take an <code>axis</code>. It says where the previous sample is and counts the axes of <code>shape</code> as NumPy does. <code>Delta</code> has −1 by default, the pixel on the left. The others have −2, the row above. On a tile of <code>[bands, rows, columns]</code>, 0 puts the previous band in its place.</p>
       <p>The last codec of a chain has to be one that ends it. <code>Nodata</code> goes first. The quantizers, which are the three that round, and the <code>Ec</code> codecs go first or right after it. The library refuses a chain that breaks these rules and says what to write.</p>
       <p>With a quantizer NaN comes back as NaN, and an infinity is refused unless <code>Nodata</code> marks it. For 64-bit integers, write a <code>value</code> past 2<sup>53</sup> as a BigInt.</p>
+      <p id="openzl">GeoZL is built on <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a>. A chain takes its codecs too, under the names of OpenZL's Python package with <code>openzl.</code> in front. OpenZL alone can read a frame made only with these codecs.</p>
+      <table class="spec">
+        <tr><th>openzl.Zigzag</th><td>Stores the signed differences of a predictor as small unsigned numbers. 0, −1, 1, −2 and 2 become 0, 1, 2, 3 and 4. A chain without it works too, but small negative differences look like large numbers there, and the frame is usually larger.</td></tr>
+        <tr><th>openzl.DeltaInt</th><td>Subtracts the previous sample, with the tile as a single row. <code>Delta</code> starts again in every row and can take another axis.</td></tr>
+        <tr><th>openzl.DivideBy</th><td>Divides every sample by <code>divisor</code>, which has to divide them all. Without one it takes the greatest that divides every sample of the tile. Write a value past 2<sup>53</sup> as a BigInt.</td></tr>
+        <tr><th>openzl.RangePack</th><td>Subtracts the smallest sample and keeps the bytes that the largest one needs.</td></tr>
+        <tr><th>openzl.TransposeSplit</th><td>Puts the first byte of every sample together, then the second, and so on. It does not swap the axes of the tile.</td></tr>
+        <tr><th>openzl.TokenizeNumeric</th><td>Replaces each value by its position in a table of the tile's values. It suits tiles with few distinct ones. <code>sort: true</code> sorts the table, so close values have nearby positions for a predictor after it.</td></tr>
+        <tr><th>openzl.Float16Deconstruct</th><td>Takes the exponent of each <code>float16</code> apart from its sign and its fraction. The chain goes on with the exponents, and OpenZL compresses the rest.</td></tr>
+        <tr><th>openzl.BFloat16Deconstruct</th><td>The same for <code>bfloat16</code>.</td></tr>
+        <tr><th>openzl.Float32Deconstruct</th><td>The same for <code>float32</code>.</td></tr>
+        <tr><th>openzl.Entropy</th><td>Ends a chain with short codes for frequent samples, of 1 or 2 bytes. OpenZL chooses <code>openzl.Huffman</code> or <code>openzl.Fse</code> for each tile. Wider samples need <code>openzl.TransposeSplit</code> before it.</td></tr>
+        <tr><th>openzl.Huffman</th><td>Ends a chain with Huffman codes, for samples of 1 or 2 bytes.</td></tr>
+        <tr><th>openzl.Fse</th><td>Ends a chain with finite state entropy codes, one for each byte.</td></tr>
+        <tr><th>openzl.Zstd</th><td>Ends a chain with Zstandard. Samples of 2 bytes or more usually do better with <code>openzl.TransposeSplit</code> before it. A higher <code>compression_level</code> takes longer to write a smaller frame.</td></tr>
+        <tr><th>openzl.FieldLz</th><td>Ends a chain with an LZ that looks for repeated samples, not bytes. <code>compression_level</code> is as in <code>openzl.Zstd</code>.</td></tr>
+        <tr><th>openzl.Bitpack</th><td>Ends a chain with as many bits for every sample as the largest one needs.</td></tr>
+        <tr><th>openzl.Flatpack</th><td>Ends a chain of few different bytes, each stored as its position in a table.</td></tr>
+        <tr><th>openzl.Constant</th><td>Ends a chain whose samples are all the same, which is stored once.</td></tr>
+        <tr><th>openzl.Compress</th><td>Ends a chain with the codecs that OpenZL chooses for each tile.</td></tr>
+        <tr><th>openzl.Store</th><td>Ends a chain with the samples as they are.</td></tr>
+      </table>
 
       <h2 class="part" id="functions">Functions</h2>
       <p>Every call throws an <code>Error</code> on failure. When the library refuses a chain, a tile or a frame, the error carries the <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> error code as <code>code</code>.</p>
@@ -157,7 +173,7 @@ const back = new Uint16Array(
   chain: [
     {name: 'QuantLinear', max_error: 2},
     {name: 'Planar'},
-    {name: 'Zigzag'},
+    {name: 'openzl.Zigzag'},
     {name: 'Pfor'},
   ],
   shape: [256, 256],
