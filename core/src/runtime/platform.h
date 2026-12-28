@@ -53,9 +53,13 @@ static inline int thread_create(pthread_t *thread, void *(*run)(void *),
   return 1;
 }
 
+static inline void thread_join(pthread_t thread) {
+  WaitForSingleObject(thread, INFINITE);
+  CloseHandle(thread);
+}
+
 #define pthread_create(thread, attr, run, arg) thread_create(thread, run, arg)
-#define pthread_join(thread, result)                                           \
-  (WaitForSingleObject(thread, INFINITE), CloseHandle(thread))
+#define pthread_join(thread, result) thread_join(thread)
 
 // System32 only, so a DLL beside the program cannot pose as the driver.
 #define dlopen(name, flags)                                                    \
