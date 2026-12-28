@@ -169,10 +169,10 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
   GeoZL and OpenZL codecs may still request more memory while decoding.
 - Errors: `GeoZLError("geozl.decompress: unreadable frame (ZL error code N)")` when the
   size cannot be read, `GeoZLError("geozl.decompress failed: ...")` for corruption,
-  checksum failures or unknown codecs. An unknown codec carries ZL error code 30, so it
-  is also a `ValueError`. A frame that decodes to fewer bytes than it declares raises
-  `GeoZLError("geozl.decompress: the frame held N bytes, not M")` with `code` `None`,
-  instead of returning the short array.
+  checksum failures or unknown codecs. They are a plain `GeoZLError`, also for an
+  unknown codec, whose ZL error code is 30. A frame that decodes to fewer bytes than it
+  declares raises `GeoZLError("geozl.decompress: the frame held N bytes, not M")` with
+  `code` `None`, instead of returning the short array.
 
 ### `GpuDecoder` and `GpuArray`
 
@@ -307,14 +307,15 @@ The classes live in `bindings/python/geozl/_error.py`.
 - A library refusal raises `geozl.GeoZLError`, a `RuntimeError` subclass, so
   `except RuntimeError` still catches it. `code` holds the ZL error code as an `int`,
   or `None` when the refusal has none (the short frame in section 5).
-- Codes 21 (`parameter_invalid`) and 30 (`graph_invalid`) mark an invalid request, such
-  as a tile without the axis of a predictor, samples too wide for `Entropy`, a failed fit of
-  `QuantSqrt` or a frame naming a codec the reader lacks. They raise a class deriving from
+- Codes 21 (`parameter_invalid`) and 30 (`graph_invalid`) from `compress` or `profile` mark
+  an invalid request, such as a tile without the axis of a predictor, samples too wide for
+  `Entropy` or a failed fit of `QuantSqrt`. They raise a class deriving from
   both `GeoZLError` and `ValueError`, so `except ValueError` catches a tile that the chain
   does not take as it catches a bad argument. It prints as `geozl._error._InvalidError`;
   catch it as `ValueError` or `GeoZLError`, not by that name.
-- Other codes stay a plain `GeoZLError`, for example 3 on a truncated frame and 13 on a
-  checksum mismatch.
+- Other codes, and every code from a decode, stay a plain `GeoZLError`, for example 3 on a
+  truncated frame, 13 on a checksum mismatch and 30 on a frame naming a codec the reader
+  lacks.
 - A refusal pickles with its class and code, so it crosses a process pool intact.
 - `geozl.lossy.fit_noise` raises a plain `GeoZLError` with `code` `None` when the data
   supports no fit, and low-level `openzl.ext` calls raise OpenZL's own `RuntimeError`
