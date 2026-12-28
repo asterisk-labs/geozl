@@ -20,10 +20,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -47,10 +47,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -73,10 +73,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -100,10 +100,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -126,10 +126,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -153,10 +153,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -179,10 +179,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -206,10 +206,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -232,10 +232,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -259,10 +259,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -285,10 +285,10 @@
           "axis": -1
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -325,7 +325,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -352,7 +352,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -549,7 +549,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Lanes"
@@ -571,7 +571,7 @@
       "sha256_frame": "d3622fc24582d3d5a17963aae8514e5997460e58a5dde0efaea5958acad14489",
       "chain": [
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -590,7 +590,7 @@
       "sha256_frame": "c947c90aa88573f63d8b0bcbeed1b2aa29faa0897b8dc01957d88f28962e0848",
       "chain": [
         {
-          "name": "Zstd"
+          "name": "openzl.Zstd"
         }
       ]
     },
@@ -617,13 +617,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -649,13 +649,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -682,7 +682,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -712,7 +712,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -742,13 +742,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -775,13 +775,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -808,13 +808,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -841,7 +841,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -871,13 +871,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -904,13 +904,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -937,13 +937,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -972,7 +972,7 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
           "name": "Pfor"
@@ -1004,10 +1004,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -1036,13 +1036,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -1071,13 +1071,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -1106,13 +1106,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -1141,13 +1141,13 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Transpose"
+          "name": "openzl.TransposeSplit"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },
@@ -1289,10 +1289,10 @@
           "axis": -2
         },
         {
-          "name": "Zigzag"
+          "name": "openzl.Zigzag"
         },
         {
-          "name": "Entropy"
+          "name": "openzl.Entropy"
         }
       ]
     },

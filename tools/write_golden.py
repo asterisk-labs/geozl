@@ -29,7 +29,6 @@ from geozl import (
     EcL1C,
     EcL2A,
     EcLandsatL1,
-    Entropy,
     Lanes,
     Med,
     Nodata,
@@ -38,12 +37,10 @@ from geozl import (
     QuantLinear,
     QuantLog,
     QuantSqrt,
-    Transpose,
     WpStatic,
-    Zigzag,
-    Zstd,
 )
 from geozl.lossy import Group, Wavelet
+from geozl.openzl import Entropy, TransposeSplit, Zigzag, Zstd
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "bindings" / "python" / "test" / "golden"
@@ -160,7 +157,7 @@ def build():
     f32 = (field() / 8.0).astype(np.float32)
     w = u16.shape[1]
     planar_pfor = Planar(), Zigzag(), Pfor()
-    planar_entropy = Planar(), Zigzag(), Transpose(), Entropy()
+    planar_entropy = Planar(), Zigzag(), TransposeSplit(), Entropy()
 
     # Spatial predictors, both header forms.
     for codec, predictor in (("planar", Planar()), ("med", Med()),
