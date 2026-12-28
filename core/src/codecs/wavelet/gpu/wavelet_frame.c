@@ -284,9 +284,10 @@ static int read_strips(WaveletGpuTile *d, uint32_t *out, const uint8_t *src,
 
 // ---- a tile
 
-// The kernels sum in 32 bits, which is exact while the samples stay under 2^25.
-// A pixel is 2^shift samples, and between two steps of the wavelet a sample can
-// be larger than any pixel, so a tile that passes half of that goes to the CPU.
+// The kernels sum in 32 bits or in floats, which is exact while the samples
+// stay under 2^25. A pixel is 2^shift samples, so this keeps every band under
+// 2^24. A component mixes up to eight bands and can still pass 2^25 a little,
+// and nothing here checks the levels of the frame.
 static int needs_wider_sums(const wv_tile *tile) {
   const int shift = wv_pixel_shift(tile);
   return shift > 0 && tile->maxPixel > (1 << 24) >> shift;

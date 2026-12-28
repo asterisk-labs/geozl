@@ -118,12 +118,18 @@ back, and the result is rounded to pixels.
 A reader that wants only some groups also decodes the ones that predict them,
 and the ones that predict those.
 
-The GPU reader gives the same values. Its sums have 32 bits on Metal and Vulkan,
-exact while the samples stay under 2^25. It leaves two kinds of frame to the
-CPU, those with more than 65 535 tiles and those with a tile where `down` is
-over 0 and `hi` over `2^24 >> down`, two numbers that the next sections define.
-GeoZL writes the second kind only for an error under one pixel unit in very
-bright tiles, for example 0.5 where a pixel is over 32 768.
+The GPU reader gives the same values while the samples stay under 2^25, because
+it sums in 32 bits or in floats. It leaves two kinds of frame to the CPU, those
+with more than 65 535 tiles and those with a tile where `down` is over 0 and `hi`
+over `2^24 >> down`, two numbers that the next sections define. GeoZL writes the
+second kind only for an error under one pixel unit in very bright tiles, for
+example 0.5 where a pixel is over 32 768.
+
+The second rule keeps the samples of every band under 2^24. It does not look at
+the components, which mix up to 8 bands and can be almost three times as large.
+They pass 2^25 only in the brightest tiles that it lets through, and no such tile
+of GeoZL's encoder gave other pixels in our tests. A crafted frame can hold levels
+that no image gives and go far beyond, and then a GPU may give other values.
 
 ## Tile header
 
