@@ -36,6 +36,8 @@ groupshared uint known[MAX_BANDS * SUBBANDS];
 groupshared uint first[SUBBANDS]; // pair where a subband begins
 groupshared uint ends[3]; // of the payload in 32 bits, and the bits after it
 
+#define STATES_OF(d) WEBGPU_OR(load_common(stripLanes), d.states)
+
 struct bit_stream {
   uint next, last;  // word, and the last one of the payload
   uint raw;         // raw bits that were read
@@ -103,7 +105,7 @@ uint read_symbols(inout bit_stream d, uint context, bool on, bool rare) {
   const uint rank = countbits(who & d.below), count = countbits(who);
   const uint which = rank & (d.states - 1);
   uint symbol = 0;
-  for (uint from = 0; from < count; from += d.states) {
+  for (uint from = 0; from < count; from += STATES_OF(d)) {
     const bool now = on && rank - from < d.states;
     uint x = now ? state[which] : 0;
     const uint slot = x & 4095;
@@ -137,7 +139,7 @@ bool read_choices(inout bit_stream d, uint zero, bool on) {
   const uint rank = countbits(who & d.below), count = countbits(who);
   const uint which = rank & (d.states - 1);
   bool result = false;
-  for (uint from = 0; from < count; from += d.states) {
+  for (uint from = 0; from < count; from += STATES_OF(d)) {
     const bool now = on && rank - from < d.states;
     uint x = now ? state[which] : 0;
     const uint slot = x & 4095;
@@ -475,7 +477,8 @@ bool read_band<let LOW_BAND : bool>(inout bit_stream d, const wavelet_strip s,
     parentAt = band_of(lane, s, component, subband - 3).at + (lane >> 1);
   // The loop takes row y of what is already known and then decodes row y - 1.
   // So it only takes the first time, and it only decodes the last one.
-  for (uint y = 0; y <= h.rows; ++y) {
+  for (uint y = 0;
+       y <= WEBGPU_OR(s.rows >> halvings_of(s, subband), h.rows); ++y) {
     const uint keep = y < h.rows ? h.keep : 0;
     nearUp = near;
     near = nearDown & 0xffffff | mine;
@@ -665,7 +668,7 @@ uint read_parts(inout bit_stream d, const wavelet_strip s, uint start,
       const uint part = 4 * component + max(subband + 4, subbands) - subbands;
       if (part < start || part >= stop)
         continue;
-      if (scale_at(component * SUBBANDS + subband) == 0) {
+      if (AGREED(scale_at(component * SUBBANDS + subband)) == 0) {
         const strip_band h = band_of(d.lane, s, component, subband);
         for (uint i = d.lane; i < h.area; i += 32)
           levels[h.at + i] = 0;
@@ -677,7 +680,7 @@ uint read_parts(inout bit_stream d, const wavelet_strip s, uint start,
                           : read_band<false>(d, s, component, subband))) {
         return BAD;
       }
-      if (bytes_read(d, s) > s.bytes)
+      if (AGREED(bytes_read(d, s)) > s.bytes)
         return BAD;
     }
   if (stop < 4 * s.components)
@@ -708,7 +711,8 @@ bit_stream begin_strip(const wavelet_strip s, uint lane) {
   d.states = s.lanes;
   state[lane] = lane < s.lanes ? payload.Load(4 * (s.word + lane)) : 65536;
   for (uint i = lane; i < MAX_BANDS * SUBBANDS; i += 32)
-    known[i] = tiles[s.tile].scale[i / 4] >> (8 * (i & 3)) & 63;
+    known[i] = WEBGPU_OR(scales_of(s.tile, i / 4), tiles[s.tile].scale[i / 4]) >>
+               (8 * (i & 3)) & 63;
   return d;
 }
 
@@ -736,15 +740,20 @@ void save_strip(const bit_stream d, uint keep) {
 [numthreads(32, 1, 1)]
 void unpack(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
   const uint number = GROUP_X(group), lane = thread.x;
-  const uint start = status[1 + number], keep = number * STATE_WORDS;
+  const uint start = AGREED(status[1 + number]), keep = number * STATE_WORDS;
   if (start >= GOOD)
     return;
-  const wavelet_strip s = strips[jobs[UNPACK] + number];
+  const wavelet_strip s =
+      strips[WEBGPU_OR(firstJobs.x, jobs[UNPACK]) + number];
   if (lane == 0) {
     ends[0] = s.word;
     ends[1] = s.word + (s.bytes + 3) / 4;
     ends[2] = 8 * (0 - s.bytes & 3);
   }
+#ifdef GEOZL_WGSL
+  if (lane == 0)
+    stripLanes = s.lanes;
+#endif
   if (lane < SUBBANDS)
     first[lane] = pairs_before(s, lane);
   bit_stream d = begin_strip(s, lane);

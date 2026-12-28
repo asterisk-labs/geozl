@@ -1,6 +1,10 @@
 // Copies rectangles of decoded frames into the caller's tensor. Indices and
 // strides count ELT_BYTES samples and are checked on the host.
 
+#ifdef GEOZL_WGSL
+#include "webgpu.slang"
+#endif
+
 #ifndef ELT_BYTES
 #define ELT_BYTES 2
 #endif
@@ -35,9 +39,15 @@ struct place_copy {
   uint rows;
 };
 
+#if defined(GEOZL_WGSL) && ELT_BYTES < 4
+Narrow<ELT_BYTES> source;
+StructuredBuffer<place_copy> copies;
+RWNarrow<ELT_BYTES> target;
+#else
 StructuredBuffer<Elt> source;
 StructuredBuffer<place_copy> copies;
 RWStructuredBuffer<Elt> target;
+#endif
 
 [shader("compute")]
 [numthreads(THREADS, 1, 1)]

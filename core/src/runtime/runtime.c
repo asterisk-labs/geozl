@@ -21,6 +21,10 @@ static const GeozlGpuBackendOps *backend_ops(GeozlGpuBackendId backend) {
   case GEOZL_GPU_BACKEND_HIP:
     return &geozl_gpu_hip_ops;
 #endif
+#ifdef GEOZL_GPU_WEBGPU
+  case GEOZL_GPU_BACKEND_WEBGPU:
+    return &geozl_gpu_webgpu_ops;
+#endif
   default:
     return NULL;
   }
@@ -79,6 +83,12 @@ size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program) {
   return program == NULL || program->ops->binding_alignment == NULL
              ? 1
              : program->ops->binding_alignment(program);
+}
+
+size_t geozl_gpu_program_buffer_limit(const GeozlGpuProgram *program) {
+  return program == NULL || program->ops->buffer_limit == NULL
+             ? SIZE_MAX
+             : program->ops->buffer_limit(program);
 }
 
 int geozl_gpu_program_integrated(const GeozlGpuProgram *program) {

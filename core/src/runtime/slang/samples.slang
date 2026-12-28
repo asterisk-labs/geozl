@@ -15,8 +15,15 @@ typedef uint32_t Elt;
 #error "ELT_BYTES must be 1, 2 or 4"
 #endif
 
+#ifdef GEOZL_WGSL
+RWNarrow<ELT_BYTES> output;
+#else
 RWStructuredBuffer<Elt> output;
+#endif
 RWByteAddressBuffer outputBytes;
+#ifdef GEOZL_WGSL
+#define outputBytes output
+#endif
 
 uint unzigzag(uint v) {
   return ((v >> 1) ^ (0u - (v & 1u))) & low_mask(8u * ELT_BYTES);

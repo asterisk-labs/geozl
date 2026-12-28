@@ -306,6 +306,8 @@ jobs:
           mkdir "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
           npm init -y > /dev/null
           npm install "$GITHUB_WORKSPACE"/npm-dist/*.tgz
+          # Only a browser loads the GPU programs, so Node does not miss them.
+          test -f node_modules/@asterisk-labs/geozl/geozl_wgsl.js
           node --input-type=module -e "
             import {createGeoZL} from '@asterisk-labs/geozl';
             const geozl = await createGeoZL();

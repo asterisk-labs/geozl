@@ -8,7 +8,7 @@ uint ballot(bool on) {
   case cuda:
     __intrinsic_asm "__ballot_sync(0xffffffffu, $0)";
   default:
-    return WaveActiveBallot(on).x;
+    return AGREED(WaveActiveBallot(on).x);
   }
 }
 

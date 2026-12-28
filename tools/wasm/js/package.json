@@ -15,6 +15,7 @@
   "files": [
     "geozl.js",
     "geozl.wasm",
+    "geozl_wgsl.js",
     "geozl_api.js",
     "geozl_api.d.ts",
     "README.md",
@@ -34,7 +35,8 @@
     "compression",
     "raster",
     "earth-observation",
-    "webassembly"
+    "webassembly",
+    "webgpu"
   ],
   "repository": {
     "type": "git",

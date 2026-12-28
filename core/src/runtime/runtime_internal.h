@@ -53,6 +53,8 @@ struct GeozlGpuBackendOps {
   const char *(*program_device)(const GeozlGpuProgram *program);
   // External buffer offset alignment. Defaults to 1 when absent.
   size_t (*binding_alignment)(const GeozlGpuProgram *program);
+  // The largest buffer that a kernel can have. No limit when absent.
+  size_t (*buffer_limit)(const GeozlGpuProgram *program);
   // Whether the device shares its memory with the CPU. Not when absent.
   int (*integrated)(const GeozlGpuProgram *program);
   // Returns staging with data set; runtime.c fills the other fields.
@@ -116,6 +118,9 @@ extern const GeozlGpuBackendOps geozl_gpu_vulkan_ops;
 #endif
 #ifdef GEOZL_GPU_HIP
 extern const GeozlGpuBackendOps geozl_gpu_hip_ops;
+#endif
+#ifdef GEOZL_GPU_WEBGPU
+extern const GeozlGpuBackendOps geozl_gpu_webgpu_ops;
 #endif
 
 // Backends call this first so their destroy path sees the buffer list.

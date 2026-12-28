@@ -68,9 +68,28 @@ const OFFSETS = {
   sort: 52,
 };
 
-const ERROR_BYTES = 256;
+const ERROR_BYTES = 512;
+
+// Align frames so each can begin a WebGPU storage binding.
+const GPU_ALIGNMENT = 256;
+// Lanes decodes a batch into a buffer of its own, which is larger. It fills up
+// the last frame with less than 1024 bytes, and its two codecs add 256 each.
+const LANES_PADDING = 1536;
 
 let noticeShown = false;
+
+function showNotice(mod) {
+  const notice = Number(mod._geozl_wasm_legacy_notice());
+  if (notice && !noticeShown) {
+    noticeShown = true;
+    console.warn(mod.UTF8ToString(notice));
+  }
+}
+
+function refuseOthers(name, others, known) {
+  const [other] = Object.keys(others);
+  if (other !== undefined) throw new TypeError(`${name} has no option ${other}, only ${known}`);
+}
 
 // Return the bits of a nodata value as a sample of dtype.
 function nodataBits(value, dtype) {
@@ -204,6 +223,249 @@ function nativeError(mod, ptr, operation, code) {
   return error;
 }
 
+function decodedSize(mod, mem, ptr, length) {
+  const outSizePtr = mem.malloc(8);
+  try {
+    const code = mod._geozl_wasm_frame_dsize(mem.wasm64(ptr), mem.wasm64(length), mem.wasm64(outSizePtr));
+    if (code !== 0) {
+      const error = new Error(`decompress failed: unreadable frame (ZL error ${code})`);
+      error.code = code;
+      throw error;
+    }
+    return loadSize(mod, outSizePtr);
+  } finally {
+    mem.free(outSizePtr);
+  }
+}
+
+// Decode on the CPU a frame that is already in the memory of the module.
+function decodeFrame(mod, mem, framePtr, length, size, verify) {
+  let dstPtr = 0;
+  let outSizePtr = 0;
+  let errorCtxPtr = 0;
+  try {
+    dstPtr = mem.malloc(size);
+    outSizePtr = mem.malloc(8);
+    errorCtxPtr = mem.malloc(ERROR_BYTES);
+    const code = mod._geozl_wasm_decompress(
+      mem.wasm64(framePtr),
+      mem.wasm64(length),
+      mem.wasm64(dstPtr),
+      mem.wasm64(size),
+      mem.wasm64(outSizePtr),
+      verify ? 1 : 0,
+      mem.wasm64(errorCtxPtr),
+      mem.wasm64(ERROR_BYTES),
+    );
+    if (code !== 0) throw nativeError(mod, errorCtxPtr, 'decompress', code);
+    const outSize = loadSize(mod, outSizePtr);
+    if (outSize > size) throw new Error('decompress returned an invalid size');
+    showNotice(mod);
+    return mod.HEAPU8.slice(dstPtr, dstPtr + outSize);
+  } finally {
+    for (const ptr of [dstPtr, outSizePtr, errorCtxPtr]) mem.free(ptr);
+  }
+}
+
+// Request full buffer limits so larger batches can fit.
+async function requestDevice() {
+  const adapter = await globalThis.navigator?.gpu?.requestAdapter({powerPreference: 'high-performance'});
+  if (!adapter) throw new Error('there is no WebGPU here. It needs a secure page, such as HTTPS or localhost, and a browser and a GPU that support it');
+  const {maxBufferSize, maxStorageBufferBindingSize} = adapter.limits;
+  return adapter.requestDevice({
+    requiredFeatures: ['subgroups', 'subgroup-size-control'].filter((name) => adapter.features.has(name)),
+    requiredLimits: {maxBufferSize, maxStorageBufferBindingSize},
+  });
+}
+
+async function createGpuDecoder(mod, mem, options) {
+  const {device: given, maxBatchBytes, verify = true, ...others} = options;
+  refuseOthers('createGpuDecoder', others, 'device, maxBatchBytes and verify');
+  if (typeof verify !== 'boolean') throw new TypeError('verify must be boolean');
+  const device = given ?? (await requestDevice());
+  const leave = () => {
+    if (device !== given) device.destroy();
+  };
+  try {
+    return await openGpuDecoder(mod, mem, device, maxBatchBytes, verify, leave);
+  } catch (error) {
+    leave();
+    throw error;
+  }
+}
+
+async function openGpuDecoder(mod, mem, device, most, verify, leave) {
+  const room = Math.min(device.limits.maxBufferSize, device.limits.maxStorageBufferBindingSize);
+  const largest = room - LANES_PADDING;
+  // Some codecs need a buffer larger than what they decode.
+  const maxBatchBytes = most ?? Math.min(2 ** 28, Math.floor(room / 2));
+  if (!Number.isSafeInteger(maxBatchBytes) || maxBatchBytes < 1 || maxBatchBytes > largest) {
+    throw new RangeError(
+      `maxBatchBytes must be a whole number from 1 to ${largest}, the largest buffer of this GPU less ${LANES_PADDING} bytes that Lanes needs`,
+    );
+  }
+  const {default: programs} = await import('./geozl_wgsl.js');
+  const gpu = mod.geozlWebgpu;
+  const errorPtr = mem.malloc(ERROR_BYTES);
+  let index = -1;
+  let decoder = 0;
+  // C counts the frames of one batch, so give their place in the caller's list.
+  const fail = (full = []) => {
+    const text = mod.UTF8ToString(errorPtr).replace(/\bframe (\d+)/, (_, i) => `frame ${full[i]?.frame ?? i}`);
+    throw new Error(`the GPU decoder failed: ${text}`);
+  };
+  const release = () => {
+    if (decoder) mod._geozl_wasm_gpu_destroy(decoder);
+    if (index >= 0) gpu.removeDevice(index);
+    mem.free(errorPtr);
+  };
+
+  async function decodeBatch(batch, bytes, width, dtype) {
+    const {STORAGE, COPY_SRC, COPY_DST} = GPUBufferUsage;
+    const {buffer, said} = gpu.createBuffer(device, Math.max(bytes, GPU_ALIGNMENT), STORAGE | COPY_SRC | COPY_DST);
+    const full = batch.filter(({size}) => size !== 0);
+    const target = gpu.addBuffer(index, buffer, said);
+    let framesPtr = 0;
+    let offsetsPtr = 0;
+    try {
+      framesPtr = mem.writeBytes(
+        new Uint8Array(BigUint64Array.from(full.flatMap(({ptr, length, size}) => [ptr, length, size]), BigInt).buffer),
+      );
+      offsetsPtr = mem.writeBytes(new Uint8Array(BigUint64Array.from(full, ({offset}) => BigInt(offset)).buffer));
+      const queued =
+        full.length === 0 ||
+        mod._geozl_wasm_gpu_decode(
+          decoder,
+          mem.wasm64(framesPtr),
+          mem.wasm64(offsetsPtr),
+          mem.wasm64(full.length),
+          mem.wasm64(width),
+          mem.wasm64(target),
+          mem.wasm64(buffer.size),
+          mem.wasm64(errorPtr),
+          mem.wasm64(ERROR_BYTES),
+        ) === 0;
+      if (!queued) fail(full);
+      showNotice(mod);
+      await gpu.settled(index);
+      if (mod._geozl_wasm_gpu_synchronize(decoder, mem.wasm64(errorPtr), mem.wasm64(ERROR_BYTES)) !== 0) fail(full);
+      return batch.map(({offset, size}) => ({buffer, byteOffset: offset, byteLength: size, dtype}));
+    } catch (error) {
+      buffer.destroy();
+      throw error;
+    } finally {
+      gpu.free(target);
+      mem.free(framesPtr);
+      mem.free(offsetsPtr);
+    }
+  }
+
+  // The caller may write over its frames as soon as decompress returns.
+  function take(frames) {
+    const taken = [];
+    try {
+      for (const frame of frames) taken.push({ptr: mem.writeBytes(frame), length: frame.length});
+    } catch (error) {
+      for (const {ptr} of taken) mem.free(ptr);
+      throw error;
+    }
+    return taken;
+  }
+
+  async function decompress(taken, dtype) {
+    const width = DTYPES[dtype];
+    // Lanes fills up each frame to 256 samples, so leave room for them.
+    const step = GPU_ALIGNMENT * width;
+    try {
+      const batches = [];
+      let bytes = 0;
+      for (const [i, {ptr, length}] of taken.entries()) {
+        let size;
+        try {
+          size = decodedSize(mod, mem, ptr, length);
+          // Nothing of an empty frame reaches the GPU, so check it here.
+          if (size === 0) decodeFrame(mod, mem, ptr, length, size, verify);
+        } catch (error) {
+          error.message = `frame ${i}: ${error.message}`;
+          throw error;
+        }
+        if (size % width !== 0) {
+          throw new RangeError(`frame ${i} has ${size} bytes, which is not a whole number of ${dtype} samples`);
+        }
+        if (size > maxBatchBytes) {
+          throw new RangeError(`frame ${i} expands to ${size} bytes, above maxBatchBytes ${maxBatchBytes}`);
+        }
+        const offset = Math.ceil(bytes / step) * step;
+        const fits = batches.length !== 0 && offset + size <= maxBatchBytes;
+        if (!fits) batches.push([]);
+        batches.at(-1).push({frame: i, ptr, length, offset: fits ? offset : 0, size});
+        bytes = fits ? offset + size : size;
+      }
+      const out = [];
+      try {
+        for (const batch of batches) {
+          const {offset, size} = batch.at(-1);
+          const total = Math.ceil((offset + size) / GPU_ALIGNMENT) * GPU_ALIGNMENT;
+          for (const pixels of await decodeBatch(batch, total, width, dtype)) out.push(pixels);
+        }
+      } catch (error) {
+        // The caller never gets the buffers of the earlier batches.
+        for (const {buffer} of out) buffer.destroy();
+        throw error;
+      }
+      return out;
+    } finally {
+      for (const {ptr} of taken) mem.free(ptr);
+    }
+  }
+
+  // Serialize calls because they share decoder scratch memory.
+  let last = Promise.resolve();
+  let closing;
+  const inTurn = (work) => {
+    const turn = last.then(work);
+    last = turn.catch(() => {});
+    return turn;
+  };
+
+  try {
+    index = gpu.addDevice(device, programs);
+    decoder = mod._geozl_wasm_gpu_create(
+      index,
+      mem.wasm64(maxBatchBytes),
+      verify ? 1 : 0,
+      mem.wasm64(errorPtr),
+      mem.wasm64(ERROR_BYTES),
+    );
+    if (!decoder) fail();
+    await gpu.built(index);
+  } catch (error) {
+    release();
+    throw error;
+  }
+  return Object.freeze({
+    device,
+    async decompress(frames, dtype) {
+      if (closing) throw new Error('the GPU decoder is closed');
+      if (!Array.isArray(frames) || !frames.every((frame) => frame instanceof Uint8Array && frame.length !== 0)) {
+        throw new TypeError('decompress expects an array of non-empty Uint8Array');
+      }
+      if (!Object.hasOwn(DTYPES, dtype)) {
+        throw new RangeError(`dtype must be one of ${Object.keys(DTYPES).join(', ')}`);
+      }
+      const taken = take(frames);
+      return inTurn(() => decompress(taken, dtype));
+    },
+    close() {
+      closing ??= inTurn(() => {
+        release();
+        leave();
+      });
+      return closing;
+    },
+  });
+}
+
 async function loadModule(options) {
   let factory;
   try {
@@ -227,10 +489,7 @@ export async function createGeoZL(options = {}) {
     compress(data, options = {}) {
       if (!(data instanceof Uint8Array)) throw new Error('compress expects Uint8Array');
       const {chain, shape, dtype, ...others} = options;
-      const [other] = Object.keys(others);
-      if (other !== undefined) {
-        throw new TypeError(`compress has no option ${other}, only chain, shape and dtype`);
-      }
+      refuseOthers('compress', others, 'chain, shape and dtype');
       if (!Object.hasOwn(DTYPES, dtype)) {
         throw new RangeError(`dtype must be one of ${Object.keys(DTYPES).join(', ')}`);
       }
@@ -289,10 +548,7 @@ export async function createGeoZL(options = {}) {
         throw new Error('decompress expects a non-empty Uint8Array');
       }
       const {verify = true, maxOutputSize = null, ...others} = options;
-      const [other] = Object.keys(others);
-      if (other !== undefined) {
-        throw new TypeError(`decompress has no option ${other}, only verify and maxOutputSize`);
-      }
+      refuseOthers('decompress', others, 'verify and maxOutputSize');
       if (typeof verify !== 'boolean') throw new Error('verify must be boolean');
       if (
         maxOutputSize !== null &&
@@ -301,51 +557,18 @@ export async function createGeoZL(options = {}) {
         throw new Error('maxOutputSize must be a non-negative safe integer or null');
       }
 
-      let framePtr = 0;
-      let dstPtr = 0;
-      let outSizePtr = 0;
-      let errorCtxPtr = 0;
+      const framePtr = mem.writeBytes(frame);
       try {
-        framePtr = mem.writeBytes(frame);
-        outSizePtr = mem.malloc(8);
-        const sizeCode = mod._geozl_wasm_frame_dsize(
-          mem.wasm64(framePtr),
-          mem.wasm64(frame.length),
-          mem.wasm64(outSizePtr),
-        );
-        if (sizeCode !== 0) {
-          const error = new Error(`decompress failed: unreadable frame (ZL error ${sizeCode})`);
-          error.code = sizeCode;
-          throw error;
-        }
-        const size = loadSize(mod, outSizePtr);
+        const size = decodedSize(mod, mem, framePtr, frame.length);
         if (maxOutputSize !== null && size > maxOutputSize) {
           throw new Error(`frame declares ${size} bytes, above maxOutputSize ${maxOutputSize}`);
         }
-        dstPtr = mem.malloc(size);
-        errorCtxPtr = mem.malloc(ERROR_BYTES);
-        const code = mod._geozl_wasm_decompress(
-          mem.wasm64(framePtr),
-          mem.wasm64(frame.length),
-          mem.wasm64(dstPtr),
-          mem.wasm64(size),
-          mem.wasm64(outSizePtr),
-          verify ? 1 : 0,
-          mem.wasm64(errorCtxPtr),
-          mem.wasm64(ERROR_BYTES),
-        );
-        const notice = Number(mod._geozl_wasm_legacy_notice());
-        if (code !== 0) throw nativeError(mod, errorCtxPtr, 'decompress', code);
-        const outSize = loadSize(mod, outSizePtr);
-        if (outSize > size) throw new Error('decompress returned an invalid size');
-        if (notice && !noticeShown) {
-          noticeShown = true;
-          console.warn(mod.UTF8ToString(notice));
-        }
-        return mod.HEAPU8.slice(dstPtr, dstPtr + outSize);
+        return decodeFrame(mod, mem, framePtr, frame.length, size, verify);
       } finally {
-        for (const ptr of [framePtr, dstPtr, outSizePtr, errorCtxPtr]) mem.free(ptr);
+        mem.free(framePtr);
       }
     },
+
+    createGpuDecoder: (options = {}) => createGpuDecoder(mod, mem, options),
   });
 }

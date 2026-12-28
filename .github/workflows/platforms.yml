@@ -146,6 +146,16 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make wasm-test
 
+      # SwiftShader has no groups of 32 lanes, so Chrome only compiles the WGSL.
+      - name: GPU programs for WebGPU
+        env:
+          CHROME_FLAGS: >-
+            --enable-unsafe-webgpu --enable-unsafe-swiftshader
+            --enable-features=Vulkan --use-webgpu-adapter=swiftshader
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make webgpu-test
+
   r-windows:
     name: R (Windows x64)
     runs-on: windows-2025

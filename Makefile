@@ -8,6 +8,7 @@
 # make docs-examples run the Python, R and Julia examples in docs/
 # make wasm       build the wasm64 JavaScript module
 # make wasm-test  build wasm64 and run its Node tests
+# make webgpu-test check WebGPU in Chrome
 # make r          test the R package from the checkout
 # make r-vendor   copy the native sources into the R source package
 # make r-check    vendor, build and R CMD check the R source package
@@ -156,7 +157,7 @@ else
 endif
 
 .PHONY: all build configure lib python test test-c test-san test-notebooks test-notebooks-gpu docs-examples \
-        wasm wasm-test fuzz fuzz-build \
+        wasm wasm-test webgpu-test fuzz fuzz-build \
         fuzz-seed fuzz-report fuzz-check fuzz-replay clean-fuzz \
         exhaustive r r-vendor r-check julia rust \
         install submodules clean help
@@ -271,6 +272,10 @@ wasm: $(OPENZL)/CMakeLists.txt
 wasm-test: wasm
 	GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
 		node --test $(WASM_BUILD_DIR)/wasm/tests/geozl_api.test.js
+
+webgpu-test: wasm
+	GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
+		node $(WASM_BUILD_DIR)/wasm/tests/webgpu.js
 
 # The R package builds GeoZL and OpenZL from source with their CMake files. From
 # a checkout it reads them in place; its source package carries a copy, which
@@ -445,6 +450,7 @@ help:
 	@echo "make docs-examples run the Python, R and Julia docs examples"
 	@echo "make wasm       build the wasm64 JavaScript module"
 	@echo "make wasm-test  build wasm64 and run its Node tests"
+	@echo "make webgpu-test check WebGPU in Chrome"
 	@echo "make r          test the R package from the checkout"
 	@echo "make r-vendor   copy the native sources into the R source package"
 	@echo "make r-check    vendor, build and R CMD check the R source package"

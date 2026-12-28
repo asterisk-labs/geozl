@@ -1,8 +1,10 @@
 #include "geozl/geozl.h"
+#include "geozl/gpu.h"
 
 #include <emscripten/emscripten.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 // geozl_api.js writes the codecs of a chain at these offsets.
@@ -15,6 +17,8 @@ _Static_assert(sizeof(geozl_codec) == 56 && offsetof(geozl_codec, axis) == 4 &&
                    offsetof(geozl_codec, level) == 48 &&
                    offsetof(geozl_codec, sort) == 52,
                "geozl_codec must match OFFSETS in geozl_api.js");
+
+_Static_assert(sizeof(GeozlGpuFrame) == 24, "GeozlGpuFrame has another size");
 
 EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
   return malloc(size == 0 ? 1 : size);
@@ -49,4 +53,49 @@ EMSCRIPTEN_KEEPALIVE int geozl_wasm_decompress(
     size_t *outSize, int verify, char *errCtx, size_t errCtxSize) {
   return geozl_2d_decompress_c(frame, frameSize, dst, dstCapacity, outSize,
                                verify, errCtx, errCtxSize);
+}
+
+EMSCRIPTEN_KEEPALIVE GeozlGpu *geozl_wasm_gpu_create(int device,
+                                                     size_t maxDecodedBytes,
+                                                     int verify, char *error,
+                                                     size_t errorCapacity) {
+  return geozl_gpu_create(GEOZL_GPU_DEVICE_WEBGPU, device, 1, maxDecodedBytes,
+                          verify, error, errorCapacity);
+}
+
+EMSCRIPTEN_KEEPALIVE void geozl_wasm_gpu_destroy(GeozlGpu *gpu) {
+  geozl_gpu_destroy(gpu);
+}
+
+EMSCRIPTEN_KEEPALIVE int
+geozl_wasm_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
+                      const size_t offsets[], size_t frameCount, size_t width,
+                      size_t target, size_t targetBytes, char *error,
+                      size_t errorCapacity) {
+  GeozlGpuCopy *copies = calloc(frameCount, sizeof(*copies));
+  if (copies == NULL) {
+    snprintf(error, errorCapacity, "out of memory");
+    return 1;
+  }
+  for (size_t i = 0; i < frameCount; ++i)
+    copies[i] = (GeozlGpuCopy){
+        .frame = i,
+        .sourceStep = width,
+        .destination = offsets[i],
+        .destinationStep = width,
+        .width = (uint32_t)(frames[i].decodedBytes / width),
+        .rows = 1,
+    };
+  const GeozlGpuTarget memory = {.memory = (void *)target,
+                                 .bytes = targetBytes};
+  const int failed =
+      geozl_gpu_decode(gpu, frames, frameCount, copies, frameCount, width,
+                       width, &memory, NULL, NULL, error, errorCapacity);
+  free(copies);
+  return failed;
+}
+
+EMSCRIPTEN_KEEPALIVE int geozl_wasm_gpu_synchronize(GeozlGpu *gpu, char *error,
+                                                    size_t errorCapacity) {
+  return geozl_gpu_synchronize(gpu, error, errorCapacity);
 }

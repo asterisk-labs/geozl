@@ -18,6 +18,7 @@ extern "C" {
 #define GEOZL_GPU_DEVICE_VULKAN 7
 #define GEOZL_GPU_DEVICE_METAL 8
 #define GEOZL_GPU_DEVICE_HIP 10
+#define GEOZL_GPU_DEVICE_WEBGPU 15
 
 typedef struct GeozlGpu GeozlGpu;
 typedef struct GeozlGpuMemory GeozlGpuMemory;
@@ -48,10 +49,11 @@ typedef struct {
 
 // On CUDA, memory is a CUdeviceptr; on HIP, a device pointer; on Metal, it is
 // an id<MTLBuffer>. Vulkan uses a VkBuffer from geozl_gpu_pointer on the same
-// device. offset and bytes bound the writable region and must fit the
+// device. WebGPU uses the number from geozlWebgpu.addBuffer for a GPUBuffer.
+// Offset and bytes bound the writable region and must fit the
 // allocation. Copies use only whole samples. A CUDA stream belongs to the
 // device's primary context and a HIP stream to the device, with NULL selecting
-// the default stream. Metal and Vulkan ignore stream.
+// the default stream. The others ignore stream.
 typedef struct {
   void *memory;
   size_t offset;
@@ -66,6 +68,10 @@ GEOZL_API int geozl_gpu_available(int deviceType);
 // Vulkan lists up to 16 devices, non-CPU devices before CPU implementations,
 // and keeps loader order within each group. A device needs full 32-lane
 // subgroups, either at a fixed size or through subgroup size control.
+//
+// A page passes the number from geozlWebgpu.addDevice(device, programs). device
+// is a GPUDevice that supports groups of 32 threads, and programs is the
+// default export of geozl_wgsl.js.
 //
 // threads limits host threads per decode; 0 uses one thread.
 // maxDecodedBytes limits the sum of GeozlGpuFrame.decodedBytes in one call and
@@ -85,7 +91,7 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // Decode frames and copy samples of sampleBytes bytes into target. With no
 // copies there is nothing to decode. On Metal and Vulkan, target->offset
 // must align to sampleBytes. CUDA and HIP align the device address plus offset.
-// Vulkan also needs storage buffer offset alignment, which is at most 256.
+// Vulkan and WebGPU also require storage buffer offset alignment, at most 256.
 // Each frame must decode to numeric elements of elementBytes bytes or
 // whole samples. elementBytes must divide sampleBytes. When widths match,
 // single-chunk pfor and planar_zigzag_pfor frames with 1- or 2-byte
@@ -103,13 +109,15 @@ GEOZL_API void geozl_gpu_destroy(GeozlGpu *gpu);
 // skips its copies and goes on with the other frames. Failures found on the
 // device still fail the call.
 //
-// CUDA and HIP queue work on target->stream and return. Metal and Vulkan
-// finish before returning. The caller may then reuse frames[], their bytes,
-// copies[] and forceHost[]. Keep the target and its stream alive until work
-// finishes. A later CUDA or HIP call may report an earlier failure. Malformed
-// arguments are rejected before waiting on queued work. A target beyond its
-// CUDA or HIP allocation is rejected after the wait. After any failure, the
-// target's contents are unspecified and earlier work may still write to it.
+// CUDA and HIP queue work on target->stream. WebGPU queues it on the device,
+// and a page awaits geozlWebgpu.settled before it decodes again. Metal and
+// Vulkan finish before returning. The caller may then reuse frames[], their
+// bytes, copies[] and forceHost[]. Keep the target alive until work finishes.
+// Keep CUDA and HIP streams alive too. A later call may report a queued
+// failure. Malformed arguments are rejected before waiting on queued work. A
+// target beyond its CUDA or HIP allocation is rejected after the wait. After
+// any failure, the target's contents are unspecified and earlier work may still
+// write to it.
 GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                size_t frameCount, const GeozlGpuCopy copies[],
                                size_t copyCount, size_t sampleBytes,
@@ -119,7 +127,8 @@ GEOZL_API int geozl_gpu_decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
                                char *error, size_t errorCapacity);
 
 // Waits for work queued by earlier decodes and reports the first pending
-// failure. Their targets and streams can then be freed or reused.
+// failure. Their targets and streams can then be freed or reused. On WebGPU,
+// await geozlWebgpu.settled before calling this from a page.
 GEOZL_API int geozl_gpu_synchronize(GeozlGpu *gpu, char *error,
                                     size_t errorCapacity);
 
@@ -138,7 +147,8 @@ GEOZL_API void geozl_gpu_free(GeozlGpuMemory *memory);
 // memory into host dst. GeoZL must have allocated it on the same device, and
 // bytes must fit. The caller must finish any writes queued by another decoder
 // first. Invalid arguments fail before the wait. A concurrent decode,
-// synchronize or download on this decoder also fails.
+// synchronize or download on this decoder also fails. WebGPU cannot download
+// here because a page cannot block while it waits for the GPU.
 GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
                                  void *dst, size_t bytes, char *error,
                                  size_t errorCapacity);

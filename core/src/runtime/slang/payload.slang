@@ -1,5 +1,12 @@
 // Shared payload loads. Include this first to keep payload at binding 0.
 
+#ifdef GEOZL_WGSL
+#include "webgpu.slang"
+#define WEBGPU_OR(web, others) web
+#else
+#define WEBGPU_OR(web, others) others
+#endif
+
 static const uint WAVE = 32;
 static const uint WAVES_PER_GROUP = 4;
 static const uint CPT = 8;

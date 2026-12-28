@@ -1,0 +1,376 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>GeoZL on WebGPU</title>
+<!-- Compare GPU and CPU pixels when 32-lane subgroups are available.
+Otherwise check WGSL compilation. -->
+<script type="module">
+  import createModule from '../geozl.js';
+  import {createGeoZL} from '../geozl_api.js';
+  import programs from '../geozl_wgsl.js';
+
+  let passed = 0;
+  let failed = 0;
+  const post = (where, text) => fetch(where, {method: 'POST', body: text});
+  const say = (text) => post('/say', text);
+  addEventListener('unhandledrejection', ({reason}) => post('/end?failed=1', reason.stack ?? String(reason)));
+  addEventListener('error', ({message}) => post('/end?failed=1', message));
+
+  async function check(name, work) {
+    try {
+      await work();
+      passed++;
+    } catch (error) {
+      failed++;
+      await say(`FAILED ${name}\n  ${error.message}`);
+    }
+  }
+  function equal(actual, expected) {
+    if (actual.length !== expected.length) throw new Error(`${actual.length} bytes and not ${expected.length}`);
+    const i = actual.findIndex((value, at) => value !== expected[at]);
+    if (i >= 0) throw new Error(`byte ${i} of ${actual.length} is ${actual[i]} and not ${expected[i]}`);
+  }
+  async function refused(promise, message) {
+    const error = await promise.then(() => null, (reason) => reason);
+    if (error === null) throw new Error('it did not fail');
+    if (!message.test(error.message)) throw new Error(`it failed with ${error.message}`);
+  }
+  // Give an object another value for one of its names while work runs.
+  async function standIn(object, name, value, work) {
+    const own = Object.getOwnPropertyDescriptor(object, name);
+    Object.defineProperty(object, name, {configurable: true, value});
+    try {
+      return await work();
+    } finally {
+      delete object[name];
+      if (own) Object.defineProperty(object, name, own);
+    }
+  }
+
+  async function read(device, {buffer, byteOffset, byteLength}) {
+    const size = Math.ceil(byteLength / 4) * 4;
+    const copy = device.createBuffer({size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+    const encoder = device.createCommandEncoder();
+    encoder.copyBufferToBuffer(buffer, byteOffset, copy, 0, size);
+    device.queue.submit([encoder.finish()]);
+    await copy.mapAsync(GPUMapMode.READ);
+    const bytes = new Uint8Array(copy.getMappedRange()).slice(0, byteLength);
+    copy.destroy();
+    return bytes;
+  }
+
+  function raster(type, shape) {
+    const [rows, cols] = shape.slice(-2);
+    const top = 0.9 * 2 ** Math.min(8 * type.BYTES_PER_ELEMENT, 31);
+    let noise = 7;
+    const data = type.from({length: shape.reduce((a, b) => a * b)}, (_, i) => {
+      const x = i % cols;
+      const y = Math.floor(i / cols) % rows;
+      noise = (Math.imul(noise, 1664525) + 1013904223) >>> 0;
+      return noise % 997 === 0 ? top : top * (0.3 + 0.1 * Math.sin(x / 37) * Math.cos(y / 53)) + noise / 2 ** 28;
+    });
+    return new Uint8Array(data.buffer);
+  }
+
+  const [PLANAR, ZIGZAG, PFOR, LANES] = ['Planar', 'openzl.Zigzag', 'Pfor', 'Lanes'].map((name) => ({name}));
+  const TYPES = {uint8: Uint8Array, uint16: Uint16Array, uint32: Uint32Array};
+  const SHAPES = [[1, 1], [3, 7], [129, 257], [3, 100, 333], [1021, 1033]];
+
+  function* cases() {
+    for (const [dtype, tails] of [['uint8', [PFOR, LANES]], ['uint16', [PFOR, LANES]], ['uint32', [LANES]]]) {
+      for (const tail of tails) {
+        for (const chain of [[tail], [PLANAR, ZIGZAG, tail]]) for (const shape of SHAPES) yield {chain, dtype, shape};
+      }
+    }
+    for (const [name, bands] of [['EcL1C', 13], ['EcL2A', 12], ['EcLandsatL1', 11], ['EcLandsatL2', 8]]) {
+      yield {chain: [{name, rmse: 300}], dtype: 'uint16', shape: [bands, 128, 192]};
+    }
+    // Check the CPU fallback upload path.
+    yield {chain: [{name: 'openzl.Zstd'}], dtype: 'uint16', shape: [129, 257]};
+  }
+
+  async function decode(geozl, device) {
+    const frames = [];
+    for (const {chain, dtype, shape} of cases()) {
+      const frame = geozl.compress(raster(TYPES[dtype], shape), {chain, dtype, shape});
+      const name = `${chain.map((codec) => codec.name).join(', ')} of ${dtype} ${shape.join(' x ')}`;
+      frames.push({name, dtype, frame, pixels: geozl.decompress(frame)});
+    }
+    const manifest = await (await fetch('/golden/manifest.json')).json();
+    for (const {file, dtype} of manifest.frames) {
+      const frame = new Uint8Array(await (await fetch(`/golden/frames/${file}`)).arrayBuffer());
+      frames.push({name: file, dtype, frame, pixels: geozl.decompress(frame)});
+    }
+
+    const decoder = await geozl.createGpuDecoder({device});
+    for (const {name, dtype, frame, pixels} of frames) {
+      await check(name, async () => {
+        const [out] = await decoder.decompress([frame], dtype);
+        equal(await read(device, out), pixels);
+        out.buffer.destroy();
+      });
+    }
+    const dtypes = new Set(frames.map((entry) => entry.dtype));
+    const together = async (one, dtype) => {
+      const list = frames.filter((entry) => entry.dtype === dtype);
+      const out = await one.decompress(list.map(({frame}) => frame), dtype);
+      for (const [i, pixels] of out.entries()) equal(await read(one.device, pixels), list[i].pixels);
+      for (const {buffer} of out) buffer.destroy();
+    };
+    for (const dtype of dtypes) await check(`all the ${dtype} at once`, () => together(decoder, dtype));
+    if (adapter.features.has('subgroup-size-control')) {
+      // Here each program asks for groups of 32 threads.
+      await check('a GPU with several sizes of groups', async () => {
+        const sizes = {subgroupMinSize: 8, subgroupMaxSize: 64};
+        const asks = await standIn(GPUDevice.prototype, 'adapterInfo', sizes, () => geozl.createGpuDecoder());
+        for (const dtype of dtypes) await together(asks, dtype);
+        await asks.close();
+      });
+    } else {
+      await say('SKIPPED a GPU with several sizes of groups');
+    }
+
+    const pfor = frames.find(({name}) => name === 'Pfor of uint8 1021 x 1033');
+    const planar = frames.find(({name}) => name === 'Planar, openzl.Zigzag, Pfor of uint8 1021 x 1033');
+    // Cross the WebGPU X dispatch limit to check split launches.
+    await check('more groups than a dispatch takes', async () => {
+      const out = await decoder.decompress(Array(80).fill(pfor.frame), 'uint8');
+      equal(await read(device, out.at(-1)), pfor.pixels);
+      for (const {buffer} of out) buffer.destroy();
+    });
+    await check('several batches', async () => {
+      const small = await geozl.createGpuDecoder({device, maxBatchBytes: 2 ** 21});
+      const out = await small.decompress(Array(3).fill(pfor.frame), 'uint8');
+      if (out[0].buffer === out[2].buffer) throw new Error('there is only one batch');
+      for (const pixels of out) equal(await read(device, pixels), pfor.pixels);
+      for (const {buffer} of out) buffer.destroy();
+      await small.close();
+    });
+    await check('more frames than the arguments of a call', async () => {
+      const data = Uint8Array.from({length: 64}, (_, i) => i);
+      const frame = geozl.compress(data, {chain: [{name: 'openzl.Store'}], dtype: 'uint8', shape: [64]});
+      const out = await decoder.decompress(Array(130000).fill(frame), 'uint8');
+      equal(await read(device, out[129999]), data);
+      out[0].buffer.destroy();
+    });
+    // Lanes fills up each frame to 256 samples, so small ones need the most.
+    await check('the largest batch', async () => {
+      const room = 2 ** 20;
+      const maxBatchBytes = room - 1536;
+      const pack = (chain, shape) => {
+        const frame = geozl.compress(raster(Uint32Array, shape), {chain, dtype: 'uint32', shape});
+        return {frame, pixels: geozl.decompress(frame)};
+      };
+      const small = pack([LANES], [65]);
+      const rest = pack([PLANAR, ZIGZAG, LANES], [1, maxBatchBytes / 4 - 511 * 256]);
+      await standIn(device, 'limits', {maxBufferSize: room, maxStorageBufferBindingSize: room}, async () => {
+        await refused(geozl.createGpuDecoder({device, maxBatchBytes: maxBatchBytes + 1}), /maxBatchBytes must be/);
+        const full = await geozl.createGpuDecoder({device, maxBatchBytes});
+        // The first 512 frames fill a batch to its last byte.
+        const list = [...Array(511).fill(small), rest, ...Array(1100).fill(small)];
+        const out = await full.decompress(list.map(({frame}) => frame), 'uint32');
+        if (out[0].buffer !== out[511].buffer) throw new Error('the first batch is not full');
+        for (const i of [510, 511, 1611]) equal(await read(device, out[i]), list[i].pixels);
+        await full.close();
+      });
+    });
+    await check('frames that change after the call', async () => {
+      const list = [pfor.frame.slice()];
+      const work = decoder.decompress(list, 'uint8');
+      list.pop().fill(0);
+      const [out] = await work;
+      equal(await read(device, out), pfor.pixels);
+    });
+    const damaged = pfor.frame.slice();
+    damaged[damaged.length >> 1] ^= 255;
+    await check('a damaged frame', async () => {
+      await refused(decoder.decompress([pfor.frame, damaged], 'uint8'), /failed: frame 1/);
+      const [out] = await decoder.decompress([pfor.frame], 'uint8');
+      equal(await read(device, out), pfor.pixels);
+    });
+    await check('an empty frame', async () => {
+      const empty = geozl.compress(new Uint8Array(0), {chain: [PFOR], dtype: 'uint8', shape: [0]});
+      const [none, out] = await decoder.decompress([empty, pfor.frame], 'uint8');
+      if (none.byteLength !== 0) throw new Error(`it has ${none.byteLength} bytes`);
+      equal(await read(device, out), pfor.pixels);
+      await refused(decoder.decompress([empty, pfor.frame, damaged], 'uint8'), /failed: frame 2/);
+      empty[empty.length - 1] ^= 255;
+      await refused(decoder.decompress([empty], 'uint8'), /decompress failed/);
+    });
+    await check('nothing is left when a call fails', async () => {
+      const left = new Set();
+      device.createBuffer = (options) => {
+        const buffer = GPUDevice.prototype.createBuffer.call(device, options);
+        buffer.destroy = () => {
+          left.delete(buffer);
+          GPUBuffer.prototype.destroy.call(buffer);
+        };
+        left.add(buffer);
+        return buffer;
+      };
+      const {_geozl_wasm_malloc: malloc, _geozl_wasm_free: free} = module;
+      module._geozl_wasm_malloc = (size) => {
+        const ptr = malloc(size);
+        left.add(ptr);
+        return ptr;
+      };
+      module._geozl_wasm_free = (ptr) => {
+        left.delete(ptr);
+        free(ptr);
+      };
+      // Without the checksum a kernel finds the damage and the GPU writes it back.
+      const spoiled = planar.frame.slice();
+      spoiled[60] ^= 255;
+      try {
+        for (const [frame, verify, message] of [
+          [damaged, true, /failed: frame 1/],
+          [spoiled, false, /failed: frame 1: invalid PFOR/],
+          [new Uint8Array(4), true, /frame 1: decompress failed/],
+        ]) {
+          const small = await geozl.createGpuDecoder({device, maxBatchBytes: 2 ** 21, verify});
+          const work = small.decompress([pfor.frame, frame], 'uint8');
+          const closed = small.close();
+          await refused(work, message);
+          await closed;
+        }
+      } finally {
+        delete device.createBuffer;
+        Object.assign(module, {_geozl_wasm_malloc: malloc, _geozl_wasm_free: free});
+      }
+      if (left.size !== 0) throw new Error(`${left.size} buffers are left`);
+    });
+    await check('a buffer that the GPU refuses', async () => {
+      const refuse = ({size, usage}) =>
+        GPUDevice.prototype.createBuffer.call(device, {size, usage: usage | GPUBufferUsage.MAP_READ});
+      await standIn(device, 'createBuffer', refuse, () =>
+        refused(decoder.decompress([pfor.frame], 'uint8'), /MapRead/));
+    });
+    await check('a readback that fails', async () => {
+      const fail = () => {
+        throw new Error('no readback');
+      };
+      for (const step of ['mapAsync', 'getMappedRange']) {
+        await standIn(GPUBuffer.prototype, step, fail, () =>
+          refused(decoder.decompress([planar.frame], 'uint8'), /no readback/));
+        const [out] = await decoder.decompress([planar.frame], 'uint8');
+        equal(await read(device, out), planar.pixels);
+      }
+    });
+    await check('no device is left when the decoder does not open', async () => {
+      const {requestDevice} = GPUAdapter.prototype;
+      let own;
+      GPUAdapter.prototype.requestDevice = async function (options) {
+        return (own = await requestDevice.call(this, options));
+      };
+      try {
+        await refused(geozl.createGpuDecoder({maxBatchBytes: 0}), /maxBatchBytes must be/);
+      } finally {
+        GPUAdapter.prototype.requestDevice = requestDevice;
+      }
+      const gone = own.lost.then(() => true);
+      if (!(await Promise.race([gone, new Promise((resolve) => setTimeout(resolve, 2000))]))) {
+        throw new Error('the device is still there');
+      }
+    });
+    await check('a program that the GPU does not build', async () => {
+      device.createComputePipelineAsync = () => Promise.reject(new Error('no pipeline'));
+      try {
+        await refused(geozl.createGpuDecoder({device}), /cannot build the program place1\. no pipeline/);
+      } finally {
+        delete device.createComputePipelineAsync;
+      }
+    });
+    await check('a GPU lost while it decodes', async () => {
+      for (const failure of ['', 'no pipeline, and ']) {
+        const own = await geozl.createGpuDecoder();
+        const gpu = own.device;
+        if (failure) {
+          gpu.createComputePipelineAsync = () => gpu.lost.then(() => Promise.reject(new Error('no pipeline')));
+        }
+        const work = own.decompress([pfor.frame], 'uint8');
+        gpu.destroy();
+        await refused(work, new RegExp(`${failure}the GPU was lost`));
+        await own.close();
+      }
+    });
+    await check('a GPU lost while it writes back', async () => {
+      const own = await geozl.createGpuDecoder();
+      const {mapAsync} = GPUBuffer.prototype;
+      const lose = function (mode) {
+        const mapped = mapAsync.call(this, mode);
+        own.device.destroy();
+        return mapped;
+      };
+      await standIn(GPUBuffer.prototype, 'mapAsync', lose, () =>
+        refused(own.decompress([planar.frame], 'uint8'), /the GPU was lost/));
+      await own.close();
+    });
+    await check('wrong arguments', async () => {
+      await refused(decoder.decompress(pfor.frame, 'uint8'), /array of non-empty Uint8Array/);
+      await refused(decoder.decompress([pfor.frame], 'uint12'), /dtype must be one of/);
+      await refused(decoder.decompress([pfor.frame], 'uint16'), /whole number of uint16 samples/);
+      await refused(geozl.createGpuDecoder({device, maxBatchBytes: 0}), /maxBatchBytes must be/);
+    });
+    await check('a decoder closed twice while it decodes', async () => {
+      const other = await geozl.createGpuDecoder({device});
+      let decoded = false;
+      const work = other.decompress([pfor.frame], 'uint8').then(() => (decoded = true));
+      other.close();
+      await other.close();
+      if (!decoded) throw new Error('the second call did not wait');
+      await work;
+    });
+    await decoder.close();
+    await check('a closed decoder', () => refused(decoder.decompress([pfor.frame], 'uint8'), /closed/));
+  }
+
+  // Without 32-lane groups, check WGSL compilation. Skip wavelet pipelines
+  // because building them on a software GPU can take minutes.
+  async function compile(device) {
+    const {geozlWebgpu} = await createModule();
+    const baseLayout = geozlWebgpu.createLayout(device, [{binding: 0, type: 'uniform', hasDynamicOffset: true}]);
+    for (const [name, code] of Object.entries(programs)) {
+      const kernels = Array.from(code.matchAll(/^\/\/ (\w+)(?: \d+[rwu])+$/gm), ([, kernel]) => kernel);
+      await check(name, async () => {
+        const {messages} = await device.createShaderModule({code}).getCompilationInfo();
+        const error = messages.find(({type}) => type === 'error');
+        if (error) throw new Error(`line ${error.lineNum}. ${error.message}`);
+        if (kernels.length === 0) throw new Error('it names no kernels');
+        if (name.startsWith('wavelet')) return say(`SKIPPED the pipelines of ${name}`);
+        await geozlWebgpu.build({device, modules: programs, choose: false, baseLayout}, name, kernels);
+      });
+    }
+  }
+
+  const adapter = await navigator.gpu?.requestAdapter({powerPreference: 'high-performance'});
+  if (!adapter) throw new Error('this browser gives no GPU');
+  const {vendor, architecture, subgroupMinSize: least, subgroupMaxSize: most} = adapter.info;
+  const runs = least <= 32 && most >= 32;
+  await say(`${vendor} ${architecture}, with groups of ${least} to ${most} threads, ${runs ? 'decodes' : 'only compiles'}`);
+  // Only a GPU with several sizes of groups needs the second feature.
+  const needed = least === most ? ['subgroups'] : ['subgroups', 'subgroup-size-control'];
+  const device = await adapter.requestDevice({requiredFeatures: needed.filter((name) => adapter.features.has(name))});
+  device.addEventListener('uncapturederror', ({error}) => {
+    failed++;
+    say(`FAILED outside a test\n  ${error.message}`);
+  });
+  let module;
+  const geozl = await createGeoZL({preRun: (own) => (module = own)});
+  await check('a GPU that GeoZL cannot use', async () => {
+    const open = (least, most, ...features) => {
+      const adapterInfo = {subgroupMinSize: least, subgroupMaxSize: most};
+      return geozl.createGpuDecoder({device: {limits: device.limits, features: new Set(features), adapterInfo}});
+    };
+    await refused(open(32, 32), /the feature 'subgroups'/);
+    await refused(open(4, 4, 'subgroups'), /groups of 32 threads/);
+    await refused(open(8, 32, 'subgroups'), /the feature 'subgroup-size-control'/);
+    // Swap the lanes in groups of one size. A software GPU has groups of 4 threads and fails it anyway.
+    const {createShaderModule} = GPUDevice.prototype;
+    const swap = (code) => code.replace(/(size\(128\)[^]*?check\(id\.x)/, '$1 ^ 1');
+    const swapped = ({code}) => createShaderModule.call(device, {code: swap(code)});
+    await standIn(device, 'adapterInfo', {subgroupMinSize: 32, subgroupMaxSize: 32}, () =>
+      standIn(device, 'createShaderModule', swapped, () =>
+        refused(geozl.createGpuDecoder({device}), /lanes of a group in the order of its threads/)));
+  });
+  await (runs ? decode(geozl, device) : compile(device));
+  await post(`/end?failed=${failed}`, `${passed} passed and ${failed} failed`);
+</script>

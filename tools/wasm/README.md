@@ -47,16 +47,35 @@ as `[bands, rows, columns]`, and the last axis is contiguous. The frame stores n
 a frame comes from somebody else.
 
 The package needs a runtime with WebAssembly Memory64 support, such as Node.js 24 or
-newer. In a browser, serve `geozl.js` and `geozl.wasm` beside `geozl_api.js`, or pass
-`wasmUrl` to `createGeoZL` when the `.wasm` lives elsewhere.
+newer. In a browser, serve the files of the package together, or pass `wasmUrl`
+to `createGeoZL` when `geozl.wasm` lives elsewhere. A page without a bundler imports
+`geozl_api.js` by its path.
+
+## WebGPU decoding
+
+In a browser, `createGpuDecoder` decodes with WebGPU and leaves the pixels in a
+`GPUBuffer`.
+
+```js
+const decoder = await geozl.createGpuDecoder();
+const [pixels] = await decoder.decompress([frame], 'uint16');
+// pixels.buffer belongs to decoder.device
+```
+
+The
+[JavaScript API](https://asterisk.coop/geozl/api-js.html#createGpuDecoder)
+lists device requirements.
 
 ## Build
 
 Building it needs Emscripten 4.0.19 or newer. The build writes the package,
-`geozl.js`, `geozl.wasm`, `geozl_api.js` and its TypeScript declarations, to
-`core/build-wasm/wasm/`.
+`geozl.js`, `geozl.wasm`, `geozl_api.js`, its TypeScript declarations and the GPU
+programs in `geozl_wgsl.js`, to `core/build-wasm/wasm/`. `make webgpu-test` opens
+Chrome without a window and compares the pixels of the GPU and the CPU. On a
+machine whose GPU cannot decode, it checks that Chrome compiles the programs.
 
 ```sh
 make wasm
 make wasm-test
+make webgpu-test
 ```

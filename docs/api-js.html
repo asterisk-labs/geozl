@@ -85,7 +85,7 @@
 
       <h2 class="part" id="install">Install</h2>
 <pre><code class="language-sh">npm install @asterisk-labs/geozl</code></pre>
-      <p>It needs a runtime with WebAssembly Memory64, such as Node.js 24 or newer. A browser deployment serves <code>geozl.js</code> and <code>geozl.wasm</code> together, or passes <code>wasmUrl</code> to <code>createGeoZL</code> when they live apart. TypeScript declarations ship in <code>geozl_api.d.ts</code>.</p>
+      <p>It needs a runtime with WebAssembly Memory64, such as Node.js 24 or newer. In a browser, serve the package files together, or set <code>wasmUrl</code> if <code>geozl.wasm</code> lives elsewhere. A page without a bundler does not know the package by its name, so import <code>geozl_api.js</code> by its path. TypeScript declarations ship in <code>geozl_api.d.ts</code>.</p>
 <pre><code class="language-ts">import {createGeoZL} from '@asterisk-labs/geozl';
 
 const tile = new Uint16Array(256 * 256);
@@ -150,11 +150,11 @@ const back = new Uint16Array(
       </table>
 
       <h2 class="part" id="functions">Functions</h2>
-      <p>Every call throws an <code>Error</code> on failure. When the library refuses a chain, a tile or a frame, the error carries the <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> error code as <code>code</code>.</p>
+      <p>Every call throws an <code>Error</code> on failure. When <code>compress</code> or <code>decompress</code> refuses a chain, a tile or a frame, the error carries the <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a> error code as <code>code</code>. The errors of a <a href="#createGpuDecoder">GPU decoder</a> rarely have one.</p>
 
       <h3 id="createGeoZL">createGeoZL</h3>
 <pre><code class="sig language-ts">createGeoZL(options?: GeoZLOptions): Promise&lt;GeoZL&gt;</code></pre>
-      <p>Loads the WebAssembly module and resolves to an object with <code>compress</code> and <code>decompress</code>. Each call to <code>createGeoZL</code> loads its own module.</p>
+      <p>Loads the WebAssembly module and resolves to an object with <code>compress</code>, <code>decompress</code> and <code>createGpuDecoder</code>. Each call to <code>createGeoZL</code> loads its own module.</p>
       <table class="spec">
         <tr><th>wasmUrl</th><td>Where to fetch <code>geozl.wasm</code>. Defaults to the file beside <code>geozl_api.js</code>.</td></tr>
         <tr><th>locateFile</th><td>Emscripten's file locator, for full control over where the module's files come from.</td></tr>
@@ -190,6 +190,25 @@ const back = new Uint16Array(
       </table>
 <pre><code class="language-ts">const samples = new Uint16Array(geozl.decompress(lossy).buffer);</code></pre>
 
+      <h3 id="createGpuDecoder">createGpuDecoder</h3>
+<pre><code class="sig language-ts">geozl.createGpuDecoder(options?: GpuDecoderOptions): Promise&lt;GpuDecoder&gt;</code></pre>
+      <p>Decodes frames into GPU memory in a browser, with <a href="https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API" rel="noopener noreferrer">WebGPU</a>. The page can draw the pixels or compute with them without bringing them back. The same <a href="api-gpu.html#routing">frames</a> decode on the GPU as from Python and C. The CPU decodes the others, and GeoZL uploads their pixels.</p>
+      <table class="spec">
+        <tr><th>device</th><td>The <code>GPUDevice</code> that holds the pixels. Request it with the feature <code>'subgroups'</code>, and with <code>'subgroup-size-control'</code> when the adapter has it. Without a device, GeoZL requests one from a high-performance adapter and leaves it in <code>decoder.device</code>.</td></tr>
+        <tr><th>maxBatchBytes</th><td>Maximum decoded bytes per batch. A call with more takes several batches, but one frame above this limit fails. Defaults to 256 MiB, or to half of the largest storage buffer of the device when that is less. It can be at most that buffer less 1536 bytes, which <code>Lanes</code> needs beside the pixels. Batches of wavelets may need more room, so lower the limit when a call reports a buffer larger than the GPU allows.</td></tr>
+        <tr><th>verify</th><td>Checks frame checksums. Defaults to <code>true</code>.</td></tr>
+      </table>
+<pre><code class="language-ts">const decoder = await geozl.createGpuDecoder();
+const [pixels] = await decoder.decompress([frame], 'uint16');
+
+const {buffer, byteOffset, byteLength} = pixels;
+const resource = {buffer, offset: byteOffset, size: Math.ceil(byteLength / 4) * 4};</code></pre>
+      <p><code>decompress</code> takes frames of one sample type and resolves when their pixels are ready. It copies the frames before it returns its promise, so the page can use their arrays again at once. Each result gives a region of a <code>GPUBuffer</code>. The frames of a batch share that buffer, so call <code>buffer.destroy()</code> after using all of them. WGSL reads a storage buffer in 32-bit words, where a <code>uint16</code> sample is half of a word. That is why the <code>size</code> of a storage binding is a multiple of 4.</p>
+      <p>When a frame fails, the call gives no pixels, and the error names the frame by its place in the list, counted from 0. The error has a <code>code</code> only for a frame that OpenZL cannot open, or for a damaged one with no samples.</p>
+      <p><code>await decoder.close()</code> frees the memory of the decoder. The pixels stay if the page supplied the device. If GeoZL made the device, closing destroys it and its buffers.</p>
+      <p>A page can lose its GPU, for example when the driver starts again, and then <code>decoder.device.lost</code> resolves. Every later <code>decompress</code> of the decoder fails, and so does a new decoder on the same device. Create one on a new device and decode the frames again, because the pixels are lost too.</p>
+      <p><code>createGpuDecoder</code> needs a GPU that runs groups of 32 threads, and fails without one. It also runs a short program to see the order of the threads in a group, and refuses a GPU where the pixels would be wrong. Browsers offer WebGPU only to a secure page, such as one from HTTPS or <code>localhost</code>. It was tested in Chrome on an Apple M5.</p>
+
       <h2 class="part" id="python">Chains from Python</h2>
       <p>In Python <a href="api-python.html#profile"><code>profile</code></a> tries the usual chains on a tile and puts first the one with the smallest frame. The <code>to_list</code> of a chain gives the objects that <code>compress</code> takes here, so a chain can travel as JSON.</p>
 <pre><code class="language-python">import json
@@ -211,7 +230,7 @@ const smallest = geozl.compress(bytes, {
 });</code></pre>
 
       <h2 class="part" id="coverage">What it covers</h2>
-      <p>The JavaScript package covers one-shot <code>compress</code> and <code>decompress</code> only. It has no <code>profile</code>, no coefficients, no OpenZL nodes and no GPU decode.</p>
+      <p>The JavaScript package compresses and decompresses whole tiles. It also decodes to WebGPU in a browser. It has no <code>profile</code>, no coefficients and no OpenZL nodes.</p>
 
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="api-julia.html"><span>Previous</span>Julia</a>
@@ -228,6 +247,7 @@ const smallest = geozl.compress(bytes, {
         <li><a href="#createGeoZL">createGeoZL</a></li>
         <li><a href="#compress">compress</a></li>
         <li><a href="#decompress">decompress</a></li>
+        <li><a href="#createGpuDecoder">createGpuDecoder</a></li>
         <li><a href="#python">Chains from Python</a></li>
         <li><a href="#coverage">What it covers</a></li>
       </ol>

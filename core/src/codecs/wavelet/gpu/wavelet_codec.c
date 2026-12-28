@@ -140,11 +140,14 @@ static GeozlGpuCapture capture(GeozlGpuJob *job, size_t i, void *reader,
 static int plan_frames(GeozlGpuJob *job, char *error, size_t errorCapacity) {
   WaveletJob *wavelet = job->state;
   const GeozlGpuHostAlloc alloc = geozl_gpu_arena_allocator(job->staging);
+  // WebGPU shares one limited buffer across levels, samples, output and states.
+  const size_t room = geozl_gpu_program_buffer_limit(job->staging->program) / 4;
   // Vulkan drivers stop a long dispatch on an integrated GPU, so there each one
   // reads one part of every strip. 32 is all the parts of a strip with 8
   // components.
   const WaveletGpuLimits limits = {
-      LEVEL_BYTES, SAMPLE_BYTES,
+      room < LEVEL_BYTES ? room : LEVEL_BYTES,
+      room < SAMPLE_BYTES ? room : SAMPLE_BYTES,
       geozl_gpu_program_integrated(job->staging->program) ? 1 : 32};
   for (size_t i = 0; i < job->frameCount; ++i) {
     // The frames that are still on the device move to the front, as they did in

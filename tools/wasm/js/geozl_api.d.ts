@@ -115,9 +115,51 @@ export interface DecompressOptions {
   maxOutputSize?: number | null;
 }
 
+/** A WebGPU class, or `any` when the project has no WebGPU types. */
+type WebGPU<Name extends string> = typeof globalThis extends Record<Name, {prototype: infer Type}> ? Type : any;
+
+export interface GpuDecoderOptions {
+  /**
+   * Device for the pixels. It needs `subgroups` and a 32-lane subgroup, and also
+   * `subgroup-size-control` when its subgroups have more than one size.
+   * If omitted, GeoZL requests a high-performance adapter.
+   */
+  device?: WebGPU<'GPUDevice'>;
+  /**
+   * Maximum decoded bytes per batch. A larger single frame fails. It can be at
+   * most the largest storage buffer of the device less 1536 bytes.
+   */
+  maxBatchBytes?: number;
+  verify?: boolean;
+}
+
+/** A frame's pixels in GPU memory. */
+export interface GpuPixels {
+  /** Shared by a batch. Destroy after using all its frames. */
+  buffer: WebGPU<'GPUBuffer'>;
+  /** Aligned for a WebGPU storage binding. */
+  byteOffset: number;
+  /** The decoded size. Round it up to a multiple of 4 for a storage binding. */
+  byteLength: number;
+  dtype: DType;
+}
+
+export interface GpuDecoder {
+  readonly device: WebGPU<'GPUDevice'>;
+  /**
+   * All frames must have samples of this type. The frames may change once the
+   * call returns its promise.
+   */
+  decompress(frames: readonly Uint8Array[], dtype: DType): Promise<GpuPixels[]>;
+  /** Frees decoder memory. Destroys the device if GeoZL made it. */
+  close(): Promise<void>;
+}
+
 export interface GeoZL {
   compress(data: Uint8Array, options: CompressOptions): Uint8Array;
   decompress(frame: Uint8Array, options?: DecompressOptions): Uint8Array;
+  /** Only in a browser with WebGPU. */
+  createGpuDecoder(options?: GpuDecoderOptions): Promise<GpuDecoder>;
 }
 
 export interface GeoZLOptions {

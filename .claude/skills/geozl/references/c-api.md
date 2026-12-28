@@ -370,3 +370,9 @@ if (failed || synced)
   must come from `geozl_gpu_alloc` or `geozl_gpu_alloc_export` on that device. Align `target->offset` for
   storage buffers. Device indices put non-CPU devices before CPU
   implementations, and devices without full 32-lane subgroups are rejected.
+- WebGPU (`GEOZL_GPU_DEVICE_WEBGPU`, 15) is available through the JavaScript
+  package. `geozl.createGpuDecoder({device, maxBatchBytes, verify})` opens it.
+  `await decoder.decompress(frames, dtype)` gives a `GPUBuffer` region per frame as
+  `{buffer, byteOffset, byteLength, dtype}`. The page must await
+  `geozlWebgpu.settled` before `geozl_gpu_synchronize` and before it decodes again.
+  `geozl_gpu_download` is unavailable on WebGPU.

@@ -43,7 +43,7 @@ struct strip_task {
 StructuredBuffer<band_frame> bandFrames;
 StructuredBuffer<strip_task> strips;
 RWStructuredBuffer<block_ref> bandBlocks;
-RWStructuredBuffer<uint> status;
+RWStructuredBuffer<WEBGPU_OR(Atomic<uint>, uint)> status;
 StructuredBuffer<block_chunk> blockChunks;
 RWStructuredBuffer<uint> chunkSizes;
 
@@ -60,6 +60,8 @@ uint wave_up(uint x, uint d) {
     __intrinsic_asm "simd_shuffle_up($0, ushort($1))";
   case cuda:
     __intrinsic_asm "__shfl_up_sync(0xffffffffu, $0, $1)";
+  case wgsl:
+    __intrinsic_asm "subgroupShuffleUp($0, $1)";
   default:
     uint t = WaveGetLaneIndex();
     return WaveReadLaneAt(x, t >= d ? t - d : t);
@@ -72,6 +74,8 @@ uint wave_xor(uint x, uint mask) {
     __intrinsic_asm "simd_shuffle_xor($0, ushort($1))";
   case cuda:
     __intrinsic_asm "__shfl_xor_sync(0xffffffffu, $0, $1)";
+  case wgsl:
+    __intrinsic_asm "subgroupShuffleXor($0, $1)";
   default:
     return WaveReadLaneAt(x, WaveGetLaneIndex() ^ mask);
   }

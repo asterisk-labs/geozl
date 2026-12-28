@@ -9,7 +9,7 @@ and each one uses only the ones below it in this table.
 | `src/api/` | What a caller reaches, including chains, codec registries and the GPU batch decoder |
 | `src/legacy/` | The decoders of codecs that GeoZL no longer writes, kept until 1.0 |
 | `src/codecs/` | One folder per codec, with its kernels, its OpenZL bindings and its spec |
-| `src/runtime/` | The code that talks to CUDA, HIP, Vulkan and Metal, and knows no codec |
+| `src/runtime/` | The code that talks to CUDA, HIP, Vulkan, Metal and WebGPU, and knows no codec |
 | `src/common/` | Small helpers such as SIMD dispatch, endian loads and prefix scans |
 
 A codec keeps its files in its own folder. When a GPU can decode it, that folder
@@ -62,6 +62,7 @@ streams are in [`gpu.h`](include/geozl/gpu.h) and the
 | HIP | `runtime_hip.c` | HIP source | Queues work on the caller's stream. |
 | Metal | `runtime_metal.m` | Metal source | Finishes each call. |
 | Vulkan | `runtime_vulkan.c` | SPIR-V | Finishes each call. |
+| WebGPU | `runtime_webgpu.c`, `runtime_webgpu.js` | WGSL | Queues work on the page's device. |
 
 The runtimes are in `src/runtime/`, where `runtime.c` validates common operations
 and dispatches to the ones available. `runtime_hip.c` includes `runtime_cuda.c`
@@ -83,13 +84,15 @@ How each kernel splits its work is described in
 `tools/build_gpu_modules.py` compiles the Slang programs into `modules/`. It
 requires Slang 2026.19, checks reflected buffer layouts and records source and
 module hashes in `sources.sha256`. After a kernel change, rebuild every target
-from the repository root.
+from the repository root. After changing a file that ends in `webgpu.slang`,
+rebuild only `wgsl`.
 
 ```sh
 python3 tools/build_gpu_modules.py /path/to/slangc metal core/modules
 python3 tools/build_gpu_modules.py /path/to/slangc ptx core/modules
 python3 tools/build_gpu_modules.py /path/to/slangc spv core/modules
 python3 tools/build_gpu_modules.py /path/to/slangc hip core/modules
+python3 tools/build_gpu_modules.py /path/to/slangc wgsl core/modules
 python3 tools/build_gpu_modules.py --check
 ```
 

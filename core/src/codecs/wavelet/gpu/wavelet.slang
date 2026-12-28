@@ -4,6 +4,13 @@
 #include "../../../runtime/slang/payload.slang"
 #include "../../../runtime/slang/samples.slang"
 #include "../../../runtime/slang/group.slang"
+#ifdef GEOZL_WGSL
+#include "wavelet_webgpu.slang" // in place of the buffers below
+#else
+#define AGREED(v) (v)
+#define SKIP_IF(skip) if (skip) continue;
+#define SKIP_END
+#endif
 #include "wavelet_wave.slang"
 #include "wavelet_tile.slang"
 
@@ -25,6 +32,7 @@ struct wavelet_ref {
   int reducedRows, reducedCols;
 };
 
+#ifndef GEOZL_WGSL
 // GpuWaveletTables of wavelet_codec.c, which explains the fields.
 struct wavelet_tables {
   float4 filterTaps[288];
@@ -60,6 +68,7 @@ RWStructuredBuffer<uint16_t> reduced;
 // The same memory as samples, for threads that read what others wrote.
 globallycoherent RWStructuredBuffer<int> sharedSamples;
 RWStructuredBuffer<int4> samples4; // the same memory as samples
+#endif
 
 // The kernels in the order in which they run, as in wavelet_plan.h. The word of
 // jobs at the number of a kernel says where its list begins, or for the first

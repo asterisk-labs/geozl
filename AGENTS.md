@@ -26,10 +26,13 @@ submodule in `extern/openzl`.
 - The C source API in `geozl/geozl.h` and `geozl/gpu.h` may change before 1.0.
   Remove a superseded declaration instead of keeping an alias, and expect
   callers to rebuild after an update.
-- On CUDA and HIP, `geozl_gpu_decode` returns once its work is queued and a
+- On CUDA, HIP and WebGPU, `geozl_gpu_decode` returns once its work is queued and a
   later call on the same stream may leave it running. Call
   `geozl_gpu_synchronize` before freeing or reusing a target, and keep a stream
-  alive until its work has finished.
+  alive until its work has finished. WebGPU has no stream, and a page awaits
+  `geozlWebgpu.settled` before that call and before it decodes again.
+- Keep WebGPU code in its own Slang blocks. Its changes must leave modules for
+  other backends byte identical.
 
 ## Validation
 

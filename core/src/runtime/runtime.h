@@ -25,6 +25,7 @@ typedef enum {
   GEOZL_GPU_BACKEND_CUDA,
   GEOZL_GPU_BACKEND_VULKAN,
   GEOZL_GPU_BACKEND_HIP,
+  GEOZL_GPU_BACKEND_WEBGPU,
 } GeozlGpuBackendId;
 
 typedef struct GeozlGpuProgram GeozlGpuProgram;
@@ -64,7 +65,8 @@ typedef struct {
 int geozl_gpu_backend_available(GeozlGpuBackendId backend);
 
 // module is Slang-built Metal source, CUDA PTX, HIP source or Vulkan SPIR-V.
-// Returns NULL when the backend is not built in.
+// WebGPU uses a name because JavaScript supplies WGSL. Returns NULL when the
+// backend is not built in.
 GeozlGpuProgram *geozl_gpu_program_create(GeozlGpuBackendId backend,
                                           const void *module, size_t moduleSize,
                                           int device,
@@ -77,6 +79,8 @@ const char *geozl_gpu_program_backend(const GeozlGpuProgram *program);
 const char *geozl_gpu_program_device(const GeozlGpuProgram *program);
 // Required offset alignment for external buffers, or 1 if none is needed.
 size_t geozl_gpu_program_alignment(const GeozlGpuProgram *program);
+// The largest buffer that a kernel can have, or SIZE_MAX without a limit.
+size_t geozl_gpu_program_buffer_limit(const GeozlGpuProgram *program);
 // Whether a Vulkan device shares its memory with the CPU. Drivers of such
 // devices stop a dispatch that takes about a second.
 int geozl_gpu_program_integrated(const GeozlGpuProgram *program);

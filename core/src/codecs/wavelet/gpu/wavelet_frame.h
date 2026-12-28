@@ -84,6 +84,9 @@ typedef struct {
   uint32_t plane[8]; // output, by band
 } GpuWaveletTile;
 
+_Static_assert(offsetof(GpuWaveletTile, scale) == 4 * (8 + 1 + 8),
+               "scales_of in wavelet_webgpu.slang reads the scales there");
+
 typedef struct {
   uint32_t word, bytes, lanes; // the payload in 32 bits, its rANS stream there
                                // and the lanes of it

@@ -126,9 +126,10 @@ Three lists then need one entry each. `GEOZL_GPU_CODECS` in
 element widths, and `LAYOUTS` in `tools/check_slang_layout.py` takes its buffer
 names in the order the Slang file declares them. A program that needs compiler
 flags of its own, or HIP functions that the prelude does not have, names them in
-`PROGRAM_FLAGS` and `HIP_HEADERS` beside `MODULES`. After that, the modules need
-rebuilding as `core/README.md` explains. `core/src/api/gpu_decode.c` does not
-change.
+`PROGRAM_FLAGS` and `HIP_HEADERS` beside `MODULES`. If it joins buffers for WGSL,
+as `wavelet` does, list their names and numbers in `WEBGPU_LAYOUTS` beside
+`LAYOUTS`. After that, the modules need rebuilding as `core/README.md`
+explains. `core/src/api/gpu_decode.c` does not change.
 
 The tests on real cards start from `.github/workflows/gpu.yml` when a push to
 `main` touches one of its paths, so `core/src/codecs/foo/**` goes there too,

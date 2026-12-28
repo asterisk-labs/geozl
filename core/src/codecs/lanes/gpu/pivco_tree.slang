@@ -34,9 +34,16 @@ StructuredBuffer<tree_node> trees;
 StructuredBuffer<node_bits> nodes;
 StructuredBuffer<pivco_block> pivcoBlocks;
 // Vulkan needs coherent writes across the barrier between tree levels.
+#ifdef GEOZL_WGSL
+RWNarrow<1> lanes;
+RWStructuredBuffer<uint> laneBytes;
+RWNarrow<1> scratch;
+#define laneBytes lanes
+#else
 globallycoherent RWByteAddressBuffer lanes;
 RWStructuredBuffer<uint8_t> laneBytes;
 globallycoherent RWByteAddressBuffer scratch;
+#endif
 
 uint symbol_at(uint symbolBase, uint rank) {
   uint a = symbolBase + rank;

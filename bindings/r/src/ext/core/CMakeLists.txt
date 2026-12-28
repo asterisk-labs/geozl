@@ -13,8 +13,8 @@ option(GEOZL_WERROR               "Turn geozl warnings into errors, for CI" OFF)
 option(GEOZL_BUILD_FUZZERS        "Build the libFuzzer harnesses, needs clang and FULL" OFF)
 option(GEOZL_BUILD_WASM           "Build the wasm64 JavaScript module" OFF)
 option(GEOZL_BUILD_GPU            "Build the internal Metal, CUDA, HIP or Vulkan runtime" OFF)
-# Vulkan is opt-in on macOS for MoltenVK.
-if(APPLE)
+# Vulkan is opt-in on macOS for MoltenVK. Emscripten uses WebGPU.
+if(APPLE OR EMSCRIPTEN)
     option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" OFF)
 else()
     option(GEOZL_GPU_VULKAN       "Add the Vulkan runtime to the GPU build" ON)
@@ -33,6 +33,10 @@ if(GEOZL_BUILD_WASM AND NOT EMSCRIPTEN)
 endif()
 if(GEOZL_BUILD_WASM AND NOT GEOZL_BUILD_FULL)
     message(FATAL_ERROR "GEOZL_BUILD_WASM requires GEOZL_BUILD_FULL=ON")
+endif()
+# WebAssembly builds need the WebGPU backend.
+if(GEOZL_BUILD_WASM)
+    set(GEOZL_BUILD_GPU ON)
 endif()
 if(GEOZL_BUILD_GPU AND NOT GEOZL_BUILD_FULL)
     message(FATAL_ERROR "GEOZL_BUILD_GPU requires GEOZL_BUILD_FULL=ON")
@@ -261,7 +265,11 @@ if(GEOZL_BUILD_FULL)
         target_link_libraries(geozl PRIVATE Threads::Threads)
         # Ship PTX, HIP and Metal source and SPIR-V in the library. Slang is not
         # needed to build or run it.
-        if(APPLE)
+        # Keep WGSL in JavaScript so pages load it only for GPU decoding.
+        if(EMSCRIPTEN)
+            set(GEOZL_GPU_MODULE_KINDS wgsl)
+            set(GEOZL_GPU_MODULES_JS ${CMAKE_CURRENT_BINARY_DIR}/wasm/geozl_wgsl.js)
+        elseif(APPLE)
             set(GEOZL_GPU_MODULE_KINDS metal)
         else()
             set(GEOZL_GPU_MODULE_KINDS ptx)
@@ -281,16 +289,23 @@ if(GEOZL_BUILD_FULL)
         endforeach()
         string(REPLACE ";" "," GEOZL_GPU_MODULE_LIST "${GEOZL_GPU_MODULE_KINDS}")
         add_custom_command(
-            OUTPUT ${GEOZL_GPU_MODULES_C}
+            OUTPUT ${GEOZL_GPU_MODULES_C} ${GEOZL_GPU_MODULES_JS}
             COMMAND ${CMAKE_COMMAND} -DMODULE_DIR=${GEOZL_GPU_MODULE_DIR}
                     -DEXTENSIONS=${GEOZL_GPU_MODULE_LIST}
                     -DOUTPUT=${GEOZL_GPU_MODULES_C}
+                    -DJS_OUTPUT=${GEOZL_GPU_MODULES_JS}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/embed_modules.cmake
             DEPENDS ${GEOZL_GPU_MODULE_FILES}
                     ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/embed_modules.cmake
             VERBATIM)
         target_sources(geozl PRIVATE ${GEOZL_GPU_MODULES_C})
-        if(APPLE)
+        if(EMSCRIPTEN)
+            target_sources(geozl PRIVATE src/runtime/runtime_webgpu.c)
+            target_compile_definitions(geozl PRIVATE GEOZL_GPU_WEBGPU)
+            set(GEOZL_WEBGPU_JS ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/runtime_webgpu.js)
+            target_link_options(geozl INTERFACE "SHELL:--js-library ${GEOZL_WEBGPU_JS}")
+            set_property(TARGET geozl PROPERTY INTERFACE_LINK_DEPENDS ${GEOZL_WEBGPU_JS})
+        elseif(APPLE)
             enable_language(OBJC)
             target_sources(geozl PRIVATE src/runtime/runtime_metal.m)
             target_compile_definitions(geozl PRIVATE GEOZL_GPU_METAL)
@@ -341,7 +356,7 @@ if(GEOZL_BUILD_FULL)
             -sEXPORT_ES6=1
             -sEXPORT_NAME=geozlModule
             -sEXPORTED_FUNCTIONS=
-            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU64,UTF8ToString
+            -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU64,UTF8ToString,geozlWebgpu
             -sENVIRONMENT=web,worker,node)
         set_target_properties(geozl_wasm_module PROPERTIES
             OUTPUT_NAME "geozl"
@@ -366,6 +381,7 @@ if(GEOZL_BUILD_FULL)
         install(FILES
             ${CMAKE_CURRENT_BINARY_DIR}/wasm/geozl.js
             ${CMAKE_CURRENT_BINARY_DIR}/wasm/geozl.wasm
+            ${CMAKE_CURRENT_BINARY_DIR}/wasm/geozl_wgsl.js
             ${CMAKE_CURRENT_SOURCE_DIR}/../tools/wasm/js/geozl_api.js
             ${CMAKE_CURRENT_SOURCE_DIR}/../tools/wasm/js/geozl_api.d.ts
             ${CMAKE_CURRENT_SOURCE_DIR}/../tools/wasm/js/package.json

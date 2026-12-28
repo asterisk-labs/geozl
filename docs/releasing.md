@@ -40,7 +40,9 @@ cmake --build build-blosc && build-blosc/test_chunk
 ```
 
 Run `make -C bench check-metal` and `check-cuda` on machines with those
-devices and `make -C bench check-hip` on an AMD card. Run
+devices and `make -C bench check-hip` on an AMD card. Run `make webgpu-test` on
+a Mac, where it must say that it decoded, because the CI has no GPU for a
+browser and only compiles the programs. Run
 `make -C bench check-vulkan` on Linux with an Intel or AMD card, where
 `test_gpu_export` must print `exported and read back`. Run
 `build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its

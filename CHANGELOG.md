@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - AMD GPU decoding through HIP on Linux x86-64, including Python wheels and
   `GpuDecoder("hip")`. It needs ROCm 7 or later at run time.
 - GPU decoding builds on Windows with CUDA and Vulkan.
+- JavaScript `createGpuDecoder` decodes into a browser `GPUBuffer` with WebGPU.
 - `contrib/blosc` decodes Blosc 1 chunks compressed with Zstd into GPU memory
   through CUDA, HIP, Metal and Vulkan. No package ships it.
 - `geozl_gpu_alloc_export` allocates a Vulkan target on Linux with a `dma_buf`

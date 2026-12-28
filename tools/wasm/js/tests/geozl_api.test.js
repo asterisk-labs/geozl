@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {describe, it} from 'node:test';
 
+import createModule from '../geozl.js';
 import {createGeoZL} from '../geozl_api.js';
 
 const golden = process.env.GEOZL_GOLDEN_DIR;
@@ -175,6 +176,21 @@ describe('GeoZL wasm64', () => {
       const frame = geozl.compress(data, {chain, shape: [64, 64], dtype});
       assert.deepEqual(geozl.decompress(frame), data, chain.map(({name}) => name).join(', '));
     }
+  });
+
+  // Node has no WebGPU. tests/webgpu.js decodes in a browser.
+  it('says why there is no GPU decoder', async () => {
+    const geozl = await createGeoZL();
+    await assert.rejects(geozl.createGpuDecoder({batch: 1}), {name: 'TypeError', message: /batch/});
+    await assert.rejects(geozl.createGpuDecoder({verify: 1}), {name: 'TypeError', message: /verify/});
+    await assert.rejects(geozl.createGpuDecoder(), /no WebGPU/);
+  });
+
+  it('says that there is no memory for the frames of the GPU decoder', async () => {
+    const mod = await createModule();
+    const error = mod._geozl_wasm_malloc(256n);
+    assert.equal(mod._geozl_wasm_gpu_decode(0n, 0n, 0n, 2n ** 60n, 1n, 0n, 0n, error, 256n), 1);
+    assert.equal(mod.UTF8ToString(Number(error)), 'out of memory');
   });
 
   it('writes the frame of Python from the chain of Python', async () => {

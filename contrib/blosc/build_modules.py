@@ -156,7 +156,7 @@ def sources_digest(target: str) -> str:
 def check() -> int:
     recorded = geozl.read_manifest(MODULE_DIR)
     stale = []
-    for target in geozl.TARGETS:
+    for target in VARIANTS:
         wanted = {f"{target}:sources": sources_digest(target)}
         for name in modules(target):
             path = MODULE_DIR / f"{name}.{target}"
@@ -175,7 +175,7 @@ def check() -> int:
 def main() -> int:
     if sys.argv[1:] == ["--check"]:
         return check()
-    if len(sys.argv) != 4 or sys.argv[2] not in geozl.TARGETS:
+    if len(sys.argv) != 4 or sys.argv[2] not in VARIANTS:
         print("usage: build_modules.py SLANGC metal|ptx|hip|spv OUTDIR | "
               "--check")
         return 2

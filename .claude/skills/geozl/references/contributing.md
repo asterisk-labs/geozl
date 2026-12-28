@@ -90,6 +90,7 @@ mypy
 | `make exhaustive` | C tests over every value of a type (`GEOZL_EXHAUSTIVE=1`, minutes) |
 | `make fuzz`, `fuzz-check`, `fuzz-replay`, `fuzz-build`, `clean-fuzz` | libFuzzer runs, CI-style check, replay of `fuzz/replay` and cached corpora |
 | `make wasm`, `wasm-test`, `r`, `r-vendor`, `r-check`, `julia` | the other bindings (`make help`) |
+| `make webgpu-test` | compare GPU and CPU pixels, or check WGSL in Chrome |
 | `make install PREFIX=/opt/x` | `cmake --install` |
 | `make clean` | remove builds, staged libraries, caches |
 

@@ -5,7 +5,8 @@ Metal source builds anywhere slangc runs. PTX needs slangc's NVRTC, and the
 driver only loads PTX from an NVRTC no newer than itself, so build it with the
 oldest CUDA the library should support. HIP source is Slang's CUDA output
 with its prelude replaced by core/src/runtime/slang/hip_prelude.h. Vulkan SPIR-V keeps
-each entry point's name so the runtime can find its kernels.
+each entry point's name so the runtime can find its kernels. WGSL starts with
+each kernel's bindings for the browser runtime.
 
 Each build records the compiler inputs and every generated module in
 OUTDIR/sources.sha256. --check fails when an input or output is stale, or when
@@ -27,9 +28,14 @@ SOURCES = ROOT / "core" / "src"
 SHARED = SOURCES / "runtime" / "slang"
 MODULE_DIR = ROOT / "core" / "modules"
 MANIFEST = "sources.sha256"
-TARGETS = ("metal", "ptx", "hip", "spv")
-SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv"}
-TARGET_FLAGS = {"spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE")}
+TARGETS = ("metal", "ptx", "hip", "spv", "wgsl")
+SLANG_TARGETS = {"metal": "metal", "ptx": "ptx", "hip": "cuda", "spv": "spirv",
+                 "wgsl": "wgsl"}
+# Allow wavelet_webgpu.slang aliases that trigger warning 39001.
+TARGET_FLAGS = {
+    "spv": ("-fvk-use-entrypoint-name", "-D", "VK_GROUP_BASE"),
+    "wgsl": ("-D", "GEOZL_WGSL", "-warnings-disable", "39001"),
+}
 HIP_PRELUDE = SHARED / "hip_prelude.h"
 # What only one program needs. With WIDE the kernels of wavelet multiply in 64
 # bits, and without it they split such a product in two. Vulkan drivers leave
@@ -42,6 +48,10 @@ PROGRAM_FLAGS = {
 # A program can bring HIP functions that the prelude does not have.
 HIP_HEADERS = {"wavelet": SOURCES / "codecs/wavelet/gpu/wavelet_hip.h"}
 FIXED_FLAGS = ("-line-directive-mode", "none")
+# WebGPU guarantees this many storage buffers per stage.
+WGSL_BUFFERS = 8
+# WGSL cannot prove every subgroup call is uniform, so disable that diagnostic.
+WGSL_HEADER = "diagnostic(off, subgroup_uniformity);\n"
 CHECK = ROOT / "tools" / "check_slang_layout.py"
 FEATURES = ROOT / "tools" / "check_vulkan_features.py"
 LANES = ["decode_symbols", "unpack_lane_blocks", "join_lanes"]
@@ -90,9 +100,16 @@ def sources_digest(target: str) -> str:
     digest.update(json.dumps(FIXED_FLAGS).encode())
     digest.update(json.dumps([flags_of(name, target) for name in MODULES]).encode())
     for path in sorted(SOURCES.rglob("*.slang")):
+        # The other targets do not read the files of WebGPU.
+        if path.stem.endswith("webgpu") and target != "wgsl":
+            continue
         data = path.read_bytes()
         name = path.relative_to(ROOT).as_posix()
         digest.update(f"{name}\0{len(data)}\0".encode() + data)
+    if target == "wgsl":
+        digest.update(WGSL_HEADER.encode())
+        for function in (wgsl_buffers, add_wgsl_header):
+            digest.update(inspect.getsource(function).encode())
     if target == "hip":
         digest.update(HIP_PRELUDE.read_bytes())
         for name, header in sorted(HIP_HEADERS.items()):
@@ -120,6 +137,33 @@ def hip_source(cuda: str) -> str:
 def add_hip_header(source: str, header: pathlib.Path) -> str:
     prelude = HIP_PRELUDE.read_text()
     return prelude + header.read_text() + source.removeprefix(prelude)
+
+
+def wgsl_buffers(entry: str, source: str) -> str:
+    """List one kernel's bindings, such as 0r 1w 12u."""
+    kinds = {"storage, read": "r", "storage, read_write": "w", "uniform": "u"}
+    found = re.findall(r"@binding\((\d+)\) @group\(0\) var<([^>]*)>", source)
+    buffers = sorted((int(number), kinds[kind]) for number, kind in found)
+    if sum(kind != "u" for _, kind in buffers) > WGSL_BUFFERS:
+        raise SystemExit(f"{entry} has more than {WGSL_BUFFERS} buffers, "
+                         "WebGPU does not promise more")
+    return " ".join(f"{number}{kind}" for number, kind in buffers)
+
+
+def add_wgsl_header(command: list[str], entries: list[str],
+                    module: pathlib.Path, scratch: pathlib.Path) -> None:
+    lines = []
+    for entry in entries:
+        alone = scratch / f"{module.name}.{entry}"
+        subprocess.run([*command, "-entry", entry, "-stage", "compute",
+                        "-o", str(alone)], check=True)
+        lines.append(f"// {entry} {wgsl_buffers(entry, alone.read_text())}\n")
+    source = module.read_text()
+    # Reject a shared lane-index variable that other WGSL kernels leave at 0.
+    if re.search(r"^var<private> [^=]*;$", source, re.M):
+        raise SystemExit(f"{module.name} calls WaveGetLaneIndex, which works in "
+                         "only one of its kernels")
+    module.write_text("".join(lines) + WGSL_HEADER + source)
 
 
 def read_manifest(out: pathlib.Path) -> dict[str, str]:
@@ -163,7 +207,7 @@ def main() -> int:
     if sys.argv[1:] == ["--check"]:
         return check()
     if len(sys.argv) != 4 or sys.argv[2] not in TARGETS:
-        print("usage: build_gpu_modules.py SLANGC metal|ptx|hip|spv OUTDIR | "
+        print(f"usage: build_gpu_modules.py SLANGC {'|'.join(TARGETS)} OUTDIR | "
               "--check")
         return 2
     slangc, target, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
@@ -180,22 +224,27 @@ def main() -> int:
                 module = out / f"{name}{width}.{target}"
                 reflection = pathlib.Path(scratch) / f"{module.name}.json"
                 emitted = pathlib.Path(scratch) / f"{module.name}.cu"
-                command = [slangc, str(SOURCES / program)]
-                for entry in entries:
-                    command += ["-entry", entry, "-stage", "compute"]
-                command += ["-target", SLANG_TARGETS[target],
-                            *flags_of(name, target),
-                            "-D", f"ELT_BYTES={width}", *FIXED_FLAGS,
-                            "-reflection-json", str(reflection),
-                            "-o", str(emitted if hip else module)]
-                subprocess.run(command, check=True)
+                command = [slangc, str(SOURCES / program),
+                           "-target", SLANG_TARGETS[target],
+                           *flags_of(name, target),
+                           "-D", f"ELT_BYTES={width}", *FIXED_FLAGS]
+                together = [part for entry in entries
+                            for part in ("-entry", entry, "-stage", "compute")]
+                subprocess.run([*command, *together,
+                                "-reflection-json", str(reflection),
+                                "-o", str(emitted if hip else module)],
+                               check=True)
                 if hip:
                     source = hip_source(emitted.read_text())
                     if name in HIP_HEADERS:
                         source = add_hip_header(source, HIP_HEADERS[name])
                     module.write_text(source)
+                if target == "wgsl":
+                    add_wgsl_header(command, entries, module,
+                                    pathlib.Path(scratch))
                 subprocess.run([sys.executable, str(CHECK), str(reflection),
-                                name], check=True)
+                                name, *["wgsl"][:target == "wgsl"]],
+                               check=True)
                 if target == "spv":
                     subprocess.run([sys.executable, str(FEATURES), str(module)],
                                    check=True)

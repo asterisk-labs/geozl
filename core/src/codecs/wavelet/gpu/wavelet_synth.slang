@@ -276,7 +276,8 @@ void wave_up<S : sample_memory, let PAIRS : int, let FINEST : bool>(
   const int q = int(i) - r * pairs;
   const uint to = tiles[tile].depthStart[depth] +
                   (c * 4 * col.rows) * col.stride + 2 * left;
-  for (int p = 0; p < col.rows; ++p) {
+  for (int p = 0;
+       p < WEBGPU_OR(tiles[tile].paddedRows >> (depth + 1), col.rows); ++p) {
     col.move(p, p == 0);
     col.give<FINEST>();
     GroupMemoryBarrierWithGroupSync();
@@ -456,7 +457,8 @@ int smooth_change<let SHIFT : int>(uint table, int y, int x, int tau,
 void wave_up_smooth<let DEPTH : int>(uint i, uint tile, uint c, int left) {
   typedef column_of<own_memory, HALF, HALO / 2> column;
   column col = column(i, tile, c, DEPTH, left);
-  const int half = col.rows, rows = 2 * half, cols = 2 * col.stride;
+  const int half = WEBGPU_OR(tiles[tile].paddedRows >> (DEPTH + 1), col.rows);
+  const int rows = 2 * half, cols = 2 * col.stride;
   const int w = min(HALF, col.stride - left);
   const uint to = tiles[tile].depthStart[DEPTH] + (c * rows) * cols + 2 * left;
   // the pair of columns that a thread makes, some are mirrored ones
@@ -516,8 +518,7 @@ void wave_up_smooth<let DEPTH : int>(uint i, uint tile, uint c, int left) {
                     gradient(a, smooth[at.w][g], b);
     }
     GroupMemoryBarrierWithGroupSync();
-    if (i >= 2 * w)
-      continue;
+    SKIP_IF(i >= 2 * w)
     [ForceUnroll]
     for (int e = 0; e < 2; ++e) {
       const int y = 2 * s - 3 + e;
@@ -534,6 +535,7 @@ void wave_up_smooth<let DEPTH : int>(uint i, uint tile, uint c, int left) {
     before = next;
     now = fresh[0][x];
     next = fresh[1][x];
+    SKIP_END
   }
 }
 
@@ -633,16 +635,14 @@ void filter_own(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
       }
       GroupMemoryBarrierWithGroupSync();
     }
-    if (!inside || y < -4)
-      continue;
+    SKIP_IF(!inside || y < -4)
     uint activity = 0;
     if (activities > 1) {
       gradients.add(slopes[i - 2] + slopes[i - 1] + slopes[i] + slopes[i + 1] +
                     slopes[i + 2]);
       activity = activity_of(gradients.sum, limits);
     }
-    if (y < 0)
-      continue;
+    SKIP_IF(y < 0)
     uint taps[9];
     [ForceUnroll]
     for (uint n = 0; n < 9; ++n)
@@ -671,5 +671,7 @@ void filter_own(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID) {
       }
 #undef TAP
     samples[to + y * paddedCols + int(i) - 3] = sample[0] + (sum >> 5);
+    SKIP_END
+    SKIP_END
   }
 }

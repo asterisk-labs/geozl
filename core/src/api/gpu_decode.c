@@ -116,6 +116,9 @@ static int backend_of(int deviceType, GeozlGpuBackendId *backend) {
   case GEOZL_GPU_DEVICE_HIP:
     *backend = GEOZL_GPU_BACKEND_HIP;
     break;
+  case GEOZL_GPU_DEVICE_WEBGPU:
+    *backend = GEOZL_GPU_BACKEND_WEBGPU;
+    break;
   default:
     return 0;
   }
@@ -127,11 +130,26 @@ static int has_streams(GeozlGpuBackendId backend) {
   return backend == GEOZL_GPU_BACKEND_CUDA || backend == GEOZL_GPU_BACKEND_HIP;
 }
 
+// Whether a call returns before its work ends. A page cannot wait for WebGPU.
+static int returns_queued(GeozlGpuBackendId backend) {
+  return has_streams(backend) || backend == GEOZL_GPU_BACKEND_WEBGPU;
+}
+
+// Whether kernels can write in the target. CUDA and HIP need its address
+// aligned to 16 bytes, and Vulkan and WebGPU its offset.
+static int writes_target(GeozlGpuBackendId backend,
+                         const GeozlGpuTarget *target) {
+  if (has_streams(backend))
+    return ((uintptr_t)target->memory + target->offset) % 16 == 0;
+  return backend != GEOZL_GPU_BACKEND_METAL && target->offset % 16 == 0;
+}
+
 static const GeozlGpuModule *find_module(GeozlGpuBackendId backend,
                                          const char *program, size_t width) {
   const char *kind = backend == GEOZL_GPU_BACKEND_CUDA     ? "ptx"
                      : backend == GEOZL_GPU_BACKEND_HIP    ? "hip"
                      : backend == GEOZL_GPU_BACKEND_VULKAN ? "spv"
+                     : backend == GEOZL_GPU_BACKEND_WEBGPU ? "wgsl"
                                                            : "metal";
   char name[32];
   snprintf(name, sizeof(name), "%s%zu", program, width);
@@ -770,8 +788,10 @@ static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
                           char *error, size_t errorCapacity) {
   if (gpu->scratch != NULL && gpu->scratch->bytes >= bytes)
     return 0;
-  const size_t grown =
-      bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
+  size_t grown = bytes <= SIZE_MAX - bytes / 4 ? bytes + bytes / 4 : bytes;
+  const size_t limit = geozl_gpu_program_buffer_limit(gpu->place[0]);
+  if (grown > limit)
+    grown = bytes > limit ? bytes : limit;
   if (has_streams(gpu->backend) && geozl_gpu_memory_ordered(gpu->place[0])) {
     geozl_gpu_memory_destroy_on(gpu->scratch, stream);
     gpu->scratch = geozl_gpu_memory_create_on(gpu->place[0], grown, stream,
@@ -1075,11 +1095,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     goto done;
   }
 
-  const uintptr_t targetStart = (uintptr_t)target->memory + target->offset;
-  // Direct stores need a 16-byte aligned device address or Vulkan offset.
-  const int direct = ((has_streams(gpu->backend) && targetStart % 16 == 0) ||
-                      (gpu->backend == GEOZL_GPU_BACKEND_VULKAN &&
-                       target->offset % 16 == 0)) &&
+  const int direct = writes_target(gpu->backend, target) &&
                      direct_targets(frames, frameCount, routes, copies,
                                     copyCount, sampleBytes, bases);
   // Codecs plan during capture, so the frames need their output now. If one
@@ -1286,8 +1302,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
               errorCapacity) != 0)
       goto done;
   }
-  // Metal and Vulkan finish here. CUDA and HIP report through a later wait.
-  if (!has_streams(gpu->backend) &&
+  // Metal and Vulkan finish here. The others report through a later wait.
+  if (!returns_queued(gpu->backend) &&
       finish_wave(gpu, wave, 0, 1, error, errorCapacity) != 0)
     goto done;
   failed = 0;
