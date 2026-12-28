@@ -10,11 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 
 - Chains of codecs replace the text recipes in C and in every binding.
-  `geozl.chain(Planar(), Zigzag(), Entropy())` lists the codecs in order and
-  `geozl.compress(tile, chain)` runs them. `geozl.graph` and its `Graph` objects are
-  gone, and so are the `error=` texts, `width=`, `planes=` and `prior=`. The frame
-  format does not change. [From recipes to chains](docs/compatibility.md#from-recipes-to-chains)
-  gives the chain of each recipe.
+  `geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.openzl.Entropy())` lists the
+  codecs in order and `geozl.compress(tile, chain)` runs them. `geozl.graph` and its
+  `Graph` objects are gone, and so are the `error=` texts, `width=`, `planes=` and
+  `prior=`. The frame format does not change.
+  [From recipes to chains](docs/compatibility.md#from-recipes-to-chains) gives the chain
+  of each recipe.
 - In JavaScript, `compress` takes the `chain`, the `shape` of the tile and its `dtype`
   as NumPy names it, such as `'uint16'`. `method`, `width`, `planes`, `error`,
   `nodataMode` and `nodataBits` are gone, and so are `DType` and `NoData`. An option
@@ -32,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Chains take codecs of OpenZL through `geozl.openzl` in Python, `openzl` in R,
+  `GeoZL.OpenZL` in Julia, `openzl.` names in JavaScript and `GEOZL_OPENZL_`
+  constants in C.
 - A chain can combine codecs in ways that had no recipe.
 - `axis` in the codecs that compare neighbours, as in NumPy. `Planar(axis=0)`
   predicts each band from the one before.
@@ -52,8 +56,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `Planar()` or `Med()` followed by `Zigzag()` is stored as two codecs, unless a GPU
-  can decode the chain. Readers on OpenZL 0.3 decode these frames.
+- `Planar()` or `Med()` followed by `openzl.Zigzag()` is stored as two codecs, unless a
+  GPU can decode the chain. Readers on OpenZL 0.3 decode these frames.
 - The low-level quantizer nodes take numbers, as in
   `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
 - Decompression contexts keep memory between tiles, a few times the size

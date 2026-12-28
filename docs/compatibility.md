@@ -92,25 +92,25 @@ update. See [C API stability](c-api.md).
 ### From recipes to chains
 
 GeoZL 0.38 named a graph with text and built it from the first tile. A chain lists
-codecs as objects, and the same one serves tiles of different shapes. The wire format
-stays the same.
+codecs as objects, with those of OpenZL in `geozl.openzl`, and the same one serves tiles
+of different shapes. The wire format stays the same.
 
 | GeoZL 0.38 | Chain |
 | --- | --- |
-| `"planar>zigzag>transpose>entropy"` | `chain(Planar(), Zigzag(), Transpose(), Entropy())` |
-| `"id>zstd"` | `chain(Zstd())` |
-| `"delta_w>zigzag>pfor"` | `chain(Delta(), Zigzag(), Pfor())` |
-| `"delta_n>zigzag>pfor"` | `chain(Delta(axis=-2), Zigzag(), Pfor())` |
-| `"delta_1d>pfor"` | none. `chain(Delta(), Zigzag(), Pfor())` on `tile.ravel()` is the closest |
-| `"tokenize>id>zstd"` | `chain(Tokenize(), Zstd())` |
-| `error=2` | `QuantLinear(2)` before the predictor |
-| `error="1%"` | `QuantLog("1%")` before the predictor |
-| `error=noise.recipe(1)` | `QuantSqrt(1, a=noise.a, b=noise.b)` before the predictor |
-| `nodata=-9999` | `Nodata(-9999)` at the front |
+| `"planar>zigzag>transpose>entropy"` | `geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.openzl.TransposeSplit(), geozl.openzl.Entropy())` |
+| `"id>zstd"` | `geozl.chain(geozl.openzl.Zstd())` |
+| `"delta_w>zigzag>pfor"` | `geozl.chain(geozl.Delta(), geozl.openzl.Zigzag(), geozl.Pfor())` |
+| `"delta_n>zigzag>pfor"` | `geozl.chain(geozl.Delta(axis=-2), geozl.openzl.Zigzag(), geozl.Pfor())` |
+| `"delta_1d>pfor"` | `geozl.chain(geozl.openzl.DeltaInt(), geozl.Pfor())` |
+| `"tokenize>id>zstd"` | `geozl.chain(geozl.openzl.TokenizeNumeric(sort=True), geozl.openzl.Zstd())` |
+| `error=2` | `geozl.QuantLinear(2)` before the predictor |
+| `error="1%"` | `geozl.QuantLog("1%")` before the predictor |
+| `error=noise.recipe(1)` | `geozl.QuantSqrt(1, a=noise.a, b=noise.b)` before the predictor |
+| `nodata=-9999` | `geozl.Nodata(-9999)` at the front |
 | `width=Y * X, planes=1` | `axis=0` in the predictor |
 | `width=512` for a flat tile | `tile.reshape(-1, 512)` |
-| `profile(tile, prior=None)` | `profile(tile, full=True)` |
-| `profile(tile)[0]["graph"]` | `profile(tile)[0]["chain"]` |
+| `geozl.profile(tile, prior=None)` | `geozl.profile(tile, full=True)` |
+| `geozl.profile(tile)[0]["graph"]` | `geozl.profile(tile)[0]["chain"]` |
 
 Some results change too.
 
