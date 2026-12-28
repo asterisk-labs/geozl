@@ -91,18 +91,29 @@ geozl_profile <- function(x, full = FALSE, error = NULL, nodata = NULL,
 
 #' @export
 print.geozl_profile <- function(x, ...) {
+  if (!all(c("chain", "ratio", "encode_mbps", "decode_mbps", "shannon_pct",
+             "gpu") %in% names(x))) {
+    rows <- as.data.frame(x)
+    if ("chain" %in% names(x))
+      rows$chain <- vapply(x$chain, format, "")
+    print(rows, ...)
+    return(invisible(x))
+  }
+  # subset() drops the attributes, and the table is right without them.
   d <- attr(x, "dims")
-  axes <- switch(as.character(length(d)), "1" = "samples",
-                 "2" = "columns, rows", "3" = "columns, rows, bands",
-                 "columns, rows, bands, ...")
-  reps <- attr(x, "reps")
-  cat("input\n")
-  cat(sprintf("  dim      c(%s)  [%s]\n", paste(d, collapse = ", "), axes))
-  cat(sprintf("  dtype    %s  [%d bytes/sample]\n", attr(x, "dtype"),
-              .dtype(attr(x, "dtype"))$itemsize))
-  cat(sprintf("  raw      %.2f MB\n", attr(x, "raw_bytes") / 1e6))
-  cat(sprintf("  profile  %s\n\n",
-              paste(format(reps), if (reps == 1) "rep" else "reps")))
+  if (!is.null(d)) {
+    axes <- switch(as.character(length(d)), "1" = "samples",
+                   "2" = "columns, rows", "3" = "columns, rows, bands",
+                   "columns, rows, bands, ...")
+    reps <- attr(x, "reps")
+    cat("input\n")
+    cat(sprintf("  dim      c(%s)  [%s]\n", paste(d, collapse = ", "), axes))
+    cat(sprintf("  dtype    %s  [%d bytes/sample]\n", attr(x, "dtype"),
+                .dtype(attr(x, "dtype"))$itemsize))
+    cat(sprintf("  raw      %.2f MB\n", attr(x, "raw_bytes") / 1e6))
+    cat(sprintf("  profile  %s\n\n",
+                paste(format(reps), if (reps == 1) "rep" else "reps")))
+  }
   if (nrow(x) == 0L) {
     cat("no compatible chains\n")
     return(invisible(x))

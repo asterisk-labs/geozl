@@ -109,6 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs `Nodata`, as any integer tile with NA.
 - R refused the lowest float32, a common NoData value, when written with NumPy's
   rounded decimal digits.
+- R could not print some columns of a profile, nor the rows that `subset` keeps.
 - Julia could not read a tile, a frame or a coefficient vector whose first index
   was not 1, as in OffsetArrays.jl.
 - NaN came back as 0 when a tile was compressed with an error bound and a graph

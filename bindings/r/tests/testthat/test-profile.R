@@ -61,6 +61,20 @@ test_that("profile prints a table with the chains", {
                    "  dim      c(32, 16, 3, 2)  [columns, rows, bands, ...]")
 })
 
+test_that("a part of a profile still prints", {
+  p <- geozl_profile(x, nodata = 0, dtype = "uint16", reps = 1)
+  out <- capture.output(print(subset(p, bytes > 0)))
+  expect_match(out[1], "^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$")
+  expect_length(out, 1 + nrow(p))
+  expect_true(any(startsWith(out, "Nodata(0), Pfor() ")))
+
+  out <- capture.output(print(p[c("chain", "bytes")]))
+  expect_match(out, "geozl_chain(Nodata(0), Pfor())", fixed = TRUE, all = FALSE)
+  sizes <- c("bytes", "ratio")
+  expect_identical(capture.output(print(p[, sizes])),
+                   capture.output(print(as.data.frame(p)[, sizes])))
+})
+
 test_that("a profile where every chain fails stops with the first reason", {
   e <- caught(geozl_profile(replace(x, 5, Inf), error = 1, reps = 1))
   expect_false(e$geozl_error)
