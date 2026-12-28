@@ -310,7 +310,7 @@ jobs:
             import {createGeoZL} from '@asterisk-labs/geozl';
             const geozl = await createGeoZL();
             const data = new Uint8Array(256 * 256 * 2).map((_, i) => i % 97);
-            const chain = [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}];
+            const chain = [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}];
             const frame = geozl.compress(data, {chain, shape: [256, 256], dtype: 'uint16'});
             const back = geozl.decompress(frame, {maxOutputSize: data.length});
             if (!back.every((v, i) => v === data[i])) throw new Error('round-trip mismatch');
