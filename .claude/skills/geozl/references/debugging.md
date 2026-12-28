@@ -31,20 +31,25 @@ These come from the codec or from `geozl.chain`, before any tile. Bad arguments 
 
 | Message (excerpt) | Cause | Fix |
 | --- | --- | --- |
-| `a chain takes the codecs of geozl, such as geozl.Planar(), got 'zstd'` | a text or a class in the list | `Zstd()`, with its parentheses |
+| `a chain takes the codecs of geozl and of geozl.openzl, such as geozl.Planar(), got 'zstd'` | a text or a class in the list | `geozl.openzl.Zstd()`, with its parentheses |
 | `the chain has no codecs` | `geozl.chain()` | give at least a codec that ends it |
-| `a chain cannot end with Planar. Entropy, Zstd, ... can end it` | the last codec leaves numbers, not a frame | end it with `Zstd()` or another ending |
+| `a chain cannot end with Planar. It needs a codec that stores the samples, such as Pfor of GeoZL or Entropy of OpenZL` | the last codec leaves numbers | add `Pfor()` or `openzl.Entropy()` |
 | `Zstd ends a chain, and nothing goes after it` | a codec after the end | move it before or drop it |
 | `Nodata looks for a value of the tile, so it goes first` | `Nodata` after another codec | put it first |
 | `the error of QuantLinear is in units of the tile, so it goes first or right after Nodata` | a quantizer or an `Ec` codec after another one | put it in front |
 | `max_error must be a number, got '2'` | text in `QuantLinear` or `QuantSqrt` | pass a number |
 | `max_error is a percentage of each sample, such as "1%", got 1` | a number in `QuantLog` | `QuantLog("1%")` |
+| `divisor must be from 1 to 2**64 - 1, got 0` | zero in `DivideBy` | omit `divisor` to use the greatest common one |
+| `divisor must be a whole number` | text or float in `DivideBy` | pass an integer |
+| `sort must be a boolean`, `compression_level must be a whole number` | another type | pass `True` or `False`, or an `int` |
 | `max_error must be above 0% and below 100%`, `max_error must be a positive number` | bound out of range | use a valid bound; for lossless leave the quantizer out |
 | `QuantSqrt takes both a and b, or neither` | only one of them | take both from `geozl.lossy.fit_noise` |
 | `axis must be a whole number` | float, bool or text | pass an `int` |
 | `Planar.__init__() takes 1 positional argument but 2 were given` | `Planar(0)` | `Planar(axis=0)` |
 | `EcL2A.__init__() takes 1 positional argument but 2 were given` | `EcL2A(20)` | `EcL2A(rmse=20)` |
 | `nodata must be a number, got 'x'` | text, bool or complex | pass a number |
+| `there is no codec 'Zigzag'` | `Chain.from_list` lacks the OpenZL prefix | use `openzl.Zigzag` |
+| `there is no codec 'openzl.Planar'` | `Planar` belongs to GeoZL | use `Planar` |
 
 ### Compressing
 
@@ -54,11 +59,16 @@ reason, as `geozl.profile failed: ...`. The rows below without a class are both
 
 | Message (excerpt) | Cause | Fix |
 | --- | --- | --- |
-| `TypeError: chain must come from geozl.chain, got [Zstd()]` | a list or a text | `geozl.chain(...)` |
+| `TypeError: chain must come from geozl.chain, got [geozl.openzl.Zstd()]` | a list or a text | `geozl.chain(...)` |
 | `ValueError: dtype >u2 is not native byte order` | big-endian array | `arr.astype(arr.dtype.newbyteorder("="))` |
 | `ValueError: dtype complex128 is 16 bytes per element` | element width not 1, 2, 4 or 8 | view as components and use the low-level `Deinterleave` path |
 | `Planar works along an axis that a tile of 1 axis does not have. Reshape the tile or change the axis` | a flat tile, or an `axis` past the last one | give the tile with its shape, or another `axis` |
-| `Entropy takes samples of 1 or 2 bytes, and these have 4. Put Transpose before it` | wide samples in `Entropy` or `Categorical` | `Transpose()` in front, or another end |
+| `Entropy takes samples of 1 or 2 bytes, and these have 4. Put TransposeSplit before it` | wide samples in `Entropy`, `Huffman` or `Categorical` | `openzl.TransposeSplit()` in front, or another ending |
+| `Constant takes samples that are all the same` | the tile has differing samples | choose another ending |
+| `DivideBy has a divisor that does not divide every sample` | the divisor does not fit this tile | omit it or choose another divisor |
+| `Float32Deconstruct takes samples of 4 bytes, and these have 2` | wrong sample width | use a float32 tile or another codec |
+| `Planar needs every sample of the tile, and DeltaInt leaves out the first one` | `DeltaInt()` before a predictor on several rows | use `Delta()` |
+| `Entropy takes samples of 1 or 2 bytes, and this tile leaves wider ones` | `RangePack()` or `TokenizeNumeric()` left wide samples | put `openzl.TransposeSplit()` before the ending |
 | `the tile has an infinity, and a quantizer cannot keep it. Mark it with Nodata or replace it` | `inf` under a quantizer | `Nodata(float("inf"))`, or clean the tile |
 | `ValueError: QuantLinear does not take samples of dtype bool` | a codec that reads values on `bool`, complex and similar | cast to one of the 11 geozl dtypes |
 | `a max_error of 1e-07% is finer than samples of this type can hold, which is about 5.96048e-06%` | `QuantLog` bound below float precision | loosen the bound or go lossless |
@@ -80,7 +90,7 @@ In `profile`, `TypeError: reps must be a whole number`, `ValueError: reps must b
 
 Silent outcomes with no error, worth checking when results look wrong:
 
-- A poor ratio after a predictor: `Zigzag()` is missing, or the tile went in flat with
+- A poor ratio after a predictor: `openzl.Zigzag()` is missing, or the tile went in flat with
   `Delta()`, which then runs over the ends of the rows.
 - `Planar()` on `(Y, X, B)` samples: the last axis is the band there, so `W` is another band.
   Move the bands first.

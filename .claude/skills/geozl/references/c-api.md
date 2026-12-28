@@ -90,11 +90,15 @@ typedef struct {
   double error;    // QUANT_LINEAR to QUANT_SQRT, or the rmse of an EC codec
   double a, b;     // QUANT_SQRT, both 0 to fit them to each tile
   uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
+
+  uint64_t divisor; // DIVIDE_BY, 0 for the greatest that divides every sample
+  int level;        // ZSTD and FIELD_LZ, 0 for the default of OpenZL
+  int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
 } geozl_codec;
 
 const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
                              {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                             {.kind = GEOZL_CODEC_ZIGZAG},
+                             {.kind = GEOZL_OPENZL_ZIGZAG},
                              {.kind = GEOZL_CODEC_PFOR}};
 ```
 
@@ -159,7 +163,7 @@ int main(void) {
 
   const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
                                {.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-                               {.kind = GEOZL_CODEC_ZIGZAG},
+                               {.kind = GEOZL_OPENZL_ZIGZAG},
                                {.kind = GEOZL_CODEC_PFOR}};
   const size_t length = sizeof(chain) / sizeof(chain[0]);
   const size_t shape[] = {H, W};

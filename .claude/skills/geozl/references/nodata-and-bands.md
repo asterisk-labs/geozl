@@ -76,7 +76,16 @@ The codec refuses an empty tile, so a chain leaves it out there.
 ## 3. NoData with bounded error
 
 ```python
-chain = geozl.chain(Nodata(-9999), QuantLinear(0.5), Planar(), Zigzag(), Transpose(), Entropy())
+import geozl
+
+chain = geozl.chain(
+    geozl.Nodata(-9999),
+    geozl.QuantLinear(0.5),
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.TransposeSplit(),
+    geozl.openzl.Entropy(),
+)
 ```
 
 - The sentinel stays out of the grid and of the `QuantSqrt` fit, so a tile with holes gets the
@@ -115,8 +124,16 @@ On a `(B, Y, X)` cube the predictors stay inside each band by default, and `axis
 same pixel of the band before in place of the row above.
 
 ```python
-inside = geozl.chain(Planar(), Zigzag(), Transpose(), Entropy())
-across = geozl.chain(Planar(axis=0), Zigzag(), Transpose(), Entropy())
+inside = geozl.chain(
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
+across = geozl.chain(
+    geozl.Planar(axis=0),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 frames = [geozl.compress(band, inside) for band in cube]     # one frame per band
 ```
 

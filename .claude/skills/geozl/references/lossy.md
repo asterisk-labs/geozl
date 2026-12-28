@@ -29,10 +29,18 @@ C takes the percentage as a fraction, `.error = 0.01`, and leaves `a` and `b` at
 ## 2. Where they go, and the shorthand of `profile`
 
 ```python
-chain = geozl.chain(QuantLinear(2), Planar(), Zigzag(), Transpose(), Entropy())
+import geozl
+
+chain = geozl.chain(
+    geozl.QuantLinear(2),
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.TransposeSplit(),
+    geozl.openzl.Entropy(),
+)
 rows = geozl.profile(tile, error=2)           # every chain starts with QuantLinear(2)
 rows = geozl.profile(tile, error="1%")        # QuantLog("1%")
-rows = geozl.profile(tile, error=QuantSqrt(1, a=4, b=1))
+rows = geozl.profile(tile, error=geozl.QuantSqrt(1, a=4, b=1))
 ```
 
 A quantizer goes first or right after `Nodata`, because its bound is in units of the tile. The
@@ -50,8 +58,9 @@ The encoded stream is always integers, and the codec decides what they are.
 | `QuantLog` | reconstructed value, rounded to a whole number at encode | grid index |
 | `QuantSqrt` | grid index, or the reconstructed value where the index would outgrow the element | grid index |
 
-Indices are `step` times smaller than values, which `Pfor` and the ends with `Transpose`
-exploit. `Entropy` on whole samples sees no change. A reader refuses a frame whose layout is
+Indices are `step` times smaller than values, which `Pfor()` and endings after
+`openzl.TransposeSplit()` exploit. `openzl.Entropy()` on whole samples sees no
+change. A reader refuses a frame whose layout is
 not the one this table names.
 
 ## 4. How each grid is cut
@@ -129,7 +138,12 @@ fails on data without signal-dependent noise. Fit once over a product instead.
 ```python
 noise = geozl.lossy.fit_noise(stack)   # 2-D array, (N, H, W) stack, or a sequence of 2-D arrays
 print(noise)       # sigma^2 = 11.02 + 0.9948*x  [900 blocks, 18/24 bins, range 6.4x, colin 2.2, resid 0.084]
-chain = geozl.chain(QuantSqrt(1, a=noise.a, b=noise.b), Planar(), Zigzag(), Entropy())
+chain = geozl.chain(
+    geozl.QuantSqrt(1, a=noise.a, b=noise.b),
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.openzl.Entropy(),
+)
 ```
 
 - Every raster must be 2-D, at least 10 x 10, and share one dtype of the 11 supported.
@@ -185,7 +199,8 @@ counts once. CTid `0x72D784`, `core/src/codecs/wavelet/spec.md`, groups in
 | `EcLandsatL2` | 8 | SR_B1 to SR_B7 together, ST_B10 alone at 0.806 |
 
 ```python
-frame = geozl.compress(bands, geozl.chain(EcL2A(rmse=20)))     # (12, Y, X) uint16
+# bands is a (12, Y, X) array of uint16
+frame = geozl.compress(bands, geozl.chain(geozl.EcL2A(rmse=20)))
 ```
 
 - Bands go in the order of their numbers, B8A after B08, all on the grid of the finest bands with

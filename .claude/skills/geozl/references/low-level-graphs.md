@@ -1,8 +1,9 @@
 # Low-level graphs with `openzl.ext`
 
-A chain runs one codec after another. For a graph with branches, another OpenZL codec, the
-two lanes of a complex raster or a mask with its own graph, place geozl nodes in an
-`openzl.ext` graph yourself. Sources: `bindings/python/geozl/lossless/`,
+A chain runs one codec after another. Use `openzl.ext` for a codec that splits a
+stream into several streams with separate graphs, joins streams, or works on text.
+It also handles the two lanes of a complex raster or a mask with its own graph.
+Place geozl nodes in that graph yourself. Sources are `bindings/python/geozl/lossless/`,
 `lossy/`, `_codec.py`, and the tests `test_nodes.py`, `test_codecs.py`,
 `test_cross_reader.py`, `test_deinterleave.py`.
 
@@ -169,15 +170,17 @@ component per pixel.
 No OpenZL frame, only the codec payload, useful for experiments and tests:
 
 ```python
-from geozl import lossless
+import geozl
 
-packed = lossless.pfor_encode(values)                 # 1-D numeric array
-same = lossless.pfor_decode(packed, values.size, values.dtype)
-lossless.pfor_bound(n, itemsize)                      # worst-case size, 0 for invalid geometry
+packed = geozl.lossless.pfor_encode(values)           # 1-D numeric array
+same = geozl.lossless.pfor_decode(packed, values.size, values.dtype)
+geozl.lossless.pfor_bound(n, itemsize)                # worst-case size, 0 for invalid geometry
 
-lossless.planar_zigzag_pfor_bound(raster.size, raster.itemsize, width, planes=1)  # needs the geometry
-payload = lossless.planar_zigzag_pfor_encode(raster, width, planes=1)
-back = lossless.planar_zigzag_pfor_decode(payload, raster.size, raster.dtype, width, planes=1)
+geozl.lossless.planar_zigzag_pfor_bound(              # needs the geometry
+    raster.size, raster.itemsize, width, planes=1)
+payload = geozl.lossless.planar_zigzag_pfor_encode(raster, width, planes=1)
+back = geozl.lossless.planar_zigzag_pfor_decode(
+    payload, raster.size, raster.dtype, width, planes=1)
 ```
 
 `planar_zigzag_pfor_encode` writes the codec's own layout from

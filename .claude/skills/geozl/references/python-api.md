@@ -80,8 +80,11 @@ input
   profile  1 rep
 
 chain  QuantLinear(2), ...                ratio  enc MB/s  dec MB/s  shan%  gpu
-Planar(), Zigzag(), Transpose(), Entropy() ...
+Planar(), openzl.Zigzag(), openzl.Entropy() ...
 ```
+
+The table leaves out `geozl.` from every name. `print(rows[0]["chain"])` shows the full code
+of a chain, which runs after `import geozl`.
 
 Chains that fail on this tile are skipped. If every one fails, `profile` raises a
 `GeoZLError` with the first reason (`geozl.profile failed: ...`). Speeds depend on the
@@ -94,10 +97,16 @@ geozl.chain(*codecs) -> geozl.Chain
 ```
 
 ```python
-from geozl import Nodata, Pfor, Planar, QuantLinear, Zigzag
+import geozl
 
-chain = geozl.chain(Nodata(-9999), QuantLinear(2), Planar(), Zigzag(), Pfor())
-chain                      # chain(Nodata(-9999), QuantLinear(2), Planar(), Zigzag(), Pfor())
+chain = geozl.chain(
+    geozl.Nodata(-9999),
+    geozl.QuantLinear(2),
+    geozl.Planar(),
+    geozl.openzl.Zigzag(),
+    geozl.Pfor(),
+)
+print(chain)               # the code that builds it, ready to paste
 chain[1].max_error         # 2
 ```
 
@@ -109,6 +118,11 @@ chain[1].max_error         # 2
   `[{"name": "Nodata", "value": -9999}, ..., {"name": "Planar", "axis": -2}, ...]`, and
   `geozl.Chain.from_list(items)` reads it. JSON has no NaN, and `Nodata()` leaves its value
   out. JavaScript takes the same list. R and Julia count `axis` from 1, so theirs differs.
+- OpenZL codec names in that list start with `openzl.`, such as
+  `{"name": "openzl.Zigzag"}`. `from_list` requires that prefix for OpenZL codecs.
+- `geozl.openzl` has the 19 OpenZL codecs that a chain takes. The separate `openzl`
+  Python package is needed for low-level graphs only. Write `geozl.openzl.Zigzag()` in
+  full, because `from geozl import openzl` hides that package.
 - A text in place of a codec raises `TypeError`, and a chain that no tile can use raises
   `ValueError`. Codecs check their own arguments, `QuantLinear("2")` is a `TypeError` and
   `QuantLog(1)` a `ValueError`.
