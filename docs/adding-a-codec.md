@@ -188,8 +188,8 @@ and `test_cdef.py` diffs the block against the headers to catch exactly this.
 
 What Python adds is the encoder, the decoder and the header packing, in a module
 under `lossless/` or `lossy/`. A spatial predictor is one call to
-`spatial_predictor` in `_codec.py` and the module is four lines, as
-`lossless/planar.py` shows. A quantizer takes `quantizer` from the same place.
+`spatial_predictor` in `_codec.py`, as `lossless/planar.py` shows. A quantizer
+takes `quantizer` from the same place.
 Anything else writes its own `CustomEncoder` and `CustomDecoder`, which is what
 `lossless/nodata.py` does, and then repeats every check the C binding makes.
 Export the pair from the package `__init__.py` and add the decoder to

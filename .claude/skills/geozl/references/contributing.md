@@ -244,13 +244,15 @@ If `profile` should try a new ending or predictor, add it to `kEnds` or `predict
 Python reuses the C kernels and reimplements only the OpenZL encoder, decoder and header
 packing, so the cross-reader test can compare two independent bindings.
 
-- Spatial predictor: one call in a four-line module.
+- Spatial predictor: one call in a short module. The last argument is the docstring of the
+  node.
 
   ```python
   from .._codec import spatial_predictor
 
   Planar, PlanarDecoder = spatial_predictor(
-      0x72D703, "geozl.lossless.planar", "planar_encode", "planar_decode")
+      0x72D703, "geozl.lossless.planar", "planar_encode", "planar_decode",
+      """Predict each sample as left plus above minus upper left.""")
   ```
 
   Pass `supports_planes=False` for codecs that only read left.
