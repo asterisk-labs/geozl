@@ -19,7 +19,7 @@ for (let i = 0; i < tile.length; i++) {
 
 const geozl = await createGeoZL();
 const frame = geozl.compress(new Uint8Array(tile.buffer), {
-  chain: [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}],
+  chain: [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}],
   shape: [256, 256],
   dtype: 'uint16',
 });
@@ -27,8 +27,9 @@ const back = new Uint16Array(geozl.decompress(frame).buffer);
 ```
 
 A tile goes through a chain of codecs, one after another. Here `Planar` subtracts
-from each sample a guess made with its neighbours, `Zigzag` turns the signed
+from each sample a guess made with its neighbours, `openzl.Zigzag` turns the signed
 differences into small unsigned numbers, and `Pfor` packs them in few bits. The
+`openzl.` prefix marks a codec of OpenZL, the library GeoZL is built on. The
 [JavaScript page](https://asterisk.coop/geozl/api-js.html) has every codec with its
 fields.
 

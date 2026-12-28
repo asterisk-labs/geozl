@@ -13,37 +13,60 @@ const DTYPES = {
   float64: 8,
 };
 
-// The codecs in the order of geozl_codec_kind, with the default of each field.
-// The caller has to give the ones that are null.
+// The codecs with their geozl_codec_kind and the default of each field. The
+// caller has to give the ones that are null.
 const CODECS = {
-  Nodata: {value: NaN},
-  QuantLinear: {max_error: null},
-  QuantLog: {max_error: null},
-  QuantSqrt: {max_error: null, a: 0, b: 0},
-  Tokenize: {},
-  Delta: {axis: -1},
-  Planar: {axis: -2},
-  Med: {axis: -2},
-  Average: {axis: -2},
-  WpStatic: {axis: -2},
-  Zigzag: {},
-  Transpose: {},
-  Entropy: {},
-  Zstd: {},
-  FieldLz: {},
-  Categorical: {},
-  Sparse: {},
-  Pfor: {},
-  Lanes: {},
-  EcL1C: {rmse: null},
-  EcL2A: {rmse: null},
-  EcLandsatL1: {rmse: null},
-  EcLandsatL2: {rmse: null},
+  Nodata: [0, {value: NaN}],
+  QuantLinear: [1, {max_error: null}],
+  QuantLog: [2, {max_error: null}],
+  QuantSqrt: [3, {max_error: null, a: 0, b: 0}],
+  Delta: [4, {axis: -1}],
+  Planar: [5, {axis: -2}],
+  Med: [6, {axis: -2}],
+  Average: [7, {axis: -2}],
+  WpStatic: [8, {axis: -2}],
+  Categorical: [9, {}],
+  Sparse: [10, {}],
+  Pfor: [11, {}],
+  Lanes: [12, {}],
+  EcL1C: [13, {rmse: null}],
+  EcL2A: [14, {rmse: null}],
+  EcLandsatL1: [15, {rmse: null}],
+  EcLandsatL2: [16, {rmse: null}],
+  'openzl.Zigzag': [100, {}],
+  'openzl.DeltaInt': [101, {}],
+  'openzl.DivideBy': [102, {divisor: 0}],
+  'openzl.RangePack': [103, {}],
+  'openzl.TransposeSplit': [104, {}],
+  'openzl.TokenizeNumeric': [105, {sort: false}],
+  'openzl.Float16Deconstruct': [106, {}],
+  'openzl.BFloat16Deconstruct': [107, {}],
+  'openzl.Float32Deconstruct': [108, {}],
+  'openzl.Entropy': [109, {}],
+  'openzl.Huffman': [110, {}],
+  'openzl.Fse': [111, {}],
+  'openzl.Zstd': [112, {compression_level: 0}],
+  'openzl.FieldLz': [113, {compression_level: 0}],
+  'openzl.Bitpack': [114, {}],
+  'openzl.Flatpack': [115, {}],
+  'openzl.Constant': [116, {}],
+  'openzl.Compress': [117, {}],
+  'openzl.Store': [118, {}],
 };
 
 // The layout of geozl_codec, which geozl_wasm.c checks.
-const CODEC_BYTES = 40;
-const OFFSETS = {axis: 4, max_error: 8, rmse: 8, a: 16, b: 24, value: 32};
+const CODEC_BYTES = 56;
+const OFFSETS = {
+  axis: 4,
+  max_error: 8,
+  rmse: 8,
+  a: 16,
+  b: 24,
+  value: 32,
+  divisor: 40,
+  compression_level: 48,
+  sort: 52,
+};
 
 const ERROR_BYTES = 256;
 
@@ -84,23 +107,32 @@ function nodataBits(value, dtype) {
   return BigInt.asUintN(8 * bytes, sample);
 }
 
+// Return a divisor as a uint64.
+function divisorBits(value) {
+  const whole = typeof value === 'bigint' || Number.isSafeInteger(value);
+  if (!whole || value < 1 || value >= 2n ** 64n) {
+    throw new RangeError('openzl.DivideBy needs divisor as a whole number from 1 to 2**64 - 1, a BigInt past 2**53');
+  }
+  return BigInt(value);
+}
+
 // Return a chain as an array of geozl_codec.
 function packChain(chain, dtype) {
   if (!Array.isArray(chain)) {
     throw new TypeError(
-      "chain must be an array of codecs, such as [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}]",
+      "chain must be an array of codecs, such as [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}]",
     );
   }
-  const names = Object.keys(CODECS);
   const out = new DataView(new ArrayBuffer(chain.length * CODEC_BYTES));
   for (const [i, codec] of chain.entries()) {
     if (typeof codec?.name !== 'string') {
       throw new TypeError("a codec must be an object with a name, such as {name: 'Planar'}");
     }
     const {name, ...given} = codec;
-    const kind = names.indexOf(name);
-    if (kind < 0) throw new RangeError(`there is no codec ${name}. The codecs are ${names.join(', ')}`);
-    const fields = CODECS[name];
+    if (!Object.hasOwn(CODECS, name)) {
+      throw new RangeError(`there is no codec ${name}. The codecs are ${Object.keys(CODECS).join(', ')}`);
+    }
+    const [kind, fields] = CODECS[name];
     for (const field of Object.keys(given)) {
       if (!Object.hasOwn(fields, field)) {
         throw new TypeError(`${name} has no field ${field}, only ${Object.keys(fields).join(', ') || 'a name'}`);
@@ -117,10 +149,15 @@ function packChain(chain, dtype) {
       const value = given[field] ?? byDefault;
       if (field === 'value') {
         out.setBigUint64(at, nodataBits(value, dtype), true);
-      } else if (field === 'axis') {
-        // An int32 in C, and what does not fit would become another axis.
-        if (value !== (value | 0)) throw new TypeError(`${name} needs axis as a whole number`);
+      } else if (field === 'axis' || field === 'compression_level') {
+        // An int32 in C, and what does not fit would become another number.
+        if (value !== (value | 0)) throw new TypeError(`${name} needs ${field} as a whole number`);
         out.setInt32(at, value, true);
+      } else if (field === 'sort') {
+        if (typeof value !== 'boolean') throw new TypeError(`${name} needs sort as a boolean`);
+        out.setInt32(at, Number(value), true);
+      } else if (field === 'divisor') {
+        out.setBigUint64(at, given.divisor == null ? 0n : divisorBits(value), true);
       } else if (name === 'QuantLog') {
         const percent = Number(/^(.+)%$/.exec(value)?.[1]);
         if (Number.isNaN(percent)) throw new TypeError("QuantLog needs max_error as a text such as '1%'");

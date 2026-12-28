@@ -48,12 +48,54 @@ export type Codec =
        */
       axis?: number;
     }
-  | {name: 'Tokenize' | 'Zigzag' | 'Transpose'}
-  | {name: 'Entropy' | 'Zstd' | 'FieldLz' | 'Categorical' | 'Sparse' | 'Pfor' | 'Lanes'}
+  | {name: 'Categorical' | 'Sparse' | 'Pfor' | 'Lanes'}
   | {
       name: 'EcL1C' | 'EcL2A' | 'EcLandsatL1' | 'EcLandsatL2';
       /** The largest root mean square error, in units of the samples. */
       rmse: number;
+    }
+  | OpenZLCodec;
+
+/** A codec of OpenZL, with the name and the options that OpenZL gives it. */
+export type OpenZLCodec =
+  | {
+      name:
+        | 'openzl.Zigzag'
+        | 'openzl.DeltaInt'
+        | 'openzl.RangePack'
+        | 'openzl.TransposeSplit'
+        | 'openzl.Float16Deconstruct'
+        | 'openzl.BFloat16Deconstruct'
+        | 'openzl.Float32Deconstruct';
+    }
+  | {
+      name: 'openzl.DivideBy';
+      /**
+       * It has to divide every sample. Without one it is the greatest that
+       * divides them all. Write a value past 2^53 as a BigInt.
+       */
+      divisor?: number | bigint;
+    }
+  | {
+      name: 'openzl.TokenizeNumeric';
+      /** Sort the table, so close values have nearby positions for a predictor after it. */
+      sort?: boolean;
+    }
+  | {
+      name:
+        | 'openzl.Entropy'
+        | 'openzl.Huffman'
+        | 'openzl.Fse'
+        | 'openzl.Bitpack'
+        | 'openzl.Flatpack'
+        | 'openzl.Constant'
+        | 'openzl.Compress'
+        | 'openzl.Store';
+    }
+  | {
+      name: 'openzl.Zstd' | 'openzl.FieldLz';
+      /** A higher one takes longer to write a smaller frame. */
+      compression_level?: number;
     };
 
 /** The codecs that a tile goes through, in order. The last one stores it. */

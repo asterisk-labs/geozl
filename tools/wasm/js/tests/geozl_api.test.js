@@ -17,7 +17,7 @@ describe('GeoZL wasm64', () => {
       for (let x = 0; x < 64; x++) view.setUint16((y * 64 + x) * 2, 2000 + 8 * y + 5 * x, true);
     }
     const frame = geozl.compress(data, {
-      chain: [{name: 'Planar'}, {name: 'Zigzag'}, {name: 'Pfor'}],
+      chain: [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}],
       shape: [64, 64],
       dtype: 'uint16',
     });
@@ -30,14 +30,14 @@ describe('GeoZL wasm64', () => {
     for (const options of [{wasmUrl: url}, {locateFile: () => url}]) {
       const geozl = await createGeoZL(options);
       const data = new Uint8Array(64);
-      const frame = geozl.compress(data, {chain: [{name: 'Zstd'}], shape: [8, 8], dtype: 'uint8'});
+      const frame = geozl.compress(data, {chain: [{name: 'openzl.Zstd'}], shape: [8, 8], dtype: 'uint8'});
       assert.deepEqual(geozl.decompress(frame), data);
     }
   });
 
   it('checks the options and output limits', async () => {
     const geozl = await createGeoZL();
-    const chain = [{name: 'Zstd'}];
+    const chain = [{name: 'openzl.Zstd'}];
     assert.throws(
       () => geozl.compress(new Uint8Array(10), {chain, shape: [2, 4], dtype: 'uint16'}),
       /shape \[2, 4\] has 16 bytes/,
@@ -57,8 +57,12 @@ describe('GeoZL wasm64', () => {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
       data[i] = s >>> 24;
     }
-    const predicted = [{name: 'Planar'}, {name: 'Zigzag'}];
-    for (const chain of [[{name: 'Zstd'}], [...predicted, {name: 'Pfor'}], [...predicted, {name: 'Lanes'}]]) {
+    const predicted = [{name: 'Planar'}, {name: 'openzl.Zigzag'}];
+    for (const chain of [
+      [{name: 'openzl.Zstd'}],
+      [...predicted, {name: 'Pfor'}],
+      [...predicted, {name: 'Lanes'}],
+    ]) {
       const frame = geozl.compress(data, {chain, shape: [64, 64], dtype: 'uint64'});
       assert.ok(frame.length <= data.length + 64 + 2 * 16, JSON.stringify(chain));
       assert.deepEqual(geozl.decompress(frame), data);
@@ -77,7 +81,7 @@ describe('GeoZL wasm64', () => {
       [{name: 'QuantSqrt', max_error: 0.5, a: 4, b: 1}, (x) => 0.5 * Math.sqrt(4 + x)],
     ]) {
       const frame = geozl.compress(data, {
-        chain: [quantizer, {name: 'Planar'}, {name: 'Zigzag'}, {name: 'Transpose'}, {name: 'Zstd'}],
+        chain: [quantizer, {name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'openzl.Zstd'}],
         shape: [32, 32],
         dtype: 'float32',
       });
@@ -100,7 +104,7 @@ describe('GeoZL wasm64', () => {
     ]) {
       tile[7] = value;
       const decoded = (...first) => {
-        const chain = [...first, {name: 'QuantLinear', max_error: 3}, {name: 'Zstd'}];
+        const chain = [...first, {name: 'QuantLinear', max_error: 3}, {name: 'openzl.Zstd'}];
         const frame = geozl.compress(new Uint8Array(tile.buffer), {chain, shape: [1024], dtype});
         return new tile.constructor(geozl.decompress(frame).buffer)[7];
       };
@@ -108,7 +112,7 @@ describe('GeoZL wasm64', () => {
       assert.equal(decoded({name: 'Nodata', value}), value, dtype);
     }
     // JSON.parse rounds this one to 2**63.
-    const chain = JSON.parse('[{"name": "Nodata", "value": 9223372036854775807}, {"name": "Zstd"}]');
+    const chain = JSON.parse('[{"name": "Nodata", "value": 9223372036854775807}, {"name": "Pfor"}]');
     assert.throws(() => geozl.compress(new Uint8Array(8), {chain, shape: [1], dtype: 'int64'}), /BigInt/);
   });
 
@@ -129,22 +133,53 @@ describe('GeoZL wasm64', () => {
     const geozl = await createGeoZL();
     const compress = (...chain) => () =>
       geozl.compress(new Uint8Array(64), {chain, shape: [8, 8], dtype: 'uint8'});
-    const zstd = {name: 'Zstd'};
-    assert.throws(compress({name: 'planar'}, zstd), {name: 'RangeError', message: /Planar/});
-    assert.throws(compress({name: 'Planar', axes: 0}, zstd), {name: 'TypeError', message: /axis/});
+    const pfor = {name: 'Pfor'};
+    assert.throws(compress({name: 'planar'}, pfor), {name: 'RangeError', message: /Planar/});
+    assert.throws(compress({name: 'Zigzag'}, pfor), {name: 'RangeError', message: /openzl\.Zigzag/});
+    assert.throws(compress({name: 'Planar', axes: 0}, pfor), {name: 'TypeError', message: /axis/});
     // The int32 of this one would be -2, another axis.
-    assert.throws(compress({name: 'Planar', axis: 2 ** 32 - 2}, zstd), {name: 'TypeError', message: /axis/});
-    assert.throws(compress({name: 'QuantLinear'}, zstd), {name: 'TypeError', message: /max_error/});
-    assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 4}, zstd), /both a and/);
-    assert.throws(compress({name: 'Nodata', value: 256}, zstd), /does not fit uint8/);
-    assert.throws(compress(zstd, {name: 'Zigzag'}), {code: 21, message: /Zstd/});
+    assert.throws(compress({name: 'Planar', axis: 2 ** 32 - 2}, pfor), {name: 'TypeError', message: /axis/});
+    assert.throws(compress({name: 'QuantLinear'}, pfor), {name: 'TypeError', message: /max_error/});
+    assert.throws(compress({name: 'QuantSqrt', max_error: 1, a: 4}, pfor), /both a and/);
+    assert.throws(compress({name: 'Nodata', value: 256}, pfor), /does not fit uint8/);
+    assert.throws(compress(pfor, {name: 'openzl.Zigzag'}), {code: 21, message: /Pfor/});
+    for (const divisor of [0, 1.5, -2, 2 ** 53, 2n ** 64n, '10']) {
+      assert.throws(compress({name: 'openzl.DivideBy', divisor}, pfor), {name: 'RangeError', message: /divisor/});
+    }
+    assert.throws(compress({name: 'openzl.TokenizeNumeric', sort: 1}, pfor), {name: 'TypeError', message: /sort/});
+    assert.throws(compress({name: 'openzl.Zstd', compression_level: '9'}), /compression_level/);
+  });
+
+  it('gives the tile back from every codec of OpenZL', async () => {
+    const geozl = await createGeoZL();
+    const [zigzag, store] = [{name: 'openzl.Zigzag'}, {name: 'openzl.Store'}];
+    const tile = (type, value) => new Uint8Array(type.from({length: 4096}, (_, i) => value(i)).buffer);
+    const ramp = tile(Uint16Array, (i) => 40 * (i % 64) + 100 * (i >> 6));
+    const reals = tile(Float32Array, (i) => i / 7);
+    for (const [dtype, data, ...chain] of [
+      ['uint16', ramp, {name: 'Delta'}, zigzag, {name: 'openzl.Entropy'}],
+      ['uint16', ramp, {name: 'openzl.DeltaInt'}, zigzag, {name: 'openzl.Huffman'}],
+      ['uint16', ramp, {name: 'openzl.DivideBy'}, {name: 'openzl.Bitpack'}],
+      ['uint16', ramp, {name: 'openzl.DivideBy', divisor: 20n}, {name: 'openzl.RangePack'}, {name: 'openzl.Compress'}],
+      ['uint16', ramp, {name: 'openzl.TransposeSplit'}, {name: 'openzl.Fse'}],
+      ['uint16', ramp, {name: 'openzl.TokenizeNumeric'}, {name: 'openzl.FieldLz', compression_level: -1}],
+      ['uint16', ramp, {name: 'openzl.TokenizeNumeric', sort: true}, {name: 'Delta'}, store],
+      ['uint16', ramp, {name: 'openzl.TransposeSplit'}, {name: 'openzl.Zstd', compression_level: 19}],
+      ['float16', ramp, {name: 'openzl.Float16Deconstruct'}, store],
+      ['uint16', ramp, {name: 'openzl.BFloat16Deconstruct'}, {name: 'openzl.Flatpack'}],
+      ['float32', reals, {name: 'openzl.Float32Deconstruct'}, store],
+      ['uint8', new Uint8Array(4096).fill(7), {name: 'openzl.Constant'}],
+    ]) {
+      const frame = geozl.compress(data, {chain, shape: [64, 64], dtype});
+      assert.deepEqual(geozl.decompress(frame), data, chain.map(({name}) => name).join(', '));
+    }
   });
 
   it('writes the frame of Python from the chain of Python', async () => {
     const geozl = await createGeoZL();
     const frame = new Uint8Array(readFileSync(`${golden}/frames/nodata-sentinel-int32.zl`));
     const chain = JSON.parse(`[{"name": "Nodata", "value": -9999}, {"name": "Planar", "axis": -2},
-      {"name": "Zigzag"}, {"name": "Transpose"}, {"name": "Entropy"}]`);
+      {"name": "openzl.Zigzag"}, {"name": "openzl.TransposeSplit"}, {"name": "openzl.Entropy"}]`);
     const tile = geozl.decompress(frame);
     assert.deepEqual(geozl.compress(tile, {chain, shape: [64, 64], dtype: 'int32'}), frame);
   });

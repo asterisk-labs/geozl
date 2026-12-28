@@ -6,11 +6,14 @@
 #include <stdlib.h>
 
 // geozl_api.js writes the codecs of a chain at these offsets.
-_Static_assert(sizeof(geozl_codec) == 40 && offsetof(geozl_codec, axis) == 4 &&
+_Static_assert(sizeof(geozl_codec) == 56 && offsetof(geozl_codec, axis) == 4 &&
                    offsetof(geozl_codec, error) == 8 &&
                    offsetof(geozl_codec, a) == 16 &&
                    offsetof(geozl_codec, b) == 24 &&
-                   offsetof(geozl_codec, nodata) == 32,
+                   offsetof(geozl_codec, nodata) == 32 &&
+                   offsetof(geozl_codec, divisor) == 40 &&
+                   offsetof(geozl_codec, level) == 48 &&
+                   offsetof(geozl_codec, sort) == 52,
                "geozl_codec must match OFFSETS in geozl_api.js");
 
 EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
