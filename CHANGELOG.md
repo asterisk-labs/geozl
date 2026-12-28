@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as NumPy names it, such as `'uint16'`. `method`, `width`, `planes`, `error`,
   `nodataMode` and `nodataBits` are gone, and so are `DType` and `NoData`. An option
   that `compress` or `decompress` does not know is an error.
+- The low-level quantizer nodes take numbers, as in
+  `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
+  In C, `geozl_node_quant` takes a `geozl_codec` in place of a text.
+- `geozl_2d_bench_c` takes a chain and the shape of the tile.
+  `geozl_2d_candidate_c` replaces `geozl_2d_grid_c`.
 - A quantizer refuses a tile with an infinity, unless `Nodata` marks it. It used to
   come back as a finite value.
 - A lossless tile with NaN gets a NoData mask only when its chain has `Nodata()`.
@@ -59,8 +64,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Planar()` or `Med()` followed by `openzl.Zigzag()` is stored as two codecs. Only
   `Planar(), openzl.Zigzag()` right before a final `Pfor()` or `Lanes()` stays one
   codec with it. Readers on OpenZL 0.3 decode these frames.
-- The low-level quantizer nodes take numbers, as in
-  `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
 - Decompression contexts keep memory between tiles, a few times the size
   of recent tiles, until they are freed. `geozl_2d_decompress_c` keeps its
   contexts between calls, so reading many tiles no longer requests new
