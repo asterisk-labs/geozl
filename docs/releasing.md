@@ -29,6 +29,7 @@ make -C bench check CMAKE_FLAGS=-DGEOZL_WERROR=ON
 make fuzz-replay
 ruff check .
 mypy
+make r
 make r-check
 make julia
 make wasm-test
@@ -43,8 +44,9 @@ devices and `make -C bench check-hip` on an AMD card. Run
 `make -C bench check-vulkan` on Linux with an Intel or AMD card, where
 `test_gpu_export` must print `exported and read back`. Run
 `build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its
-backend. Require `Status: OK` from `make r-check`. Run the CI platform matrix
-for Linux arm64, macOS x86-64 and Windows.
+backend. `make r` compares R with Python, and `make r-check` leaves that
+comparison out. Require `Status: OK` from `make r-check`. Run the CI platform
+matrix for Linux arm64, macOS x86-64 and Windows.
 
 Build the Python wheels and npm package, inspect them with
 `bindings/python/check_wheel.py` and `npm pack ./core/build-wasm/wasm`, then
@@ -54,8 +56,9 @@ install and smoke-test the artifacts in clean environments.
 
 1. Move the candidate notes into the dated 0.39.0 changelog entry. State the
    compatibility direction of any wire change.
-2. Set `VERSION` and run `python tools/sync_r_vendor.py` to synchronize R,
-   Julia and npm. `test_release.py` checks their versions.
+2. Set `VERSION` and update the version named in `.claude/skills/geozl/SKILL.md`.
+   Run `python tools/sync_r_vendor.py` to synchronize R, Julia and npm.
+   `test_release.py` checks their versions.
 3. Re-run the validation gates on that exact tree. Review the release
    workflow's dry-run artifacts.
 4. Push a `v0.39.0` tag only when publication is intended. The tag workflow
