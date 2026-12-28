@@ -9,17 +9,11 @@ static const char *const kNames[] = {
     [GEOZL_CODEC_QUANT_LINEAR] = "QuantLinear",
     [GEOZL_CODEC_QUANT_LOG] = "QuantLog",
     [GEOZL_CODEC_QUANT_SQRT] = "QuantSqrt",
-    [GEOZL_CODEC_TOKENIZE] = "Tokenize",
     [GEOZL_CODEC_DELTA] = "Delta",
     [GEOZL_CODEC_PLANAR] = "Planar",
     [GEOZL_CODEC_MED] = "Med",
     [GEOZL_CODEC_AVERAGE] = "Average",
     [GEOZL_CODEC_WP_STATIC] = "WpStatic",
-    [GEOZL_CODEC_ZIGZAG] = "Zigzag",
-    [GEOZL_CODEC_TRANSPOSE] = "Transpose",
-    [GEOZL_CODEC_ENTROPY] = "Entropy",
-    [GEOZL_CODEC_ZSTD] = "Zstd",
-    [GEOZL_CODEC_FIELD_LZ] = "FieldLz",
     [GEOZL_CODEC_CATEGORICAL] = "Categorical",
     [GEOZL_CODEC_SPARSE] = "Sparse",
     [GEOZL_CODEC_PFOR] = "Pfor",
@@ -28,11 +22,32 @@ static const char *const kNames[] = {
     [GEOZL_CODEC_EC_L2A] = "EcL2A",
     [GEOZL_CODEC_EC_LANDSAT_L1] = "EcLandsatL1",
     [GEOZL_CODEC_EC_LANDSAT_L2] = "EcLandsatL2",
+
+    [GEOZL_OPENZL_ZIGZAG] = "Zigzag",
+    [GEOZL_OPENZL_DELTA_INT] = "DeltaInt",
+    [GEOZL_OPENZL_DIVIDE_BY] = "DivideBy",
+    [GEOZL_OPENZL_RANGE_PACK] = "RangePack",
+    [GEOZL_OPENZL_TRANSPOSE_SPLIT] = "TransposeSplit",
+    [GEOZL_OPENZL_TOKENIZE_NUMERIC] = "TokenizeNumeric",
+    [GEOZL_OPENZL_FLOAT16_DECONSTRUCT] = "Float16Deconstruct",
+    [GEOZL_OPENZL_BFLOAT16_DECONSTRUCT] = "BFloat16Deconstruct",
+    [GEOZL_OPENZL_FLOAT32_DECONSTRUCT] = "Float32Deconstruct",
+    [GEOZL_OPENZL_ENTROPY] = "Entropy",
+    [GEOZL_OPENZL_HUFFMAN] = "Huffman",
+    [GEOZL_OPENZL_FSE] = "Fse",
+    [GEOZL_OPENZL_ZSTD] = "Zstd",
+    [GEOZL_OPENZL_FIELD_LZ] = "FieldLz",
+    [GEOZL_OPENZL_BITPACK] = "Bitpack",
+    [GEOZL_OPENZL_FLATPACK] = "Flatpack",
+    [GEOZL_OPENZL_CONSTANT] = "Constant",
+    [GEOZL_OPENZL_COMPRESS] = "Compress",
+    [GEOZL_OPENZL_STORE] = "Store",
 };
 
-#define CODEC_COUNT ((int)(sizeof(kNames) / sizeof(kNames[0])))
-
-const char *geozl_codec_name(int kind) { return kNames[kind]; }
+const char *geozl_codec_name(int kind) {
+  const int count = (int)(sizeof(kNames) / sizeof(kNames[0]));
+  return kind >= 0 && kind < count ? kNames[kind] : NULL;
+}
 
 int geozl_chain_is_lossy(const geozl_codec *chain, size_t length) {
   for (size_t i = 0; i < length; ++i)
@@ -59,9 +74,9 @@ int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
 
   for (size_t i = 0; i < length; ++i) {
     const int kind = chain[i].kind;
-    if (kind < 0 || kind >= CODEC_COUNT)
-      return geozl_fail(errCtx, errCtxSize, "there is no codec %d", kind);
     const char *name = geozl_codec_name(kind);
+    if (name == NULL)
+      return geozl_fail(errCtx, errCtxSize, "there is no codec %d", kind);
 
     // These read the samples as they are in the tile, a value or an error in
     // their units. Every other codec leaves something else behind.
@@ -81,9 +96,9 @@ int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
                         "%s ends a chain, and nothing goes after it", name);
     if (!geozl_codec_is_ending(kind) && i + 1 == length)
       return geozl_fail(errCtx, errCtxSize,
-                        "a chain cannot end with %s. Entropy, Zstd, FieldLz, "
-                        "Categorical, Sparse, Pfor, Lanes, EcL1C, EcL2A, "
-                        "EcLandsatL1 and EcLandsatL2 can end it",
+                        "a chain cannot end with %s. It needs a codec that "
+                        "stores the samples, such as Pfor of GeoZL or Entropy "
+                        "of OpenZL",
                         name);
 
     if (geozl_codec_is_quant(kind) &&
@@ -138,7 +153,7 @@ int geozl_2d_chain_on_gpu_c(const geozl_codec *chain, size_t length,
            (length == 1 || geozl_chain_skips_nodata(chain));
   // Only a lone ending or its joined Planar and Zigzag form can run on the GPU.
   if (length != 1 && !(length == 3 && chain[0].kind == GEOZL_CODEC_PLANAR &&
-                       chain[1].kind == GEOZL_CODEC_ZIGZAG))
+                       chain[1].kind == GEOZL_OPENZL_ZIGZAG))
     return 0;
   const size_t width = geozl_dtype_width(dtype); // 0 for an unknown dtype
   return width != 0 && ((last == GEOZL_CODEC_PFOR && width <= 2) ||
@@ -175,10 +190,10 @@ static const struct {
   size_t minWidth;
   size_t maxWidth;
 } kEnds[] = {
-    {0, GEOZL_CODEC_ENTROPY, 1, 2}, {0, GEOZL_CODEC_FIELD_LZ, 1, 8},
-    {0, GEOZL_CODEC_ZSTD, 1, 8},    {0, GEOZL_CODEC_CATEGORICAL, 1, 2},
-    {1, GEOZL_CODEC_ENTROPY, 2, 8}, {1, GEOZL_CODEC_ZSTD, 2, 8},
-    {0, GEOZL_CODEC_PFOR, 1, 8},    {0, GEOZL_CODEC_LANES, 1, 8},
+    {0, GEOZL_OPENZL_ENTROPY, 1, 2}, {0, GEOZL_OPENZL_FIELD_LZ, 1, 8},
+    {0, GEOZL_OPENZL_ZSTD, 1, 8},    {0, GEOZL_CODEC_CATEGORICAL, 1, 2},
+    {1, GEOZL_OPENZL_ENTROPY, 2, 8}, {1, GEOZL_OPENZL_ZSTD, 2, 8},
+    {0, GEOZL_CODEC_PFOR, 1, 8},     {0, GEOZL_CODEC_LANES, 1, 8},
     {0, GEOZL_CODEC_SPARSE, 1, 8},
 };
 
@@ -202,12 +217,12 @@ size_t geozl_2d_candidate_c(size_t index, int full, int dtype,
     return 0;
   size_t length = 0;
   if (round < predictors) {
-    out[1].kind = GEOZL_CODEC_ZIGZAG;
+    out[1].kind = GEOZL_OPENZL_ZIGZAG;
     length = 2;
   }
   const size_t end = ends[index % endCount];
   if (kEnds[end].transpose)
-    out[length++].kind = GEOZL_CODEC_TRANSPOSE;
+    out[length++].kind = GEOZL_OPENZL_TRANSPOSE_SPLIT;
   out[length++].kind = kEnds[end].kind;
 
   for (size_t i = 0; i < length && i < capacity; ++i)

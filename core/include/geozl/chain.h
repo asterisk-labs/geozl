@@ -19,29 +19,45 @@ typedef enum {
   GEOZL_CODEC_QUANT_LOG = 2,    // |x - x^| <= error * |x|
   GEOZL_CODEC_QUANT_SQRT = 3,   // |x - x^| <= error * sqrt(a + b*x)
 
-  GEOZL_CODEC_TOKENIZE = 4,
-  GEOZL_CODEC_DELTA = 5,
-  GEOZL_CODEC_PLANAR = 6,
-  GEOZL_CODEC_MED = 7,
-  GEOZL_CODEC_AVERAGE = 8,
-  GEOZL_CODEC_WP_STATIC = 9,
-  GEOZL_CODEC_ZIGZAG = 10,
-  GEOZL_CODEC_TRANSPOSE = 11,
+  GEOZL_CODEC_DELTA = 4,
+  GEOZL_CODEC_PLANAR = 5,
+  GEOZL_CODEC_MED = 6,
+  GEOZL_CODEC_AVERAGE = 7,
+  GEOZL_CODEC_WP_STATIC = 8,
 
   // One of these ends the chain, and nothing goes after it.
-  GEOZL_CODEC_ENTROPY = 12,
-  GEOZL_CODEC_ZSTD = 13,
-  GEOZL_CODEC_FIELD_LZ = 14,
-  GEOZL_CODEC_CATEGORICAL = 15,
-  GEOZL_CODEC_SPARSE = 16,
-  GEOZL_CODEC_PFOR = 17,
-  GEOZL_CODEC_LANES = 18,
+  GEOZL_CODEC_CATEGORICAL = 9,
+  GEOZL_CODEC_SPARSE = 10,
+  GEOZL_CODEC_PFOR = 11,
+  GEOZL_CODEC_LANES = 12,
   // These end it too. They take the bands of a satellite product and bound the
   // root mean square error of each wavelet block.
-  GEOZL_CODEC_EC_L1C = 19,
-  GEOZL_CODEC_EC_L2A = 20,
-  GEOZL_CODEC_EC_LANDSAT_L1 = 21,
-  GEOZL_CODEC_EC_LANDSAT_L2 = 22
+  GEOZL_CODEC_EC_L1C = 13,
+  GEOZL_CODEC_EC_L2A = 14,
+  GEOZL_CODEC_EC_LANDSAT_L1 = 15,
+  GEOZL_CODEC_EC_LANDSAT_L2 = 16,
+
+  // The codecs of OpenZL that fit in a chain, named as in its Python package.
+  GEOZL_OPENZL_ZIGZAG = 100,
+  GEOZL_OPENZL_DELTA_INT = 101,
+  GEOZL_OPENZL_DIVIDE_BY = 102,
+  GEOZL_OPENZL_RANGE_PACK = 103,
+  GEOZL_OPENZL_TRANSPOSE_SPLIT = 104,
+  GEOZL_OPENZL_TOKENIZE_NUMERIC = 105,
+  GEOZL_OPENZL_FLOAT16_DECONSTRUCT = 106,
+  GEOZL_OPENZL_BFLOAT16_DECONSTRUCT = 107,
+  GEOZL_OPENZL_FLOAT32_DECONSTRUCT = 108,
+  // These end the chain.
+  GEOZL_OPENZL_ENTROPY = 109,
+  GEOZL_OPENZL_HUFFMAN = 110,
+  GEOZL_OPENZL_FSE = 111,
+  GEOZL_OPENZL_ZSTD = 112,
+  GEOZL_OPENZL_FIELD_LZ = 113,
+  GEOZL_OPENZL_BITPACK = 114,
+  GEOZL_OPENZL_FLATPACK = 115,
+  GEOZL_OPENZL_CONSTANT = 116,
+  GEOZL_OPENZL_COMPRESS = 117,
+  GEOZL_OPENZL_STORE = 118
 } geozl_codec_kind;
 
 #define GEOZL_CHAIN_MAX 64 // codecs in a chain
@@ -55,6 +71,10 @@ typedef struct {
   double error;    // QUANT_LINEAR to QUANT_SQRT, or the rmse of an EC codec
   double a, b;     // QUANT_SQRT, both 0 to fit them to each tile
   uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
+
+  uint64_t divisor; // DIVIDE_BY, 0 for the greatest that divides every sample
+  int level;        // ZSTD and FIELD_LZ, 0 for the default of OpenZL
+  int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
 } geozl_codec;
 
 // Return nonzero, with the reason in errCtx, for a chain that no tile can use.

@@ -140,7 +140,7 @@ GEOZL_API ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
 // Compress a tile with a chain of codecs (geozl/chain.h). For example,
 //
 //   const geozl_codec chain[] = {{.kind = GEOZL_CODEC_PLANAR, .axis = -2},
-//                                {.kind = GEOZL_CODEC_ZIGZAG},
+//                                {.kind = GEOZL_OPENZL_ZIGZAG},
 //                                {.kind = GEOZL_CODEC_PFOR}};
 //   const size_t shape[] = {rows, columns};
 //   geozl_2d_compress_c(chain, 3, GEOZL_DT_U16, shape, 2, tile, ...);

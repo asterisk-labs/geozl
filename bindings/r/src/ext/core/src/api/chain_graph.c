@@ -8,6 +8,7 @@
 
 #include "openzl/codecs/zl_constant.h"
 #include "openzl/codecs/zl_conversion.h"
+#include "openzl/codecs/zl_divide_by.h"
 #include "openzl/codecs/zl_entropy.h"
 #include "openzl/codecs/zl_field_lz.h"
 #include "openzl/codecs/zl_generic.h"
@@ -15,8 +16,6 @@
 #include "openzl/codecs/zl_sparse_num.h"
 #include "openzl/codecs/zl_store.h"
 #include "openzl/codecs/zl_tokenize.h"
-#include "openzl/codecs/zl_transpose.h"
-#include "openzl/codecs/zl_zigzag.h"
 #include "openzl/codecs/zl_zstd.h"
 #include "openzl/zl_graph_api.h"
 #include "openzl/zl_input.h"
@@ -158,12 +157,12 @@ typedef struct {
   size_t errSize;
 } builder;
 
-// What a codec receives, samples of at most width bytes. Tokenize writes its
-// indices in fewer when they fit. Transpose leaves plain bytes, which OpenZL
-// tells apart from numbers of one byte.
+// What a codec receives.
 typedef struct {
-  size_t width;
-  int bytes;
+  size_t width; // bytes of a sample
+  int narrowed; // or fewer, which depends on the values of the tile
+  int bytes;    // plain bytes, which OpenZL tells apart from 1-byte numbers
+  int shorter;  // fewer samples than the tile has
 } stream;
 
 static ZL_NodeID predictor_node(ZL_Compressor *c, int kind,
@@ -248,24 +247,140 @@ static ZL_GraphID quant_graph(const builder *b, ZL_GraphID rest) {
                      : graph;
 }
 
+// A codec of OpenZL that goes in the middle of a chain. OpenZL compresses the
+// output that the chain does not go on with.
+typedef struct {
+  ZL_StandardNodeID id;
+  size_t width; // bytes of the samples that it takes, 0 for any
+  int outputs;  // the chain goes on with the last one
+  enum {
+    SAMPLES,
+    SHORTER,  // samples without the first one, which goes in the codec header
+    NARROWER, // samples of as few bytes as their values need
+    BYTES,    // plain bytes
+  } leaves;
+} openzl_middle;
+
+static const openzl_middle kMiddles[] = {
+    [GEOZL_OPENZL_ZIGZAG] = {ZL_StandardNodeID_zigzag, 0, 1, SAMPLES},
+    [GEOZL_OPENZL_DELTA_INT] = {ZL_StandardNodeID_delta_int, 0, 1, SHORTER},
+    [GEOZL_OPENZL_DIVIDE_BY] = {ZL_StandardNodeID_divide_by, 0, 1, SAMPLES},
+    [GEOZL_OPENZL_RANGE_PACK] = {ZL_StandardNodeID_range_pack, 0, 1, NARROWER},
+    [GEOZL_OPENZL_TRANSPOSE_SPLIT] = {ZL_StandardNodeID_transpose_split, 0, 1,
+                                      BYTES},
+    // The table of values, and the position of each sample in it.
+    [GEOZL_OPENZL_TOKENIZE_NUMERIC] = {ZL_StandardNodeID_tokenize_numeric, 0, 2,
+                                       NARROWER},
+    // The sign with the fraction, and the exponent.
+    [GEOZL_OPENZL_FLOAT16_DECONSTRUCT] = {ZL_StandardNodeID_float16_deconstruct,
+                                          2, 2, BYTES},
+    [GEOZL_OPENZL_BFLOAT16_DECONSTRUCT] =
+        {ZL_StandardNodeID_bfloat16_deconstruct, 2, 2, BYTES},
+    [GEOZL_OPENZL_FLOAT32_DECONSTRUCT] = {ZL_StandardNodeID_float32_deconstruct,
+                                          4, 2, BYTES},
+};
+
+static const ZL_StandardGraphID kEndings[] = {
+    [GEOZL_OPENZL_ENTROPY] = ZL_StandardGraphID_entropy,
+    [GEOZL_OPENZL_HUFFMAN] = ZL_StandardGraphID_huffman,
+    [GEOZL_OPENZL_FSE] = ZL_StandardGraphID_fse,
+    [GEOZL_OPENZL_ZSTD] = ZL_StandardGraphID_zstd,
+    [GEOZL_OPENZL_FIELD_LZ] = ZL_StandardGraphID_field_lz,
+    [GEOZL_OPENZL_BITPACK] = ZL_StandardGraphID_bitpack,
+    [GEOZL_OPENZL_FLATPACK] = ZL_StandardGraphID_flatpack,
+    [GEOZL_OPENZL_CONSTANT] = ZL_StandardGraphID_constant,
+    [GEOZL_OPENZL_COMPRESS] = ZL_StandardGraphID_compress_generic,
+    [GEOZL_OPENZL_STORE] = ZL_StandardGraphID_store,
+};
+
+static int takes_bytes(int kind) {
+  return kind == GEOZL_OPENZL_TRANSPOSE_SPLIT ||
+         (kind >= GEOZL_OPENZL_ENTROPY && kind != GEOZL_OPENZL_FIELD_LZ);
+}
+
 // Entropy coding reads samples of 1 or 2 bytes.
 static int too_wide(const builder *b, int kind, stream in) {
-  return in.width > 2 &&
+  return in.width > 2 && !in.narrowed &&
          geozl_fail(b->err, b->errSize,
                     "%s takes samples of 1 or 2 bytes, and these have %zu. Put "
-                    "Transpose before it",
+                    "TransposeSplit before it",
                     geozl_codec_name(kind), in.width);
+}
+
+static ZL_NodeID openzl_node(ZL_Compressor *c, const geozl_codec *codec,
+                             ZL_StandardNodeID id) {
+  if (codec->kind == GEOZL_OPENZL_DIVIDE_BY && codec->divisor != 0)
+    return ZL_Compressor_registerDivideByNode(c, codec->divisor);
+  if (codec->kind == GEOZL_OPENZL_TOKENIZE_NUMERIC && codec->sort) {
+    const ZL_RESULT_OF(ZL_NodeID) sorted =
+        ZL_Compressor_parameterizeTokenizeNode(c, ZL_Type_numeric, true);
+    return ZL_RES_isError(sorted) ? ZL_NODE_ILLEGAL : ZL_RES_value(sorted);
+  }
+  return ZL_MAKE_NODE_ID(id);
+}
+
+static ZL_GraphID build(const builder *b, size_t i, stream in);
+
+static ZL_GraphID middle_graph(const builder *b, size_t i, stream in) {
+  const geozl_codec *codec = &b->chain[i];
+  const openzl_middle *middle = &kMiddles[codec->kind];
+  if (middle->width != 0 && (middle->width != in.width || in.narrowed)) {
+    geozl_fail(b->err, b->errSize,
+               "%s takes samples of %zu bytes, and these have %s%zu",
+               geozl_codec_name(codec->kind), middle->width,
+               in.narrowed ? "up to " : "", in.width);
+    return ZL_GRAPH_ILLEGAL;
+  }
+  // One byte has nothing to split.
+  if (codec->kind == GEOZL_OPENZL_TRANSPOSE_SPLIT && in.width == 1)
+    return build(b, i + 1, in);
+
+  stream out = in;
+  out.shorter |= middle->leaves == SHORTER;
+  out.narrowed |= middle->leaves == NARROWER;
+  if (middle->leaves == BYTES)
+    out = (stream){.width = 1, .bytes = 1, .shorter = in.shorter};
+  const ZL_GraphID next = build(b, i + 1, out);
+  const ZL_NodeID node = openzl_node(b->c, codec, middle->id);
+  return middle->outputs == 1
+             ? node_graph(b->c, node, next)
+             : node_graph2(b->c, node, ZL_GRAPH_COMPRESS_GENERIC, next);
+}
+
+static ZL_GraphID ending_graph(const builder *b, const geozl_codec *codec,
+                               stream in) {
+  switch (codec->kind) {
+  case GEOZL_OPENZL_ENTROPY:
+  case GEOZL_OPENZL_HUFFMAN:
+    if (too_wide(b, codec->kind, in))
+      return ZL_GRAPH_ILLEGAL;
+    break;
+  case GEOZL_OPENZL_ZSTD:
+    if (codec->level != 0)
+      return ZL_Compressor_registerZstdGraph_withLevel(b->c, codec->level);
+    break;
+  case GEOZL_OPENZL_FIELD_LZ:
+    if (codec->level != 0)
+      return ZL_Compressor_registerFieldLZGraph_withLevel(b->c, codec->level);
+    break;
+  default:
+    break;
+  }
+  return ZL_MAKE_GRAPH_ID(kEndings[codec->kind]);
 }
 
 // The graph of the chain from codec i on.
 static ZL_GraphID build(const builder *b, size_t i, stream in) {
   ZL_Compressor *c = b->c;
   const geozl_codec *codec = &b->chain[i];
-  if (in.bytes && codec->kind != GEOZL_CODEC_TRANSPOSE &&
-      codec->kind != GEOZL_CODEC_ENTROPY && codec->kind != GEOZL_CODEC_ZSTD) {
+  if (in.bytes && !takes_bytes(codec->kind)) {
     in.bytes = 0;
     return node_graph(c, ZL_NODE_CONVERT_SERIAL_TO_NUM8, build(b, i, in));
   }
+  if (codec->kind >= GEOZL_OPENZL_ENTROPY)
+    return ending_graph(b, codec, in);
+  if (codec->kind >= GEOZL_OPENZL_ZIGZAG)
+    return middle_graph(b, i, in);
 
   switch (codec->kind) {
   case GEOZL_CODEC_NODATA:
@@ -276,17 +391,6 @@ static ZL_GraphID build(const builder *b, size_t i, stream in) {
   case GEOZL_CODEC_QUANT_SQRT:
     return quant_graph(b, build(b, i + 1, in));
 
-  case GEOZL_CODEC_TOKENIZE: {
-    in.width = in.width < 4 ? in.width : 4;
-    const ZL_GraphID indices = build(b, i + 1, in);
-    if (!ZL_GraphID_isValid(indices))
-      return ZL_GRAPH_ILLEGAL;
-    // The table is sorted by unsigned bit pattern. Close values of one sign get
-    // close indices, not across zero.
-    return ZL_Compressor_registerTokenizeGraph(c, ZL_Type_numeric, true,
-                                               ZL_GRAPH_NUMERIC, indices);
-  }
-
   case GEOZL_CODEC_DELTA:
   case GEOZL_CODEC_PLANAR:
   case GEOZL_CODEC_MED:
@@ -295,9 +399,16 @@ static ZL_GraphID build(const builder *b, size_t i, stream in) {
     geozl_axis at;
     if (geozl_axis_refused(codec, b->tile, &at, b->err, b->errSize))
       return ZL_GRAPH_ILLEGAL;
+    if (in.shorter && row_length(b->tile) != b->tile->numElts) {
+      geozl_fail(b->err, b->errSize,
+                 "%s needs every sample of the tile, and DeltaInt leaves out "
+                 "the first one. Use Delta in place of DeltaInt",
+                 geozl_codec_name(codec->kind));
+      return ZL_GRAPH_ILLEGAL;
+    }
     // Planar, Zigzag and the ending are one codec when a GPU can decode it.
     if (codec->kind == GEOZL_CODEC_PLANAR && i + 3 == b->length &&
-        codec[1].kind == GEOZL_CODEC_ZIGZAG) {
+        codec[1].kind == GEOZL_OPENZL_ZIGZAG) {
       if (codec[2].kind == GEOZL_CODEC_PFOR)
         return node_graph(c,
                           geozl_node_planar_zigzag_pfor(c, at.width, at.planes),
@@ -310,31 +421,6 @@ static ZL_GraphID build(const builder *b, size_t i, stream in) {
     return node_graph(c, predictor_node(c, codec->kind, &at),
                       build(b, i + 1, in));
   }
-
-  case GEOZL_CODEC_ZIGZAG:
-    return node_graph(c, ZL_NODE_ZIGZAG, build(b, i + 1, in));
-
-  case GEOZL_CODEC_TRANSPOSE: {
-    if (in.width == 1)
-      return build(b, i + 1, in);
-    const stream one = {.width = 1, .bytes = 1};
-    const ZL_GraphID each = build(b, i + 1, one);
-    if (!ZL_GraphID_isValid(each))
-      return ZL_GRAPH_ILLEGAL;
-    return node_graph(c, ZL_NODE_CONVERT_NUM_TO_STRUCT_LE,
-                      ZL_Compressor_registerTransposeSplitGraph(c, each));
-  }
-
-  case GEOZL_CODEC_ENTROPY:
-    return too_wide(b, codec->kind, in) ? ZL_GRAPH_ILLEGAL : ZL_GRAPH_ENTROPY;
-
-  case GEOZL_CODEC_ZSTD:
-    return in.bytes
-               ? ZL_GRAPH_ZSTD
-               : node_graph(c, ZL_NODE_CONVERT_NUM_TO_SERIAL, ZL_GRAPH_ZSTD);
-
-  case GEOZL_CODEC_FIELD_LZ:
-    return ZL_GRAPH_FIELD_LZ;
 
   case GEOZL_CODEC_CATEGORICAL: {
     if (too_wide(b, codec->kind, in))

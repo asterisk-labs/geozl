@@ -204,6 +204,28 @@ static int coeffs_refused(const void *coeffs, size_t coeffsSize, char *err,
   return 0;
 }
 
+// Some codecs of OpenZL refuse a tile by its values, and only when they get to
+// them. OpenZL quotes its own code there, so say it as the rest of the chain.
+static int values_refused(const geozl_codec *chain, size_t length,
+                          const char *ctx, char *err, size_t errSize) {
+  if (ctx == NULL)
+    return 0;
+  if (strstr(ctx, "zl.divide_by") != NULL)
+    return geozl_fail(err, errSize,
+                      "DivideBy has a divisor that does not divide every "
+                      "sample");
+  if (strstr(ctx, "zl.private.constant") != NULL)
+    return geozl_fail(err, errSize,
+                      "Constant takes samples that are all the same");
+  // After RangePack and TokenizeNumeric the width depends on the tile.
+  if (strstr(ctx, "eltWidth != 2") != NULL)
+    return geozl_fail(err, errSize,
+                      "%s takes samples of 1 or 2 bytes, and this tile leaves "
+                      "wider ones. Put TransposeSplit before it",
+                      geozl_codec_name(chain[length - 1].kind));
+  return 0;
+}
+
 static ZL_Report disable(ZL_CCtx *cctx, ZL_CParam param) {
   return ZL_CCtx_setParameter(cctx, param, ZL_TernaryParam_disable);
 }
@@ -254,10 +276,16 @@ static int compress_tile(const geozl_codec *chain, size_t length,
     r = ZL_CCtx_addHeaderComment(cctx, coeffs, coeffsSize);
   if (!ZL_isError(r))
     r = ZL_CCtx_compressTypedRef(cctx, dst, dstCapacity, in);
-  if (ZL_isError(r))
-    zl_err(err, errSize, r, ZL_CCtx_getErrorContextString(cctx, r));
-  else if (outSize != NULL)
+  if (ZL_isError(r)) {
+    const char *ctx = ZL_CCtx_getErrorContextString(cctx, r);
+    if (ZL_errorCode(r) == ZL_ErrorCode_node_invalid_input &&
+        values_refused(chain, length, ctx, err, errSize))
+      r = ZL_returnError(ZL_ErrorCode_graph_invalid);
+    else
+      zl_err(err, errSize, r, ctx);
+  } else if (outSize != NULL) {
     *outSize = ZL_validResult(r);
+  }
 
 done:
   ZL_TypedRef_free(in);

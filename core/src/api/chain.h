@@ -29,15 +29,18 @@ static inline int geozl_codec_is_quant(int kind) {
   return kind >= GEOZL_CODEC_QUANT_LINEAR && kind <= GEOZL_CODEC_QUANT_SQRT;
 }
 
-static inline int geozl_codec_is_ending(int kind) {
-  return kind >= GEOZL_CODEC_ENTROPY;
-}
-
 static inline int geozl_codec_is_ec(int kind) {
-  return kind >= GEOZL_CODEC_EC_L1C;
+  return kind >= GEOZL_CODEC_EC_L1C && kind <= GEOZL_CODEC_EC_LANDSAT_L2;
 }
 
-// The name of a codec in every language, for messages.
+static inline int geozl_codec_is_ending(int kind) {
+  return (kind >= GEOZL_CODEC_CATEGORICAL &&
+          kind <= GEOZL_CODEC_EC_LANDSAT_L2) ||
+         kind >= GEOZL_OPENZL_ENTROPY;
+}
+
+// The name of a codec in every language, for messages. NULL for a kind that is
+// not in the enum.
 const char *geozl_codec_name(int kind);
 
 int geozl_chain_is_lossy(const geozl_codec *chain, size_t length);
