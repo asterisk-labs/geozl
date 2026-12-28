@@ -51,7 +51,7 @@ def test_compress_takes_the_chain_by_position_or_by_name():
 
 
 @pytest.mark.parametrize("value", ["5", b"5", True, np.False_, 1 + 2j, [5],
-                                   np.array([5]), np.array(True)])
+                                   np.array([5]), np.array(True), np.ma.masked])
 def test_a_codec_takes_one_real_number(value):
     for codec in (Nodata, QuantLinear, QuantSqrt):
         with pytest.raises(TypeError, match="must be a number"):
@@ -149,6 +149,41 @@ def test_nan_cannot_be_the_sentinel_of_an_integer_raster(dtype):
     name = np.dtype(dtype).name
     with pytest.raises(ValueError, match=f"^a {name} tile has no NaN, so nodata needs a value$"):
         _nodata_frame(_tile(dtype), float("nan"))
+
+
+_MASKED = np.ma.masked_less(_tile(), 1010)
+
+
+class _Variable:
+    """Gives NumPy a masked array, as a variable of a file can."""
+
+    def __array__(self, dtype=None, copy=None):
+        return _MASKED
+
+
+@pytest.mark.parametrize("tile", [
+    _MASKED,
+    np.ma.masked_invalid(np.where(_tile() < 1010, np.nan, _tile(np.float32))),
+    np.ma.array([(1, 2), (3, 4)], [("a", "u2"), ("b", "u2")], mask=[(0, 0), (0, 1)]),
+    [_tile(), _MASKED],
+    (_MASKED, _MASKED),
+    [list(_MASKED), list(_MASKED)],
+    [[1, 2], [3, np.ma.masked]],
+    _Variable(),
+    [_Variable(), _Variable()],
+], ids=["uint16", "float32", "structured", "list", "tuple", "list of lists",
+        "np.ma.masked", "object", "list of objects"])
+def test_masked_samples_are_refused(tile):
+    for call in (lambda: geozl.compress(tile, CHAIN), lambda: geozl.profile(tile)):
+        with pytest.raises(ValueError, match=r"has masked samples.* put Nodata\(value\)"):
+            call()
+
+
+def test_a_masked_array_without_masked_samples_is_a_tile():
+    tile = _tile()
+    for masked in (np.ma.array(tile), np.ma.array(tile, mask=np.zeros(tile.shape, bool))):
+        assert geozl.compress(masked, CHAIN) == geozl.compress(tile, CHAIN)
+        assert geozl.compress([masked, masked], CHAIN) == geozl.compress([tile, tile], CHAIN)
 
 
 @pytest.mark.parametrize("value", [1, 0, None, "no", 1.0])

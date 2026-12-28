@@ -61,6 +61,7 @@ reason, as `geozl.profile failed: ...`. The rows below without a class are both
 | Message (excerpt) | Cause | Fix |
 | --- | --- | --- |
 | `TypeError: chain must come from geozl.chain, got [geozl.openzl.Zstd()]` | a list or a text | `geozl.chain(...)` |
+| `ValueError: the array has masked samples, and geozl does not read the mask` | a NumPy masked array | `tile.filled(value)`, with `Nodata(value)` first in the chain |
 | `ValueError: dtype >u2 is not native byte order` | big-endian array | `arr.astype(arr.dtype.newbyteorder("="))` |
 | `ValueError: dtype complex128 is 16 bytes per element` | element width not 1, 2, 4 or 8 | view as components and use the low-level `Deinterleave` path |
 | `Planar works along an axis that a tile of 1 axis does not have. Reshape the tile or change the axis` | a flat tile, or an `axis` past the last one | give the tile with its shape, or another `axis` |

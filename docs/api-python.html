@@ -176,6 +176,7 @@ frame = geozl.compress(bands, band_before)</code></pre>
         <tr><th>coeffs</th><td>Integer vectors stored in the frame header, read back with <a href="#coeffs"><code>coeffs</code></a>. At most 255 non-empty vectors of int32 values within 10,000 packed bytes. GeoZL gives them no meaning.</td></tr>
       </table>
       <p>A quantizer reads each tile to choose its steps. It keeps NaN in a mask and gives it back as NaN, and it refuses a tile with an infinity unless <code>Nodata</code> marks it. A lossless chain stores NaN and infinities as they are.</p>
+      <p>A frame does not keep the mask of a NumPy masked array, so <code>compress</code> and <code>profile</code> refuse one with masked samples, alone or in a list. Fill them with <code>tile.filled(value)</code> and put <code>Nodata(value)</code> first in the chain.</p>
       <p>Raises <code>TypeError</code> when <code>chain</code> is not a <code>Chain</code> or a coefficient is not an integer. Raises <code>ValueError</code> for coefficients past the limits, unsupported byte order or sample width, a <code>Nodata(value)</code> sentinel the dtype cannot hold, or a codec that cannot read the dtype as numbers. The C library may refuse an axis the tile lacks or a sample width a codec cannot take. Such a refusal raises <a href="#geozlerror"><code>GeoZLError</code></a>. Invalid parameter and graph errors also derive from <code>ValueError</code>.</p>
 
       <h3 id="decompress">decompress</h3>
@@ -367,7 +368,7 @@ assert not back.reshape(bands.shape)[4:].any()          # the second group was l
 <pre><code class="sig language-python">geozl.lossy.fit_noise(data) -&gt; Noise
 geozl.lossy.Noise(a, b, blocks, bins, range, colin, resid)</code></pre>
       <p><code>fit_noise</code> fits <code>variance = a + b x</code> to a 2d raster, an <code>(N, H, W)</code> stack or a sequence of 2d rasters of one dtype, and returns a frozen <code>Noise</code>. The other fields are fit diagnostics. Pass <code>a</code> and <code>b</code> to <code>QuantSqrt</code>, so every tile of the product gets the same steps. It needs only the kernels, not the <code>openzl</code> package.</p>
-      <p><code>fit_noise</code> raises <code>ValueError</code> for the wrong dimensions, mixed dtypes or a side under 10 samples, and <a href="#geozlerror"><code>GeoZLError</code></a> when the data supports no fit, such as a constant raster.</p>
+      <p><code>fit_noise</code> raises <code>ValueError</code> for the wrong dimensions, mixed dtypes, masked samples or a side under 10 samples, and <a href="#geozlerror"><code>GeoZLError</code></a> when the data supports no fit, such as a constant raster.</p>
 <pre><code class="language-python">rng = np.random.default_rng(0)
 counts = rng.poisson(100, (256, 256)).astype(np.uint16)
 noise = geozl.lossy.fit_noise(counts)

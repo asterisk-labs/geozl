@@ -83,6 +83,22 @@ def test_mixed_dtypes_are_refused():
         geozl.lossy.fit_noise([a, a.astype(np.float64)])
 
 
+def test_masked_samples_are_refused():
+    raster = _scene(256, 50, 4000)
+    masked = np.ma.masked_greater(raster, 3000)
+
+    class Variable:
+        def __array__(self, dtype=None, copy=None):
+            return masked
+
+    for data in (masked, [raster, masked], np.ma.stack([masked, masked]),
+                 (masked, raster), iter([masked]), [list(masked)], [Variable()]):
+        with pytest.raises(ValueError, match=r"has masked samples.* leaves out NaN"):
+            geozl.lossy.fit_noise(data)
+    geozl.lossy.fit_noise(masked.astype(float).filled(np.nan))
+    assert geozl.lossy.fit_noise(np.ma.array(raster)) == geozl.lossy.fit_noise(raster)
+
+
 def test_a_dtype_with_no_kernel_is_refused():
     with pytest.raises(ValueError, match="does not support"):
         geozl.lossy.fit_noise(np.zeros((64, 64), np.bool_))

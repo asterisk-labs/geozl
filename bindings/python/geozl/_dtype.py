@@ -34,6 +34,30 @@ def refuse_object(dtype: DTypeLike) -> None:
         raise ValueError("object arrays hold references, not samples")
 
 
+def refuse_masked(array: np.ndarray, advice: str) -> None:
+    """Raise for masked samples, because C reads what is under the mask."""
+    if (isinstance(array, np.ma.MaskedArray) and
+            np.ascontiguousarray(array.mask).view(bool).any()):
+        raise ValueError(f"the array has masked samples, and geozl does not read "
+                         f"the mask. {advice}")
+
+
+def _holds_arrays(kind: type) -> bool:
+    return issubclass(kind, (list, tuple)) or (
+        hasattr(kind, "__array__") and not issubclass(kind, np.generic))
+
+
+def unmasked_array(data: Any, advice: str) -> np.ndarray:
+    """Return ``data`` as an array, and raise for masked samples."""
+    # NumPy drops the masks of the items of a list, so convert each one apart.
+    # The types come first, because a list can hold millions of plain numbers.
+    if isinstance(data, (list, tuple)) and any(map(_holds_arrays, set(map(type, data)))):
+        data = [unmasked_array(item, advice) for item in data]
+    array = np.asanyarray(data)
+    refuse_masked(array, advice)
+    return array
+
+
 def _mark(dt: np.dtype, at: int, covered: bytearray) -> None:
     if dt.fields is not None:
         for field in dt.fields.values():
@@ -61,7 +85,8 @@ def refuse_padding(dtype: DTypeLike) -> None:
 def refuse_non_number(value: Any, name: str = "nodata") -> None:
     """Raise unless ``value`` is one real number, NaN included."""
     if isinstance(value, np.ndarray):
-        number = value.ndim == 0 and value.dtype.kind in "iuf"
+        number = (value.ndim == 0 and value.dtype.kind in "iuf" and
+                  not np.any(np.ma.getmask(value)))
     else:
         number = (isinstance(value, (numbers.Real, Decimal)) and
                   not isinstance(value, (bool, np.bool_)))

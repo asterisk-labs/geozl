@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `geozl_2d_candidate_c` replaces `geozl_2d_grid_c`.
 - A quantizer refuses a tile with an infinity, unless `Nodata` marks it. It used to
   come back as a finite value.
+- `compress`, `profile` and `fit_noise` refuse a NumPy masked array with masked
+  samples, alone or in a list, and say how to fill them. They used to take the
+  samples under the mask without saying so.
 - A lossless tile with NaN gets a NoData mask only when its chain has `Nodata()`.
   NaN comes back either way.
 - Remove `planar_zigzag` and `med_zigzag`, their C functions

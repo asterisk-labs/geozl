@@ -17,7 +17,7 @@ from ._chain_codecs import (
     whole_number,
 )
 from ._coeffs import CoeffVectors, _pack_coeffs
-from ._dtype import dtype_code, refuse_object, refuse_padding
+from ._dtype import dtype_code, refuse_object, refuse_padding, unmasked_array
 from ._error import GeoZLError, refusal
 from ._ffi import _load_lib_full, _ptr, ffi
 
@@ -47,7 +47,9 @@ def _as_tile(tile: ArrayLike, codecs: tuple[Codec, ...]) -> tuple[np.ndarray, in
     A dtype that C does not know, such as bool or complex64, goes as the unsigned
     integer of its size. That is right for the codecs that only move bits.
     """
-    arr = np.ascontiguousarray(tile)
+    arr = np.ascontiguousarray(unmasked_array(
+        tile, "Fill them with tile.filled(value) and put Nodata(value) in the chain, "
+              "or give nodata to geozl.profile"))
     refuse_object(arr.dtype)
     if not _is_native(arr.dtype):
         raise ValueError(f"dtype {arr.dtype} is not native byte order; the "

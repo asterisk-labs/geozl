@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .._dtype import dtype_code
+from .._dtype import dtype_code, refuse_masked, unmasked_array
 from .._error import GeoZLError
 from .._ffi import _ptr, ffi, lib
 
@@ -37,7 +37,10 @@ class Noise:
 
 def _rasters(data: np.ndarray | Iterable[ArrayLike]) -> tuple[list[np.ndarray], np.dtype]:
     """Normalize input to a list of 2-D rasters with one dtype."""
+    advice = ("The fit leaves out NaN, so give it "
+              "raster.astype(float).filled(numpy.nan)")
     if isinstance(data, np.ndarray):
+        refuse_masked(data, advice)
         if data.ndim == 2:
             out = [data]
         elif data.ndim == 3:
@@ -46,7 +49,7 @@ def _rasters(data: np.ndarray | Iterable[ArrayLike]) -> tuple[list[np.ndarray], 
             raise ValueError(
                 f"give a 2d raster or a 3d stack, got {data.ndim} dimensions")
     else:
-        out = [np.asarray(r) for r in data]
+        out = [unmasked_array(r, advice) for r in data]
         for r in out:
             if r.ndim != 2:
                 raise ValueError(

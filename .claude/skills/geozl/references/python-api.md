@@ -137,6 +137,10 @@ geozl.compress(tile, chain, *, coeffs=None) -> bytes
 
 - `tile` is array-like, converted with `np.ascontiguousarray`, in native byte order with 1,
   2, 4 or 8 bytes per element. Its shape gives the rows, columns and bands.
+- A masked array with masked samples, alone or in a list, raises `ValueError`, because a
+  frame does not keep the mask.
+  `geozl.compress(tile.filled(-9999), geozl.chain(geozl.Nodata(-9999), ...))` stores the
+  holes. `profile` does the same.
 - `chain` goes by position or by name and must be a `Chain`. A list of codecs raises
   `TypeError`. `coeffs` is keyword only.
 - Everything that depends on the tile is decided here, its geometry, the grid of a quantizer
