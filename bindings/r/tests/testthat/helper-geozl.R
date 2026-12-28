@@ -51,8 +51,12 @@ python_json <- function(script) {
 }
 
 # The chain as Python writes it, where an axis counts back from the last one.
-py_chain <- function(chain)
-  gsub("axis = ", "axis=-", sub("geozl_", "", format(chain)))
+py_chain <- function(chain) {
+  code <- gsub("openzl$", "openzl.", sub("geozl_", "", format(chain)),
+               fixed = TRUE)
+  code <- gsub(" = TRUE", "=True", gsub("axis = ", "axis=-", code))
+  gsub("(divisor|compression_level) = ", "\\1=", code)
+}
 
 # Write native samples of x to a file and return the Python that loads them
 # as `name`, shaped as Python holds the same samples.

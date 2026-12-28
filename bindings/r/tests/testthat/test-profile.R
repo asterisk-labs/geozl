@@ -8,8 +8,8 @@ test_that("profile ranks the chains that suit a tile", {
   expect_true(all(diff(p$ratio) <= 0))
   expect_setequal(vapply(p$chain[p$gpu], format, ""), c(
     "geozl_chain(Pfor())", "geozl_chain(Lanes())",
-    "geozl_chain(Planar(), Zigzag(), Pfor())",
-    "geozl_chain(Planar(), Zigzag(), Lanes())"))
+    "geozl_chain(Planar(), openzl$Zigzag(), Pfor())",
+    "geozl_chain(Planar(), openzl$Zigzag(), Lanes())"))
   expect_length(geozl_compress(x, p$chain[[1]], "uint16"), p$bytes[[1]])
   expect_identical(attr(p, "dims"), c(64, 48))
   expect_identical(attr(p, "dtype"), "uint16")
@@ -45,12 +45,13 @@ test_that("profile prints a table with the chains", {
     "  dtype    uint16  [2 bytes/sample]", "  raw      0.01 MB",
     "  profile  1 rep", ""))
   expect_match(out[7], "^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$")
-  expect_match(out, "^Planar\\(\\), Zigzag\\(\\), Pfor\\(\\) .* yes$", all = FALSE)
+  expect_match(out, "^Planar\\(\\), openzl\\$Zigzag\\(\\), Pfor\\(\\) .* yes$",
+               all = FALSE)
 
   p <- geozl_profile(x, error = 2, nodata = 0, dtype = "uint16", reps = 1)
   out <- capture.output(print(p))
   expect_match(out[7], "chain  Nodata(0), QuantLinear(2), ... ", fixed = TRUE)
-  expect_match(out, "^Planar\\(\\), Zigzag\\(\\), Zstd\\(\\) ", all = FALSE)
+  expect_true(any(startsWith(out, "Planar(), openzl$Zigzag(), openzl$Zstd() ")))
 })
 
 test_that("a profile where every chain fails stops with the first reason", {

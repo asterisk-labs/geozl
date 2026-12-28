@@ -356,12 +356,12 @@ SEXP geozl_r_unpack(SEXP bytes, SEXP dtype_s, SEXP as_s, SEXP nodata_s) {
   return out;
 }
 
-// A chain from the columns that .fields() writes, six numbers for each codec.
+// A chain from the columns that .fields() writes, nine numbers for each codec.
 static const geozl_codec *chain_arg(SEXP s, int d, size_t *codecs) {
   const double *f = REAL(s);
-  *codecs = (size_t)XLENGTH(s) / 6;
+  *codecs = (size_t)XLENGTH(s) / 9;
   geozl_codec *chain = (geozl_codec *)R_alloc(*codecs, sizeof(geozl_codec));
-  for (size_t i = 0; i < *codecs; ++i, f += 6)
+  for (size_t i = 0; i < *codecs; ++i, f += 9)
     chain[i] = (geozl_codec){
         .kind = (int)f[0],
         .axis = (int)f[1],
@@ -369,6 +369,9 @@ static const geozl_codec *chain_arg(SEXP s, int d, size_t *codecs) {
         .a = f[3],
         .b = f[4],
         .nodata = f[0] == GEOZL_CODEC_NODATA ? nodata_bits(d, f[5]) : 0,
+        .divisor = (uint64_t)f[6],
+        .level = (int)f[7],
+        .sort = (int)f[8],
     };
   return chain;
 }

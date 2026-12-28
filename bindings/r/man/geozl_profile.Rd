@@ -49,10 +49,10 @@ frame on a GPU. The attributes \code{dims}, \code{dtype}, \code{raw_bytes}, \cod
 }
 \description{
 Compresses and decompresses \code{x} with each chain and sorts them by compression
-ratio. By default it tries \code{\link[=Planar]{Planar()}} with each ending, from the row above and
-from the previous band, and the endings alone. A vector gets \code{\link[=Delta]{Delta()}} in its
-place. A chain that cannot take the tile is left out. When none can, the first
-reason stops with \verb{geozl_profile failed}, as \code{\link[=geozl_compress]{geozl_compress()}} would.
+ratio. By default it tries the usual endings, alone and after \code{\link[=Planar]{Planar()}}, from
+the row above and from the previous band. A vector gets \code{\link[=Delta]{Delta()}} in its place.
+A chain that cannot take the tile is left out. When none can, the first reason
+stops with \verb{geozl_profile failed}, as \code{\link[=geozl_compress]{geozl_compress()}} would.
 }
 \examples{
 tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)

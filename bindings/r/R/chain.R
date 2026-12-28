@@ -1,11 +1,24 @@
-# In the order of geozl_codec_kind in geozl/chain.h.
-.codecs <- c("Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Tokenize",
-             "Delta", "Planar", "Med", "Average", "WpStatic", "Zigzag",
-             "Transpose", "Entropy", "Zstd", "FieldLz", "Categorical", "Sparse",
-             "Pfor", "Lanes", "EcL1C", "EcL2A", "EcLandsatL1", "EcLandsatL2")
+# The numbers of geozl_codec_kind in geozl/chain.h.
+.kinds <- c(
+  structure(0:16, names = c(
+    "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Delta", "Planar", "Med",
+    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
+    "EcL2A", "EcLandsatL1", "EcLandsatL2")),
+  structure(100:118, names = paste0("openzl.", c(
+    "Zigzag", "DeltaInt", "DivideBy", "RangePack", "TransposeSplit",
+    "TokenizeNumeric", "Float16Deconstruct", "BFloat16Deconstruct",
+    "Float32Deconstruct", "Entropy", "Huffman", "Fse", "Zstd", "FieldLz",
+    "Bitpack", "Flatpack", "Constant", "Compress", "Store")))
+)
 
 .codec <- function(name, ...)
   structure(list(name = name, ...), class = "geozl_codec")
+
+# The function that makes a codec.
+.maker <- function(name) {
+  short <- sub("openzl.", "", name, fixed = TRUE)
+  if (short == name) get(name) else openzl[[short]]
+}
 
 .number <- function(value, name) {
   if (!is.numeric(value) || length(value) != 1L)
@@ -13,11 +26,11 @@
   as.double(value)
 }
 
-.whole <- function(value, name) {
+.whole <- function(value, name, from = 1, to = .Machine$integer.max) {
   if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
-      value < 1 || value > .Machine$integer.max || value != floor(value))
-    stop(sprintf("`%s` must be a whole number from 1 to %d", name,
-                 .Machine$integer.max), call. = FALSE)
+      value < from || value > to || value != floor(value))
+    stop(sprintf("`%s` must be a whole number from %.0f to %.0f", name, from,
+                 to), call. = FALSE)
   as.double(value)
 }
 
@@ -68,35 +81,29 @@
 #' * `Average()` subtracts the mean of left and above.
 #' * `WpStatic()` subtracts left plus a weighted sum of four samples above, with
 #'   weights fitted to each tile.
-#' * `Zigzag()` stores the signed differences of those five as small unsigned
-#'   numbers. A chain without it works too, but small negative differences look
-#'   like large numbers there, and the frame is usually larger.
-#' * `Tokenize()` replaces each value by its position in a sorted table.
-#' * `Transpose()` puts the first byte of every sample together, then the second,
-#'   and so on. It does not swap the dimensions of the tile.
+#'
+#' They leave signed differences, so `openzl$Zigzag()` usually goes after them.
 #'
 #' These end a chain.
 #'
-#' * `Entropy()` gives short codes to frequent samples, of 1 or 2 bytes. Wider
-#'   ones need `Transpose()` before it.
-#' * `Zstd()` is Zstandard. Samples of 2 bytes or more usually do better with
-#'   `Transpose()` before it.
-#' * `FieldLz()` looks for repeated runs of samples, not of bytes.
 #' * `Categorical()` is for classes and masks of 1 or 2 bytes. It works as
-#'   `FieldLz()` when one value fills almost all of the tile and as `Entropy()`
-#'   otherwise.
+#'   `openzl$FieldLz()` when one value fills almost all of the tile and as
+#'   `openzl$Entropy()` otherwise.
 #' * `Sparse()` is for tiles where one value fills most of the samples. It stores
 #'   the other values and the distances between them.
 #' * `Pfor()` packs the samples in as few bits as most of them need, and decodes
 #'   fast. The name is short for patched frame of reference.
 #' * `Lanes()` is entropy coding that a GPU can decode. Each byte of the sample is
-#'   a lane with its own codes. It also decodes faster than `Entropy()` on a CPU,
-#'   for a slightly larger frame.
+#'   a lane with its own codes. On a CPU it also decodes faster than
+#'   `openzl$Entropy()`, for a slightly larger frame.
 #' * `EcL1C(rmse = 20)`, `EcL2A(rmse = 20)`, `EcLandsatL1(rmse = 20)` and
 #'   `EcLandsatL2(rmse = 20)` store a uint16 image with all its bands, the 13 of
 #'   Sentinel-2 L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1
 #'   or the 8 of their Level 2. They read the values of the tile, so only
 #'   `Nodata()` can go before them. A sample of 0 has no data for them.
+#'
+#' A chain also takes codecs of OpenZL, the library under GeoZL. They are in
+#' [openzl], such as `openzl$Zigzag()` and `openzl$Entropy()`.
 #'
 #' @param ... The codecs, in order.
 #' @param value The value of the samples without data. `NA` is the same as NaN.
@@ -114,11 +121,11 @@
 #'   others return a codec. Both are plain data and print as the code that builds
 #'   them. One chain serves tiles of different shapes and types.
 #' @examples
-#' chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+#' chain <- geozl_chain(Planar(), openzl$Zigzag(), Pfor())
 #' chain
 #'
 #' # Lossy, with each pixel predicted from the previous band.
-#' geozl_chain(QuantLinear(2), Planar(axis = 3), Zigzag(), Transpose(), Entropy())
+#' geozl_chain(QuantLinear(2), Planar(axis = 3), openzl$Zigzag(), Pfor())
 #' @export
 geozl_chain <- function(...) {
   chain <- structure(unname(list(...)), class = "geozl_chain")
@@ -164,10 +171,6 @@ QuantSqrt <- function(max_error, a = NULL, b = NULL) {
 
 #' @rdname geozl_chain
 #' @export
-Tokenize <- function() .codec("Tokenize")
-
-#' @rdname geozl_chain
-#' @export
 Delta <- function(axis = 1) .codec("Delta", axis = .whole(axis, "axis"))
 
 #' @rdname geozl_chain
@@ -185,26 +188,6 @@ Average <- function(axis = 2) .codec("Average", axis = .whole(axis, "axis"))
 #' @rdname geozl_chain
 #' @export
 WpStatic <- function(axis = 2) .codec("WpStatic", axis = .whole(axis, "axis"))
-
-#' @rdname geozl_chain
-#' @export
-Zigzag <- function() .codec("Zigzag")
-
-#' @rdname geozl_chain
-#' @export
-Transpose <- function() .codec("Transpose")
-
-#' @rdname geozl_chain
-#' @export
-Entropy <- function() .codec("Entropy")
-
-#' @rdname geozl_chain
-#' @export
-Zstd <- function() .codec("Zstd")
-
-#' @rdname geozl_chain
-#' @export
-FieldLz <- function() .codec("FieldLz")
 
 #' @rdname geozl_chain
 #' @export
@@ -243,6 +226,8 @@ EcLandsatL2 <- function(rmse) .codec("EcLandsatL2", rmse = .number(rmse, "rmse")
 .argument <- function(value) {
   if (is.character(value))
     return(dQuote(value, FALSE))
+  if (is.logical(value))
+    return(format(value))
   for (digits in 15:17) {
     text <- format(value, digits = digits)
     if (identical(as.numeric(text), value))
@@ -253,7 +238,7 @@ EcLandsatL2 <- function(rmse) .codec("EcLandsatL2", rmse = .number(rmse, "rmse")
 
 #' @export
 format.geozl_codec <- function(x, ...) {
-  defaults <- formals(x$name)
+  defaults <- formals(.maker(x$name))
   args <- character()
   for (name in names(x)[-1L]) {
     if (identical(x[[name]], defaults[[name]]))
@@ -264,7 +249,8 @@ format.geozl_codec <- function(x, ...) {
       text <- paste(name, "=", text)
     args <- c(args, text)
   }
-  sprintf("%s(%s)", x$name, paste(args, collapse = ", "))
+  sprintf("%s(%s)", sub("openzl.", "openzl$", x$name, fixed = TRUE),
+          paste(args, collapse = ", "))
 }
 
 #' @export
@@ -288,9 +274,9 @@ print.geozl_chain <- print.geozl_codec
   error <- field(if (startsWith(codec$name, "Ec")) "rmse" else "max_error")
   if (is.character(error))
     error <- .percent(error)
-  c(match(codec$name, .codecs, 0L) - 1, -field("axis"), error, field("a"),
-    field("b"), field("value"))
-}, numeric(6))
+  c(.kinds[[codec$name]], -field("axis"), error, field("a"), field("b"),
+    field("value"), field("divisor"), field("compression_level"), field("sort"))
+}, numeric(9))
 
 # The lossless chains that are worth a try on a tile, each a list of codecs.
 .candidates <- function(full, dt, dims) {
@@ -298,12 +284,13 @@ print.geozl_chain <- print.geozl_codec
   while (!is.null(found <- .Call(geozl_r_candidate, length(out), full, dt$code,
                                  dims)))
     out[[length(out) + 1L]] <- lapply(seq_len(ncol(found)), function(i) {
-      codec <- get(.codecs[[found[[1L, i]] + 1L]])
+      codec <- .maker(names(.kinds)[.kinds == found[[1L, i]]])
       axis <- found[[2L, i]]
-      if (is.null(formals(codec)))
-        codec()
-      else # C counts from its last axis when negative, or from 0.
+      if ("axis" %in% names(formals(codec)))
+        # C counts from its last axis when negative, or from 0.
         codec(axis = if (axis < 0) -axis else length(dims) - axis)
+      else
+        codec()
     })
   out
 }

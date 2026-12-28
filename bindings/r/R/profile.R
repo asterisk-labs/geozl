@@ -23,10 +23,10 @@
 #' Try the chains that suit a tile
 #'
 #' Compresses and decompresses `x` with each chain and sorts them by compression
-#' ratio. By default it tries [Planar()] with each ending, from the row above and
-#' from the previous band, and the endings alone. A vector gets [Delta()] in its
-#' place. A chain that cannot take the tile is left out. When none can, the first
-#' reason stops with `geozl_profile failed`, as [geozl_compress()] would.
+#' ratio. By default it tries the usual endings, alone and after [Planar()], from
+#' the row above and from the previous band. A vector gets [Delta()] in its place.
+#' A chain that cannot take the tile is left out. When none can, the first reason
+#' stops with `geozl_profile failed`, as [geozl_compress()] would.
 #'
 #' @inheritParams geozl_compress
 #' @param full `TRUE` tries the other predictors too.

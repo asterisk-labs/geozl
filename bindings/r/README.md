@@ -10,18 +10,20 @@ library(geozl)
 
 tile <- outer(1:1024, 1:1024, function(x, y) 2000 + 5 * (x - 1) + 8 * (y - 1))
 
-chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+chain <- geozl_chain(Planar(), openzl$Zigzag(), Pfor())
 frame <- geozl_compress(tile, chain, "uint16")
 back <- geozl_decompress(frame, "uint16", dim = dim(tile))
 identical(back, tile)
 ```
 
 `Planar()` guesses each pixel from its neighbours and keeps the difference,
-`Zigzag()` writes those signed differences as small unsigned numbers, and `Pfor()`
-packs them in few bits.
-`?geozl_chain` explains the other codecs. If you do not know which ones suit
-your data, `geozl_profile()` tries the usual chains on a tile and puts the one
-with the smallest frame first.
+`openzl$Zigzag()` writes those signed differences as small unsigned numbers, and
+`Pfor()` packs them in few bits. `Zigzag()` comes from OpenZL, the library GeoZL
+is built on, so it has `openzl$` in front. `?geozl_chain` explains the codecs of
+GeoZL and `?openzl` those of OpenZL.
+
+If you do not know which ones suit your data, `geozl_profile()` tries the usual
+chains on a tile and puts the one with the smallest frame first.
 
 ```r
 rows <- geozl_profile(tile, dtype = "uint16")

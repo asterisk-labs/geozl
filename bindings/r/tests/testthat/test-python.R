@@ -11,30 +11,61 @@ marked <- replace(round(smooth_raster(30, 30, -100, 100)), c(4, 9), NA)
 
 cases <- list(
   list(round(smooth_raster(64, 48, 0, 4000)), "uint16",
-       geozl_chain(Planar(), Zigzag(), Pfor())),
-  list(cube, "uint16", geozl_chain(Planar(), Zigzag(), Lanes())),
-  list(cube, "uint16", geozl_chain(Planar(axis = 3), Zigzag(), Pfor())),
-  list(cube, "uint16", geozl_chain(Delta(), Zigzag(), Entropy())),
-  list(cube, "uint16", geozl_chain(Delta(axis = 3), Med(), Zigzag(), Zstd())),
-  list(as.vector(cube), "uint16", geozl_chain(Delta(), Zigzag(), FieldLz())),
+       geozl_chain(Planar(), openzl$Zigzag(), Pfor())),
+  list(cube, "uint16", geozl_chain(Planar(), openzl$Zigzag(), Lanes())),
+  list(cube, "uint16", geozl_chain(Planar(axis = 3), openzl$Zigzag(), Pfor())),
+  list(cube, "uint16", geozl_chain(Delta(), openzl$Zigzag(), openzl$Entropy())),
+  list(cube, "uint16",
+       geozl_chain(Delta(axis = 3), Med(), openzl$Zigzag(), openzl$Zstd())),
+  list(as.vector(cube), "uint16",
+       geozl_chain(Delta(), openzl$Zigzag(), openzl$FieldLz())),
   list(round(smooth_raster(40, 40, 0, 255)), "uint8",
-       geozl_chain(Tokenize(), Categorical())),
+       geozl_chain(openzl$TokenizeNumeric(sort = TRUE), Categorical())),
   list(smooth_raster(48, 40, 0, 500), "float32",
-       geozl_chain(QuantLinear(0.1), Average(), Zigzag(), Transpose(),
-                   Entropy())),
+       geozl_chain(QuantLinear(0.1), Average(), openzl$Zigzag(),
+                   openzl$TransposeSplit(), openzl$Entropy())),
   list(smooth_raster(48, 40, 1, 500), "float64",
-       geozl_chain(QuantLog("1%"), WpStatic(), Zigzag(), Transpose(), Zstd())),
+       geozl_chain(QuantLog("1%"), WpStatic(), openzl$Zigzag(),
+                   openzl$TransposeSplit(), openzl$Zstd())),
   list(smooth_raster(48, 40, 1, 500), "float32",
-       geozl_chain(QuantSqrt(1, a = 4, b = 1), Planar(), Zigzag(), Sparse())),
+       geozl_chain(QuantSqrt(1, a = 4, b = 1), Planar(), openzl$Zigzag(),
+                   Sparse())),
   list(marked, "int16",
-       geozl_chain(Nodata(-9999), Planar(), Zigzag(), Pfor())),
+       geozl_chain(Nodata(-9999), Planar(), openzl$Zigzag(), Pfor())),
   list(holes, "float64",
-       geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())),
+       geozl_chain(Planar(), openzl$Zigzag(), openzl$TransposeSplit(),
+                   openzl$Entropy())),
   list(holes, "float32",
-       geozl_chain(Nodata(), QuantLinear(0.01), Planar(), Zigzag(), Zstd())),
-  list(smooth_raster(16, 16, -3, 3), "float16", geozl_chain(Zstd())),
-  list(matrix(integer(), 0, 8), "int16", geozl_chain(Zstd()))
+       geozl_chain(Nodata(), QuantLinear(0.01), Planar(), openzl$Zigzag(),
+                   openzl$Zstd())),
+  list(smooth_raster(16, 16, -3, 3), "float16", geozl_chain(openzl$Zstd())),
+  list(cube, "uint16",
+       geozl_chain(openzl$DeltaInt(), openzl$Zigzag(), openzl$Huffman())),
+  list(cube * 10, "uint16",
+       geozl_chain(openzl$DivideBy(), Planar(), openzl$Zigzag(),
+                   openzl$Bitpack())),
+  list(cube * 10, "uint16",
+       geozl_chain(openzl$DivideBy(divisor = 5), openzl$RangePack(),
+                   openzl$Compress())),
+  list(cube, "uint16",
+       geozl_chain(openzl$TokenizeNumeric(), openzl$FieldLz(-1))),
+  list(cube, "uint16",
+       geozl_chain(openzl$TransposeSplit(), openzl$Zstd(19))),
+  list(smooth_raster(48, 40, 0, 500), "float16",
+       geozl_chain(openzl$Float16Deconstruct(), openzl$Fse())),
+  list(cube, "uint16",
+       geozl_chain(openzl$BFloat16Deconstruct(), openzl$Flatpack())),
+  list(smooth_raster(48, 40, 0, 500), "float32",
+       geozl_chain(openzl$Float32Deconstruct(), openzl$Store())),
+  list(matrix(7, 16, 16), "uint8", geozl_chain(openzl$Constant())),
+  list(matrix(integer(), 0, 8), "int16", geozl_chain(openzl$Zstd()))
 )
+
+test_that("the cases use every codec of OpenZL", {
+  used <- unlist(lapply(cases, function(case) lapply(case[[3]], `[[`, "name")))
+  expect_setequal(grep("openzl.", used, fixed = TRUE, value = TRUE),
+                  paste0("openzl.", names(openzl)))
+})
 
 test_that("R and Python write identical frames", {
   skip_without_python()
@@ -49,7 +80,7 @@ test_that("R and Python write identical frames", {
 test_that("R and Python refuse the same requests the same way", {
   skip_without_python()
   tile <- round(smooth_raster(32, 32, 0, 4000))
-  frame <- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Pfor()),
+  frame <- geozl_compress(tile, geozl_chain(Planar(), openzl$Zigzag(), Pfor()),
                           "uint16")
   flipped <- frame
   flipped[length(flipped) - 4] <- xor(flipped[length(flipped) - 4], as.raw(1))
@@ -59,15 +90,17 @@ test_that("R and Python refuse the same requests the same way", {
     py_samples(tile, "float32"), py_bytes(frame, "frame"),
     py_bytes(flipped, "flipped"), py_bytes(garbage, "garbage"),
     "print(json.dumps({",
-    "    'chain': caught(lambda: geozl.chain(Planar(), Zigzag())),",
-    "    'tile': caught(lambda: geozl.compress(a, geozl.chain(Entropy()))),",
+    "    'chain': caught(lambda: geozl.chain(Planar(), openzl.Zigzag())),",
+    "    'tile': caught(lambda: geozl.compress(",
+    "        a, geozl.chain(openzl.Entropy()))),",
     "    'limit': caught(lambda: geozl.decompress(frame,",
     "                                             max_output_size=100)),",
     "    'flipped': caught(lambda: geozl.decompress(flipped)),",
     "    'garbage': caught(lambda: geozl.decompress(garbage))}))", sep = "\n"))
   r <- list(
-    chain = caught(geozl_chain(Planar(), Zigzag())),
-    tile = caught(geozl_compress(tile, geozl_chain(Entropy()), "float32")),
+    chain = caught(geozl_chain(Planar(), openzl$Zigzag())),
+    tile = caught(geozl_compress(tile, geozl_chain(openzl$Entropy()),
+                                 "float32")),
     limit = caught(geozl_decompress(frame, max_output_size = 100)),
     flipped = caught(geozl_decompress(flipped)),
     garbage = caught(geozl_decompress(garbage)))
@@ -95,7 +128,7 @@ test_that("R and Python profile alike and fail alike", {
     "import json, numpy as np, geozl", py_caught, py_samples(t, "uint16"),
     "def rows(**options):",
     "    r = geozl.profile(a, reps=1, **options)",
-    "    return {'chain': [repr(row['chain']) for row in r],",
+    "    return {'chain': [repr(row['chain']).replace('geozl.', '') for row in r],",
     "            'bytes': [row['bytes'] for row in r],",
     "            'gpu': [row['gpu'] for row in r]}",
     "print(json.dumps({'usual': rows(error=2, nodata=0), 'full': rows(full=True),",
@@ -136,7 +169,7 @@ test_that("R reads 64-bit extremes as Python does and warns on lost digits", {
       "import json, numpy as np, geozl",
       sprintf("a = np.array([%s], '%s')",
               paste(values[[dtype]], collapse = ", "), dtype),
-      "f = geozl.compress(a, geozl.chain(geozl.Zstd()))",
+      "f = geozl.compress(a, geozl.chain(geozl.openzl.Zstd()))",
       sprintf("open('%s', 'wb').write(f)", path),
       sprintf("v = [int(x) for x in geozl.decompress(f).view('%s')]", dtype),
       "d = np.array([float(x) for x in v], np.float64)",

@@ -1,6 +1,7 @@
 tile <- round(smooth_raster(32, 32, 0, 4000))
-store <- geozl_chain(Zstd())
-frame <- geozl_compress(tile, geozl_chain(Planar(), Zigzag(), Pfor()), "uint16")
+store <- geozl_chain(openzl$Zstd())
+frame <- geozl_compress(tile, geozl_chain(Planar(), openzl$Zigzag(), Pfor()),
+                        "uint16")
 
 test_that("values that do not fit the dtype are refused", {
   expect_error(geozl_compress(tile + 70000, store, "uint16"),
@@ -17,14 +18,15 @@ test_that("NA in an integer raster needs a Nodata that fits", {
   x <- replace(tile, 3, NA)
   expect_error(geozl_compress(x, store, "uint16"),
                "Put Nodata(value) in the chain", fixed = TRUE)
-  expect_error(geozl_compress(tile, geozl_chain(Nodata(), Zstd()), "uint16"),
+  expect_error(geozl_compress(tile, geozl_chain(Nodata(), Pfor()), "uint16"),
                "a uint16 tile has no NaN, so nodata needs a value", fixed = TRUE)
-  expect_error(geozl_compress(tile, geozl_chain(Nodata(70000), Zstd()),
+  expect_error(geozl_compress(tile, geozl_chain(Nodata(70000), openzl$Zstd()),
                               "uint16"), "nodata 70000 does not fit")
 })
 
 test_that("a tile that the chain cannot take keeps the plain error classes", {
-  bad <- function() geozl_compress(tile, geozl_chain(Entropy()), "float32")
+  bad <- function()
+    geozl_compress(tile, geozl_chain(openzl$Entropy()), "float32")
   e <- caught(bad())
   expect_false(e$geozl_error)
   expect_true(startsWith(e$message, "geozl_compress failed: Entropy takes"))
@@ -177,10 +179,10 @@ test_that("nodata needs a dtype and samples to mark", {
 test_that("bad arguments are plain errors without a call", {
   errors <- list(
     caught(Planar(axis = 3.7)),
-    caught(geozl_chain(Planar(), Zigzag())),
+    caught(geozl_chain(Planar(), openzl$Zigzag())),
     caught(geozl_compress(tile, "zstd")),
     caught(geozl_compress(tile + 70000, store, "uint16")),
-    caught(geozl_compress(tile, geozl_chain(Nodata(70000), Zstd()), "uint16")),
+    caught(geozl_compress(tile, geozl_chain(Nodata(70000), Pfor()), "uint16")),
     caught(geozl_compress(tile, store, coeffs = list(1.5))),
     caught(geozl_decompress(frame, "uint16", as = "raw", dim = 4)))
   for (e in errors) {

@@ -1,7 +1,7 @@
 test_that("NA in an integer raster round trips through a sentinel", {
   x <- round(smooth_raster(40, 30, -2000, 2000))
   x[c(5, 77, 1200)] <- NA
-  chain <- geozl_chain(Nodata(-9999), Planar(), Zigzag(), Pfor())
+  chain <- geozl_chain(Nodata(-9999), Planar(), openzl$Zigzag(), Pfor())
   frame <- geozl_compress(x, chain, "INT2S")
   back <- geozl_decompress(frame, "INT2S", dim = dim(x), nodata = -9999)
   expect_identical(back, x)
@@ -13,7 +13,8 @@ test_that("a float raster keeps its NA and NaN", {
   x <- smooth_raster(40, 30, 0, 1)
   x[c(2, 300)] <- NaN
   x[400] <- NA
-  chain <- geozl_chain(Planar(), Zigzag(), Transpose(), Entropy())
+  chain <- geozl_chain(Planar(), openzl$Zigzag(), openzl$TransposeSplit(),
+                       openzl$Entropy())
   back <- geozl_decompress(geozl_compress(x, chain), "float64", dim = dim(x))
   # Lossless float64 keeps NA and NaN apart, payloads and all.
   expect_identical(back, x)
@@ -23,8 +24,8 @@ test_that("a float raster keeps its NA and NaN", {
   # A quantizer cannot carry a NaN, so a lossy frame masks every hole and
   # writes them back with the first payload. A chain does so on every tile, also
   # after a clean one.
-  lossy <- geozl_chain(QuantLinear(0.01), Planar(), Zigzag(), Transpose(),
-                       Entropy())
+  lossy <- geozl_chain(QuantLinear(0.01), Planar(), openzl$Zigzag(),
+                       openzl$TransposeSplit(), openzl$Entropy())
   for (tile in list(replace(x, is.na(x), 0), x)) {
     back <- geozl_decompress(geozl_compress(tile, lossy, "float32"), "float32",
                              dim = dim(x))
@@ -36,7 +37,7 @@ test_that("a float raster keeps its NA and NaN", {
 test_that("float32 and float16 store NA and NaN as one NaN", {
   x <- matrix(c(NA, NaN, 1:14), 4, 4)
   for (dtype in c("float32", "float16")) {
-    frame <- geozl_compress(x, geozl_chain(Zstd()), dtype)
+    frame <- geozl_compress(x, geozl_chain(openzl$Zstd()), dtype)
     back <- geozl_decompress(frame, dtype, dim = dim(x))
     expect_true(all(is.nan(back[1:2])))
   }
@@ -44,7 +45,8 @@ test_that("float32 and float16 store NA and NaN as one NaN", {
 
 test_that("a sentinel takes NaN as well as NA", {
   x <- matrix(c(NA, NaN, 1:14), 4, 4)
-  frame <- geozl_compress(x, geozl_chain(Nodata(-9999), Zstd()), "float32")
+  frame <- geozl_compress(x, geozl_chain(Nodata(-9999), openzl$Zstd()),
+                          "float32")
   raw_values <- geozl_decompress(frame, "float32", dim = dim(x))
   expect_identical(raw_values[1:2], rep(-9999, 2))
 })
@@ -52,14 +54,14 @@ test_that("a sentinel takes NaN as well as NA", {
 test_that("a float sentinel maps NA both ways", {
   x <- smooth_raster(20, 20, 0, 100)
   x[c(3, 50)] <- NA
-  frame <- geozl_compress(x, geozl_chain(Nodata(-1), Zstd()), "FLT4S")
+  frame <- geozl_compress(x, geozl_chain(Nodata(-1), openzl$Zstd()), "FLT4S")
   back <- geozl_decompress(frame, "FLT4S", dim = dim(x), nodata = -1)
   expect_identical(which(is.na(back)), c(3L, 50L))
 })
 
 test_that("float sentinels are matched at their storage type", {
   x <- matrix(c(NA, seq(0.2, 1.6, length.out = 15)), 4, 4)
-  frame <- geozl_compress(x, geozl_chain(Nodata(0.1), Zstd()), "float32")
+  frame <- geozl_compress(x, geozl_chain(Nodata(0.1), openzl$Zstd()), "float32")
   back <- geozl_decompress(frame, "float32", dim = dim(x), nodata = 0.1)
   expect_true(is.na(back[1]))
   expect_false(anyNA(back[-1]))
@@ -67,7 +69,7 @@ test_that("float sentinels are matched at their storage type", {
 
 test_that("negative zero sentinel does not hide positive zero", {
   x <- matrix(c(NA, 0, 1:14), 4, 4)
-  frame <- geozl_compress(x, geozl_chain(Nodata(-0), Zstd()))
+  frame <- geozl_compress(x, geozl_chain(Nodata(-0), openzl$Zstd()))
   back <- geozl_decompress(frame, "float64", dim = dim(x), nodata = -0)
   expect_true(is.na(back[1]))
   expect_false(is.na(back[2]))
@@ -75,7 +77,7 @@ test_that("negative zero sentinel does not hide positive zero", {
 })
 
 test_that("float16 has no sentinel", {
-  expect_error(geozl_compress(matrix(1, 8, 8), geozl_chain(Nodata(-1), Zstd()),
+  expect_error(geozl_compress(matrix(1, 8, 8), geozl_chain(Nodata(-1), Pfor()),
                               "float16"),
                "a half float carries no sentinel, NaN still works on one",
                fixed = TRUE)
@@ -84,7 +86,7 @@ test_that("float16 has no sentinel", {
 test_that("NaN nodata reads every NaN of a float dtype as NA", {
   x <- matrix(c(NaN, NA, -1.5, 0, 2.25, 1:11), 4, 4)
   for (dtype in c("float16", "float32", "float64")) {
-    frame <- geozl_compress(x, geozl_chain(Nodata(), Zstd()), dtype)
+    frame <- geozl_compress(x, geozl_chain(Nodata(), openzl$Zstd()), dtype)
     plain <- geozl_decompress(frame, dtype, dim = dim(x))
     for (nodata in list(NaN, NA)) {
       back <- geozl_decompress(frame, dtype, dim = dim(x), nodata = nodata)

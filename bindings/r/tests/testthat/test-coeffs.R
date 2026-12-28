@@ -1,6 +1,7 @@
 x <- round(smooth_raster(32, 32, 0, 4000))
 compress <- function(...)
-  geozl_compress(x, geozl_chain(Planar(), Zigzag(), Pfor()), "uint16", ...)
+  geozl_compress(x, geozl_chain(Planar(), openzl$Zigzag(), Pfor()), "uint16",
+                 ...)
 
 test_that("coefficients round trip beside the frame", {
   coeffs <- list(1:3, c(-5L, 7L), 2147483647L)

@@ -47,7 +47,7 @@ code in its \code{code} field. Any other refusal signals a condition of class
 }
 \examples{
 tile <- outer(1:64, 1:64, function(x, y) 1000 + 3 * x + 2 * y)
-chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+chain <- geozl_chain(Planar(), openzl$Zigzag(), Pfor())
 frame <- geozl_compress(tile, chain, "uint16")
 back <- geozl_decompress(frame, "uint16", dim = dim(tile))
 identical(back, tile)

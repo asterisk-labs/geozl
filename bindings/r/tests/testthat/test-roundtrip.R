@@ -18,9 +18,9 @@ base <- smooth_raster(40, 24, 0, 1)
 for (name in names(cases)) {
   test_that(sprintf("%s round trips", name), {
     x <- cases[[name]](base)
-    for (chain in list(geozl_chain(Zstd()),
-                       geozl_chain(Planar(), Zigzag(), Pfor()),
-                       geozl_chain(Med(), Zigzag(), Transpose(), Entropy()))) {
+    for (chain in list(geozl_chain(openzl$Zstd()),
+                       geozl_chain(Planar(), openzl$Zigzag(), Pfor()),
+                       geozl_chain(Med(), openzl$Zigzag(), Lanes()))) {
       back <- geozl_decompress(geozl_compress(x, chain, name), name,
                                dim = dim(x))
       expect_identical(back, x, label = format(chain))
@@ -30,14 +30,14 @@ for (name in names(cases)) {
 
 test_that("integer input and output stay integer", {
   x <- matrix(as.integer(cases$uint16(base)), nrow(base))
-  frame <- geozl_compress(x, geozl_chain(Zstd()), "INT2U")
+  frame <- geozl_compress(x, geozl_chain(openzl$Zstd()), "INT2U")
   back <- geozl_decompress(frame, "UInt16", dim = dim(x), as = "integer")
   expect_identical(back, x)
 })
 
 test_that("raw input is native samples and raw output returns them", {
   x <- cases$int16(base)
-  chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+  chain <- geozl_chain(Planar(), openzl$Zigzag(), Pfor())
   frame <- geozl_compress(x, chain, "int16")
   bytes <- geozl_decompress(frame)
   expect_type(bytes, "raw")
@@ -47,14 +47,14 @@ test_that("raw input is native samples and raw output returns them", {
   expect_identical(geozl_compress(bytes, chain, "int16"), frame)
   expect_error(geozl_compress(bytes, chain, "int32"), "first dimension")
   # An array of one dimension is a vector, so it has no bytes to set apart.
-  row <- geozl_chain(Delta(), Zstd())
+  row <- geozl_chain(Delta(), openzl$Zstd())
   expect_identical(geozl_compress(array(as.raw(1:8), 8), row, "int16"),
                    geozl_compress(as.raw(1:8), row, "int16"))
 })
 
 test_that("a frame with no samples decodes to empty raw and typed output", {
   for (x in list(matrix(integer(), 8, 0), matrix(integer(), 0, 8))) {
-    chain <- geozl_chain(Planar(), Zigzag(), Zstd())
+    chain <- geozl_chain(Planar(), openzl$Zigzag(), openzl$Zstd())
     frame <- geozl_compress(x, chain, "int16")
     expect_identical(geozl_decompress(frame, max_output_size = 0), raw())
     expect_identical(geozl_decompress(frame, verify = FALSE), raw())
@@ -77,7 +77,7 @@ test_that("terra and GDAL datatype names map to the same storage", {
 
 test_that("float16 rounds to nearest even and keeps exact values", {
   x <- c(0.5, -1.5, 65504, -65504, 2^-24, 2^-14, 0, 1/3, 2049)
-  frame <- geozl_compress(x, geozl_chain(Zstd()), "float16")
+  frame <- geozl_compress(x, geozl_chain(openzl$Zstd()), "float16")
   back <- geozl_decompress(frame, "float16")
   expect_identical(back, c(0.5, -1.5, 65504, -65504, 2^-24, 2^-14, 0,
                            0.333251953125, 2048))

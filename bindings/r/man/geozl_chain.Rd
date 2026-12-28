@@ -6,17 +6,11 @@
 \alias{QuantLinear}
 \alias{QuantLog}
 \alias{QuantSqrt}
-\alias{Tokenize}
 \alias{Delta}
 \alias{Planar}
 \alias{Med}
 \alias{Average}
 \alias{WpStatic}
-\alias{Zigzag}
-\alias{Transpose}
-\alias{Entropy}
-\alias{Zstd}
-\alias{FieldLz}
 \alias{Categorical}
 \alias{Sparse}
 \alias{Pfor}
@@ -37,8 +31,6 @@ QuantLog(max_error)
 
 QuantSqrt(max_error, a = NULL, b = NULL)
 
-Tokenize()
-
 Delta(axis = 1)
 
 Planar(axis = 2)
@@ -48,16 +40,6 @@ Med(axis = 2)
 Average(axis = 2)
 
 WpStatic(axis = 2)
-
-Zigzag()
-
-Transpose()
-
-Entropy()
-
-Zstd()
-
-FieldLz()
 
 Categorical()
 
@@ -132,42 +114,36 @@ as JPEG-LS does.
 \item \code{Average()} subtracts the mean of left and above.
 \item \code{WpStatic()} subtracts left plus a weighted sum of four samples above, with
 weights fitted to each tile.
-\item \code{Zigzag()} stores the signed differences of those five as small unsigned
-numbers. A chain without it works too, but small negative differences look
-like large numbers there, and the frame is usually larger.
-\item \code{Tokenize()} replaces each value by its position in a sorted table.
-\item \code{Transpose()} puts the first byte of every sample together, then the second,
-and so on. It does not swap the dimensions of the tile.
 }
+
+They leave signed differences, so \code{openzl$Zigzag()} usually goes after them.
 
 These end a chain.
 \itemize{
-\item \code{Entropy()} gives short codes to frequent samples, of 1 or 2 bytes. Wider
-ones need \code{Transpose()} before it.
-\item \code{Zstd()} is Zstandard. Samples of 2 bytes or more usually do better with
-\code{Transpose()} before it.
-\item \code{FieldLz()} looks for repeated runs of samples, not of bytes.
 \item \code{Categorical()} is for classes and masks of 1 or 2 bytes. It works as
-\code{FieldLz()} when one value fills almost all of the tile and as \code{Entropy()}
-otherwise.
+\code{openzl$FieldLz()} when one value fills almost all of the tile and as
+\code{openzl$Entropy()} otherwise.
 \item \code{Sparse()} is for tiles where one value fills most of the samples. It stores
 the other values and the distances between them.
 \item \code{Pfor()} packs the samples in as few bits as most of them need, and decodes
 fast. The name is short for patched frame of reference.
 \item \code{Lanes()} is entropy coding that a GPU can decode. Each byte of the sample is
-a lane with its own codes. It also decodes faster than \code{Entropy()} on a CPU,
-for a slightly larger frame.
+a lane with its own codes. On a CPU it also decodes faster than
+\code{openzl$Entropy()}, for a slightly larger frame.
 \item \code{EcL1C(rmse = 20)}, \code{EcL2A(rmse = 20)}, \code{EcLandsatL1(rmse = 20)} and
 \code{EcLandsatL2(rmse = 20)} store a uint16 image with all its bands, the 13 of
 Sentinel-2 L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1
 or the 8 of their Level 2. They read the values of the tile, so only
 \code{Nodata()} can go before them. A sample of 0 has no data for them.
 }
+
+A chain also takes codecs of OpenZL, the library under GeoZL. They are in
+\link{openzl}, such as \code{openzl$Zigzag()} and \code{openzl$Entropy()}.
 }
 \examples{
-chain <- geozl_chain(Planar(), Zigzag(), Pfor())
+chain <- geozl_chain(Planar(), openzl$Zigzag(), Pfor())
 chain
 
 # Lossy, with each pixel predicted from the previous band.
-geozl_chain(QuantLinear(2), Planar(axis = 3), Zigzag(), Transpose(), Entropy())
+geozl_chain(QuantLinear(2), Planar(axis = 3), openzl$Zigzag(), Pfor())
 }
