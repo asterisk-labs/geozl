@@ -145,6 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   call.
 - `GpuDecoder` and `geozl_gpu_create` could start enough host threads to use up the
   memory. Both now cap `threads` at 1024.
+- `compress` could write a frame that nothing could open when one part of it took
+  4 GiB, because OpenZL stores that size in 32 bits. `compress` now refuses the tile.
 
 ## [0.38.0] - 2026-12-21
 

@@ -1056,6 +1056,33 @@ static void a_registered_context_decodes_frame_after_frame(void) {
   ZL_DCtx_free(dctx);
 }
 
+// OpenZL keeps the size of each part of a frame in 32 bits, less one. The two
+// tiles around that limit take 13 GB, so they wait for GEOZL_EXHAUSTIVE.
+static void a_part_above_32_bits_is_refused(void) {
+  if (getenv("GEOZL_EXHAUSTIVE") == NULL)
+    return;
+  static const geozl_codec store = {.kind = GEOZL_OPENZL_STORE};
+  const size_t over = UINT32_MAX, fits = over - 1, bound = over + 4096;
+  uint8_t *tile = calloc(over, 1), *frame = malloc(bound), *out = malloc(fits);
+  CHECK(tile != NULL && frame != NULL && out != NULL);
+  if (tile != NULL && frame != NULL && out != NULL) {
+    char error[256] = "";
+    size_t size = 0, bytes = 0;
+    tile[fits - 1] = tile[fits] = 7;
+    CHECK(geozl_2d_compress_c(&store, 1, GEOZL_DT_U8, &fits, 1, tile, NULL, 0,
+                              frame, bound, &size, error, sizeof(error)) == 0);
+    CHECK(geozl_2d_decompress_c(frame, size, out, fits, &bytes, 1, error,
+                                sizeof(error)) == 0);
+    CHECK(bytes == fits && memcmp(out, tile, fits) == 0);
+    CHECK(geozl_2d_compress_c(&store, 1, GEOZL_DT_U8, &over, 1, tile, NULL, 0,
+                              frame, bound, &size, error, sizeof(error)) != 0);
+    CHECK(size == 0 && strstr(error, "takes 4 GiB") != NULL);
+  }
+  free(tile);
+  free(frame);
+  free(out);
+}
+
 int main(void) {
   fill();
   one_chain_takes_any_shape();
@@ -1096,6 +1123,7 @@ int main(void) {
   a_large_context_is_not_kept();
   a_read_takes_a_kept_context();
   a_registered_context_decodes_frame_after_frame();
+  a_part_above_32_bits_is_refused();
   if (failures != 0) {
     printf("test_c_api: %d failures\n", failures);
     return 1;

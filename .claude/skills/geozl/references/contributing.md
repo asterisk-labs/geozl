@@ -90,7 +90,7 @@ mypy
 | `make test-c` | compile every `test/test_*.c` against all kernels and run them (no CMake, no OpenZL) |
 | `make test` | `test-c` plus pytest |
 | `make test-san` | both suites under ASan and UBSan in `core/build-san` |
-| `make exhaustive` | C tests over every value of a type (`GEOZL_EXHAUSTIVE=1`, minutes) |
+| `make exhaustive` | C tests over every value of a type, and one tile above 4 GiB that takes 13 GB of memory (`GEOZL_EXHAUSTIVE=1`, minutes) |
 | `make fuzz`, `fuzz-check`, `fuzz-replay`, `fuzz-build`, `clean-fuzz` | libFuzzer runs, CI-style check, replay of `fuzz/replay` and cached corpora |
 | `make wasm`, `wasm-test`, `r`, `r-vendor`, `r-check`, `julia` | the other bindings (`make help`) |
 | `make webgpu-test` | compare GPU and CPU pixels, or check WGSL in Chrome |

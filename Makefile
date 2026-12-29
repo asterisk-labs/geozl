@@ -3,7 +3,7 @@
 # make test       run the C tests under test/ then pytest
 # make test-c     run the C tests only, builds straight from source
 # make test-rust  run the Rust tests only
-# make exhaustive the C tests over every value of a type, minutes
+# make exhaustive the C tests over every value of a type and above 4 GiB, minutes
 # make test-san   run both suites against an ASan and UBSan build
 # make docs-examples run the Python, R and Julia examples in docs/
 # make wasm       build the wasm64 JavaScript module
@@ -316,6 +316,8 @@ r-check: r-vendor
 exhaustive:
 	@rm -rf $(CTEST_DIR)
 	@GEOZL_EXHAUSTIVE=1 $(MAKE) test-c CTEST_OPT=-O2
+	@$(MAKE) -C bench build/test_c_api
+	@cd bench && GEOZL_EXHAUSTIVE=1 ./build/test_c_api
 
 # Apple Command Line Tools clang has no fuzzer runtime, so on macOS default to
 # Homebrew LLVM. Override with CLANG=/path/to/clang.
@@ -443,7 +445,7 @@ help:
 	@echo "make test       run the C tests under test/ then pytest"
 	@echo "make test-c     run the C tests only, builds straight from source"
 	@echo "make test-rust  run the Rust tests only"
-	@echo "make exhaustive the C tests over every value of a type, minutes"
+	@echo "make exhaustive the C tests over every value of a type and above 4 GiB, minutes"
 	@echo "make test-san   run both suites against an ASan and UBSan build"
 	@echo "make test-notebooks     run the CPU example notebooks, minutes"
 	@echo "make test-notebooks-gpu run the GPU example notebooks on a CUDA machine"

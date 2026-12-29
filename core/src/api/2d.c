@@ -228,6 +228,15 @@ static int values_refused(const geozl_codec *chain, size_t length,
   return 0;
 }
 
+// OpenZL keeps the size of each part of a frame in 32 bits, and drops the rest
+// of a larger one without an error. The frame then says that it is shorter.
+static int size_lost(const void *frame, size_t size) {
+  if (size <= UINT32_MAX)
+    return 0;
+  const ZL_Report said = ZL_getCompressedSize(frame, size);
+  return ZL_isError(said) || ZL_validResult(said) != size;
+}
+
 static ZL_Report disable(ZL_CCtx *cctx, ZL_CParam param) {
   return ZL_CCtx_setParameter(cctx, param, ZL_TernaryParam_disable);
 }
@@ -286,6 +295,11 @@ static int compress_tile(const geozl_codec *chain, size_t length,
       r = ZL_returnError(ZL_ErrorCode_graph_invalid);
     else
       geozl_openzl_error(err, errSize, r, ctx);
+  } else if (size_lost(dst, ZL_validResult(r))) {
+    geozl_fail(err, errSize,
+               "a part of the frame takes 4 GiB, and OpenZL cannot store its "
+               "size. Cut the tile into smaller ones");
+    r = ZL_returnError(ZL_ErrorCode_temporaryLibraryLimitation);
   } else if (outSize != NULL) {
     *outSize = ZL_validResult(r);
   }
