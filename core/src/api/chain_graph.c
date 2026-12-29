@@ -232,11 +232,11 @@ static ZL_GraphID nodata_graph(const builder *b, ZL_GraphID rest) {
     return rest;
   const uint64_t bits = b->chain[0].nodata;
   const int next = b->chain[1].kind;
+  if (geozl_codec_is_ec(next))
+    return mask_graph(b, GEOZL_NODATA_VALUE_LOWEST, bits, INFINITY, rest);
   const double hole = sample_value(b->tile->dtype, bits);
-  const double reach = geozl_codec_is_quant(next)
-                           ? geozl_quant_reach(&b->quant, hole)
-                       : geozl_codec_is_ec(next) ? INFINITY
-                                                 : 0.0;
+  const double reach =
+      geozl_codec_is_quant(next) ? geozl_quant_reach(&b->quant, hole) : 0.0;
   return mask_graph(b, isnan(hole) ? GEOZL_NODATA_NAN : GEOZL_NODATA_VALUE,
                     bits, reach, rest);
 }

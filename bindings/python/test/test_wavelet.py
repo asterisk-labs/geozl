@@ -142,6 +142,15 @@ def test_a_sentinel_other_than_0_comes_back():
     assert _rmse(seen, back) <= 20
 
 
+def test_the_holes_of_a_sentinel_do_not_count_as_pixels():
+    raster = _scene(12, _PRODUCTS[EcL2A][1], size=360)
+    raster[:, :, 40:] = 65535
+    back = geozl.decompress(_frame(raster, Nodata(65535), EcL2A(rmse=20)))
+    back = back.view(np.uint16).reshape(raster.shape)
+    assert np.array_equal(raster == 65535, back == 65535)
+    assert _rmse(np.where(raster == 65535, 0, raster), back) <= 20
+
+
 def test_a_sentinel_of_0_needs_no_mask_of_its_own():
     raster = _l2a()
     assert (_frame(raster, Nodata(0), EcL2A(rmse=20))

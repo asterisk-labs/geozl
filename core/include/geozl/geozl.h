@@ -121,11 +121,14 @@ GEOZL_API ZL_NodeID geozl_node_quant(ZL_Compressor *c, const geozl_codec *quant,
                                      size_t errCtxSize);
 
 // Missing-data handling. NAN applies to floating-point data; VALUE uses the
-// caller-provided sentinel bits.
+// caller-provided sentinel bits. VALUE_LOWEST is the same for geozl_node_nodata
+// before geozl_node_wavelet. A hole there gets the lowest value of dtype, 0 for
+// a float, and not a copy of a neighbour, which would count as a pixel.
 typedef enum {
   GEOZL_NODATA_NONE = 0,
   GEOZL_NODATA_NAN = 1,
-  GEOZL_NODATA_VALUE = 2
+  GEOZL_NODATA_VALUE = 2,
+  GEOZL_NODATA_VALUE_LOWEST = 3
 } geozl_nodata_mode;
 
 // Build a nodata node. Sentinel mode uses dtype to guard values that lossy

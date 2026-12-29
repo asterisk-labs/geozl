@@ -323,10 +323,9 @@ static void candidates_give_the_tile_back(void) {
   }
 }
 
-// The frame a hand built graph of a lossy node and next writes. Frees c.
-static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, ZL_GraphID next,
-                             void *dst, size_t cap) {
-  ZL_GraphID g = ZL_Compressor_registerStaticGraph_fromNode1o(c, q, next);
+// The frame that a hand built graph with a lossy node writes. Frees c.
+static size_t compress_start(ZL_Compressor *c, ZL_GraphID g, void *dst,
+                             size_t cap) {
   CHECK(!ZL_isError(ZL_Compressor_selectStartingGraphID(c, g)));
   ZL_CCtx *cctx = ZL_CCtx_create();
   CHECK(!ZL_isError(ZL_CCtx_refCompressor(cctx, c)));
@@ -340,6 +339,12 @@ static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, ZL_GraphID next,
   ZL_Compressor_free(c);
   CHECK(!ZL_isError(r));
   return ZL_isError(r) ? 0 : ZL_validResult(r);
+}
+
+static size_t compress_graph(ZL_Compressor *c, ZL_NodeID q, ZL_GraphID next,
+                             void *dst, size_t cap) {
+  return compress_start(
+      c, ZL_Compressor_registerStaticGraph_fromNode1o(c, q, next), dst, cap);
 }
 
 static size_t compress_node(const geozl_codec *quant, int nodataMode,
@@ -654,6 +659,34 @@ static void wavelet_reads_some_groups(void) {
   CHECK(!ZL_NodeID_isValid(two_planes(c, 40.0, 2))); // predicted by itself
   CHECK(!ZL_NodeID_isValid(geozl_node_wavelet(c, W, 2, NULL, 2)));
   ZL_Compressor_free(c);
+}
+
+// Fifteen of every sixteen samples are holes, so an error taken over all of
+// them would let the others go four times further.
+static void wavelet_takes_no_hole_for_a_pixel(void) {
+  static unsigned char frame[2 * sizeof src];
+  const wavelet_group group = {1, {0}, 0, 20};
+  const uint16_t hole = UINT16_MAX;
+  for (size_t i = 0; i < N; ++i)
+    src[i] = i % 16 ? hole : src[i];
+  ZL_Compressor *c = ZL_Compressor_create();
+  const ZL_NodeID pixels = geozl_node_wavelet(c, W, 1, &group, 1);
+  const ZL_GraphID next[] = {
+      ZL_Compressor_registerStaticGraph_fromNode1o(c, pixels, ZL_GRAPH_STORE),
+      ZL_GRAPH_ZSTD};
+  const ZL_NodeID holes = geozl_node_nodata(c, W, GEOZL_NODATA_VALUE_LOWEST,
+                                            hole, GEOZL_DT_U16, INFINITY);
+  const ZL_GraphID g =
+      ZL_Compressor_registerStaticGraph_fromNode(c, holes, next, 2);
+  CHECK(reads_groups(frame, compress_start(c, g, frame, sizeof frame), 0));
+  double sum = 0;
+  int kept = 1;
+  for (size_t i = 0; i < N; ++i) {
+    kept &= (src[i] == hole) == (back[i] == hole);
+    sum += ((double)src[i] - back[i]) * ((double)src[i] - back[i]);
+  }
+  CHECK(kept && sum > 0 && sqrt(sum / (N / 16)) <= group.rmse);
+  fill();
 }
 
 static void frame_dsize_tells_empty_from_unreadable(void) {
@@ -1113,6 +1146,7 @@ int main(void) {
   builders_refuse_a_null_compressor();
   quant_builders_take_valid_parameters();
   wavelet_reads_some_groups();
+  wavelet_takes_no_hole_for_a_pixel();
   frame_dsize_tells_empty_from_unreadable();
   compress_bound_covers_noise();
   bad_arguments_are_refused();

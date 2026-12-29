@@ -128,9 +128,10 @@ ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
                             geozl_nodata_mode mode, uint64_t valueBits,
                             int dtype, double radius) {
   // Sentinel mode needs the dtype to order samples around the sentinel.
-  if (mode != GEOZL_NODATA_NAN && mode != GEOZL_NODATA_VALUE)
+  const int guard =
+      mode == GEOZL_NODATA_VALUE || mode == GEOZL_NODATA_VALUE_LOWEST;
+  if (mode != GEOZL_NODATA_NAN && !guard)
     return ZL_NODE_ILLEGAL;
-  const int guard = mode == GEOZL_NODATA_VALUE;
   if (guard && !GEOZL_DT_OK(dtype))
     return ZL_NODE_ILLEGAL;
   const ZL_TypedEncoderDesc desc = EI_NODATA(GEOZL_CTID_NODATA);

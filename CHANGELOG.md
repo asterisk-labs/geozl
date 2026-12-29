@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- In C, `GEOZL_NODATA_VALUE_LOWEST` makes `geozl_node_nodata` fill the holes with the
+  lowest value of the type, which `geozl_node_wavelet` takes for no data.
+
 ### Fixed
 
+- A tile with `Nodata` of a value other than 0 before an `Ec` codec could come back
+  with a larger error than the one asked for. The samples that filled the holes
+  counted as pixels, and they had almost no error. Compress those tiles again to get
+  the error you asked for.
 - Python could crash at exit on an NVIDIA card when a program left a Vulkan
   `GpuDecoder` open. GeoZL now closes it before Python ends.
 - Ctrl+C while a Python `GpuDecoder` was closing could crash the program.

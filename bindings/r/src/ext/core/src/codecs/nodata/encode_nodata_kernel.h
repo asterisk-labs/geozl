@@ -48,4 +48,9 @@ void nodata_mark_value(uint8_t *mask, const void *src, size_t nb_elts,
 void nodata_fill(void *dst, const void *src, const uint8_t *mask, size_t width,
                  size_t nb_elts, size_t elt_width);
 
+// The same with the lowest value of an integer dtype in every marked sample,
+// and 0 in a float.
+void nodata_fill_lowest(void *dst, const void *src, const uint8_t *mask,
+                        size_t nb_elts, int dtype);
+
 #endif // GEOZL_CODECS_NODATA_ENCODE_KERNEL_H

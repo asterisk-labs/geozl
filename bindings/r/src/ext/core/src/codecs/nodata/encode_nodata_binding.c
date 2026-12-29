@@ -34,6 +34,8 @@ ZL_Report EI_geozl_nodata(ZL_Encoder *eictx, const ZL_Input *in) {
   if (mp.paramId != GEOZL_NODATA_PARAM_MODE)
     return ZL_returnError(ZL_ErrorCode_node_invalid_input);
   const int mode = mp.paramValue;
+  const int sentinel =
+      mode == GEOZL_NODATA_VALUE || mode == GEOZL_NODATA_VALUE_LOWEST;
 
   ZL_IntParam wp = ZL_Encoder_getLocalIntParam(eictx, GEOZL_NODATA_PARAM_WIDTH);
   const uint32_t width =
@@ -41,7 +43,7 @@ ZL_Report EI_geozl_nodata(ZL_Encoder *eictx, const ZL_Input *in) {
 
   // Sentinel mode compares typed values; NaN mode only compares bits.
   int dtype = -1;
-  if (mode == GEOZL_NODATA_VALUE) {
+  if (sentinel) {
     ZL_IntParam dp =
         ZL_Encoder_getLocalIntParam(eictx, GEOZL_NODATA_PARAM_DTYPE);
     if (dp.paramId != GEOZL_NODATA_PARAM_DTYPE || !GEOZL_DT_OK(dp.paramValue) ||
@@ -78,7 +80,7 @@ ZL_Report EI_geozl_nodata(ZL_Encoder *eictx, const ZL_Input *in) {
       nodata_mark_value(mp8, ZL_Input_ptr(in), nbElts, eltWidth, pattern);
     else
       nodata_mark_nan(mp8, ZL_Input_ptr(in), nbElts, eltWidth);
-  } else if (mode == GEOZL_NODATA_VALUE) {
+  } else if (sentinel) {
     ZL_CopyParam vp =
         ZL_Encoder_getLocalCopyParam(eictx, GEOZL_NODATA_PARAM_VALUE);
     if (vp.paramId != GEOZL_NODATA_PARAM_VALUE || vp.paramSize != 8)
@@ -110,8 +112,12 @@ ZL_Report EI_geozl_nodata(ZL_Encoder *eictx, const ZL_Input *in) {
   }
   ZL_Encoder_sendCodecHeader(eictx, header, headerSize);
 
-  nodata_fill(ZL_Output_ptr(vals), ZL_Input_ptr(in),
-              (const uint8_t *)ZL_Output_ptr(mask), width, nbElts, eltWidth);
+  if (mode == GEOZL_NODATA_VALUE_LOWEST)
+    nodata_fill_lowest(ZL_Output_ptr(vals), ZL_Input_ptr(in), mp8, nbElts,
+                       dtype);
+  else
+    nodata_fill(ZL_Output_ptr(vals), ZL_Input_ptr(in), mp8, width, nbElts,
+                eltWidth);
 
   ZL_ERR_IF_ERR(ZL_Output_commit(vals, nbElts));
   ZL_ERR_IF_ERR(ZL_Output_commit(mask, nbElts));

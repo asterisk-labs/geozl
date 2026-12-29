@@ -225,6 +225,36 @@ int nodata_guard_values(uint64_t repl[3], int dtype, uint64_t pattern) {
   return 0;
 }
 
+#define NODATA_FILL_LOWEST(T)                                                  \
+  do {                                                                         \
+    T *d = (T *)dst;                                                           \
+    const T *s = (const T *)src;                                               \
+    for (size_t i = 0; i < nb_elts; ++i)                                       \
+      d[i] = mask[i] == GEOZL_NODATA_INVALID ? (T)lowest : s[i];               \
+  } while (0)
+
+void nodata_fill_lowest(void *dst, const void *src, const uint8_t *mask,
+                        size_t nb_elts, int dtype) {
+  nodata_layout L;
+  if (nodata_layout_of(dtype, &L) != 0)
+    return;
+  const uint64_t lowest = L.is_signed ? L.sign : 0;
+  switch (geozl_dtype_width(dtype)) {
+  case 1:
+    NODATA_FILL_LOWEST(uint8_t);
+    break;
+  case 2:
+    NODATA_FILL_LOWEST(uint16_t);
+    break;
+  case 4:
+    NODATA_FILL_LOWEST(uint32_t);
+    break;
+  default:
+    NODATA_FILL_LOWEST(uint64_t);
+    break;
+  }
+}
+
 // Flipping the sign bit maps signed integers to unsigned order.
 #define NODATA_MARK_GUARDED_INT(T, FLIP)                                       \
   do {                                                                         \

@@ -214,6 +214,27 @@ static void put(void *p, size_t w, uint64_t v) {
   }
 }
 
+// Every hole takes the lowest value, and none a copy of a neighbour.
+static void test_fill_lowest(void) {
+  for (int dt = GEOZL_DT_U8; dt <= GEOZL_DT_F64; ++dt) {
+    const size_t w = geozl_dtype_width(dt);
+    const int is_signed = dt >= GEOZL_DT_I8 && dt <= GEOZL_DT_I64;
+    uint8_t tile[12 * 8], vals[12 * 8], want[12 * 8], m[12];
+    for (size_t i = 0; i < 12; ++i) {
+      const int hole = i % 5 == 1 || i > 8;
+      memset(tile + i * w, hole ? 0xEE : (int)(0x11 + i), w);
+      memset(want + i * w, hole ? 0 : (int)(0x11 + i), w);
+      if (hole && is_signed)
+        put(want + i * w, w, UINT64_C(1) << (8 * w - 1));
+    }
+    nodata_mark_value(m, tile, 12, w, UINT64_C(0xEEEEEEEEEEEEEEEE));
+    nodata_fill_lowest(vals, tile, m, 12, dt);
+    CHECK(memcmp(vals, want, 12 * w) == 0);
+    nodata_fill_lowest(tile, tile, m, 12, dt);
+    CHECK(memcmp(tile, want, 12 * w) == 0);
+  }
+}
+
 static uint64_t get(const void *p, size_t w) {
   switch (w) {
   case 1: return *(const uint8_t *)p;
@@ -717,6 +738,7 @@ int main(void) {
   test_mark_nan_takes_every_payload();
   test_unsupported_width_leaves_a_readable_mask();
   test_degenerate_tiles_round_trip();
+  test_fill_lowest();
   test_sentinel_all_widths();
   test_fill_beats_sentinel();
   test_guard_values_at_the_integer_ends();

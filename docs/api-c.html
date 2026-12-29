@@ -97,9 +97,10 @@ make lib        # core/build/libgeozl, with OpenZL linked in</code></pre>
 typedef enum {
   GEOZL_NODATA_NONE = 0,
   GEOZL_NODATA_NAN = 1,
-  GEOZL_NODATA_VALUE = 2
+  GEOZL_NODATA_VALUE = 2,
+  GEOZL_NODATA_VALUE_LOWEST = 3
 } geozl_nodata_mode;</code></pre>
-      <p>A <code>dtype</code> argument takes a <code>geozl_dtype</code> code, which is part of the wire format. The nodes below take a <code>geozl_nodata_mode</code>. NaN mode applies to floating point data and value mode masks the sentinel given as bits.</p>
+      <p>A <code>dtype</code> argument takes a <code>geozl_dtype</code> code, which is part of the wire format. The nodes below take a <code>geozl_nodata_mode</code>. NaN mode applies to floating point data and value mode masks the sentinel given as bits. Only <code>geozl_node_nodata</code> takes the last one.</p>
 
       <h2 class="part" id="c-2d">Chains</h2>
       <p>A chain is an array of codecs that a tile goes through in order, the C side of <a href="api-python.html#chain"><code>geozl.chain</code></a>. It is plain data, so it can be static, shared by threads and used for tiles of any shape.</p>
@@ -247,7 +248,7 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
 <pre><code class="proto language-c">ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width,
                             geozl_nodata_mode mode, uint64_t valueBits,
                             int dtype, double radius);</code></pre>
-      <p>Builds a NoData node. In value mode <code>dtype</code> lets it guard samples a lossy stage could move onto the sentinel. <code>radius</code> is that stage's largest error, 0 on a lossless path and <code>INFINITY</code> when unknown. In NaN mode a radius of 0 keeps every NaN's bits and any other marks every NaN as a hole.</p>
+      <p>Builds a NoData node. In value mode <code>dtype</code> lets it guard samples a lossy stage could move onto the sentinel. A hole is filled from its neighbours in rows of <code>width</code>. <code>GEOZL_NODATA_VALUE_LOWEST</code> is the same with the lowest value of <code>dtype</code> in the holes, for <code>geozl_node_wavelet</code> to take them for no data. <code>radius</code> is that stage's largest error, 0 on a lossless path and <code>INFINITY</code> when unknown. In NaN mode a radius of 0 keeps every NaN's bits and any other marks every NaN as a hole.</p>
 
       <h2 class="part" id="c-coeffs">Coefficients</h2>
 <pre><code class="proto language-c">size_t geozl_coeffs_size(const uint32_t *counts, size_t nbVecs);
