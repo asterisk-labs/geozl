@@ -139,6 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   groups. The context dropped the new decoder and still pointed at it.
 - `copy.copy` of a `GpuDecoder` shared its device and could crash Python when
   both copies closed. Copying or pickling one now raises `TypeError`.
+- `GpuDecoder.decompress` could name the wrong frame in a request with several
+  batches or an empty frame. It now gives the frame's index in the input list.
 - When OpenZL refused a frame that a GPU decode sends to the CPU, the error held
   OpenZL's whole trace with the folders of the build. It is now one line, as in
   `geozl.decompress`. Only `geozl_gpu_decode` says that a failure is of an earlier

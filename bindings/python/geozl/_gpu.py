@@ -1,3 +1,4 @@
+import re
 import threading
 import weakref
 from collections.abc import Sequence
@@ -180,7 +181,7 @@ class GpuDecoder:
                 first = len(out)
                 offsets = self._layout(sizes, first, dt.itemsize)
                 last = first + len(offsets)
-                out += self._batch(buffers[first:last], sizes[first:last],
+                out += self._batch(first, buffers[first:last], sizes[first:last],
                                    offsets, dt)
         return out
 
@@ -197,10 +198,11 @@ class GpuDecoder:
             offsets.append(offset)
         return offsets
 
-    def _batch(self, buffers: list[np.ndarray], sizes: list[int],
+    def _batch(self, first: int, buffers: list[np.ndarray], sizes: list[int],
                offsets: list[int], dt: np.dtype) -> list[GpuArray]:
         total = offsets[-1] + sizes[-1]
-        todo = [frame for frame in zip(buffers, sizes, offsets, strict=True)
+        todo = [(i, *frame) for i, frame in
+                enumerate(zip(buffers, sizes, offsets, strict=True), first)
                 if frame[1] > 0]
         pixels: CardPixels | HostPixels
         if self._queue != ffi.NULL or self.device in _ON_CARD:
@@ -271,17 +273,18 @@ class GpuDecoder:
         return memory
 
     def _decode(self, memory: Any, total: int,
-                todo: list[tuple[np.ndarray, int, int]], item: int) -> Any:
-        """Decode frames given with their size and offset, and wait for the device.
+                todo: list[tuple[int, np.ndarray, int, int]], item: int) -> Any:
+        """Decode frames and wait for the device. Each one comes with its number in
+        the request, its size and its offset.
 
         Returns what geozl_legacy_notice says.
         """
         if not todo:
             return ffi.NULL
         frames = ffi.new("GeozlGpuFrame[]", len(todo))
-        pins = [_ptr(buf) for buf, _, _ in todo]
+        pins = [_ptr(buf) for _, buf, _, _ in todo]
         copies = []
-        for i, (buf, n, offset) in enumerate(todo):
+        for i, (_, buf, n, offset) in enumerate(todo):
             frames[i].data = pins[i]
             frames[i].size = buf.size
             frames[i].decodedBytes = n
@@ -307,6 +310,8 @@ class GpuDecoder:
         if failed:
             # What was queued before the failure may still write to the memory.
             self._lib.geozl_gpu_synchronize(self._gpu, ffi.NULL, 0)
-            raise GeoZLError(f"geozl.GpuDecoder could not finish the batch. "
-                             f"{error_text(err)}")
+            # C numbers the frames of this batch.
+            text = re.sub(r"\bframe (\d+)", lambda n: f"frame {todo[int(n[1])][0]}",
+                          error_text(err), count=1)
+            raise GeoZLError(f"geozl.GpuDecoder could not finish the batch. {text}")
         return notice

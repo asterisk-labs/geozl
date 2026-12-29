@@ -117,6 +117,7 @@ class _Card:
         self.taken = 0
         self.tensors = {}  # The number of the allocation that each one reads.
         self.waits = 0
+        self.refusal = b""
         self._deleter = _ffi.ffi.callback("void(DLManagedTensor*)", self._delete)
 
     def __getattr__(self, name):
@@ -156,7 +157,8 @@ class _Card:
         return int(_ffi.ffi.cast("uintptr_t", memory)) not in self.tensors.values()
 
     def geozl_gpu_decode(self, *args):
-        return 0
+        _ffi.ffi.memmove(args[-2], self.refusal + b"\0", len(self.refusal) + 1)
+        return bool(self.refusal)
 
     def geozl_gpu_synchronize(self, gpu, err, capacity):
         return 0
@@ -355,6 +357,38 @@ def test_refuses_bad_requests(decoder):
     # The decoder still works after a refused call.
     (out,) = decoder.decompress([frame], np.uint16)
     np.testing.assert_array_equal(out.numpy(), geozl.decompress(frame).view(np.uint16))
+
+
+def test_an_error_gives_the_number_of_the_frame_in_the_request(decoder):
+    raster = _raster(np.uint16)
+    good, empty = _frame(raster, *CHAIN), _frame(np.zeros((1, 0), np.uint16), Pfor())
+    bad = bytearray(good)
+    bad[len(bad) // 2] ^= 0x5A
+    for limit in (raster.nbytes, 4 * raster.nbytes):
+        with geozl.GpuDecoder(decoder.device, max_batch_bytes=limit) as gpu:
+            with pytest.raises(geozl.GeoZLError, match=r"\bframe 4\b"):
+                gpu.decompress([good, empty, good, empty, bytes(bad), good], np.uint16)
+
+
+@pytest.mark.parametrize("text, want", [
+    (b"frame 1: invalid payload", "frame 6: invalid payload"),
+    (b"malformed block in block 1 of frame 0", "malformed block in block 1 of frame 4"),
+    (b"cuLaunchKernel: launch failed", "cuLaunchKernel: launch failed"),
+])
+def test_every_error_of_c_gives_that_number(card, text, want):
+    raster = _raster(np.uint16)
+    good, empty = _frame(raster, *CHAIN), _frame(np.zeros((1, 0), np.uint16), Pfor())
+    with geozl.GpuDecoder("cuda", max_batch_bytes=2 * raster.nbytes) as gpu:
+        decode = card.geozl_gpu_decode
+
+        def second(*args):
+            card.refusal = text if card.taken == 2 else b""
+            return decode(*args)
+
+        card.geozl_gpu_decode = second
+        with pytest.raises(geozl.GeoZLError) as raised:
+            gpu.decompress([good, empty, good, empty, good, empty, good], np.uint16)
+    assert str(raised.value).endswith(f". {want}")
 
 
 def test_refuses_bad_arguments():
