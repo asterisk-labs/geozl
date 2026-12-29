@@ -17,7 +17,7 @@ spatial predictors (`planar`, `med`, `wp_static`, ...), a NoData mask codec,
 bounded-error quantizers (`quant_linear`, `quant_log`, `quant_sqrt`), a block
 bit packer (`pfor`) and `wavelet`, which codes all the bands of a satellite image
 with a root mean square error.
-Chains also take 19 codecs of OpenZL through `geozl.openzl`, alongside GeoZL's 17.
+Chains also take 19 codecs of OpenZL through `geozl.openzl`, alongside GeoZL's 14.
 OpenZL supplies `Zigzag`, `DeltaInt`, `DivideBy`, `RangePack`, `TransposeSplit`,
 `TokenizeNumeric`, the three float deconstructors and the ten endings in
 `references/chains.md` section 4.
@@ -86,7 +86,7 @@ that fail. Treat these as starting points, not fixed recommendations.
 | Absolute tolerance in data units | `QuantLinear(V)` |
 | Values spanning decades | `QuantLog("P%")` |
 | Photon counting sensors, variance `a + b*x` | `QuantSqrt(k, a=noise.a, b=noise.b)` with `noise = geozl.lossy.fit_noise(stack)` |
-| Sentinel-2 or Landsat 8 and 9 for storage, all the bands, lossy | `EcL1C`, `EcL2A`, `EcLandsatL1` or `EcLandsatL2` with an `rmse` |
+| All the bands of a satellite image for storage, lossy | `EcL1C`, `EcL2A`, `EcLandsatL1` or `EcLandsatL2` with an `rmse` for Sentinel-2 and Landsat 8 and 9, `Wavelet([Group(...), ...])` for another satellite |
 | Complex SAR (`complex64`, `complex128`) | low-level `Deinterleave` over the component view |
 
 ## Invariants and pitfalls
@@ -123,7 +123,7 @@ files in the repository.
 | --- | --- |
 | Python API: arguments, return values, dtypes, tiling, parallelism | [references/python-api.md](references/python-api.md) |
 | The codecs of a chain, their order, `axis`, sample widths, reading `profile` | [references/chains.md](references/chains.md) |
-| Bounded error: `QuantLinear`, `QuantLog`, `QuantSqrt`, what the stream stores, `fit_noise`, and the `Ec` codecs | [references/lossy.md](references/lossy.md) |
+| Bounded error: `QuantLinear`, `QuantLog`, `QuantSqrt`, what the stream stores, `fit_noise`, and `Wavelet` for satellite images | [references/lossy.md](references/lossy.md) |
 | NoData, NaN, sentinels, bands and cubes | [references/nodata-and-bands.md](references/nodata-and-bands.md) |
 | `openzl.ext` graphs with geozl nodes, complex rasters, raw PFOR | [references/low-level-graphs.md](references/low-level-graphs.md) |
 | Codec catalog: CTids, streams, header layouts, retired CTids | [references/codecs.md](references/codecs.md) |

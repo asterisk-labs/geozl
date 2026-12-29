@@ -265,7 +265,7 @@ geozl.coeffs(frame)          # ((7, -3, 11), (2, 5)); None when absent
 | Lossless | any native dtype of 1, 2, 4 or 8 bytes (`bool`, `complex64` and friends included; the frame only sees bytes) |
 | A quantizer | `uint8 uint16 uint32 uint64 int8 int16 int32 int64 float16 float32 float64`; others raise `ValueError(QuantLinear does not take samples of dtype ...)` |
 | `Nodata(value)` | the same 11 dtypes, except `float16` (NaN still works there) |
-| An `Ec` codec | `uint16` |
+| `Wavelet` or an `Ec` product function | `uint16 int16` |
 | Not accepted | non-native byte order, 16-byte elements such as `complex128` (use the low-level `Deinterleave` path) |
 
 ## 9. Patterns

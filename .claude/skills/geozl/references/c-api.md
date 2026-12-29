@@ -69,15 +69,19 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c, const quant_sqrt_params *param
 ZL_NodeID geozl_node_quant(ZL_Compressor *c, const geozl_codec *quant, uint32_t width,
                            int dtype, int nodataMode, uint64_t nodataBits, const void *src,
                            size_t numElts, char *errCtx, size_t errCtxSize);
-// uint16 planes in groups (geozl/wavelet_params.h), each with its error and a mask of
-// the earlier groups that predict it. The successor is ZL_GRAPH_STORE.
+// uint16 or int16 planes in groups (geozl/wavelet_params.h), each with its error and a mask
+// of the earlier groups that predict it. No sample can be below the one of nodataBits, which
+// has no data. The successor is ZL_GRAPH_STORE.
 ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width, uint32_t planes,
-                             const wavelet_group *groups, size_t numGroups);
+                             const wavelet_group *groups, size_t numGroups,
+                             int dtype, uint64_t nodataBits);
 
-typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2 } geozl_nodata_mode;
+typedef enum { GEOZL_NODATA_NONE = 0, GEOZL_NODATA_NAN = 1, GEOZL_NODATA_VALUE = 2,
+               GEOZL_NODATA_VALUE_LOWEST = 3 } geozl_nodata_mode;
 // VALUE mode needs the sample dtype. The radius is the maximum error of the codecs after
 // it: use 0 for lossless and INFINITY when it is unknown. In NAN mode, 0 keeps distinct
-// NaN payloads and any other value masks every NaN.
+// NaN payloads and any other value masks every NaN. VALUE_LOWEST goes before
+// geozl_node_wavelet. It is VALUE with the lowest value of the dtype in the holes.
 ZL_NodeID geozl_node_nodata(ZL_Compressor *c, uint32_t width, geozl_nodata_mode mode, uint64_t valueBits, int dtype, double radius);
 ```
 
@@ -87,7 +91,7 @@ Chains, `geozl/chain.h` (the bindings run the same code):
 typedef struct {
   int kind;        // geozl_codec_kind
   int axis;        // DELTA to WP_STATIC, from the last axis when negative
-  double error;    // QUANT_LINEAR to QUANT_SQRT, or the rmse of an EC codec
+  double error;    // QUANT_LINEAR to QUANT_SQRT
   double a, b;     // QUANT_SQRT, both 0 to fit them to each tile
   uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
 
@@ -95,6 +99,9 @@ typedef struct {
                     // read as an unsigned number
   int level;        // ZSTD and FIELD_LZ, 0 for the default of OpenZL
   int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
+
+  size_t numGroups; // WAVELET, which bands go together and their errors
+  wavelet_group groups[WAVELET_MAX_GROUPS];
 } geozl_codec;
 
 const geozl_codec chain[] = {{.kind = GEOZL_CODEC_QUANT_LINEAR, .error = 2},
@@ -110,7 +117,8 @@ rules of the order and `core/src/api/chain.c` the code.
 
 | Function | Purpose |
 | --- | --- |
-| `geozl_2d_chain_check_c(chain, length, errCtx, errCtxSize)` | nonzero with the reason when the order or the numbers of a quantizer or an `EC` codec are wrong, before there is a tile |
+| `geozl_2d_chain_check_c(chain, length, errCtx, errCtxSize)` | nonzero with the reason when the order, the numbers of a quantizer or the groups of `WAVELET` are wrong, before there is a tile |
+| `geozl_2d_product_c(name, rmse, &codec)` | write a `WAVELET` with the groups of `"EcL1C"`, `"EcL2A"`, `"EcLandsatL1"` or `"EcLandsatL2"`; nonzero for another name |
 | `geozl_2d_chain_on_gpu_c(chain, length, dtype)` | whether `geozl_gpu_decode` opens its frames on the GPU |
 | `geozl_2d_candidate_c(index, full, dtype, shape, ndim, chain, capacity)` | the lossless chains `profile` tries, by number. Returns the length, 0 past the last |
 | `geozl_2d_compress_c(chain, length, dtype, shape, ndim, src, coeffs, coeffsSize, dst, dstCapacity, &outSize, errCtx, errCtxSize)` | compress a tile. `shape` in C order, `coeffs` a `geozl_coeffs_pack` blob or `NULL` with 0 |

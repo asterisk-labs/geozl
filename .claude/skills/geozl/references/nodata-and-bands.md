@@ -27,6 +27,8 @@ Sources are `core/src/codecs/nodata/` (codec and `spec.md`), `core/src/api/chain
   codec is made. The chain does not know the dtype, so `compress` raises the `ValueError` for a
   value the dtype cannot hold, `Nodata(3.5)` or `Nodata()` on integers, `Nodata(-9999)` on
   `uint16`, `Nodata(1e300)` on `float32`.
+- `Wavelet` has a sample without data of its own, 0 in `uint16` and -32768 in `int16`, and
+  `Nodata` before it names another one (`lossy.md` section 9).
 - `float16` has no sentinel support; NaN still works.
 - The dtype must be one of the 11 geozl dtypes (not `bool`, not complex).
 - `int64` and `uint64` sentinels above `2^53` work.

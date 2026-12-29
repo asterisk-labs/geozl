@@ -44,7 +44,7 @@ destroys data. Released CTids are never reassigned.
 | `quant_linear` | `0x72D781` | lossy | numeric -> numeric | `QuantLinear(max_error, dtype)` | uniform grid, absolute bound |
 | `quant_log` | `0x72D782` | lossy | numeric -> numeric | `QuantLog(max_error, dtype)` | logarithmic grid, relative bound |
 | `quant_sqrt` | `0x72D783` | lossy | numeric -> numeric | `QuantSqrt(max_error, a, b, dtype)` | square-root grid, bound follows `sqrt(a + b*x)` |
-| `wavelet` | `0x72D784` | lossy | numeric `u16` -> serial | `Wavelet(width, planes, groups)` | the bands of a satellite image in tiles, groups that predict each other, wavelet and rANS, a root mean square error |
+| `wavelet` | `0x72D784` | lossy | numeric `u16` or `i16` -> serial | `Wavelet(width, planes, groups, dtype, nodata)` | the bands of a satellite image in tiles, groups that predict each other, wavelet and rANS, a root mean square error |
 
 The docs list sixteen codecs: six predictors, two fused codecs, `lanes`,
 `deinterleave`, `nodata`, `pfor`, three quantizers and `wavelet`.
@@ -64,7 +64,7 @@ The docs list sixteen codecs: six predictors, two fused codecs, `lanes`,
 | `lanes` | 13 + 7 per lane | `u64 count`, `u8 element width`, `u32 PivCo block size`, then the same per-lane records |
 | `quant_linear`, `quant_log` | 10 | `u8 dtype`, `u8 flags`, `f64 step` |
 | `quant_sqrt` | 18 | `u8 dtype`, `u8 flags`, `f64 step`, `f64 offset` |
-| `wavelet` | at most 114 | `u8 planes`, `u32 rows`, `u32 columns`, `u8 groups`, then per group its planes, how many pixels it repeats, where its grid starts, the groups that predict it and its tile side |
+| `wavelet` | at most 118 | `u8 planes`, `u32 rows`, `u32 columns`, `u8 groups`, then per group its planes, how many pixels it repeats, where its grid starts, the groups that predict it and its tile side. Signed frames add `u16 nodata`, `u16 last` when needed |
 | coefficient blob (not a codec) | 6 + 4 per vector + 4 per value | `"GZC1"`, `u8 version (1)`, `u8 vector count`, then per vector `u32 n` and `n` x `i32`; in the frame header comment |
 
 Quantizer flags: bit 0 `NONNEGATIVE` (clamp at zero); bit 1 `STORE_VALUES` (always set
@@ -94,7 +94,7 @@ Arithmetic wraps at the element width unless stated.
 | `quant_linear` | integer index: `q * step` in integer arithmetic; float index: `q * step`; clamp to dtype (and to 0 when `NONNEGATIVE`) |
 | `quant_log` | float index `q`: `0 -> 0`, else `sign(q) * 2^(A + (abs(q) - 1) * step)` with `A` of -24, -149, -1074 for f16, f32, f64; integer values: copy |
 | `quant_sqrt` | index: `(q * step)^2 - offset` (rounded for integers); integer values: copy |
-| `wavelet` | per tile: rANS levels, inverse wavelet, the transposed matrix that unmixes the bands, plus the prediction from the groups before; a sample without data is 0 |
+| `wavelet` | per tile: rANS levels, inverse wavelet, the transposed matrix that unmixes the bands, plus the prediction from the groups before; finish with `min(value, last) + nodata` modulo 2^16 |
 
 PFOR body layout: 256 values per block interleaved over 16-byte groups
 (`L = 16 / W` lanes per group), `b` bits per value LSB first; exceptions listed as a

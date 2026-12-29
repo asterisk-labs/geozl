@@ -13,7 +13,7 @@ Sources are `core/src/codecs/quant_*/spec.md`, `quant_*_spec.c` and `core/src/ap
 6. Zero, negatives, NaN, infinity
 7. `QuantSqrt` and the noise model (`fit_noise`)
 8. Choosing a quantizer, and verifying the bound
-9. The `Ec` codecs, all the bands of a satellite image
+9. `Wavelet`, all the bands of a satellite image
 
 ## 1. The three quantizers
 
@@ -183,12 +183,14 @@ assert (err <= 0.5 * np.sqrt(4 + x)).all()           # QuantSqrt(0.5, a=4, b=1)
 
 Compute errors in float64 (or int64) to avoid wraparound in unsigned subtraction.
 
-## 9. The `Ec` codecs, all the bands of a satellite image
+## 9. `Wavelet`, all the bands of a satellite image
 
-They hold a root mean square error, not a bound on each sample. `rmse` is in units of the
-samples, positive and at most 65535, and every tile the `wavelet` codec cuts keeps it. It is
-measured over the pixels of a group that have data, on the group's own grid, so a repeated pixel
-counts once. CTid `0x72D784`, `core/src/codecs/wavelet/spec.md`, groups in
+It holds a root mean square error, not a bound on each sample. The bands go in groups, and each
+group has its own `rmse`, in units of the samples, positive and at most 65535. Every tile that the
+codec cuts keeps it, measured over the pixels of the group that have data, on the group's own
+grid, so a repeated pixel counts once. CTid `0x72D784`, `core/src/codecs/wavelet/spec.md`.
+
+Four products have a name, a function that returns the `Wavelet` with its groups, from
 `core/src/api/products.c`.
 
 | Codec | Bands | Which bands predict which |
@@ -203,17 +205,41 @@ counts once. CTid `0x72D784`, `core/src/codecs/wavelet/spec.md`, groups in
 frame = geozl.compress(bands, geozl.chain(geozl.EcL2A(rmse=20)))
 ```
 
+For another satellite write the groups, and a function gives them a name.
+
+```python
+def Modis(rmse):
+    fine = geozl.Group([0, 1], rmse)                                  # 250 m
+    coarse = geozl.Group([2, 3, 4, 5, 6], rmse, predicted_by=[fine])  # 500 m
+    return geozl.Wavelet([fine, coarse])
+
+chain = geozl.chain(geozl.Nodata(-28672), Modis(rmse=20))             # int16
+```
+
+- 1 to 64 bands in 1 to 8 groups, and every band in one. A group has 1 to 8 bands with pixels of
+  the same size, and the groups before it that predict it have at most 16 bands in all.
+- Bands that look alike compress better in one group. The smallest pixels go first, because they
+  say the most about the others. One group whose pixels do not fit a whole number of times in
+  those of another does not predict it.
+
 - Bands go in the order of their numbers, B8A after B08, all on the grid of the finest bands with
-  the coarse pixels repeated. The codec finds the repeats and codes each band in its own pixels.
+  the coarse pixels repeated. The codec finds repeats of 2 to 6 and codes each band in its own
+  pixels. Larger ones work and take more room.
   `band.repeat(2, 0).repeat(2, 1)` repeats a 20 m band of Sentinel-2, and a 60 m one takes 6. In
   Landsat Level-1 every band but B8 takes 2, which gives one row and one column more than B8 has,
   so the last ones go.
 - An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in
   Landsat Level-2.
-- 0 means no data. It comes back as 0 and every other sample comes back as 1 or more. Put
-  `Nodata(value)` in front for another sentinel. It is the only codec that can go there.
-- For other sets of bands use `geozl.lossy.Wavelet` (`low-level-graphs.md`). Its
-  `WaveletDecoder(groups=[0])` reads only some groups, `None` all of them and `[]` none. In C
-  the mask 0 of `geozl_register_wavelet` means all.
-- GPUs decode these frames (`geozl/gpu.h`, `GpuDecoder`), with the same pixels as the CPU.
-- Compressing is slow by design. `profile` does not try them.
+- 0 has no data in `uint16` and -32768 in `int16`, also for the four functions with a name. Put
+  `Nodata(value)` in front for another sentinel, it is the only codec that can go there. Those samples come back as they were, no
+  other sample turns into one and they do not count in the error. In `int16` it costs 4 bytes
+  while no sample is below it, because the codec counts from it. Otherwise, and in `uint16`, it
+  costs a mask.
+- GeoZL 0.39.0 counted those samples in the error when the sentinel was not 0, so its frames can
+  have a larger error than the one asked for.
+- The node `geozl.lossy.Wavelet` is in `low-level-graphs.md` and needs the dtype.
+  `WaveletDecoder(groups=[0])` reads only some groups, `None` all of them and `[]` none. In C the
+  mask 0 of `geozl_register_wavelet` means all.
+- GPUs decode the frames of `uint16` samples, alone or after `Nodata(0)`, with the same pixels as
+  the CPU. The others go to the CPU, also inside `GpuDecoder`.
+- Compressing is slow by design. `profile` does not try it.

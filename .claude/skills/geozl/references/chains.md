@@ -32,16 +32,16 @@ chain = geozl.chain(
 
 - 1 to 64 codecs, and the last one, and no other, ends the chain.
 - `Nodata` goes first, because it looks for a value of the tile.
-- A quantizer or an `Ec` codec goes first or right after `Nodata`, because its error is in
+- A quantizer or `Wavelet` goes first or right after `Nodata`, because its error is in
   units of the tile.
-- The bounds are valid numbers.
+- The bounds are valid numbers, and the groups of `Wavelet` hold every band once.
 
 Any other order builds, also with a codec twice. A chain without `openzl.Zigzag()` is another
 graph and not an error, but its frames are larger, because small negative differences are
 large unsigned numbers.
 
 `geozl.compress` checks the rest against each tile, the axis, the sample width and the
-bands of an `Ec` codec. A chain holds no state and does not depend on a tile. One chain
+bands of `Wavelet`. A chain holds no state and does not depend on a tile. One chain
 serves every tile whose shape and dtype its codecs accept.
 
 ## 2. The codecs
@@ -52,7 +52,7 @@ serves every tile whose shape and dtype its codecs accept.
 | `QuantLinear(2)`, `QuantLog("1%")`, `QuantSqrt(1, a=4, b=1)` | bound the error of each sample, `lossy.md` |
 | `Delta()`, `Planar()`, `Med()`, `Average()`, `WpStatic()` | subtract a prediction, section 3 |
 | `Categorical()`, `Sparse()`, `Pfor()`, `Lanes()` | end a chain, section 4 |
-| `EcL1C(rmse=20)`, `EcL2A`, `EcLandsatL1`, `EcLandsatL2` | all the bands of a satellite image, end a chain, `lossy.md` section 9 |
+| `Wavelet(groups)` | all the bands of a satellite image, ends a chain, `lossy.md` section 9. `EcL1C(rmse=20)`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` return one with the groups of a product |
 
 The codecs of OpenZL are in `geozl.openzl`. Their names match those in `openzl.ext.nodes`
 and `openzl.ext.graphs`, but a chain does not need the separate `openzl` package. Write
@@ -139,14 +139,14 @@ Every other codec of a chain is a node of its own.
 | `Lanes()` | `lanes` | `0x72D713` |
 | `Planar(), openzl.Zigzag(), Pfor()` | `planar_zigzag_pfor` | `0x72D710` |
 | `Planar(), openzl.Zigzag(), Lanes()` | `planar_zigzag_lanes` | `0x72D712` |
-| an `Ec` codec | `wavelet` | `0x72D784` |
+| `Wavelet(groups)` | `wavelet` | `0x72D784` |
 
 A GPU decodes a frame of one chunk with one of these five codecs and no other. So a
 quantizer, `Nodata` or any OpenZL codec beyond the joined `Zigzag` sends its frames to
 the CPU. `Pfor` takes 1-
-or 2-byte samples there and `Lanes` up to 4 bytes. The `gpu` key of a profile row and
-`geozl_2d_chain_on_gpu_c` say it for a chain and a dtype. `Nodata(0)` before an `Ec` codec
-adds nothing, because those codecs already give every 0 back.
+or 2-byte samples there, `Lanes` up to 4 bytes and `Wavelet` only `uint16`. The `gpu` key of a profile row and
+`geozl_2d_chain_on_gpu_c` say it for a chain and a dtype. `Nodata(0)` before `Wavelet`
+adds nothing in `uint16`, because it already gives every 0 back.
 
 A reader needs the decoder of each CTid, `compatibility.md`.
 

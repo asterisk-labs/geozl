@@ -26,7 +26,7 @@ core/
     chain.c             names and rules of the codecs in a chain, the chains that profile tries
     chain_graph.c       builds the OpenZL graph of a chain
     quant.c             scans a tile for a quantizer, fits QuantSqrt, cuts the steps
-    products.c          the Ec codecs, the groups of bands of each satellite product
+    products.c          the groups of bands of each satellite product that has a name
     encoder_registry.c  geozl_node_* builders
     decoder_registry.c  kDecoders built from codec_list.h, compile-time CTid checks, geozl_register_decoders
     codec_list.h        GEOZL_CODECS, active codecs and lossy flags; GEOZL_GPU_CODECS, GPU folders
@@ -34,7 +34,8 @@ core/
     gpu_dlpack.c        DLPack objects over the memory it allocates
     gpu_sycl.c          targets that a SYCL queue reads, for PyTorch on Intel (GEOZL_BUILD_GPU)
   src/codecs/<codec>/   encode_<codec>_{kernel,binding}.{c,h}, decode_..., spec.md
-                        (wavelet/ has its decoder in decode/ and its encoder in encode/)
+                        (wavelet/ has its decoder in decode/, its encoder in encode/ and the
+                        rules of its groups in groups.c)
     gpu/                Slang kernels in pfor, planar_zigzag_pfor, lanes, planar_zigzag_lanes and wavelet
                         <codec>_codec.c describes the kernels to the decoder
   src/legacy/           decoders of codecs that GeoZL no longer writes, kept until 1.0

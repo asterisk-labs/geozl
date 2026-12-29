@@ -48,7 +48,7 @@ parameterizes unbound ones for you. OpenZL built-ins follow the same pattern:
 | `geozl.lossy.QuantLinear(max_error, dtype)` | numeric | numeric | bound in units of the samples |
 | `geozl.lossy.QuantLog(max_error, dtype)` | numeric | numeric | a percentage, `"1%"` |
 | `geozl.lossy.QuantSqrt(max_error, a, b, dtype)` | numeric | numeric | a node cannot fit, so `a` and `b` are required (use `fit_noise`) |
-| `geozl.lossy.Wavelet(width, planes, groups)` | numeric `uint16` | **serial** | `groups` is a list of `geozl.lossy.Group(planes, rmse, predicted_by=())`, every plane goes in one group of up to 8, and a group is predicted by earlier ones; the successor must be `zl.graphs.Store()` |
+| `geozl.lossy.Wavelet(width, planes, groups, dtype, nodata=None)` | numeric `uint16` or `int16` | **serial** | `groups` is a `geozl.Group(bands, rmse, predicted_by=())` or a list of them, every plane goes in one group of up to 8, and a group is predicted by earlier ones; the successor must be `zl.graphs.Store()` |
 
 `geozl.QuantLinear`, `QuantLog` and `QuantSqrt` are the codecs of a chain and the ones in
 `geozl.lossy` are nodes. Nodes take the dtype because a stream does not carry it. They
@@ -57,8 +57,9 @@ resolve their grid from each stream they encode, as a chain does, but fill no Na
 
 Each node class has a matching decoder (`PlanarDecoder`, `QuantLinearDecoder`, ...),
 all registered by `geozl.register_decoders`. `WaveletDecoder(groups=[...])` reads only some
-groups and the ones that predict them, and leaves the planes of the others at 0. Register it
-before `geozl.register_decoders`, because OpenZL keeps the first decoder of a CTid.
+groups and the ones that predict them, and fills the planes of the others with the sample that
+has no data in the frame. Register it before `geozl.register_decoders`, because OpenZL keeps the
+first decoder of a CTid.
 
 ## 3. Compression context settings you must set
 
