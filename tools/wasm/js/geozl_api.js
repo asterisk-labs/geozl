@@ -29,10 +29,7 @@ const CODECS = {
   Sparse: [10, {}],
   Pfor: [11, {}],
   Lanes: [12, {}],
-  EcL1C: [13, {rmse: null}],
-  EcL2A: [14, {rmse: null}],
-  EcLandsatL1: [15, {rmse: null}],
-  EcLandsatL2: [16, {rmse: null}],
+  Wavelet: [13, {groups: null}],
   'openzl.Zigzag': [100, {}],
   'openzl.DeltaInt': [101, {}],
   'openzl.DivideBy': [102, {divisor: 0}],
@@ -53,20 +50,25 @@ const CODECS = {
   'openzl.Compress': [117, {}],
   'openzl.Store': [118, {}],
 };
+// Wavelet with the groups that the C library has for a satellite.
+for (const name of ['EcL1C', 'EcL2A', 'EcLandsatL1', 'EcLandsatL2']) CODECS[name] = [13, {rmse: null}];
 
 // The layout of geozl_codec, which geozl_wasm.c checks.
-const CODEC_BYTES = 56;
+const CODEC_BYTES = 256;
 const OFFSETS = {
   axis: 4,
   max_error: 8,
-  rmse: 8,
   a: 16,
   b: 24,
   value: 32,
   divisor: 40,
   compression_level: 48,
   sort: 52,
+  groups: 56,
 };
+// Up to 8 groups go after their number, each with its bands at 1, the bits of
+// those that predict it at 9 and its error at 16.
+const GROUP_BYTES = 24;
 
 const ERROR_BYTES = 512;
 
@@ -138,8 +140,38 @@ function divisorBits(value) {
   return BigInt(value);
 }
 
-// Return a chain as an array of geozl_codec.
-function packChain(chain, dtype) {
+function wholeNumbers(values, most) {
+  return Array.isArray(values) && values.every((n) => Number.isInteger(n) && n >= 0 && n < most);
+}
+
+// Write the groups of Wavelet, whose number goes at a byte of out.
+function packGroups(out, at, groups) {
+  if (!Array.isArray(groups)) {
+    throw new TypeError('Wavelet needs groups as an array, such as [{bands: [0, 1], rmse: 20}]');
+  }
+  out.setBigUint64(at, BigInt(groups.length), true);
+  // The C library refuses more than 8.
+  for (const [i, group] of groups.slice(0, 8).entries()) {
+    const {bands, rmse, predicted_by = [], ...others} = group ?? {};
+    refuseOthers('a group', others, 'bands, rmse and predicted_by');
+    if (!wholeNumbers(bands, 64) || bands.length > 8) {
+      throw new TypeError('a group needs bands as an array of at most 8 whole numbers from 0 to 63');
+    }
+    if (typeof rmse !== 'number') throw new TypeError('a group needs rmse as a number');
+    if (!wholeNumbers(predicted_by, 8)) {
+      throw new TypeError('a group needs predicted_by as an array of places in groups, from 0 to 7');
+    }
+    const start = at + 8 + i * GROUP_BYTES;
+    out.setUint8(start, bands.length);
+    for (const [k, band] of bands.entries()) out.setUint8(start + 1 + k, band);
+    out.setUint8(start + 9, predicted_by.reduce((bits, place) => bits | (1 << place), 0));
+    out.setFloat64(start + 16, rmse, true);
+  }
+}
+
+// Return a chain as an array of geozl_codec. product gives the bytes of a
+// satellite.
+function packChain(chain, dtype, product) {
   if (!Array.isArray(chain)) {
     throw new TypeError(
       "chain must be an array of codecs, such as [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}]",
@@ -182,13 +214,16 @@ function packChain(chain, dtype) {
         out.setInt32(at, Number(value), true);
       } else if (field === 'divisor') {
         out.setBigUint64(at, given.divisor == null ? 0n : divisorBits(value), true);
+      } else if (field === 'groups') {
+        packGroups(out, at, value);
       } else if (name === 'QuantLog') {
         const percent = Number(/^(.+)%$/.exec(value)?.[1]);
         if (Number.isNaN(percent)) throw new TypeError("QuantLog needs max_error as a text such as '1%'");
         out.setFloat64(at, percent / 100, true);
       } else {
         if (typeof value !== 'number') throw new TypeError(`${name} needs ${field} as a number`);
-        out.setFloat64(at, value, true);
+        if (field === 'rmse') new Uint8Array(out.buffer).set(product(name, value), i * CODEC_BYTES);
+        else out.setFloat64(at, value, true);
       }
     }
   }
@@ -490,6 +525,17 @@ export async function createGeoZL(options = {}) {
   const mod = await loadModule(options);
   const mem = createMemory(mod);
 
+  // Return the geozl_codec with the groups of a satellite.
+  const product = (name, rmse) => {
+    const namePtr = mem.writeBytes(new TextEncoder().encode(`${name}\0`));
+    const codecPtr = mem.malloc(CODEC_BYTES);
+    mod._geozl_wasm_product(mem.wasm64(namePtr), rmse, mem.wasm64(codecPtr));
+    const codec = mod.HEAPU8.slice(codecPtr, codecPtr + CODEC_BYTES);
+    mem.free(namePtr);
+    mem.free(codecPtr);
+    return codec;
+  };
+
   return Object.freeze({
     compress(data, options = {}) {
       if (!(data instanceof Uint8Array)) throw new Error('compress expects Uint8Array');
@@ -520,7 +566,7 @@ export async function createGeoZL(options = {}) {
       let outSizePtr = 0;
       let errorCtxPtr = 0;
       try {
-        chainPtr = mem.writeBytes(packChain(chain, dtype));
+        chainPtr = mem.writeBytes(packChain(chain, dtype, product));
         shapePtr = mem.writeBytes(new Uint8Array(BigUint64Array.from(shape, BigInt).buffer));
         srcPtr = mem.writeBytes(data);
         dstPtr = mem.malloc(capacity);

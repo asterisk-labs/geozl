@@ -121,10 +121,16 @@ const back = new Uint16Array(
         <tr><th>Sparse</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
         <tr><th><a href="streams.html#pfor">Pfor</a></th><td>Ends a chain with bit packing, which decodes fast. The name is short for patched frame of reference.</td></tr>
         <tr><th><a href="streams.html#lanes">Lanes</a></th><td>Ends a chain with entropy coding that a GPU can decode. Each byte of the sample is a lane with its own codes. In WebAssembly it decodes slower than <code>openzl.Entropy</code>, so use it for frames that a GPU reads.</td></tr>
-        <tr><th>EcL1C, EcL2A, EcLandsatL1, EcLandsatL2</th><td>End a chain with the <a href="near-lossless.html#wavelet">wavelet</a> codec. It stores all the bands of a Sentinel-2 or Landsat product together and keeps their root mean square error within <code>rmse</code>.</td></tr>
+        <tr><th><a href="near-lossless.html#wavelet">Wavelet</a></th><td>Ends a chain. Takes all the bands of a satellite image as one <code>uint16</code> or <code>int16</code> tile. <code>groups</code> lists 1 to 8 groups of bands that look alike, as below. The lowest value of the type has no data, 0 or −32768, unless <code>Nodata</code> names another one.</td></tr>
+        <tr><th>EcL1C, EcL2A, EcLandsatL1, EcLandsatL2</th><td>A <code>Wavelet</code> with the groups of a Sentinel-2 or Landsat product. <code>rmse</code> is the largest root mean square error of its bands of reflectance.</td></tr>
       </table>
+      <p>A group of <code>Wavelet</code> has 1 to 8 bands with pixels of the same size. <code>bands</code> are their places in the tile, <code>rmse</code> is the largest root mean square error that they may have, in units of the samples, and <code>predicted_by</code> has the places of the groups before this one that predict it. All of them count from 0, and every band goes in one group.</p>
+<pre><code class="language-js">const fourBands = {name: 'Wavelet', groups: [
+  {bands: [0, 1], rmse: 20},
+  {bands: [2, 3], rmse: 20, predicted_by: [0]},
+]};</code></pre>
       <p>The five that subtract take an <code>axis</code>. It says where the previous sample is and counts the axes of <code>shape</code> as NumPy does. <code>Delta</code> has −1 by default, the pixel on the left. The others have −2, the row above. On a tile of <code>[bands, rows, columns]</code>, 0 puts the previous band in its place.</p>
-      <p>The last codec of a chain has to be one that ends it. <code>Nodata</code> goes first. The quantizers, which are the three that round, and the <code>Ec</code> codecs go first or right after it. The library refuses a chain that breaks these rules and says what to write.</p>
+      <p>The last codec of a chain has to be one that ends it. <code>Nodata</code> goes first. The quantizers, which are the three that round, and <code>Wavelet</code> go first or right after it. The library refuses a chain that breaks these rules and says what to write.</p>
       <p>With a quantizer NaN comes back as NaN, and an infinity is refused unless <code>Nodata</code> marks it. For 64-bit integers, write a <code>value</code> past 2<sup>53</sup> as a BigInt. An infinite <code>value</code> can also be the text <code>'Infinity'</code> or <code>'-Infinity'</code>, as Python saves it, because JSON has no infinity.</p>
       <p id="openzl">GeoZL is built on <a href="https://github.com/facebook/openzl" rel="noopener noreferrer">OpenZL</a>. A chain takes its codecs too, under the names of OpenZL's Python package with <code>openzl.</code> in front. OpenZL alone can read a frame made only with these codecs.</p>
       <table class="spec">

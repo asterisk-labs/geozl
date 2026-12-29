@@ -51,11 +51,38 @@ export type Codec =
     }
   | {name: 'Categorical' | 'Sparse' | 'Pfor' | 'Lanes'}
   | {
+      /**
+       * A satellite image of uint16 or int16 samples with all its bands. A sample of 0 has no
+       * data in uint16, and one of -32768 in int16. `Nodata` in front names another value.
+       */
+      name: 'Wavelet';
+      /** Every band goes in one of these, at most 8. */
+      groups: readonly Group[];
+    }
+  | {
+      /**
+       * The `Wavelet` with the bands of this satellite. A sample of 0 has no data
+       * in uint16. In int16 it is a number like the others, unless `Nodata` with a
+       * `value` of 0 goes in front.
+       */
       name: 'EcL1C' | 'EcL2A' | 'EcLandsatL1' | 'EcLandsatL2';
       /** The largest root mean square error, in units of the samples. */
       rmse: number;
     }
   | OpenZLCodec;
+
+/** Bands that look alike, which `Wavelet` codes together. */
+export interface Group {
+  /** The places of 1 to 8 bands with pixels of the same size, counted from 0. */
+  bands: readonly number[];
+  /** The largest root mean square error, in units of the samples. */
+  rmse: number;
+  /**
+   * Places in the list, counted from 0, of the groups that predict this one. They
+   * go before it and have at most 16 bands in all.
+   */
+  predicted_by?: readonly number[];
+}
 
 /** A codec of OpenZL, with the name and the options that OpenZL gives it. */
 export type OpenZLCodec =

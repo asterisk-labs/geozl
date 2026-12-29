@@ -170,6 +170,22 @@ describe('GeoZL wasm64', () => {
     }
     assert.throws(compress({name: 'openzl.TokenizeNumeric', sort: 1}, pfor), {name: 'TypeError', message: /sort/});
     assert.throws(compress({name: 'openzl.Zstd', compression_level: '9'}), /compression_level/);
+    const group = {bands: [0], rmse: 1};
+    assert.throws(compress({name: 'EcL2A'}), {name: 'TypeError', message: /rmse/});
+    assert.throws(compress({name: 'EcL2A', rmse: 0}), {code: 21, message: /rmse of 0/});
+    assert.throws(compress({name: 'Wavelet'}), {name: 'TypeError', message: /groups/});
+    assert.throws(compress({name: 'Wavelet', groups: []}), {code: 21, message: /0 groups/});
+    assert.throws(compress({name: 'Wavelet', groups: Array(9).fill(group)}), {code: 21, message: /9 groups/});
+    for (const [wrong, message] of [
+      [{bands: 0}, /bands/],
+      [{bands: [64]}, /bands/],
+      [{bands: [0, 1, 2, 3, 4, 5, 6, 7, 8]}, /bands/],
+      [{rmse: '1'}, /rmse/],
+      [{predicted_by: [8]}, /predicted_by/],
+      [{predictedBy: [0]}, /predictedBy/],
+    ]) {
+      assert.throws(compress({name: 'Wavelet', groups: [{...group, ...wrong}]}), {name: 'TypeError', message});
+    }
   });
 
   it('gives the tile back from every codec of OpenZL', async () => {
@@ -219,6 +235,41 @@ describe('GeoZL wasm64', () => {
       {"name": "openzl.Zigzag"}, {"name": "openzl.TransposeSplit"}, {"name": "openzl.Entropy"}]`);
     const tile = geozl.decompress(frame);
     assert.deepEqual(geozl.compress(tile, {chain, shape: [64, 64], dtype: 'int32'}), frame);
+  });
+
+  it('writes the same frame from a satellite and from its groups', async () => {
+    const geozl = await createGeoZL();
+    const shape = [12, 40, 48];
+    const tile = Uint16Array.from({length: 12 * 40 * 48}, (_, i) => 900 + 300 * Math.sin(i / 40) + (i % 7));
+    const compress = (codec) =>
+      geozl.compress(new Uint8Array(tile.buffer), {chain: [codec], shape, dtype: 'uint16'});
+    const frame = compress({name: 'EcL2A', rmse: 20});
+    const groups = [
+      {bands: [1, 2, 3, 7], rmse: 20},
+      {bands: [4, 5, 6, 8, 10, 11], rmse: 20, predicted_by: [0]},
+      {bands: [0, 9], rmse: 20, predicted_by: [0, 1]},
+    ];
+    assert.deepEqual(compress({name: 'Wavelet', groups}), frame);
+    const back = new Uint16Array(geozl.decompress(frame).buffer);
+    const squares = tile.reduce((sum, value, i) => sum + (value - back[i]) ** 2, 0);
+    assert.ok(Math.sqrt(squares / tile.length) <= 20);
+  });
+
+  it('takes samples under 0 in the groups of a satellite', async () => {
+    const geozl = await createGeoZL();
+    const tile = Int16Array.from({length: 40 * 48}, (_, i) =>
+      i % 48 > 40 ? -28672 : 200 + 300 * Math.sin(i / 40) + (i % 7));
+    const frame = geozl.compress(new Uint8Array(tile.buffer), {
+      chain: [{name: 'Nodata', value: -28672}, {name: 'Wavelet', groups: [{bands: [0], rmse: 20}]}],
+      shape: [40, 48], dtype: 'int16'});
+    const back = new Int16Array(geozl.decompress(frame).buffer);
+    let squares = 0;
+    tile.forEach((value, i) => {
+      assert.equal(back[i] === -28672, value === -28672);
+      squares += (value - back[i]) ** 2;
+    });
+    assert.ok(Math.min(...tile.filter((value) => value !== -28672)) < 0);
+    assert.ok(squares > 0 && squares <= 20 ** 2 * tile.filter((value) => value !== -28672).length);
   });
 
   it('decodes the golden frames', async (t) => {

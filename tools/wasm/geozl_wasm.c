@@ -8,15 +8,22 @@
 #include <stdlib.h>
 
 // geozl_api.js writes the codecs of a chain at these offsets.
-_Static_assert(sizeof(geozl_codec) == 56 && offsetof(geozl_codec, axis) == 4 &&
+_Static_assert(sizeof(geozl_codec) == 256 && offsetof(geozl_codec, axis) == 4 &&
                    offsetof(geozl_codec, error) == 8 &&
                    offsetof(geozl_codec, a) == 16 &&
                    offsetof(geozl_codec, b) == 24 &&
                    offsetof(geozl_codec, nodata) == 32 &&
                    offsetof(geozl_codec, divisor) == 40 &&
                    offsetof(geozl_codec, level) == 48 &&
-                   offsetof(geozl_codec, sort) == 52,
+                   offsetof(geozl_codec, sort) == 52 &&
+                   offsetof(geozl_codec, numGroups) == 56 &&
+                   offsetof(geozl_codec, groups) == 64,
                "geozl_codec must match OFFSETS in geozl_api.js");
+_Static_assert(sizeof(wavelet_group) == 24 &&
+                   offsetof(wavelet_group, planes) == 1 &&
+                   offsetof(wavelet_group, predictedBy) == 9 &&
+                   offsetof(wavelet_group, rmse) == 16,
+               "wavelet_group must match packGroups in geozl_api.js");
 
 _Static_assert(sizeof(GeozlGpuFrame) == 24, "GeozlGpuFrame has another size");
 
@@ -25,6 +32,11 @@ EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
 }
 
 EMSCRIPTEN_KEEPALIVE void geozl_wasm_free(void *ptr) { free(ptr); }
+
+EMSCRIPTEN_KEEPALIVE int geozl_wasm_product(const char *name, double rmse,
+                                            geozl_codec *codec) {
+  return geozl_2d_product_c(name, rmse, codec);
+}
 
 EMSCRIPTEN_KEEPALIVE int geozl_wasm_compress(
     const geozl_codec *chain, size_t length, int dtype, const size_t *shape,
