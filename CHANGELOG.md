@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+
+- `geozl.lossy.Wavelet` needs the type of the samples.
+- In C, `geozl_node_wavelet` takes a type and a sample without data.
+
 ### Added
 
+- `Wavelet` takes int16 samples, as MODIS and HLS have them. GeoZL 0.39.0 refuses these
+  frames, and a GPU decoder sends them to the CPU.
 - In C, `GEOZL_NODATA_VALUE_LOWEST` makes `geozl_node_nodata` fill the holes with the
   lowest value of the type, which `geozl_node_wavelet` takes for no data.
 

@@ -73,8 +73,8 @@ def main(outdir):
     bands = np.stack([fine, 0.7 * fine, np.kron(fine[::2, ::2], np.ones((2, 2)))])
     bands[:, 40:, 50:] = 0
     first = geozl.lossy.Group([0, 1], rmse=12)
-    wavelet = geozl.lossy.Wavelet(
-        64, 3, [first, geozl.lossy.Group([2], rmse=12, predicted_by=[first])])
+    groups = [first, geozl.lossy.Group([2], rmse=12, predicted_by=[first])]
+    signed = np.where(bands == 0, -9999, bands - 1500).astype(np.int16)
 
     # One seed per decode path, a mutator will not invent a coherent header
     # for one curve out of another's.
@@ -101,7 +101,10 @@ def main(outdir):
             geozl.lossy.QuantLog("1%", np.float32), tilesub, lossy=True),
         "planar_zigzag_lanes": geozl.compress(lane16, lanes16),
         "lanes": geozl.compress(lane8, geozl.chain(geozl.Lanes())),
-        "wavelet": _compress(wavelet, bands.astype(np.uint16), lossy=True),
+        "wavelet": _compress(
+            geozl.lossy.Wavelet(64, 3, groups, np.uint16), bands.astype(np.uint16), lossy=True),
+        "wavelet_i16": _compress(
+            geozl.lossy.Wavelet(64, 3, groups, np.int16, -9999), signed, lossy=True),
     }
 
     assert _varint(0x72D712) in seeds["planar_zigzag_lanes"][:64]

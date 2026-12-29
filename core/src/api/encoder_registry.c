@@ -236,23 +236,27 @@ ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
 }
 
 ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width, uint32_t planes,
-                             const wavelet_group *groups, size_t numGroups) {
+                             const wavelet_group *groups, size_t numGroups,
+                             int dtype, uint64_t nodataBits) {
   if (c == NULL || width == 0 || width > WAVELET_MAX_EXTENT ||
+      (dtype != GEOZL_DT_U16 && dtype != GEOZL_DT_I16) ||
       wavelet_groups_refused(groups, numGroups, planes, NULL, 0))
     return ZL_NODE_ILLEGAL;
   const ZL_TypedEncoderDesc desc = EI_WAVELET(GEOZL_CTID_WAVELET);
   ZL_NodeID base = register_encoder(c, &desc);
   if (!ZL_NodeID_isValid(base))
     return base;
-  const ZL_IntParam ip[2] = {
+  const ZL_IntParam ip[4] = {
       {.paramId = GEOZL_PARAM_WIDTH, .paramValue = (int)width},
       {.paramId = GEOZL_PARAM_PLANES, .paramValue = (int)planes},
+      {.paramId = WAVELET_PARAM_DTYPE, .paramValue = dtype},
+      {.paramId = WAVELET_PARAM_NODATA, .paramValue = (uint16_t)nodataBits},
   };
   const ZL_CopyParam cp = {.paramId = WAVELET_PARAM_GROUPS,
                            .paramPtr = groups,
                            .paramSize = numGroups * sizeof(*groups)};
   ZL_LocalParams lp = {
-      .intParams = {.intParams = ip, .nbIntParams = 2},
+      .intParams = {.intParams = ip, .nbIntParams = 4},
       .copyParams = {.copyParams = &cp, .nbCopyParams = 1},
   };
   ZL_NodeParameters np = {.localParams = &lp};

@@ -602,7 +602,7 @@ static void quant_builders_take_valid_parameters(void) {
 // src as two planes of half its rows, the first one predicts the second.
 static ZL_NodeID two_planes(ZL_Compressor *c, double rmse, unsigned char from) {
   const wavelet_group g[2] = {{1, {0}, 0, rmse}, {1, {1}, from, rmse}};
-  return geozl_node_wavelet(c, W, 2, g, 2);
+  return geozl_node_wavelet(c, W, 2, g, 2, GEOZL_DT_U16, 0);
 }
 
 // Decodes frame into back, only the wavelet groups whose bit is set, or all of
@@ -657,7 +657,8 @@ static void wavelet_reads_some_groups(void) {
   CHECK(!ZL_NodeID_isValid(two_planes(c, 0.0, 1)));
   CHECK(!ZL_NodeID_isValid(two_planes(c, NAN, 1)));
   CHECK(!ZL_NodeID_isValid(two_planes(c, 40.0, 2))); // predicted by itself
-  CHECK(!ZL_NodeID_isValid(geozl_node_wavelet(c, W, 2, NULL, 2)));
+  CHECK(!ZL_NodeID_isValid(
+      geozl_node_wavelet(c, W, 2, NULL, 2, GEOZL_DT_U16, 0)));
   ZL_Compressor_free(c);
 }
 
@@ -670,7 +671,8 @@ static void wavelet_takes_no_hole_for_a_pixel(void) {
   for (size_t i = 0; i < N; ++i)
     src[i] = i % 16 ? hole : src[i];
   ZL_Compressor *c = ZL_Compressor_create();
-  const ZL_NodeID pixels = geozl_node_wavelet(c, W, 1, &group, 1);
+  const ZL_NodeID pixels =
+      geozl_node_wavelet(c, W, 1, &group, 1, GEOZL_DT_U16, 0);
   const ZL_GraphID next[] = {
       ZL_Compressor_registerStaticGraph_fromNode1o(c, pixels, ZL_GRAPH_STORE),
       ZL_GRAPH_ZSTD};

@@ -10,8 +10,11 @@
 #include "openzl/zl_data.h" // ZL_Type_*, ZL_STREAMTYPELIST
 
 // The parameter with the groups, an array of wavelet_group. The width and the
-// planes come beside it, as in every node that predicts.
+// planes come beside it, as in every node that predicts, and then the type of
+// the samples and the bits of one without data.
 #define WAVELET_PARAM_GROUPS 1
+#define WAVELET_PARAM_DTYPE 3
+#define WAVELET_PARAM_NODATA 4
 
 #define WAVELET_GRAPH(id)                                                      \
   {                                                                            \

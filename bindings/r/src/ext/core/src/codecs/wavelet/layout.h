@@ -35,12 +35,22 @@ typedef struct {
 typedef struct {
   int planes, rows, cols; // the shape of the tensor
   int numGroups;          // 1 to 8, in the order in which they are decoded
+  // The bits of a sample without data, and how far over it the last value of
+  // the type is. Every sample is coded as how far it is over nodata, modulo
+  // 2^16, so the tiles always have 0 for no data.
+  uint16_t nodata, last;
   wavelet_grid grid[WAVELET_MAX_GROUPS];
 } wavelet_layout;
 
+// Whether the samples are what the tiles have, as in uint16 with 0 for no data.
+// The header says nothing about them then.
+static inline int wavelet_is_plain(const wavelet_layout *layout) {
+  return layout->nodata == 0 && layout->last == UINT16_MAX;
+}
+
 // The codec header, at most so many bytes
 #define WAVELET_HEADER_MAX                                                     \
-  (10 + WAVELET_MAX_GROUPS * (5 + WAVELET_MAX_GROUP_PLANES))
+  (14 + WAVELET_MAX_GROUPS * (5 + WAVELET_MAX_GROUP_PLANES))
 size_t wavelet_layout_write(uint8_t *dst, const wavelet_layout *layout);
 // Reads and checks it. Returns nonzero when it is damaged.
 int wavelet_layout_read(wavelet_layout *layout, const uint8_t *src,

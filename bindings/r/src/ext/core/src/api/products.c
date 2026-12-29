@@ -95,7 +95,8 @@ ZL_GraphID geozl_product_graph(ZL_Compressor *c, const geozl_codec *codec,
     groups[count].rmse *= codec->error;
   }
   const uint32_t width = (uint32_t)tile->shape[tile->ndim - 1];
-  const ZL_NodeID node = geozl_node_wavelet(c, width, p->planes, groups, count);
+  const ZL_NodeID node = geozl_node_wavelet(c, width, p->planes, groups, count,
+                                            GEOZL_DT_U16, 0);
   if (!ZL_NodeID_isValid(node))
     return ZL_GRAPH_ILLEGAL;
   return ZL_Compressor_registerStaticGraph_fromNode1o(c, node, ZL_GRAPH_STORE);

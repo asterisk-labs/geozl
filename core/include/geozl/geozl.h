@@ -35,9 +35,9 @@ GEOZL_API ZL_Report geozl_register_decoders(ZL_DCtx *dctx);
 GEOZL_API const char *geozl_legacy_notice(void);
 
 // Register the decoder of geozl_node_wavelet so that it reads only some groups,
-// bit k for group k, or all of them for 0. The planes of the others come back
-// as 0. Call it before geozl_register_decoders, because OpenZL keeps the first
-// decoder of a codec.
+// bit k for group k, or all of them for 0. The planes of the others are filled
+// with the sample that has no data in the frame. Call it before
+// geozl_register_decoders, because OpenZL keeps the first decoder of a codec.
 GEOZL_API ZL_Report geozl_register_wavelet(ZL_DCtx *dctx, uint32_t groups);
 
 // Return nonzero when ctid is in geozl's reserved range.
@@ -89,21 +89,24 @@ GEOZL_API ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
                                           int dtype);
 
 // Build the node of a lossy codec for the bands of satellite images. The stream
-// holds planes rasters of uint16 samples in rows of width, 64 of them at most,
-// and every plane goes in exactly one group. The planes of a group are coded
-// together and may be predicted from groups before it. When all of them repeat
-// their pixels up to 6 times in both directions, each one is coded once. The
-// root mean square error is rmse at most in each tile the codec cuts, over the
-// pixels of the group that have data, where those count once too. A sample of 0
-// has no data and comes back as 0, all the others come back as 1 or more. The
-// output is compressed, so its successor is store. Disable
-// ZL_CParam_contentChecksum.
-// Returns ZL_NODE_ILLEGAL when c is NULL, width is 0 or over 2^20, or the
-// groups break one of these rules or a limit in wavelet_params.h.
+// holds planes rasters of dtype, uint16 or int16, in rows of width, 64 of them
+// at most, and every plane goes in exactly one group. The planes of a group are
+// coded together and may be predicted from groups before it. When all of them
+// repeat their pixels up to 6 times in both directions, each one is coded once.
+// The root mean square error is rmse at most in each tile the codec cuts, over
+// the pixels of the group that have data, where those count once too. A
+// sample with the bits nodataBits has no data and comes back as it was, no
+// other one comes back with them, and none can be under it. The output is
+// compressed, so its successor is store. Disable ZL_CParam_contentChecksum. A
+// GPU reads the frames of uint16 with 0 for no data, and the CPU the others.
+// Returns ZL_NODE_ILLEGAL when c is NULL, width is 0 or over 2^20, dtype is
+// another one, or the groups break one of these rules or a limit in
+// wavelet_params.h.
 GEOZL_API ZL_NodeID geozl_node_wavelet(ZL_Compressor *c, uint32_t width,
                                        uint32_t planes,
                                        const wavelet_group *groups,
-                                       size_t numGroups);
+                                       size_t numGroups, int dtype,
+                                       uint64_t nodataBits);
 
 // Build the node of a quantizer, GEOZL_CODEC_QUANT_LINEAR to
 // GEOZL_CODEC_QUANT_SQRT, with the grid that geozl_2d_compress_c would cut for

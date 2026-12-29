@@ -28,6 +28,11 @@ size_t wavelet_layout_write(uint8_t *dst, const wavelet_layout *layout) {
     *p++ = (uint8_t)grid->predictedBy;
     *p++ = (uint8_t)(grid->tileSide / 64);
   }
+  if (!wavelet_is_plain(layout)) {
+    geozl_st_le16(p, layout->nodata);
+    geozl_st_le16(p + 2, layout->last);
+    p += 4;
+  }
   return (size_t)(p - dst);
 }
 
@@ -90,6 +95,14 @@ int wavelet_layout_read(wavelet_layout *layout, const uint8_t *src,
       return 1;
     at += used;
     planes += grid->numPlanes;
+  }
+  layout->last = UINT16_MAX;
+  if (size - at == 4) {
+    layout->nodata = geozl_ld_le16(src + at);
+    layout->last = geozl_ld_le16(src + at + 2);
+    if (wavelet_is_plain(layout))
+      return 1; // it would not be written
+    at += 4;
   }
   // no plane is in two groups, so with this sum all of them are in one
   return at != size || planes != layout->planes;

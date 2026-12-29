@@ -269,15 +269,15 @@ def build():
     holes[1, (row - 150) ** 2 + (col - 150) ** 2 < 80 ** 2] = 0
     holes[2, (row - 150) ** 2 + (col - 150) ** 2 < 90 ** 2] = 0
     frame("wavelet-holes-uint16", "wavelet", "holes of some bands in a large tile",
-          holes, data=low_level(lambda c: Wavelet(300, 3, [Group([0, 1, 2], 4)])(
-              c, zl.graphs.Store()), holes, lossy=True))
+          holes, data=low_level(lambda c: Wavelet(
+              300, 3, [Group([0, 1, 2], 4)], np.uint16)(c, zl.graphs.Store()), holes, lossy=True))
     noise = (field(noise=60000) + 1).astype(np.uint16)
     for name, layout, first in (("stored", "tile of plain samples", noise),
                                 ("empty", "tiles without data", noise * 0)):
         a, groups = np.stack([first, noise * 0]), [Group([0], .4), Group([1], .4)]
         frame(f"wavelet-{name}-uint16", "wavelet", layout, a,
-              data=low_level(lambda c, groups=groups: Wavelet(w, 2, groups)(
-                  c, zl.graphs.Store()), a, lossy=True))
+              data=low_level(lambda c, groups=groups: Wavelet(
+                  w, 2, groups, np.uint16)(c, zl.graphs.Store()), a, lossy=True))
 
     # The frame header comment that carries coefficient vectors.
     frame("coeffs-uint16", "coeffs", "frame header comment", u16,

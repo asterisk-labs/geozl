@@ -40,13 +40,15 @@ static ZL_Report capture_decoder(ZL_Decoder *decoder,
     c->result = GEOZL_GPU_CAPTURE_INVALID;
     return ZL_returnError(ZL_ErrorCode_corruption);
   }
-  // Only the last codec writes into the caller's destination, and a codec
-  // before this one can expand the payload past its slot.
+  // The kernels write what the tiles have. And only the last codec writes into
+  // the caller's destination, while one before it can expand the payload past
+  // its slot.
   const ZL_Output *output =
       ZL_Decoder_create1OutStream(decoder, decodedBytes / 2, 2);
   const size_t size = ZL_Input_contentSize(in);
   void *slot = c->job->payload + source->payloadOffset;
-  if (output != NULL && ZL_Output_constPtr(output) == c->destination &&
+  if (wavelet_is_plain(&layout) && output != NULL &&
+      ZL_Output_constPtr(output) == c->destination &&
       ZL_Input_ptr(in) != NULL && size <= source->payloadCapacity &&
       wavelet_gpu_frame_read(c->frame, &layout, ZL_Input_ptr(in), size, slot,
                              c->job->threads / c->job->frameCount) == 0)

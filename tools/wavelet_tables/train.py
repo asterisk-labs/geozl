@@ -167,7 +167,8 @@ def compress(job):
     header, size, header_size = np.empty(256, np.uint8), C.c_size_t(), C.c_size_t()
     out_of = pointer(frame), C.byref(size), pointer(header), C.byref(header_size)
     groups, count = groups_of(product, rmse), C.c_size_t(len(PRODUCTS[product][1]))
-    status = LIB.wavelet_encode(*out_of, pointer(x), *shape, groups, count)
+    uint16 = C.c_int(1), C.c_uint16(0)  # its GEOZL_DT and its sample without data
+    status = LIB.wavelet_encode(*out_of, pointer(x), *shape, *uint16, groups, count)
     if status:
         raise ValueError(f"{path} does not compress, status {status}")
     said = []

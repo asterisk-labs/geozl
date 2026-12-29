@@ -17,9 +17,10 @@ int wavelet_open(size_t shape[3], size_t *scratch, const uint8_t *header,
                  size_t headerSize, const uint8_t *src, size_t size);
 
 // Writes the values of the tensor, plane after plane, to dst. want has a bit
-// for every group to read, group 0 the lowest. The planes of the others end as
-// zeros, and the groups that predict a wanted one are read on the way. scratch
-// may have any alignment.
+// for every group to read, group 0 the lowest. The planes of the others get the
+// sample without data of the header, and the groups that predict a wanted one
+// are read on the way.
+// scratch may have any alignment.
 int wavelet_decode(uint16_t *dst, const uint8_t *header, size_t headerSize,
                    const uint8_t *src, size_t size, unsigned want,
                    void *scratch);

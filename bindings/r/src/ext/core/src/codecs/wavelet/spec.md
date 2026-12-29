@@ -1,15 +1,19 @@
 # wavelet Codec Specification
 
 Lossy codec for the bands of a satellite image, CTid `0x72D784`. It takes a
-tensor of uint16 planes in groups that the caller names, and keeps the root mean
-square error of every tile of a group under a number that the caller gives. The
-pixels of a group may be larger than those of another one, repeated to fill the
-tensor, and a group may be predicted from the ones before it.
+tensor of uint16 or int16 planes in groups that the caller names, and keeps the
+root mean square error of every tile of a group under a number that the caller
+gives. The pixels of a group may be larger than those of another one, repeated to
+fill the tensor, and a group may be predicted from the ones before it.
 
 This page is for somebody who writes another reader. [`README.md`](README.md)
 tells what the steps are for.
 
-A value of 0 has no data. It comes back as 0 and no other value does.
+A value of 0 has no data. It comes back as 0 and no other value does. When the
+sample without data is another one, as in int16, the codec header names it. The
+values are then how far the samples are over that one, so they are uint16 too and
+0 still has no data. This page is about the values, and the last step of
+[decoding a tensor](#decoding-a-tensor) turns them into samples.
 
 ## Numbers
 
@@ -57,7 +61,7 @@ empty stream has no codec header and an empty payload.
 
 ## Codec header
 
-Little endian, at most 114 bytes.
+Little endian, at most 118 bytes.
 
 | Bytes | Field |
 | --- | --- |
@@ -76,6 +80,20 @@ Every group follows in the order of decoding.
 | 1 | low half `offset` of the columns, then two bits of `anchor` of the rows and two of the columns |
 | 1 | bit `k` is 1 when group `k` predicts this one |
 | 1 | side of its tiles, in units of 64 pixels, 1 to 8 |
+
+After the groups the header ends, or it has these two fields.
+
+| Bytes | Field |
+| --- | --- |
+| 2 | `nodata`, the bits of the sample without data |
+| 2 | `last`, how far the largest sample of the type is over that one |
+
+Without them `nodata` is 0 and `last` is 65535, which is uint16 with 0 for no
+data. A header that has them with those two numbers is corrupt, so every frame
+has one header. A reader takes any other pair. In int16 with -9999 for no data,
+`nodata` is `0xD8F1` and `last` is 32767 + 9999. They do not say whether the
+samples have a sign. No frame of GeoZL keeps the type of its samples, and the
+caller has to know it.
 
 Every plane is in one group, `offset` is less than `repeat`, and `anchor` is at
 most 2. Only earlier groups predict, so the bits of the group itself and of
@@ -110,22 +128,25 @@ A coded tile has a header, the bytes of a mask and the levels.
    A hole keeps the pixel that the tile gives it, because it predicts later
    groups.
 2. Set to 0 the values of the holes that the masks name.
+3. Turn every value `v` into the sample `min(v, last) + nodata`, modulo 2^16. The
+   minimum keeps an error at the top of int16 from wrapping to its lowest value.
 
 A tile goes from levels to coefficients and by the wavelet to components, the
 band matrix makes bands of them, the prediction is added, the bands are shifted
 back, and the result is rounded to pixels.
 
 A reader that wants only some groups also decodes the ones that predict them,
-and the ones that predict those.
+and the ones that predict those. The values of the others are 0 before the last
+step, so their samples have no data.
 
 The GPU reader gives the same values while the samples stay under 2^25, because
-it sums in 32 bits or in floats. It leaves two kinds of frame to the CPU, those
-with more than 65 535 tiles and those with a tile where `down` is over 0 and `hi`
-over `2^24 >> down`, two numbers that the next sections define. GeoZL writes the
-second kind only for an error under one pixel unit in very bright tiles, for
-example 0.5 where a pixel is over 32 768.
+it sums in 32 bits or in floats. It leaves three kinds of frame to the CPU, those
+whose header has `nodata` and `last`, those with more than 65 535 tiles and those
+with a tile where `down` is over 0 and `hi` over `2^24 >> down`, two numbers that
+the next sections define. GeoZL writes the last kind only for an error under one
+pixel unit in very bright tiles, for example 0.5 where a pixel is over 32 768.
 
-The second rule keeps the samples of every band under 2^24. It does not look at
+The last rule keeps the samples of every band under 2^24. It does not look at
 the components, which mix up to 8 bands and can be almost three times as large.
 They pass 2^25 only in the brightest tiles that it lets through, and no such tile
 of GeoZL's encoder gave other pixels in our tests. A crafted frame can hold levels

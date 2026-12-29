@@ -22,6 +22,7 @@
 
 #include "common/endian.h"
 #include "common/fail.h" // geozl_fail
+#include "geozl/dtype.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -173,7 +174,8 @@ static int set_grids(wavelet_layout *layout, const wavelet_group *groups,
   return WV_OK;
 }
 
-// Copies an area of plane k of a group, one value for each pixel
+// Copies an area of plane k of a group, one value for each pixel, with 0 for no
+// data
 static void copy_area(uint16_t *out, const coder *c, int group, int k,
                       wavelet_area area) {
   const wavelet_grid *grid = &c->layout.grid[group];
@@ -187,6 +189,8 @@ static void copy_area(uint16_t *out, const coder *c, int group, int k,
       memcpy(out, row + area.col, (size_t)area.cols * sizeof(*out));
     for (int x = 0; x < area.cols && grid->repeat > 1; ++x)
       out[x] = row[wavelet_pixel_start(grid, 1, area.col + x)];
+    for (int x = 0; x < area.cols && c->layout.nodata != 0; ++x)
+      out[x] = (uint16_t)(out[x] - c->layout.nodata);
   }
 }
 
@@ -433,19 +437,32 @@ size_t wavelet_encode_bound(size_t planes, size_t rows, size_t cols) {
   return bytes > SIZE_MAX ? 0 : (size_t)bytes;
 }
 
+// Whether a value is under nodata, which puts it past the last one
+static int is_under(const uint16_t *x, size_t n, uint16_t nodata,
+                    uint16_t last) {
+  int under = 0;
+  for (size_t i = 0; i < n; ++i)
+    under |= (uint16_t)(x[i] - nodata) > last;
+  return under;
+}
+
 int wavelet_encode(uint8_t *dst, size_t *size, uint8_t *header,
                    size_t *headerSize, const uint16_t *src, size_t planes,
-                   size_t rows, size_t cols, const wavelet_group *groups,
-                   size_t numGroups) {
+                   size_t rows, size_t cols, int dtype, uint16_t nodata,
+                   const wavelet_group *groups, size_t numGroups) {
+  const uint16_t top = dtype == GEOZL_DT_I16 ? INT16_MAX : UINT16_MAX;
   coder c = {.layout = {.planes = (int)planes,
                         .rows = (int)rows,
                         .cols = (int)cols,
-                        .numGroups = (int)numGroups},
+                        .numGroups = (int)numGroups,
+                        .nodata = nodata,
+                        .last = (uint16_t)(top - nodata)},
              .tensor = src};
   int e;
   *size = *headerSize = 0;
   if (wavelet_groups_refused(groups, numGroups, planes, NULL, 0) ||
-      wavelet_encode_bound(planes, rows, cols) == 0)
+      wavelet_encode_bound(planes, rows, cols) == 0 ||
+      is_under(src, planes * rows * cols, nodata, c.layout.last))
     return WV_ARGUMENT;
   e = set_grids(&c.layout, groups, src);
   if (e != WV_OK)

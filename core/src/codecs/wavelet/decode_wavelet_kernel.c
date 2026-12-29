@@ -2,7 +2,8 @@
 // end, does it in two passes. In the first one every pixel gets a value, also
 // those without data, because later groups are predicted from it. The second
 // one reads the masks, which the first one skips, and puts a 0 where there is
-// no data.
+// no data. When the header says that another sample has none, all of them move
+// at the end, and the 0 becomes that one.
 //
 // A tile is decoded right where it goes in the tensor. When a pixel fills
 // several values, the pixels of the tile are first side by side in its corner,
@@ -243,6 +244,13 @@ int wavelet_decode(uint16_t *dst, const uint8_t *header, size_t headerSize,
     else if (run_tiles(clear_tile_holes, dst, &layout, i, src + at[i],
                        scratch) != 0)
       return 1;
+  }
+  if (!wavelet_is_plain(&layout)) {
+    const size_t count =
+        (size_t)layout.planes * (size_t)layout.rows * (size_t)layout.cols;
+    const uint16_t nodata = layout.nodata, last = layout.last;
+    for (size_t i = 0; i < count; ++i) // one past the last would wrap
+      dst[i] = (uint16_t)((dst[i] < last ? dst[i] : last) + nodata);
   }
   return 0;
 }

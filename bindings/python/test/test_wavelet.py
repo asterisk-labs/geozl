@@ -62,9 +62,14 @@ def _l2a_groups(rmse=20):
     return [m10, m20, m60]
 
 
-def _write(raster, groups):
+def _signed(raster, nodata):
+    """The same scene 1500 lower, with nodata in its hole."""
+    return np.where(raster == 0, nodata, raster - 1500.0).astype(np.int16)
+
+
+def _write(raster, groups, nodata=None):
     c = zl.Compressor()
-    node = Wavelet(raster.shape[-1], raster.shape[0], groups)
+    node = Wavelet(raster.shape[-1], raster.shape[0], groups, raster.dtype, nodata)
     c.select_starting_graph(node(c, zl.graphs.Store()))
     cc = zl.CCtx()
     cc.ref_compressor(c)
@@ -86,8 +91,8 @@ def _read(frame, *decoders):
     return d.decompress(frame)[0].content.as_nparray().view(np.uint16)
 
 
-def _rmse(a, b):
-    valid = a != 0
+def _rmse(a, b, nodata=0):
+    valid = a != nodata
     return np.sqrt(np.mean((a[valid].astype(float) - b[valid]) ** 2))
 
 
@@ -120,15 +125,16 @@ def test_every_group_holds_its_own_error():
         assert group.rmse / 2 < got <= group.rmse
 
 
-def test_the_decoder_reads_some_groups_and_leaves_the_rest_as_0():
-    raster = _l2a()
-    frame = _write(raster, _l2a_groups())
-    whole = _read(frame).reshape(raster.shape)
+@pytest.mark.parametrize("nodata", [0, -9999])
+def test_the_decoder_reads_some_groups_and_leaves_the_rest_without_data(nodata):
+    raster = _signed(_l2a(), nodata) if nodata else _l2a()
+    frame = _write(raster, _l2a_groups(), nodata)
+    whole = _read(frame).view(raster.dtype).reshape(raster.shape)
     for wanted, planes in ([0], [1, 2, 3, 7]), ([2], [0, 9]), ([], []):
-        back = _read(frame, WaveletDecoder(wanted)).reshape(raster.shape)
-        expected = np.zeros_like(whole)
+        back = _read(frame, WaveletDecoder(wanted)).view(raster.dtype)
+        expected = np.full_like(whole, nodata)
         expected[planes] = whole[planes]
-        assert np.array_equal(back, expected)
+        assert np.array_equal(back.reshape(raster.shape), expected)
 
 
 def test_a_sentinel_other_than_0_comes_back():
@@ -189,17 +195,27 @@ def test_an_ec_codec_refuses_a_tile_of_another_product(tile, reason):
 ])
 def test_a_node_refuses_groups(groups, reason):
     with pytest.raises(ValueError, match=reason):
-        Wavelet(64, 3, groups)
+        Wavelet(64, 3, groups, "uint16")
+
+
+@pytest.mark.parametrize("dtype,nodata,reason", [
+    ("float32", None, "takes uint16 or int16 samples, not float32"),
+    ("uint16", -1, "nodata does not fit the dtype"),
+    ("int16", 40000, "nodata does not fit the dtype"),
+])
+def test_a_node_refuses_a_type_or_its_sample_without_data(dtype, nodata, reason):
+    with pytest.raises(ValueError, match=reason):
+        Wavelet(64, 1, [Group([0], 20)], dtype, nodata)
 
 
 @pytest.mark.parametrize("width", [0, 1 << 21])
 def test_a_node_refuses_a_width(width):
     with pytest.raises(ValueError, match="a row has 1 to"):
-        Wavelet(width, 1, [Group([0], 20)])
+        Wavelet(width, 1, [Group([0], 20)], "uint16")
 
 
 def test_a_node_takes_the_longest_row():
-    Wavelet(1 << 20, 1, [Group([0], 20)])
+    Wavelet(1 << 20, 1, [Group([0], 20)], "uint16")
 
 
 @pytest.mark.parametrize("width,planes,name", [
@@ -211,18 +227,18 @@ def test_a_node_takes_the_longest_row():
 ])
 def test_a_node_refuses_a_shape_that_is_not_whole(width, planes, name):
     with pytest.raises(TypeError, match=f"{name} must be a whole number"):
-        Wavelet(width, planes, [Group([0], 20)])
+        Wavelet(width, planes, [Group([0], 20)], "uint16")
 
 
 def test_a_node_names_a_number_that_c_cannot_hold():
     with pytest.raises(ValueError, match="^planes must be from 0 to 2147483647, got "):
-        Wavelet(64, 2**64, [Group([0], 20)])
+        Wavelet(64, 2**64, [Group([0], 20)], "uint16")
     with pytest.raises(ValueError, match="^rmse does not fit a float64$"):
-        Wavelet(64, 1, [Group([0], 10**400)])
+        Wavelet(64, 1, [Group([0], 10**400)], "uint16")
 
 
 def test_a_node_takes_the_integers_of_numpy():
-    Wavelet(np.int64(64), np.uint8(1), [Group([np.int8(0)], 20)])
+    Wavelet(np.int64(64), np.uint8(1), [Group([np.int8(0)], 20)], "uint16")
 
 
 def test_a_decoder_takes_the_integers_of_numpy():
@@ -249,12 +265,12 @@ def test_a_decoder_refuses_a_group_that_no_frame_has():
 
 @pytest.mark.parametrize("raster,checksum,reason", [
     (np.ones((2, 40), np.uint16), None, "disable ContentChecksum"),
-    (np.ones((2, 40), np.uint8), _DISABLE, "takes uint16 samples"),
+    (np.ones((2, 40), np.uint8), _DISABLE, "takes samples of 2 bytes, not 1"),
     (np.ones((3, 40), np.uint16), _DISABLE, "not 2 planes of rows of 40"),
 ])
 def test_a_node_refuses_a_stream(raster, checksum, reason):
     c = zl.Compressor()
-    node = Wavelet(40, 2, [Group([0, 1], 20)])
+    node = Wavelet(40, 2, [Group([0, 1], 20)], "uint16")
     c.select_starting_graph(node(c, zl.graphs.Store()))
     cc = zl.CCtx()
     cc.ref_compressor(c)

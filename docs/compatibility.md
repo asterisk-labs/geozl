@@ -42,6 +42,20 @@ that already ships needs these steps:
 
 ### Layouts changed in place
 
+`wavelet`, CTid `0x72D784`, takes int16 samples too. In GeoZL 0.39.0 it took only
+uint16. The codec header of an int16 frame ends with four more bytes, which say
+what sample has no data and where the type ends, as
+`core/src/codecs/wavelet/spec.md` describes. A uint16 frame where 0 has no data does
+not have them, and its layout is still the one of 0.39.0. That is every uint16 frame
+of a chain. Only the nodes `geozl_node_wavelet` and `geozl.lossy.Wavelet` can name
+another sample in uint16, and then the four bytes are there too.
+
+So the frames without them survive in both directions, and GeoZL 0.39.0 refuses the
+others on the CPU, on the GPU and in the browser, because there the header has to end
+with the last group. No reader takes one for the other, which is why the CTid
+stays. A header is still refused when a byte is missing or left over, and also when
+the four bytes say what their absence says.
+
 `planar_zigzag_pfor`, CTid `0x72D710`, changed its payload layout in place. It
 keeps its CTid, its name and its 17-byte codec header. Each plane is now cut
 into bands of 16 rows and each band into strips of 1024 columns, the prediction

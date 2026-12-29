@@ -4,6 +4,7 @@
 #include "codecs/wavelet/encode_wavelet_kernel.h"
 #include "common/endian.h"
 #include "common/simd.h"
+#include "geozl/dtype.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -40,6 +41,8 @@ typedef struct {
   int straight;                   // set when they only move down the rows
   uint32_t noise;                 // how many values it has
   size_t squares;                 // side of the bright ones, 0 for none
+  int dtype;                      // uint16 when it is 0
+  uint16_t nodata;                // the sample without data
 } tensor;
 
 // A Sentinel-2 L1C tile, a Landsat one, a plane alone, pixels of three values,
@@ -135,9 +138,9 @@ typedef struct {
 
 static int encode(coded *c, const tensor *t, const uint16_t *x) {
   uint8_t *b = malloc(wavelet_encode_bound(t->planes, t->rows, t->cols));
-  const int e =
-      wavelet_encode(b, &c->size, c->header, &c->headerSize, x, t->planes,
-                     t->rows, t->cols, t->groups, (size_t)t->numGroups);
+  const int e = wavelet_encode(b, &c->size, c->header, &c->headerSize, x,
+                               t->planes, t->rows, t->cols, t->dtype, t->nodata,
+                               t->groups, (size_t)t->numGroups);
   if (e != 0)
     c->size = c->headerSize = 0;
   c->bytes = malloc(c->size + 1);
@@ -576,7 +579,7 @@ static void damaged_masks(void) {
 static void damaged_headers(void) {
   const size_t most = 1 << 18;
   uint16_t *x = fill(&thirds, 0), *y = malloc(most * sizeof(*y));
-  uint8_t bad[WAVELET_HEADER_MAX + 1] = {0};
+  uint8_t bad[WAVELET_HEADER_MAX] = {0};
   wavelet_layout layout;
   coded c;
   CHECK(encode(&c, &thirds, x) == 0);
@@ -585,7 +588,10 @@ static void damaged_headers(void) {
   for (size_t i = 0; i < n; ++i) // too short
     CHECK(wavelet_layout_read(&layout, c.header, i) != 0);
   memcpy(bad, c.header, n);
-  CHECK(wavelet_layout_read(&layout, bad, n + 1) != 0); // too long
+  for (size_t i = 1; i < 6; ++i) // too long
+    CHECK((wavelet_layout_read(&layout, bad, n + i) == 0) == (i == 4));
+  geozl_st_le16(bad + n + 2, UINT16_MAX); // a plain one does not write them
+  CHECK(wavelet_layout_read(&layout, bad, n + 4) != 0);
   static const struct {
     uint8_t at, value;
   } wrong[] = {{0, 0},   {0, 2},  {0, 4},   {0, 65},   {1, 0},
@@ -642,8 +648,8 @@ static int refused(const wavelet_group *g, size_t numGroups, size_t planes,
     printf("  got \"%s\", not \"%s\"\n", err, why);
   return e != 0 && strstr(err, why) != NULL &&
          wavelet_groups_refused(g, numGroups, planes, NULL, 0) != 0 &&
-         wavelet_encode(NULL, &size, header, &headerSize, NULL, planes, 1, 1, g,
-                        numGroups) != 0;
+         wavelet_encode(NULL, &size, header, &headerSize, NULL, planes, 1, 1,
+                        GEOZL_DT_U16, 0, g, numGroups) != 0;
 }
 
 static void refusals(void) {
@@ -724,6 +730,43 @@ static void stored(void) {
   free(y);
 }
 
+// Samples counted from nodata, the last one last over it. The tiles are those
+// of the same samples counted from 0, and all of them come back moved.
+static void moved(int dtype, uint16_t nodata, uint16_t last) {
+  tensor t = scene;
+  const size_t n = values(&t);
+  uint16_t *x = fill(&t, 2), *y = malloc(n * sizeof(*y));
+  uint16_t *z = malloc(n * sizeof(*z));
+  coded c, d;
+  for (size_t i = 0; i < n; ++i)
+    x[i] = x[i] < last ? x[i] : last;
+  CHECK(encode(&c, &t, x) == 0);
+  t.dtype = dtype;
+  t.nodata = nodata;
+  for (size_t i = 0; i < n; ++i)
+    x[i] = (uint16_t)(x[i] + nodata);
+  CHECK(encode(&d, &t, x) == 0);
+  CHECK(d.headerSize == c.headerSize + 4 && d.size == c.size);
+  CHECK(memcmp(d.header, c.header, c.headerSize) == 0);
+  CHECK(memcmp(d.bytes, c.bytes, c.size) == 0);
+  for (unsigned want = 0; want < 1u << t.numGroups; ++want) {
+    int same = 1;
+    CHECK(decode(y, n, c.header, c.headerSize, c.bytes, c.size, want) == 0);
+    CHECK(decode(z, n, d.header, d.headerSize, d.bytes, d.size, want) == 0);
+    for (size_t i = 0; i < n; ++i)
+      same &= z[i] == (uint16_t)((y[i] < last ? y[i] : last) + nodata);
+    CHECK(same);
+  }
+  free(d.bytes);
+  x[n / 2] = (uint16_t)(nodata - 1);
+  CHECK(encode(&d, &t, x) == (last < UINT16_MAX ? WV_ARGUMENT : 0));
+  free(c.bytes);
+  free(d.bytes);
+  free(x);
+  free(y);
+  free(z);
+}
+
 // A tensor without any data takes four bytes a tile
 static void empty(void) {
   uint16_t *x = calloc(values(&scene), sizeof(*x));
@@ -773,6 +816,10 @@ int main(void) {
   damaged_references();
   refusals();
   stored();
+  moved(GEOZL_DT_I16, 0x8000, UINT16_MAX);
+  moved(GEOZL_DT_I16, 0, INT16_MAX);
+  moved(GEOZL_DT_I16, 0x9000, 0x7FFF - 0x9000 + 0x10000);
+  moved(GEOZL_DT_U16, 100, UINT16_MAX - 100);
   empty();
   for (int i = 0; uses[i].part != NULL; ++i) {
     if (uses[i].tiles == 0)

@@ -2,16 +2,18 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from numpy.typing import DTypeLike
 from openzl import ext as _ext
 
 from .._chain_codecs import Number, plain_number, whole_number
 from .._codec import _CHECKSUM_DISABLE
+from .._dtype import dtype_code, nodata_bits
 from .._ffi import _ptr, ffi, lib
 
 _CTID = 0x72D784
 _NAME = "geozl.lossy.wavelet"
 _MAX_GROUPS = 8
-_HEADER_MAX = 10 + _MAX_GROUPS * (5 + 8)
+_HEADER_MAX = 14 + _MAX_GROUPS * (5 + 8)
 _MEMORY = 2  # WV_MEMORY
 
 _DESC = _ext.MultiInputCodecDescription(
@@ -68,11 +70,13 @@ def _pack(groups: Sequence[Group], planes: int):
 
 
 class _Encoder(_ext.CustomEncoder):
-    def __init__(self, width, planes, groups):
+    def __init__(self, width, planes, groups, dtype, nodata):
         super().__init__()
         self._width = width
         self._planes = planes
         self._groups = groups
+        self._dtype = dtype
+        self._nodata = nodata
 
     def multi_input_description(self):
         return _DESC
@@ -86,7 +90,7 @@ class _Encoder(_ext.CustomEncoder):
         n = inp.num_elts
         if inp.elt_width != 2:
             raise ValueError(
-                f"{_NAME} takes uint16 samples, not {inp.elt_width} bytes")
+                f"{_NAME} takes samples of 2 bytes, not {inp.elt_width}")
         if n == 0:  # no codec header either
             state.create_output(0, 0, 1).commit(0)
             return
@@ -104,11 +108,12 @@ class _Encoder(_ext.CustomEncoder):
         failed = lib.wavelet_encode(
             _bytes(out.mut_content), size, header, header_size,
             ffi.cast("const uint16_t*", _ptr(inp.content.as_nparray())),
-            self._planes, rows, self._width, self._groups, len(self._groups))
+            self._planes, rows, self._width, self._dtype, self._nodata,
+            self._groups, len(self._groups))
         if failed == _MEMORY:
             raise MemoryError(f"{_NAME} ran out of memory")
         if failed:
-            raise ValueError(f"{_NAME}: the kernel refused these groups")
+            raise ValueError(f"{_NAME}: a sample is under the one without data")
         state.send_codec_header(ffi.buffer(header, header_size[0])[:])
         out.commit(size[0])
 
@@ -117,9 +122,9 @@ class WaveletDecoder(_ext.CustomDecoder):
     """Decoder for ``geozl.lossy.wavelet`` frames.
 
     ``groups`` names the groups to read by their place in the list that wrote
-    the frame. The planes of the others come back as 0, also those of a group
-    that had to be read because it predicts one of these. ``None`` reads every
-    group and an empty list reads none.
+    the frame. The planes of the others are filled with the sample that has no
+    data in the frame, also those of a group that had to be read because it
+    predicts one of these. ``None`` reads every group and an empty list reads none.
     """
 
     def __init__(self, groups: Iterable[int | np.integer] | None = None):
@@ -166,25 +171,34 @@ def _bytes(content):
 class Wavelet:
     """Code the bands of satellite images with a root mean square error.
 
-    The stream holds ``planes`` rasters of uint16 samples in rows of ``width``,
-    and every plane goes in one of ``groups``. A sample of 0 has no data and
-    comes back as 0. The successor gets compressed bytes, so give it ``Store``.
+    The stream holds ``planes`` rasters of ``dtype``, uint16 or int16, in rows of
+    ``width``, and every plane goes in one of ``groups``. A sample equal to ``nodata``
+    has no data and comes back as it was, and none can be under it. It is the lowest
+    value of ``dtype`` by default, 0 or -32768. The successor gets compressed bytes,
+    so give it ``Store``.
     """
 
     def __init__(self, width: int | np.integer, planes: int | np.integer,
-                 groups: Sequence[Group]):
+                 groups: Sequence[Group], dtype: DTypeLike,
+                 nodata: int | np.integer | None = None):
         self._width = whole_number(width, "width")
         self._planes = whole_number(planes, "planes", 0)
         if not 1 <= self._width <= 1 << 20:
             raise ValueError(f"{_NAME}: a row has 1 to {1 << 20} samples, not "
                              f"{width}")
         self._groups = _pack(list(groups), self._planes)
+        if np.dtype(dtype) not in (np.dtype("uint16"), np.dtype("int16")):
+            raise ValueError(f"{_NAME} takes uint16 or int16 samples, not {dtype}")
+        self._dtype = dtype_code(dtype)
+        lowest = int(np.iinfo(np.dtype(dtype)).min)
+        self._nodata = nodata_bits(lowest if nodata is None else nodata, dtype)
 
     def __call__(self, compressor, successor):
         if not isinstance(successor, _ext.GraphID):
             successor = successor.parameterize(compressor)
         node = compressor.register_custom_encoder(
-            _Encoder(self._width, self._planes, self._groups))
+            _Encoder(self._width, self._planes, self._groups, self._dtype,
+                     self._nodata))
         return compressor.build_static_graph(node, [successor], name=_NAME)
 
 
