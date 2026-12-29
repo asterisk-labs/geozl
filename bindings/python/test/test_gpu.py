@@ -13,6 +13,8 @@ import hashlib
 import json
 import os
 import pickle
+import subprocess
+import sys
 import threading
 import types
 import warnings
@@ -144,7 +146,11 @@ class _Card:
         return _ffi.ffi.cast("GeozlGpuMemory*", self.taken)
 
     def geozl_gpu_free(self, memory):
-        del self.blocks[int(_ffi.ffi.cast("uintptr_t", memory))]
+        if memory != _ffi.ffi.NULL:
+            del self.blocks[int(_ffi.ffi.cast("uintptr_t", memory))]
+
+    def geozl_gpu_download(self, *args):
+        return 0
 
     def geozl_gpu_pointer(self, memory):
         return _ffi.ffi.cast("void*", memory)
@@ -868,3 +874,32 @@ def test_a_full_card_gets_the_free_blocks_back(card):
         assert list(card.blocks.values()) == [x.nbytes]
         with pytest.raises(geozl.GeoZLError, match="could not allocate"):
             gpu.decompress([_frame(raster, *CHAIN)], np.uint16)
+
+
+_ENDS_OPEN = """
+import sys, threading
+sys.path.insert(0, sys.argv[1])
+from test_gpu import CHAIN, _Card, _frame, _raster, geozl
+
+class Card(_Card):
+    def geozl_gpu_destroy(self, gpu):
+        print("closed with", len(self.blocks), "blocks", flush=True)
+
+card = Card()
+for module in geozl._gpu, geozl._gpu_array:
+    module._load_lib_full = lambda: card
+gpu = geozl.GpuDecoder("vulkan")
+gpu.decompress([_frame(_raster("uint16"), *CHAIN)], "uint16")
+if sys.argv[2] == "thread":
+    threading.Thread(target=lambda gpu: threading.Event().wait(), args=[gpu],
+                     daemon=True).start()
+"""
+
+
+@pytest.mark.parametrize("holder", ["module", "thread"])
+def test_python_closes_the_vulkan_device_when_it_ends(card, holder):
+    """An open Vulkan device can crash the NVIDIA driver at exit."""
+    run = subprocess.run([sys.executable, "-c", _ENDS_OPEN,
+                          str(Path(__file__).parent), holder],
+                         capture_output=True, text=True)
+    assert (run.returncode, run.stdout, run.stderr) == (0, "closed with 0 blocks\n", "")

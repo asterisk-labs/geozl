@@ -1,3 +1,4 @@
+import atexit
 import re
 import sys
 import threading
@@ -55,8 +56,8 @@ class GpuDecoder:
     another stream reads until that work has ended.
     """
 
-    __slots__ = ("device", "index", "_gpu", "_memory", "_memory_bytes",
-                 "_blocks", "_max", "_verify", "_lock", "_lib", "_queue")
+    __slots__ = ("device", "index", "_gpu", "_memory", "_memory_bytes", "_blocks",
+                 "_max", "_verify", "_lock", "_lib", "_queue", "__weakref__")
 
     def __init__(self, device: str | None = None, index: int | np.integer = 0, *,
                  threads: int | np.integer = 1,
@@ -102,6 +103,8 @@ class GpuDecoder:
             raise GeoZLError(f"geozl.GpuDecoder could not open {device} device "
                              f"{self.index}. {error_text(err)}")
         self._gpu = gpu
+        if device == "vulkan":
+            _vulkan.add(self)
 
     def __repr__(self) -> str:
         state = "closed" if self._gpu == ffi.NULL else "open"
@@ -129,7 +132,7 @@ class GpuDecoder:
         The arrays that ``decompress`` returned stay valid.
         """
         with self._lock:
-            self._memory, self._memory_bytes = ffi.NULL, 0
+            self._free_staging()
             self._blocks.clear()
             if self._gpu != ffi.NULL:
                 self._lib.geozl_gpu_destroy(self._gpu)
@@ -215,7 +218,7 @@ class GpuDecoder:
             notice = self._decode(memory, total, todo, dt.itemsize)
         else:
             if self._memory_bytes < total:
-                self._memory, self._memory_bytes = ffi.NULL, 0
+                self._free_staging()
                 self._memory, self._memory_bytes = self._alloc(total), total
             notice = self._decode(self._memory, total, todo, dt.itemsize)
             host = np.empty(total + _ALIGN, np.uint8)
@@ -239,6 +242,12 @@ class GpuDecoder:
                     key=lambda block: block[1], default=None)
         if block is None:
             memory = self._alloc(size)
+            # cffi unloads a library with its last reference, so this one holds it.
+            # In a cycle, ffi.gc could free it before a __del__ that still reads the array.
+            lib = self._lib
+            free = weakref.finalize(memory, lambda address: lib.geozl_gpu_free(address),
+                                    ffi.cast("GeozlGpuMemory*", memory))
+            free.atexit = False  # type: ignore[misc]  # A daemon thread may still use it.
         else:
             self._blocks.remove(block)
             memory, size, _ = block
@@ -255,6 +264,12 @@ class GpuDecoder:
             del self._blocks[0]
         return memory, pixels
 
+    def _free_staging(self) -> None:
+        # weakref.finalize does nothing once Python starts to exit, and this memory
+        # keeps the Vulkan device open.
+        memory, self._memory, self._memory_bytes = self._memory, ffi.NULL, 0
+        self._lib.geozl_gpu_free(memory)
+
     def _alloc(self, size: int) -> Any:
         lib, err = self._lib, ffi.new("char[]", 512)
         size = max(size, 1)
@@ -270,11 +285,6 @@ class GpuDecoder:
         if memory == ffi.NULL:
             raise GeoZLError(f"geozl.GpuDecoder could not allocate device "
                              f"memory. {error_text(err)}")
-        # cffi unloads a library with its last reference, so this one holds it.
-        # In a cycle, ffi.gc could free it before a __del__ that still reads the array.
-        free = weakref.finalize(memory, lambda address: lib.geozl_gpu_free(address),
-                                ffi.cast("GeozlGpuMemory*", memory))
-        free.atexit = False  # type: ignore[misc]  # A daemon thread may decode there.
         return memory
 
     def _decode(self, memory: Any, total: int,
@@ -320,3 +330,14 @@ class GpuDecoder:
                           error_text(err), count=1)
             raise GeoZLError(f"geozl.GpuDecoder could not finish the batch. {text}")
         return notice
+
+
+_vulkan: weakref.WeakSet[GpuDecoder] = weakref.WeakSet()
+
+
+@atexit.register
+def _close_vulkan() -> None:
+    # An open Vulkan device can crash the NVIDIA driver at exit, and Python does not
+    # collect a decoder that a daemon thread holds.
+    for gpu in list(_vulkan):
+        gpu.close()
