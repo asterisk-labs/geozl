@@ -787,6 +787,20 @@ static void check_tall_copies(const Run *run) {
   free((void *)frame.data);
 }
 
+// threads is a limit, so any number is good.
+static void check_many_threads(const Run *run) {
+  char error[256] = "";
+  Run many = *run;
+  many.gpu = geozl_gpu_create(run->type, 0, SIZE_MAX, 1 << 20, 0, error,
+                              sizeof(error));
+  check(run, "a decoder with every thread", many.gpu == NULL, error, NULL);
+  if (many.gpu == NULL)
+    return;
+  decode_expect(&many, "a decode with every thread", 2, NULL);
+  synchronize_expect(&many, "synchronize with every thread", NULL);
+  geozl_gpu_destroy(many.gpu);
+}
+
 // A decoder downloads the memory of its own device and backend only.
 static void check_other_devices(const Run *run) {
   const int other = run->type == GEOZL_GPU_DEVICE_CUDA ? GEOZL_GPU_DEVICE_HIP
@@ -1131,6 +1145,7 @@ int main(void) {
     for (size_t bytes = 1; bytes <= 16; bytes *= 2)
       check_place(&run, bytes);
     check_tall_copies(&run);
+    check_many_threads(&run);
     check_other_devices(&run);
     check_export(&run);
     check_dlpack(&run);

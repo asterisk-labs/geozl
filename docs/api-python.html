@@ -214,7 +214,7 @@ frame = geozl.compress(tile, rows[0]["chain"])</code></pre>
       <table class="spec">
         <tr><th>device</th><td><code>"vulkan"</code>, <code>"cuda"</code>, <code>"hip"</code> or <code>"metal"</code>. HIP needs ROCm 7 or later at run time.</td></tr>
         <tr><th>index</th><td>The device index for that backend, starting at 0.</td></tr>
-        <tr><th>threads</th><td>At most this many host threads prepare one batch.</td></tr>
+        <tr><th>threads</th><td>At most this many host threads prepare one batch, and never more than 1024.</td></tr>
         <tr><th>max_batch_bytes</th><td>The decoded byte limit for one GPU batch. Larger requests split at frame boundaries. When the samples stay on the card, the whole request must fit there. A frame above the limit raises <code>ValueError</code>. In a loop with CUDA or HIP, make it at least the size of a request, so that each step can reuse the memory of an earlier one.</td></tr>
         <tr><th>verify</th><td>Enable checksum checks. GPU frames check the compressed checksum. Frames decoded on the host check both checksums.</td></tr>
         <tr><th>sycl_queue</th><td>For PyTorch on Intel, the address in <code>torch.xpu.current_stream().sycl_queue</code>. The decoder opens the GPU of that queue with Vulkan and allocates memory that PyTorch reads there. The queue has to outlive the decoder. <a href="api-gpu.html#intel">PyTorch on Intel</a> tells what the machine needs.</td></tr>

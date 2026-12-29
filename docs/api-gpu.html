@@ -98,7 +98,7 @@ if (gpu == NULL) {
   fprintf(stderr, "%s\n", error);
   return 1;
 }</code></pre>
-      <p><code>threads</code> caps the CPU threads one decode uses. Even GPU frames are parsed and planned on the CPU, and the threads share the frames of a batch, so more threads help when a batch has many frames. 0 means one. <code>maxDecodedBytes</code> caps the decoded bytes of one call and is checked before any memory is reserved. Our four tiles decode to 512 KiB, so 64 MiB leaves room. <code>verifyChecksums</code> is covered <a href="#memory">at the end</a>.</p>
+      <p><code>threads</code> caps the CPU threads one decode uses. Even GPU frames are parsed and planned on the CPU, and the threads share the frames of a batch, so more threads help when a batch has many frames. 0 means one, and it never uses more than 1024. <code>maxDecodedBytes</code> caps the decoded bytes of one call and is checked before any memory is reserved. Our four tiles decode to 512 KiB, so 64 MiB leaves room. <code>verifyChecksums</code> is covered <a href="#memory">at the end</a>.</p>
       <p>Every call that can fail takes an error buffer and its size, returns 0 or a non-NULL pointer on success, and writes a short message on failure. A decoder serves one decode, synchronize or download at a time. Overlapping calls fail, so give each decoding thread its own.</p>
 
       <h2 class="part" id="call">Frames, copies and the target</h2>

@@ -73,7 +73,7 @@ GEOZL_API int geozl_gpu_available(int deviceType);
 // is a GPUDevice that supports groups of 32 threads, and programs is the
 // default export of geozl_wgsl.js.
 //
-// threads limits host threads per decode; 0 uses one thread.
+// threads limits host threads per decode, up to 1024. 0 uses one thread.
 // maxDecodedBytes limits the sum of GeozlGpuFrame.decodedBytes in one call and
 // must be nonzero. With verifyChecksums, device frames check the compressed
 // checksum. Host frames check both checksums. Host staging and device scratch

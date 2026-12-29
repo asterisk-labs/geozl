@@ -45,6 +45,8 @@ enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 #define PLACE_ROW 1024u
 // Device frames share 32-bit sample and byte offsets in their kernels.
 #define DEVICE_BUDGET ((size_t)UINT32_MAX - 4096)
+// Each host thread keeps a worker, so a huge count would use up the memory.
+#define MAX_THREADS 1024
 
 // check reads status after the batch finishes. Both are NULL when the batch has
 // no kernel status to check.
@@ -273,7 +275,9 @@ GeozlGpu *geozl_gpu_create(int deviceType, int device, size_t threads,
   atomic_init(&gpu->busy, 0);
   gpu->backend = backend;
   gpu->device = device;
-  gpu->threads = threads == 0 ? 1 : threads;
+  gpu->threads = threads == 0            ? 1
+                 : threads < MAX_THREADS ? threads
+                                         : MAX_THREADS;
   gpu->maxDecodedBytes = maxDecodedBytes;
   gpu->verify = verifyChecksums != 0;
   gpu->workers = calloc(gpu->threads, sizeof(*gpu->workers));
