@@ -96,7 +96,7 @@ tile = (1000 + 3 * x + 2 * y + (x * y) % 17).astype(np.uint16)</code></pre>
 
 tile &lt;- outer(0:255, 0:255, function(x, y) 1000 + 3 * x + 2 * y + (x * y) %% 17)</code></pre>
       <pre data-lang="Julia"><code class="language-julia">using GeoZL
-using GeoZL: EcL2A, Planar, QuantLinear, QuantLog, QuantSqrt, OpenZL
+using GeoZL: EcL2A, Group, Nodata, Planar, QuantLinear, QuantLog, QuantSqrt, Wavelet, OpenZL
 
 tile = [UInt16(1000 + 3x + 2y + (x * y) % 17) for x in 0:255, y in 0:255]</code></pre>
       </div>
@@ -247,22 +247,23 @@ diff = abs.(Int.(back) .- Int.(tile))
           <img src="assets/svg/codecs-light/wavelet.svg" alt="How the wavelet codec predicts bands. In Sentinel-2 the 10 m bands B02 B03 B04 B08 predict the 20 m bands B05 B06 B07 B8A B11 B12, and both predict the 60 m bands B01 B09. B10 goes alone. In Landsat Level-1 the 15 m band B8 predicts the 30 m bands B1 to B7, B9 goes alone and the thermal bands B10 B11 go together" loading="lazy">
           <figcaption>each arrow goes from the bands that predict to the bands they predict, and a box without an arrow goes on its own</figcaption>
         </figure>
-        <p>The raster has every band on the grid of the finest one, with the pixels of the coarser bands repeated. The codec finds the repeats and codes each band in its own pixels, so repeating them costs nothing. In NumPy <code>band.repeat(2, 0).repeat(2, 1)</code> repeats a 20 m band of Sentinel-2, and a 60 m one takes 6. In Landsat Level-1 every band but B8 takes 2. That gives one row and one column more than B8 has, so the last ones go. Landsat Level-2 has one grid and needs nothing.</p>
-        <p>A sample of 0 means no data. It comes back as 0, and every other sample comes back as 1 or more.</p>
-        <p>The codec cuts each group into tiles, and the error that you give is the most that any tile has. It is measured over all the pixels of the group that have data, before they are repeated, so a pixel of a coarse band counts once however many samples it fills.</p>
-        <p>A chain gets the groups from the product. The raster needs one plane for each band, in the order of their numbers with B8A after B08. The error is in units of the samples. An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in Landsat Level-2.</p>
+        <p>The raster has every band on the grid of the finest one, with the pixels of the coarser bands repeated. The codec finds the repeats of each group and codes its bands in their own pixels, so repeating them costs nothing. It looks for pixels of up to 6 samples along a side. Larger ones also work, and take more room. In NumPy <code>band.repeat(2, 0).repeat(2, 1)</code> repeats a 20 m band of Sentinel-2, and a 60 m one takes 6. In Landsat Level-1 every band but B8 takes 2. That gives one row and one column more than B8 has, so the last ones go. Landsat Level-2 has one grid and needs nothing.</p>
+        <p>In <code>uint16</code> a sample of 0 has no data, and in <code>int16</code> it is −32768. When a product uses another value, such as −28672 in MODIS, put <code>Nodata(value)</code> before the codec. The samples without data come back as they were, no other sample turns into one of them, and they do not count in the error. In <code>int16</code> that <code>Nodata</code> takes almost no room while no sample is below its value, because the codec then counts the samples from there.</p>
+        <p>The codec cuts each group into tiles, and the error that you give is the most that any tile has. It is the square root of the mean of the squared differences, over all the pixels of the group that have data, before they are repeated, so a pixel of a coarse band counts once however many samples it fills.</p>
+        <p>The groups of Sentinel-2 and Landsat 8 and 9 are already written. <code>EcL2A(rmse=20)</code> returns the <code>Wavelet</code> with the groups of its product, and the other three do the same. The raster needs one plane for each band, in the order of their numbers with B8A after B08. The error is in units of the samples. An error of 0.002 in reflectance is 20 in Sentinel-2, 100 in Landsat Level-1 and 72.7 in Landsat Level-2.</p>
         <table class="spec">
           <tr><th>EcL1C</th><td>Sentinel-2 L1C, 13 planes. B02 B03 B04 B08 predict B05 B06 B07 B8A B11 B12, and the ten of them predict B01 B09. B10 goes alone with 0.2 of the error</td></tr>
           <tr><th>EcL2A</th><td>Sentinel-2 L2A, 12 planes. The same without B10</td></tr>
           <tr><th>EcLandsatL1</th><td>Landsat 8 and 9 Level-1, 11 planes. B8 predicts B1 to B7. B9 goes alone with 0.2 of the error, and B10 with B11 with 0.78</td></tr>
           <tr><th>EcLandsatL2</th><td>Landsat 8 and 9 Level-2, 8 planes. SR_B1 to SR_B7 go together, and ST_B10 alone with 0.806 of the error</td></tr>
         </table>
-        <p>For any other set of bands, build the groups yourself with <a href="api-python.html#lossy"><code>geozl.lossy.Wavelet</code></a> or <a href="api-c.html"><code>geozl_node_wavelet</code></a>. Frames of this codec also decode on the GPU, where <a href="gpu-internals.html#wavelet">the finer bands go first</a>.</p>
+        <p>For another satellite you write the groups. Each <code>Group</code> has 1 to 8 bands with pixels of the same size, the largest error that they may have and the groups before it that predict it. Put the bands that look alike together, because they compress better, and start with the smallest pixels, because they say the most about the others. Every band goes in one group, and a raster has up to 64 bands in up to 8 groups. A function that returns the <code>Wavelet</code> gives it a name, as <code>EcL2A</code> does. The last example writes one for the seven land bands of MODIS, where two bands with pixels of 250 m predict five with pixels of 500 m.</p>
+        <p>A GPU decodes the frames of <code>uint16</code> rasters, alone or after <code>Nodata(0)</code>, and does <a href="gpu-internals.html#wavelet">the finer bands first</a>. The <a href="api-gpu.html#routing">GPU decoder</a> also takes the other frames and decodes them on the CPU.</p>
         <table class="spec">
-          <tr><th>chain</th><td><code>EcL1C(rmse)</code>, <code>EcL2A</code>, <code>EcLandsatL1</code> or <code>EcLandsatL2</code></td></tr>
+          <tr><th>chain</th><td><code>Wavelet(groups)</code>, or <code>EcL1C(rmse)</code>, <code>EcL2A</code>, <code>EcLandsatL1</code> or <code>EcLandsatL2</code></td></tr>
           <tr><th>ctid</th><td>0x72D784</td></tr>
-          <tr><th>header</th><td>shape + planes and grid of every group &middot; at most 114 bytes</td></tr>
-          <tr><th>types</th><td>uint16</td></tr>
+          <tr><th>header</th><td>shape + planes and grid of every group + the sample without data when it is not 0 &middot; at most 118 bytes</td></tr>
+          <tr><th>types</th><td>uint16, int16</td></tr>
           <tr><th>decode</th><td>rANS, an inverse wavelet, a small matrix that unmixes the bands and the prediction from the groups before</td></tr>
         </table>
         <pre class="algo"><code class="language-pseudo">// encode, for every group in its own pixels
@@ -274,7 +275,10 @@ r = transpose(matrix) * inverse_wavelet(q * step);
 o = clamp(prediction(groups before) + r, tile.min, tile.max);
 
 // once no group needs them, the pixels without data
-o = no_data ? 0 : o;</code></pre>
+o = no_data ? 0 : o;
+
+// int16 counts from the sample without data
+o = min(o, last) + nodata;</code></pre>
         <div class="code-tabs">
         <pre data-lang="Python"><code class="language-python"># A made-up L2A raster, one plane for each band.
 bands = np.stack([tile + 40 * b for b in range(12)])
@@ -282,20 +286,68 @@ chain = geozl.chain(geozl.EcL2A(rmse=20))
 frame = geozl.compress(bands, chain)
 back = geozl.decompress(frame).view(bands.dtype).reshape(bands.shape)
 diff = back.astype(np.int64) - bands
-assert np.sqrt(np.mean(diff**2)) &lt;= 20</code></pre>
+assert np.sqrt(np.mean(diff**2)) &lt;= 20
+
+
+def Modis(rmse):
+    fine = geozl.Group([0, 1], rmse)
+    coarse = geozl.Group([2, 3, 4, 5, 6], rmse, predicted_by=[fine])
+    return geozl.Wavelet([fine, coarse])
+
+
+# Seven made-up bands, the last five with pixels twice as large.
+seven = bands[:7].astype(np.int16)
+seven[2:] = seven[2:, ::2, ::2].repeat(2, 1).repeat(2, 2)
+seven[:, :10] = -28672                          # no data
+chain = geozl.chain(geozl.Nodata(-28672), Modis(rmse=20))
+frame = geozl.compress(seven, chain)
+back = geozl.decompress(frame).view(seven.dtype).reshape(seven.shape)
+assert np.array_equal(back == -28672, seven == -28672)</code></pre>
         <pre data-lang="R"><code class="language-r"># A made-up L2A raster, one plane for each band.
 bands &lt;- sapply(0:11, function(b) tile + 40 * b, simplify = "array")
 chain &lt;- geozl_chain(EcL2A(rmse = 20))
 frame &lt;- geozl_compress(bands, chain, dtype = "uint16")
 back &lt;- geozl_decompress(frame, "uint16", dim = dim(bands))
-stopifnot(sqrt(mean((back - bands)^2)) &lt;= 20)</code></pre>
+stopifnot(sqrt(mean((back - bands)^2)) &lt;= 20)
+
+Modis &lt;- function(rmse) {
+  fine &lt;- Group(1:2, rmse)
+  coarse &lt;- Group(3:7, rmse, predicted_by = list(fine))
+  Wavelet(list(fine, coarse))
+}
+
+# Seven made-up bands, the last five with pixels twice as large.
+seven &lt;- bands[, , 1:7]
+twice &lt;- rep(seq(1, 256, by = 2), each = 2)
+seven[, , 3:7] &lt;- seven[twice, twice, 3:7]
+seven[1:10, , ] &lt;- -28672                       # no data
+chain &lt;- geozl_chain(Nodata(-28672), Modis(rmse = 20))
+frame &lt;- geozl_compress(seven, chain, dtype = "int16")
+back &lt;- geozl_decompress(frame, "int16", dim = dim(seven))
+stopifnot(identical(back == -28672, seven == -28672))</code></pre>
         <pre data-lang="Julia"><code class="language-julia"># A made-up L2A raster, one plane for each band.
 bands = [tile[x, y] + UInt16(40b) for x in 1:256, y in 1:256, b in 0:11]
 chain = GeoZL.chain(EcL2A(rmse = 20))
 frame = GeoZL.compress(bands, chain)
 back = GeoZL.decompress(UInt16, frame, size(bands))
 diff = Int.(back) .- Int.(bands)
-@assert sqrt(sum(abs2, diff) / length(diff)) &lt;= 20</code></pre>
+@assert sqrt(sum(abs2, diff) / length(diff)) &lt;= 20
+
+function Modis(; rmse)
+    fine = Group(1:2; rmse)
+    coarse = Group(3:7; rmse, predicted_by = [fine])
+    return Wavelet([fine, coarse])
+end
+
+# Seven made-up bands, the last five with pixels twice as large.
+seven = Int16.(bands[:, :, 1:7])
+twice = repeat(1:2:256; inner = 2)
+seven[:, :, 3:7] = seven[twice, twice, 3:7]
+seven[1:10, :, :] .= -28672                     # no data
+chain = GeoZL.chain(Nodata(-28672), Modis(rmse = 20))
+frame = GeoZL.compress(seven, chain)
+back = GeoZL.decompress(Int16, frame, size(seven))
+@assert (back .== -28672) == (seven .== -28672)</code></pre>
         </div>
         <p class="source"><a href="https://github.com/asterisk-labs/geozl/tree/main/core/src/codecs/wavelet" rel="noopener noreferrer">Source in core/src/codecs/wavelet</a></p>
       </section>

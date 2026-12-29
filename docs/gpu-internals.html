@@ -202,6 +202,7 @@
       <p>The figure follows Sentinel-2. In Landsat Level-1, B8 goes before B1 to B7, while B9, B10 and B11 wait for nobody. In Level-2 no band waits.</p>
       <p>Levels and samples each take at most 512 MiB of device memory at a time, and a bigger batch goes in rounds. A round first reads the strips of all its tiles. Then it takes as many tiles as fit, undoes their wavelet and writes their bands in the order of the prediction, and goes on with the next ones. The pixels without data get their 0 after the last round, because until then other bands may be predicted from them.</p>
       <p>The GPU and the CPU give the same pixels for every frame that GeoZL writes, because no sum is ever rounded in a way that depends on the machine. The kernels add integers. The one that smooths the middle sizes adds floats, but they are whole numbers small enough for a float to hold exactly, and where the pixels differ too much for that it adds integers as well. The wave that reads a strip also checks that it ends exactly at its last byte, and a damaged strip is reported like a malformed PFOR block.</p>
+      <p>Frames of <code>int16</code> samples go to the CPU, because their samples count from the one without data and these kernels count from 0.</p>
       <nav class="pager" aria-label="Pages">
         <a class="prev" href="gpu-codecs.html"><span>Previous</span>What a GPU wants</a>
         <a class="next" href="slang.html"><span>Next</span>One source, many GPUs</a>

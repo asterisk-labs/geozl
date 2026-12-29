@@ -165,7 +165,7 @@ out = GeoZL.decompress(Int16, frame, size(tile))
           <tr><td><a href="near-lossless.html#quant_linear"><code>quant_linear</code></a></td><td><code>0x72D781</code></td><td>absolute bound, <code>QuantLinear(2)</code></td></tr>
           <tr><td><a href="near-lossless.html#quant_log"><code>quant_log</code></a></td><td><code>0x72D782</code></td><td>relative bound, <code>QuantLog("1%")</code></td></tr>
           <tr><td><a href="near-lossless.html#quant_sqrt"><code>quant_sqrt</code></a></td><td><code>0x72D783</code></td><td>noise-scaled bound, <code>QuantSqrt(1)</code></td></tr>
-          <tr><td><a href="near-lossless.html#wavelet"><code>wavelet</code></a></td><td><code>0x72D784</code></td><td>the bands of a satellite image together, <code>EcL2A(rmse=20)</code></td></tr>
+          <tr><td><a href="near-lossless.html#wavelet"><code>wavelet</code></a></td><td><code>0x72D784</code></td><td>the bands of a satellite image together, <code>Wavelet(groups)</code> or <code>EcL2A(rmse=20)</code></td></tr>
         </tbody>
       </table>
       <p>Two algorithm pages follow the families. <a href="pfor.html"><b>PFOR</b></a> and <a href="pivco.html"><b>PivCo</b></a> are the coders behind the lossless frames that a GPU decodes, explained from the block format up.</p>

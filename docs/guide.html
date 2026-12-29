@@ -177,9 +177,9 @@ length(frame)                               # 41029</code></pre>
         <tr><th>Sparse()</th><td>For tiles where one value fills most of the place. It stores the other values and the distances between them.</td></tr>
         <tr><th>Pfor()</th><td>Patched frame of reference. Packs small numbers in few bits, which decodes fast, and keeps the large ones apart.</td></tr>
         <tr><th>Lanes()</th><td>Gives short codes to frequent bytes, with a lane for each byte of the sample, in a layout that a GPU can decode. It also decodes faster than <code>openzl.Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
-        <tr><th>EcL1C(rmse=20)</th><td>Stores all the bands of a Sentinel-2 L1C image together, with a root mean square error of at most 20. <code>EcL2A</code>, <code>EcLandsatL1</code> and <code>EcLandsatL2</code> do it for the other products. Ec stands for Earth Compress.</td></tr>
+        <tr><th>Wavelet(groups)</th><td>Stores all the bands of a satellite image together. Bands that look alike go in a group, and each group keeps its own largest root mean square error. <code>EcL1C(rmse=20)</code>, <code>EcL2A</code>, <code>EcLandsatL1</code> and <code>EcLandsatL2</code> have the groups of Sentinel-2 and Landsat, where Ec stands for Earth Compress. <a href="near-lossless.html#wavelet">Near-lossless</a> writes those of another satellite.</td></tr>
       </table>
-      <p><code>profile</code> tries the usual chains on a tile and sorts them by compression ratio. It tries the codecs of the last group but the <code>Ec</code> ones, alone and after <code>Planar()</code>. On a stack of bands it tries <code>Planar()</code> twice, from the row above and from the band before. <code>full</code> adds the other predictors.</p>
+      <p><code>profile</code> tries the usual chains on a tile and sorts them by compression ratio. It tries the codecs of the last group but <code>Wavelet</code>, alone and after <code>Planar()</code>. On a stack of bands it tries <code>Planar()</code> twice, from the row above and from the band before. <code>full</code> adds the other predictors.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">rows = geozl.profile(tile, reps=1)
 print(rows)              # settings, then one line per chain
@@ -245,7 +245,7 @@ missing_mask = ismissing.(back)</code></pre>
       <p>The sentinel comes back exactly. Python returns it as a number. R turns it into <code>NA</code> and Julia into <code>missing</code> when decompress gets the same <code>nodata</code>. A lossless chain gives the NaN of a float raster back without <code>Nodata()</code>. Write it, with no value, to move them to a mask, so they do not disturb the predictor. A quantizer does it by itself.</p>
 
       <h2 class="part" id="error">Bounded error</h2>
-      <p>A quantizer rounds each sample to a step and keeps it within the bound you give. A chain with neither a quantizer nor an <code>Ec</code> codec is lossless. Write the quantizer first, or right after <code>Nodata</code>, so its bound is on your samples and not on differences between them. <a href="near-lossless.html">Near-lossless</a> explains the three.</p>
+      <p>A quantizer rounds each sample to a step and keeps it within the bound you give. A chain with neither a quantizer nor <code>Wavelet</code> is lossless. Write the quantizer first, or right after <code>Nodata</code>, so its bound is on your samples and not on differences between them. <a href="near-lossless.html">Near-lossless</a> explains the three.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">chain = geozl.chain(
     geozl.QuantLinear(2),
@@ -286,7 +286,7 @@ relative = GeoZL.chain(
     QuantLog("1%"), Planar(), OpenZL.Zigzag(), OpenZL.Entropy())
 rows = GeoZL.profile(tile; error = 2, reps = 1)</code></pre>
 </div>
-      <p>A quantizer chooses its steps for each tile, so one chain serves a whole product. A large error leaves mostly zeros, and there a <code>TransposeSplit()</code> of OpenZL before <code>Entropy()</code> makes the frame smaller. <code>profile</code> tries both. NaN comes back as NaN, and a tile with an infinity is refused unless <code>Nodata</code> marks it. <code>EcL1C</code> and the other <a href="near-lossless.html#wavelet">satellite codecs</a> bound the root mean square error of many samples, so a single one can be further off.</p>
+      <p>A quantizer chooses its steps for each tile, so one chain serves a whole product. A large error leaves mostly zeros, and there a <code>TransposeSplit()</code> of OpenZL before <code>Entropy()</code> makes the frame smaller. <code>profile</code> tries both. NaN comes back as NaN, and a tile with an infinity is refused unless <code>Nodata</code> marks it. <a href="near-lossless.html#wavelet"><code>Wavelet</code></a> bounds the root mean square error of many samples, so a single one can be further off.</p>
 
       <h2 class="part" id="bands">Several bands</h2>
       <p>A stack of bands is one frame. By default <code>Planar()</code> looks at the row above, inside each band. With the axis of the bands, the band before takes the place of the row above, and the pixel on the left still counts. <code>Delta()</code> with that axis subtracts the band before and nothing else. The axis is 0 in Python, as in NumPy, and 3 in R and Julia, which count from 1.</p>
@@ -373,7 +373,7 @@ end</code></pre>
       <p>A frame the library cannot read raises <code>geozl.GeoZLError</code> in Python, signals a <code>geozl_error</code> condition in R and throws <code>GeoZLError</code> in Julia. Each carries the ZL error code. A frame that declares more than <code>max_output_size</code> is refused before decoding, as a <code>ValueError</code> in Python, a plain error in R and an <code>ArgumentError</code> in Julia.</p>
 
       <h2 class="part" id="gpu">Chains that a GPU decodes</h2>
-      <p>A GPU decodes <code>Pfor()</code> and <code>Lanes()</code>, alone or after <code>Planar(), openzl.Zigzag()</code>. A chain of <code>Planar(), openzl.Zigzag()</code> and one of them is stored as a single codec that decodes in parallel. The samples have 1 or 2 bytes for <code>Pfor()</code> and up to 4 for <code>Lanes()</code>. A GPU also decodes the <a href="near-lossless.html#wavelet">satellite codecs</a>, alone or after <code>Nodata(0)</code>. Any other codec in the chain sends its frames to the CPU. Profile marks the chains that a GPU opens in its <code>gpu</code> column. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
+      <p>A GPU decodes <code>Pfor()</code> and <code>Lanes()</code>, alone or after <code>Planar(), openzl.Zigzag()</code>. A chain of <code>Planar(), openzl.Zigzag()</code> and one of them is stored as a single codec that decodes in parallel. The samples have 1 or 2 bytes for <code>Pfor()</code> and up to 4 for <code>Lanes()</code>. A GPU also decodes <a href="near-lossless.html#wavelet"><code>Wavelet</code></a> on <code>uint16</code> samples, alone or after <code>Nodata(0)</code>. Any other chain sends its frames to the CPU. Profile marks the chains that a GPU opens in its <code>gpu</code> column. <a href="api-gpu.html#routing">GPU decoding</a> lists the remaining limits.</p>
 <div class="code-tabs">
 <pre data-lang="Python"><code class="language-python">pfor = geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.Pfor())
 lanes = geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.Lanes())
