@@ -11,8 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` are functions that return a
   `Wavelet` with the groups of bands of their product. They are written as before and
-  give the same frames, but a chain prints and saves the `Wavelet`. `from_list` still
-  reads what 0.39.0 saved, and 0.39.0 cannot read a list with `Wavelet`.
+  give the same frames. Chains now print and save `Wavelet`.
 - `geozl.lossy.Group` is now `geozl.Group`, with `bands` in place of `planes`, and
   `geozl.lossy.Wavelet` needs the type of the samples.
 - In C, `GEOZL_CODEC_WAVELET` replaces the four `GEOZL_CODEC_EC_` kinds, and

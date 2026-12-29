@@ -395,8 +395,6 @@ def EcLandsatL2(*, rmse: Number) -> Wavelet:
     return _product("EcLandsatL2", rmse)
 
 
-PRODUCTS = EcL1C, EcL2A, EcLandsatL1, EcLandsatL2
-
 CODECS: tuple[type[Codec], ...] = (
     Nodata, QuantLinear, QuantLog, QuantSqrt, Delta, Planar, Med, Average,
     WpStatic, Categorical, Sparse, Pfor, Lanes, Wavelet,

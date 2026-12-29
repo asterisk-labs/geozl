@@ -111,10 +111,8 @@ its argument. `EcL2A(rmse=20)` is written as before and gives the same frame, bu
 is a function that returns the `Wavelet` of that product, and that is what a chain
 prints and saves.
 
-`Chain.from_list` still reads a chain that 0.39.0 saved with one of the four names.
-GeoZL 0.39.0 cannot read a saved chain with `Wavelet`. It can read its frames, except
-those of int16 samples. A chain with one of the four that Python pickled does not load
-either, so save chains with `to_list`.
+`Chain.from_list` cannot read a list saved by 0.39.0 with one of the four `Ec` names.
+A chain pickled by 0.39.0 with one of those classes cannot be loaded either.
 
 | GeoZL 0.39.0 | Now |
 | --- | --- |

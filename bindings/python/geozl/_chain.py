@@ -1,12 +1,12 @@
 import math
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import fields
 from typing import Any
 
 import numpy as np
 
 from . import _chain_codecs, openzl
-from ._chain_codecs import PRODUCTS, Codec, Group, _Predictor
+from ._chain_codecs import Codec, Group, _Predictor
 from ._ffi import ffi, lib
 
 CODECS = _chain_codecs.CODECS + openzl.CODECS
@@ -58,8 +58,7 @@ class Chain(tuple[Codec, ...]):
     @classmethod
     def from_list(cls, items: Iterable[Mapping[str, Any]]) -> "Chain":
         """Return the chain that ``to_list`` wrote."""
-        types: dict[str, Callable[..., Codec]] = {codec._name(): codec for codec in CODECS}
-        types |= {product.__name__: product for product in PRODUCTS}
+        types = {codec._name(): codec for codec in CODECS}
         chain = []
         for item in items:
             args = dict(item)

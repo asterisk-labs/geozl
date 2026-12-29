@@ -102,12 +102,6 @@ def test_to_list_writes_the_groups_that_every_binding_reads():
         {"bands": [1], "rmse": 3, "predicted_by": [0]}]}]
 
 
-@pytest.mark.parametrize("product", [EcL1C, EcL2A, EcLandsatL1, EcLandsatL2])
-def test_from_list_reads_the_satellites_that_0_39_0_wrote(product):
-    old = json.loads(f'[{{"name": "Nodata"}}, {{"name": "{product.__name__}", "rmse": 2.5}}]')
-    assert Chain.from_list(old) == geozl.chain(Nodata(), product(rmse=2.5))
-
-
 def test_a_satellite_is_the_list_of_its_groups():
     m10 = Group([1, 2, 3, 7], rmse=20)
     m20 = Group([4, 5, 6, 8, 10, 11], rmse=20, predicted_by=[m10])
