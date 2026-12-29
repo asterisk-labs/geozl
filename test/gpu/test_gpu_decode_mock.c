@@ -440,6 +440,17 @@ static void synchronize_expect(const Run *run, const char *step,
         want);
 }
 
+static void download_expect(const Run *run, const char *step,
+                            const char *want) {
+  char error[256] = "";
+  uint8_t byte;
+  GeozlGpuMemory *memory = geozl_gpu_alloc(run->gpu, 64, error, sizeof(error));
+  check(run, step,
+        geozl_gpu_download(run->gpu, memory, 0, &byte, 1, error, sizeof(error)),
+        error, want);
+  geozl_gpu_free(memory);
+}
+
 // CUDA and HIP report a refusal two calls later, Metal and Vulkan in the same
 // call. Each reports it once.
 static void check_refusal(const Run *run) {
@@ -476,7 +487,7 @@ static void check_failed_call(const Run *run) {
 }
 
 // A failed call and an invalid one keep the refusal of the call before them.
-static void check_kept_refusal(const Run *run) {
+static void keep_refusal(const Run *run) {
   refuse = 1;
   decode_expect(run, "a refused call", 2, run->deferred ? NULL : REFUSED);
   refuse = 0;
@@ -484,8 +495,43 @@ static void check_kept_refusal(const Run *run) {
   decode_expect(run, "a failing call", 2, PLACE_FAILED);
   failPlace = 0;
   decode_expect(run, "an invalid call", 3, INVALID);
+}
+
+// Only a decode says that the refusal is of an earlier call. The other two
+// report nothing else.
+static void check_kept_refusal(const Run *run) {
+  keep_refusal(run);
   decode_expect(run, "the next valid call", 2, run->deferred ? EARLIER : NULL);
   synchronize_expect(run, "synchronize", NULL);
+  keep_refusal(run);
+  synchronize_expect(run, "synchronize after a kept refusal",
+                     run->deferred ? REFUSED : NULL);
+  keep_refusal(run);
+  download_expect(run, "a download after a kept refusal",
+                  run->deferred ? REFUSED : NULL);
+  synchronize_expect(run, "synchronize after the download", NULL);
+}
+
+// A call that needs more scratch waits for the one before it, so it finds the
+// refusal a call sooner.
+static void check_larger_call(const Run *run) {
+  enum { MANY = 64 };
+  GeozlGpuFrame many[MANY];
+  GeozlGpuCopy each[MANY];
+  for (size_t i = 0; i < MANY; ++i) {
+    many[i] = frames[0];
+    each[i] = copies[0];
+    each[i].frame = i;
+  }
+  refuse = 1;
+  decode_expect(run, "a refused call", 2, run->deferred ? NULL : REFUSED);
+  refuse = 0;
+  char error[256] = "";
+  check(run, "a larger call",
+        geozl_gpu_decode(run->gpu, many, MANY, each, MANY, 2, 2, &run->target,
+                         NULL, NULL, error, sizeof(error)),
+        error, run->deferred ? EARLIER : NULL);
+  synchronize_expect(run, "synchronize after a larger call", NULL);
 }
 
 // An invalid call neither waits on nor reports queued work.
@@ -495,8 +541,13 @@ static void check_invalid_call(const Run *run) {
   refuse = 0;
   decode_expect(run, "a call after it", 2, NULL);
   decode_expect(run, "an invalid call", 3, INVALID);
-  synchronize_expect(run, "synchronize", run->deferred ? EARLIER : NULL);
+  synchronize_expect(run, "synchronize", run->deferred ? REFUSED : NULL);
   synchronize_expect(run, "synchronize again", NULL);
+  refuse = 1;
+  decode_expect(run, "a refused call", 2, run->deferred ? NULL : REFUSED);
+  refuse = 0;
+  download_expect(run, "a download", run->deferred ? REFUSED : NULL);
+  download_expect(run, "a download again", NULL);
 }
 
 // A copy past 2^32 target samples is an invalid argument, refused before the
@@ -515,7 +566,7 @@ static void check_wide_target(const Run *run) {
         geozl_gpu_decode(run->gpu, frames, 2, wide, 2, 2, 2, &big, NULL, NULL,
                          error, sizeof(error)),
         error, OUTSIDE);
-  synchronize_expect(run, "synchronize", run->deferred ? EARLIER : NULL);
+  synchronize_expect(run, "synchronize", run->deferred ? REFUSED : NULL);
 }
 
 typedef struct {
@@ -628,8 +679,7 @@ static void check_wavelet(const Run *run) {
   refuse = 0;
   wavelet_expect(run, "a wavelet frame after it", NULL);
   synchronize_expect(run, "synchronize after a refused wavelet frame",
-                     run->deferred ? "in an earlier call, " WAVELET_REFUSED
-                                   : NULL);
+                     run->deferred ? WAVELET_REFUSED : NULL);
   synchronize_expect(run, "synchronize again", NULL);
 }
 
@@ -1160,6 +1210,7 @@ int main(void) {
     check_failed_wait(&run);
     check_failed_call(&run);
     check_kept_refusal(&run);
+    check_larger_call(&run);
     check_invalid_call(&run);
     check_wide_target(&run);
     check_overlap(&run);

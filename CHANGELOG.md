@@ -141,7 +141,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both copies closed. Copying or pickling one now raises `TypeError`.
 - When OpenZL refused a frame that a GPU decode sends to the CPU, the error held
   OpenZL's whole trace with the folders of the build. It is now one line, as in
-  `geozl.decompress`.
+  `geozl.decompress`. Only `geozl_gpu_decode` says that a failure is of an earlier
+  call.
 - `GpuDecoder` and `geozl_gpu_create` could start enough host threads to use up the
   memory. Both now cap `threads` at 1024.
 

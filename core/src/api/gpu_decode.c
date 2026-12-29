@@ -298,9 +298,8 @@ GeozlGpu *geozl_gpu_create(int deviceType, int device, size_t threads,
 }
 
 // Finish a wave and retain a kernel error if this call already has one.
-static int finish_wave(GeozlGpu *gpu, Wave *wave, int earlier, int reported,
-                       char *error, size_t errorCapacity) {
-  const char *prefix = earlier ? "in an earlier call, " : "";
+static int finish_wave(GeozlGpu *gpu, Wave *wave, int reported, char *error,
+                       size_t errorCapacity) {
   char message[192] = "";
   int failed = 0;
   for (size_t i = 0; i < wave->queuedCount && !failed; ++i)
@@ -314,8 +313,7 @@ static int finish_wave(GeozlGpu *gpu, Wave *wave, int earlier, int reported,
   const int keep = failed && !reported && gpu->refused[0] == '\0';
   if (failed && (reported || keep))
     geozl_gpu_error(keep ? gpu->refused : error,
-                    keep ? sizeof(gpu->refused) : errorCapacity, "%s%s", prefix,
-                    message);
+                    keep ? sizeof(gpu->refused) : errorCapacity, "%s", message);
   for (size_t i = 0; i < wave->queuedCount; ++i)
     geozl_gpu_batch_destroy(wave->queued[i].batch);
   wave->queuedCount = 0;
@@ -326,9 +324,9 @@ static int finish_wave(GeozlGpu *gpu, Wave *wave, int earlier, int reported,
 
 static int finish_pending(GeozlGpu *gpu, int reported, char *error,
                           size_t errorCapacity) {
-  const int failed = finish_wave(gpu, &gpu->waves[!gpu->wave], 1, reported,
-                                 error, errorCapacity);
-  return finish_wave(gpu, &gpu->waves[gpu->wave], 1, reported && !failed,
+  const int failed =
+      finish_wave(gpu, &gpu->waves[!gpu->wave], reported, error, errorCapacity);
+  return finish_wave(gpu, &gpu->waves[gpu->wave], reported && !failed,
                      failed ? NULL : error, failed ? 0 : errorCapacity) ||
          failed;
 }
@@ -339,6 +337,14 @@ static int take_refused(GeozlGpu *gpu, char *error, size_t errorCapacity) {
   geozl_gpu_error(error, errorCapacity, "%s", gpu->refused);
   gpu->refused[0] = '\0';
   return 1;
+}
+
+// A decode can find the failure of an earlier call, and has to say that it is
+// not its own. synchronize and download report nothing else.
+static int earlier_failure(char *error, size_t errorCapacity,
+                           const char *message) {
+  return geozl_gpu_error(error, errorCapacity, "in an earlier call, %s",
+                         message);
 }
 
 // An overlapping call fails instead of sharing the waves. alloc and free touch
@@ -363,8 +369,7 @@ static int begin_wave(GeozlGpu *gpu, void *stream, char *error,
   gpu->stream = stream;
   if (!overlap)
     return finish_pending(gpu, 1, error, errorCapacity);
-  if (finish_wave(gpu, &gpu->waves[!gpu->wave], 1, 1, error, errorCapacity) !=
-      0) {
+  if (finish_wave(gpu, &gpu->waves[!gpu->wave], 1, error, errorCapacity) != 0) {
     finish_pending(gpu, 0, NULL, 0);
     return 1;
   }
@@ -812,8 +817,9 @@ static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
                                               error, errorCapacity);
     return gpu->scratch == NULL;
   }
-  if (finish_pending(gpu, 1, error, errorCapacity) != 0)
-    return 1;
+  char earlier[192];
+  if (finish_pending(gpu, 1, earlier, sizeof(earlier)) != 0)
+    return earlier_failure(error, errorCapacity, earlier);
   geozl_gpu_memory_destroy(gpu->scratch);
   gpu->scratch =
       geozl_gpu_memory_create(gpu->place[0], grown, error, errorCapacity);
@@ -1030,8 +1036,9 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
     return geozl_gpu_error(error, errorCapacity,
                            "a copy reaches outside its frame or the target, "
                            "or past 2^32 samples");
-  if (begin_wave(gpu, target->stream, error, errorCapacity) != 0)
-    return 1;
+  char earlier[192];
+  if (begin_wave(gpu, target->stream, earlier, sizeof(earlier)) != 0)
+    return earlier_failure(error, errorCapacity, earlier);
   if (copyCount == 0) {
     if (status != NULL)
       memset(status, 0, frameCount);
@@ -1345,7 +1352,7 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   }
   // Metal and Vulkan finish here. The others report through a later wait.
   if (!returns_queued(gpu->backend) &&
-      finish_wave(gpu, wave, 0, 1, error, errorCapacity) != 0)
+      finish_wave(gpu, wave, 1, error, errorCapacity) != 0)
     goto done;
   failed = 0;
 
@@ -1354,8 +1361,8 @@ done:
   // already reports a failure, so a refusal in its own wave is dropped, while
   // one in the previous call's wave stays for the next call.
   if (failed) {
-    finish_wave(gpu, &gpu->waves[!gpu->wave], 1, 0, NULL, 0);
-    finish_wave(gpu, wave, 0, 1, NULL, 0);
+    finish_wave(gpu, &gpu->waves[!gpu->wave], 0, NULL, 0);
+    finish_wave(gpu, wave, 1, NULL, 0);
   }
   if (locked)
     pthread_mutex_destroy(&pass.lock);
