@@ -116,7 +116,6 @@ class ProfileResults(list[dict[str, Any]]):
             2: "rows, columns",
             3: "bands, rows, columns",
         }.get(len(self.shape), "..., bands, rows, columns")
-        front = _short(self._front)
         lines = [
             "input",
             f"  shape    {self.shape}  [{axes}]",
@@ -126,11 +125,15 @@ class ProfileResults(list[dict[str, Any]]):
             "",
         ]
         if not self:
-            lines.append("no compatible chains")
+            lines.append("no rows")
             return "\n".join(lines)
 
-        title = f"chain  {front}, ..." if front else "chain"
-        names = [_short(row["chain"][len(self._front):]) for row in self]
+        # Rows added from another profile can start with other codecs.
+        front = self._front
+        if any(row["chain"][:len(front)] != front for row in self):
+            front = ()
+        title = f"chain  {_short(front)}, ..." if front else "chain"
+        names = [_short(row["chain"][len(front):]) for row in self]
         width = max(map(len, [title, *names]))
         lines.append(f"{title:{width}} {'ratio':>6} {'enc MB/s':>9} {'dec MB/s':>9} "
                      f"{'shan%':>6} {'gpu':>4}")

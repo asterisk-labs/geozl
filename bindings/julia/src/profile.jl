@@ -31,14 +31,16 @@ function Base.show(io::IO, ::MIME"text/plain", p::Profile{T}) where {T}
     println(io, "  profile  ", p.reps, p.reps == 1 ? " rep" : " reps")
     println(io)
     if isempty(p.rows)
-        print(io, "no compatible chains")
+        print(io, "no rows")
         return
     end
     # Without the module, which would double the width of the table.
     names(codecs) = join((sprint(show, c; context = :module => @__MODULE__) for c in codecs), ", ")
-    # Every chain starts with the same codecs, so only the title has them.
-    title = isempty(p._front) ? "chain" : "chain  $(names(p._front)), ..."
-    chains = [names(r.chain.codecs[length(p._front)+1:end]) for r in p.rows]
+    # Rows added from another profile can start with other codecs.
+    common = all(r -> r.chain.codecs[1:min(length(p._front), end)] == p._front, p.rows)
+    front = common ? p._front : ()
+    title = isempty(front) ? "chain" : "chain  $(names(front)), ..."
+    chains = [names(r.chain.codecs[length(front)+1:end]) for r in p.rows]
     width = maximum(length, [title; chains])
     @printf(io, "%s %6s %9s %9s %6s %4s", rpad(title, width), "ratio", "enc MB/s", "dec MB/s",
             "shan%", "gpu")

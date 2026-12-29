@@ -440,6 +440,14 @@ end
     lines = split(sprint(show, MIME"text/plain"(), lossy), '\n')
     @test startswith(lines[7], "chain  Nodata(0), QuantLinear(2), ... ")
     @test any(startswith("Planar(), OpenZL.Zigzag(), OpenZL.Zstd() "), lines)
+    # The rows of another profile can start with other codecs.
+    append!(lossy.rows, p)
+    lines = split(sprint(show, MIME"text/plain"(), lossy), '\n')
+    @test occursin(r"^chain +ratio ", lines[7])
+    @test all(startswith("GeoZL.chain($line", chop(repr(r.chain)) * " ")
+              for (line, r) in zip(lines[8:end], lossy))
+    empty!(lossy.rows)
+    @test endswith(sprint(show, MIME"text/plain"(), lossy), "\n\nno rows")
     @test GeoZL.profile(x; error = "1%", reps = 1)[1].chain.codecs[1] == QuantLog("1%")
     noise = QuantSqrt(1; a = 4, b = 1)
     @test GeoZL.profile(x; error = noise, reps = 1)[1].chain.codecs[1] == noise

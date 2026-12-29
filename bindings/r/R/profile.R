@@ -115,14 +115,18 @@ print.geozl_profile <- function(x, ...) {
                 paste(format(reps), if (reps == 1) "rep" else "reps")))
   }
   if (nrow(x) == 0L) {
-    cat("no compatible chains\n")
+    cat("no rows\n")
     return(invisible(x))
   }
-  # Every chain starts with the same codecs, so only the title has them.
+  # rbind() keeps the `front` of the first profile, even if later rows differ.
   front <- vapply(attr(x, "front"), format, "")
-  names <- vapply(x$chain, function(chain) paste(
-    vapply(chain[seq_along(chain) > length(front)], format, ""),
-    collapse = ", "), "")
+  chains <- lapply(x$chain, function(chain) vapply(chain, format, ""))
+  common <- vapply(chains, function(codecs)
+    identical(codecs[seq_along(front)], front), NA)
+  if (!all(common))
+    front <- character()
+  names <- vapply(chains, function(codecs)
+    paste(codecs[seq_along(codecs) > length(front)], collapse = ", "), "")
   title <- if (length(front))
     sprintf("chain  %s, ...", paste(front, collapse = ", ")) else "chain"
   width <- max(nchar(c(title, names)))

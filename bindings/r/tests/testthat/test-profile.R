@@ -67,12 +67,28 @@ test_that("a part of a profile still prints", {
   expect_match(out[1], "^chain +ratio  enc MB/s  dec MB/s  shan%  gpu$")
   expect_length(out, 1 + nrow(p))
   expect_true(any(startsWith(out, "Nodata(0), Pfor() ")))
+  expect_identical(capture.output(print(subset(p, ratio > 1e6))), "no rows")
 
   out <- capture.output(print(p[c("chain", "bytes")]))
   expect_match(out, "geozl_chain(Nodata(0), Pfor())", fixed = TRUE, all = FALSE)
   sizes <- c("bytes", "ratio")
   expect_identical(capture.output(print(p[, sizes])),
                    capture.output(print(as.data.frame(p)[, sizes])))
+})
+
+test_that("joined profiles print the codecs of every row", {
+  profile <- function(...) geozl_profile(x, dtype = "uint16", reps = 1, ...)
+  p <- profile(error = 2)
+  for (other in list(profile(), profile(error = 4),
+                     profile(error = 2, nodata = 0))) {
+    rows <- rbind(p, other)
+    out <- capture.output(print(rows))
+    expect_match(out[7], "^chain +ratio ")
+    chains <- sub(")$", " ", vapply(rows$chain, format, ""))
+    expect_true(all(startsWith(paste0("geozl_chain(", out[-(1:7)]), chains)))
+  }
+  out <- capture.output(print(rbind(p, p)))
+  expect_match(out[7], "chain  QuantLinear(2), ... ", fixed = TRUE)
 })
 
 test_that("a profile where every chain fails stops with the first reason", {

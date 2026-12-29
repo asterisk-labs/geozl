@@ -365,6 +365,23 @@ def test_print_profile_has_a_line_for_each_chain(kwargs, title):
         assert line.endswith(" yes") is row["gpu"]
 
 
+@pytest.mark.parametrize("other", [{}, {"error": 4}, {"error": 2, "nodata": 0}], ids=repr)
+def test_print_profile_has_whole_chains_when_they_start_with_other_codecs(other):
+    rows = geozl.profile(_tile(), reps=1, error=2)
+    rows += geozl.profile(_tile(), reps=1, **other)
+    header, *lines = str(rows).split("\n\n")[1].splitlines()
+    assert header.startswith("chain ") and "..." not in header
+    for row, line in zip(rows, lines, strict=True):
+        codecs = ", ".join(map(repr, row["chain"])).replace("geozl.", "")
+        assert line.startswith(f"{codecs} ")
+
+
+def test_print_profile_says_when_no_rows_are_left():
+    rows = geozl.profile(_tile(), reps=1)
+    rows[:] = [row for row in rows if row["ratio"] > 1e6]
+    assert str(rows).split("\n\n")[1] == "no rows"
+
+
 @pytest.mark.parametrize("kwargs, front", [
     ({"error": 0}, ()),
     ({"error": 2}, (QuantLinear(2),)),
