@@ -166,8 +166,10 @@ GEOZL_API int geozl_gpu_download(GeozlGpu *gpu, const GeozlGpuMemory *memory,
 //
 // The object keeps the memory alive until its deleter runs. Any thread may call
 // that, even after geozl_gpu_free and geozl_gpu_destroy. Finish every write
-// before handing the object over. Vulkan memory fails, because another library
-// cannot read a VkBuffer without its VkDevice.
+// before handing the object over. Another library cannot read a VkBuffer
+// without its VkDevice, so Vulkan memory fails unless it comes from
+// geozl_gpu_alloc_sycl. That one goes out as SYCL memory of device 0, and
+// PyTorch finds the device in the address.
 GEOZL_API void *geozl_gpu_dlpack(GeozlGpuMemory *memory, size_t offset,
                                  size_t count, uint8_t code, uint8_t bits,
                                  int versioned, char *error,

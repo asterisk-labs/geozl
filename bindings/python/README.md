@@ -87,6 +87,9 @@ with geozl.GpuDecoder("cuda") as gpu:
 bands = torch.from_dlpack(pixels).reshape(12, 1024, 1024)
 ```
 
+On an Intel card open `geozl.GpuDecoder(sycl_queue=queue)`, where `queue` is
+`torch.xpu.current_stream().sycl_queue`.
+
 Prebuilt wheels are published for Linux x86-64 with CUDA, HIP and Vulkan,
 Linux arm64 with CUDA and Vulkan, macOS arm64 with Metal and Windows x86-64.
 Use `geozl.GpuDecoder("hip")` on an AMD GPU with ROCm 7 or later. Device decode

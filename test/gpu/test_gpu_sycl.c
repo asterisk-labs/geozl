@@ -6,6 +6,7 @@
 #include "geozl/gpu.h"
 
 #include "fake_sycl.h"
+#include "runtime/dlpack_api.h"
 #include "runtime/runtime_internal.h"
 
 #include <stdlib.h>
@@ -217,9 +218,32 @@ static const Case cases[] = {
      .error = "the SYCL queue is on another GPU"},
 };
 
+// A tensor carries the address of SYCL and holds its memory.
+static DLManagedTensorVersioned *check_tensor(GeozlGpuMemory *memory,
+                                              const uint8_t *pointer) {
+  char error[256];
+  DLManagedTensorVersioned *tensor = NULL;
+  for (size_t count = 0; count < 20; count += 10) {
+    if (tensor != NULL)
+      tensor->deleter(tensor);
+    const size_t offset = count == 0 ? ASKED : 4;
+    tensor =
+        geozl_gpu_dlpack(memory, offset, count, 1, 16, 1, error, sizeof(error));
+    CHECK(tensor != NULL);
+    if (tensor == NULL)
+      return NULL;
+    const DLTensor *got = &tensor->dl_tensor;
+    CHECK(got->device.device_type == kDLOneAPI && got->device.device_id == 0);
+    CHECK(got->data == pointer + (count == 0 ? 0 : 4) && got->byte_offset == 0);
+    CHECK(got->shape[0] == (int64_t)count);
+  }
+  return tensor;
+}
+
 static void check_case(const Case *test) {
   char error[256];
   GeozlGpuMemory *memory[2];
+  DLManagedTensorVersioned *tensor = NULL;
   current = test->name;
   fake = test->fake;
   memcpy(fake.luid, luids[QUEUE_GPU], sizeof(fake.luid));
@@ -250,6 +274,8 @@ static void check_case(const Case *test) {
       data[k] = (uint8_t)(k * 7 + i);
     CHECK(memcmp(pointer, data, ASKED) == 0);
     CHECK(fake.imported == EXPORTED);
+    if (i == 1)
+      tensor = check_tensor(memory[i], pointer);
   }
   CHECK(memories == (works ? 2 : 0));
 
@@ -264,6 +290,10 @@ static void check_case(const Case *test) {
   CHECK(fake.live == (works ? 3 : 0));
   fake.calls[0] = '\0';
   geozl_gpu_free(memory[1]);
+  if (tensor != NULL) {
+    CHECK(fake.calls[0] == '\0');
+    tensor->deleter(tensor);
+  }
   if (strcmp(fake.calls, works ? test->release : "") != 0) {
     fprintf(stderr, "test_gpu_sycl: %s: the release did \"%s\"\n", current,
             fake.calls);

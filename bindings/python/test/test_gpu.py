@@ -73,6 +73,41 @@ def placed(request, decoder, monkeypatch):
     return decoder
 
 
+class _SyclLibrary:
+    """libgeozl with the card of the tests where a SYCL queue has its Intel GPU."""
+
+    def __init__(self, decoder):
+        self._lib = decoder._lib
+        self._card = geozl._gpu._DEVICES[decoder.device]
+        self.queues = []
+        self.refusal = b""
+
+    def __getattr__(self, name):
+        return getattr(self._lib, name)
+
+    def geozl_gpu_available(self, device):
+        return 1
+
+    def geozl_gpu_create(self, device, *rest):
+        return self._lib.geozl_gpu_create(self._card, *rest)
+
+    def geozl_gpu_sycl_device(self, queue, err, capacity):
+        self.queues.append(int(_ffi.ffi.cast("uintptr_t", queue)))
+        _ffi.ffi.memmove(err, self.refusal + b"\0", len(self.refusal) + 1)
+        return -1 if self.refusal else 0
+
+    def geozl_gpu_alloc_sycl(self, gpu, size, queue, pointer, err, capacity):
+        self.queues.append(int(_ffi.ffi.cast("uintptr_t", queue)))
+        return self._lib.geozl_gpu_alloc(gpu, size, err, capacity)
+
+
+@pytest.fixture
+def sycl(decoder, monkeypatch):
+    lib = _SyclLibrary(decoder)
+    monkeypatch.setattr(geozl._gpu, "_load_lib_full", lambda: lib)
+    return lib
+
+
 class _Card:
     """libgeozl with a card that only counts its memory, for what needs no GPU."""
 
@@ -329,11 +364,18 @@ def test_refuses_bad_arguments():
         geozl.GpuDecoder("vulkan", 1.5)
     with pytest.raises(ValueError, match="threads"):
         geozl.GpuDecoder("vulkan", threads=0)
-    for name in ("index", "threads", "max_batch_bytes"):
+    for name in ("index", "threads", "max_batch_bytes", "sycl_queue"):
         with pytest.raises(ValueError, match=name):
             geozl.GpuDecoder("vulkan", **{name: 2**70})
     with pytest.raises(TypeError, match="verify"):
         geozl.GpuDecoder("vulkan", verify=1)
+    for bad in ({"device": "metal"}, {"index": 1}):
+        with pytest.raises(ValueError, match="sycl_queue"):
+            geozl.GpuDecoder(**bad, sycl_queue=4096)
+    with pytest.raises(ValueError, match="sycl_queue"):
+        geozl.GpuDecoder(sycl_queue=0)
+    with pytest.raises(TypeError, match="sycl_queue"):
+        geozl.GpuDecoder(sycl_queue="queue")
 
 
 def test_refuses_to_be_copied(decoder):
@@ -532,6 +574,36 @@ def test_refuses_what_it_cannot_export(placed):
         x.__dlpack__(max_version=(1, 0), copy=True)
     with pytest.raises(BufferError, match="needs a copy"):
         x.__dlpack__(max_version=(1, 0), dl_device=(1, 0), copy=False)
+
+
+def test_a_sycl_queue_keeps_the_pixels_on_the_card(sycl):
+    raster = _raster(np.uint16)
+    with geozl.GpuDecoder(sycl_queue=4096) as gpu:
+        arrays = [gpu.decompress([_frame(raster, *CHAIN)], np.uint16)[0] for _ in range(2)]
+        assert (gpu.device, gpu.index) == ("vulkan", 0)
+    assert sycl.queues == [4096] * 3  # one to find the GPU and one for each batch
+    for x in arrays:
+        assert x.device == "vulkan:0"
+        assert x.__dlpack_device__() == (14, 0)
+        np.testing.assert_array_equal(x.numpy().reshape(raster.shape), raster)
+        with pytest.raises(BufferError, match="can only be copied to the CPU"):
+            x.__dlpack__(max_version=(1, 0), dl_device=(7, 0))
+
+
+def test_a_sycl_library_may_number_the_devices_in_its_own_way(sycl, monkeypatch):
+    asked = []
+    monkeypatch.setattr(geozl._gpu_array.CardPixels, "share",
+                        lambda self, *args: asked.append(self.device))
+    with geozl.GpuDecoder(sycl_queue=4096) as gpu:
+        x, = gpu.decompress([_frame(_raster(np.uint8), Pfor())], np.uint8)
+    x.__dlpack__(max_version=(1, 0), dl_device=(14, 3))
+    assert asked == [(14, 0)]
+
+
+def test_says_why_a_sycl_queue_does_not_work(sycl):
+    sycl.refusal = b"the SYCL queue does not use Level Zero"
+    with pytest.raises(geozl.GeoZLError, match="the SYCL queue does not use Level Zero"):
+        geozl.GpuDecoder(sycl_queue=4096)
 
 
 def test_refuses_to_copy_in_silence(placed):

@@ -118,6 +118,8 @@ void geozl_gpu_destroy(GeozlGpu* gpu);
 int geozl_gpu_decode(GeozlGpu* gpu, const GeozlGpuFrame frames[], size_t frameCount, const GeozlGpuCopy copies[], size_t copyCount, size_t sampleBytes, size_t elementBytes, const GeozlGpuTarget* target, const uint8_t forceHost[], uint8_t status[], char* error, size_t errorCapacity);
 int geozl_gpu_synchronize(GeozlGpu* gpu, char* error, size_t errorCapacity);
 GeozlGpuMemory* geozl_gpu_alloc(GeozlGpu* gpu, size_t bytes, char* error, size_t errorCapacity);
+int geozl_gpu_sycl_device(const void* queue, char* error, size_t errorCapacity);
+GeozlGpuMemory* geozl_gpu_alloc_sycl(GeozlGpu* gpu, size_t bytes, const void* queue, void** pointer, char* error, size_t errorCapacity);
 void* geozl_gpu_pointer(const GeozlGpuMemory* memory);
 void geozl_gpu_free(GeozlGpuMemory* memory);
 int geozl_gpu_download(GeozlGpu* gpu, const GeozlGpuMemory* memory, size_t offset, void* dst, size_t bytes, char* error, size_t errorCapacity);

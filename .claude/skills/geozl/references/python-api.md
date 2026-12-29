@@ -182,8 +182,8 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
 ### `GpuDecoder` and `GpuArray`
 
 `geozl.GpuDecoder(device="vulkan", index=0, *, threads=1,
-max_batch_bytes=268435456, verify=True)` needs a GPU-enabled `libgeozl` and
-a device it can open. Choose `"vulkan"`, `"cuda"`, `"hip"` or `"metal"`;
+max_batch_bytes=268435456, verify=True, sycl_queue=None)` needs a GPU-enabled
+`libgeozl` and a device it can open. Choose `"vulkan"`, `"cuda"`, `"hip"` or `"metal"`;
 `"hip"` needs ROCm 7 or later at run time. Its `decompress(frames, dtype)`
 returns one flat `geozl.GpuArray` per frame in input order, once their decode has
 finished. Frames without a GPU path decode through OpenZL on up to `threads` host
@@ -203,6 +203,9 @@ tiles = [torch.from_dlpack(x).reshape(shape) for x in arrays]
 - With CUDA, HIP and Metal the samples stay on the card. PyTorch cannot read the memory of
   Vulkan, so there they are in host memory. `x.device` is a string such as `"cuda:0"` or
   `"cpu"`.
+- On an Intel card open `GpuDecoder(sycl_queue=torch.xpu.current_stream().sycl_queue)`.
+  It decodes with Vulkan on the GPU of that queue and leaves the samples where
+  `torch.from_dlpack(x)` gives an `xpu` tensor. The queue has to outlive the decoder.
 - `x.numpy()` copies them to the host from any card. `np.asarray(x)` raises `TypeError`.
   `np.from_dlpack(x)` works when they are in host memory, and from a card it needs
   `device="cpu"` and NumPy 2.1, and copies.

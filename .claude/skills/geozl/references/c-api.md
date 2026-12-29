@@ -356,7 +356,8 @@ if (failed || synced)
   `DLManagedTensorVersioned`, or a `DLManagedTensor` when `versioned` is 0. The
   object keeps memory alive until its deleter runs, even after `geozl_gpu_free`
   and `geozl_gpu_destroy`. Finish every write first. Vulkan memory fails with
-  `GPU memory cannot be exported to DLPack`.
+  `GPU memory cannot be exported to DLPack`, unless it comes from
+  `geozl_gpu_alloc_sycl`. That memory goes out as `kDLOneAPI` (14) with device 0.
 - `geozl_gpu_idle(memory)` is nonzero when a decode may reuse shared memory. On CUDA and
   HIP the last DLPack deleter waits for all work queued on the card, and this call never
   waits. On Metal, Vulkan, SYCL and WebGPU it is always 0, because GeoZL cannot tell when

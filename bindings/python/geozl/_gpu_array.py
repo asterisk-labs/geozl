@@ -9,6 +9,7 @@ from ._error import GeoZLError
 from ._ffi import _load_lib_full, _ptr, ffi
 
 _CPU = (1, 0)  # DLPack's device type and index of host memory.
+SYCL = (14, 0)  # The same of memory that a SYCL queue reads.
 _CODES = {"i": 0, "u": 1, "f": 2, "b": 6}  # DLPack's type code of a dtype.kind.
 
 
@@ -63,6 +64,11 @@ class CardPixels:
         self._memory = memory
         self._first: Any = None
 
+    def is_on(self, device: tuple[int, ...]) -> bool:
+        """SYCL libraries number the devices in ways of their own, so any number
+        means the GPU of the queue."""
+        return device == self.device or device[0] == self.device[0] == SYCL[0]
+
     def copy(self, offset: int, dtype: np.dtype, size: int) -> np.ndarray:
         out = np.empty(size, dtype)
         download(self._memory, offset, out)
@@ -102,6 +108,9 @@ class HostPixels:
     def __init__(self, pixels: np.ndarray) -> None:
         self._bytes = pixels.view(np.uint8)
 
+    def is_on(self, device: tuple[int, ...]) -> bool:
+        return device == _CPU
+
     def _view(self, offset: int, dtype: np.dtype, size: int) -> np.ndarray:
         return self._bytes[offset:offset + size * dtype.itemsize].view(dtype)
 
@@ -120,13 +129,13 @@ class HostPixels:
 
 
 class GpuArray:
-    """The samples of one frame, flat, where ``GpuDecoder`` left them.
+    """Flat samples of one frame from ``GpuDecoder``.
 
-    ``torch.from_dlpack(x)`` takes them without a copy, and so does the same
-    function of other frameworks. They are on the card with CUDA, HIP and Metal.
-    PyTorch cannot read the memory of Vulkan, so its samples come to host memory,
-    where ``np.from_dlpack(x)`` takes them too. ``numpy()`` copies them to the
-    host from any card.
+    ``torch.from_dlpack(x)`` shares the samples without a copy. They stay on the
+    card with CUDA, HIP and Metal, and with ``sycl_queue`` on Intel. Without it,
+    Vulkan samples come to the host, because PyTorch cannot read its buffers.
+    There, ``np.from_dlpack(x)`` shares them too. ``numpy()`` copies samples to
+    the host from any card.
 
     The arrays of a batch share one allocation. It lives until the last array or
     tensor over it is gone, also after the decoder closes.
@@ -201,7 +210,7 @@ class GpuArray:
         """
         versioned = max_version is not None and max_version[0] >= 1
         pixels, offset = self._pixels, self._offset
-        if dl_device is not None and tuple(dl_device) != pixels.device:
+        if dl_device is not None and not pixels.is_on(tuple(dl_device)):
             if tuple(dl_device) != _CPU:
                 raise BufferError(f"geozl.GpuArray on {self.device} can only be "
                                   "copied to the CPU")

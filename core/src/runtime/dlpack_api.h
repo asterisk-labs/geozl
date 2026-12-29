@@ -8,7 +8,7 @@
 // Copy of what GeoZL uses from DLPack 1, since this project does not include
 // dlpack.h.
 
-enum { kDLCUDA = 2, kDLMetal = 8, kDLROCM = 10 };
+enum { kDLCUDA = 2, kDLMetal = 8, kDLROCM = 10, kDLOneAPI = 14 };
 
 typedef struct {
   int32_t device_type;

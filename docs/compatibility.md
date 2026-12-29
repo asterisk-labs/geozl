@@ -135,7 +135,8 @@ chain is a list of objects, as in `{name: 'Planar', axis: -2}`.
 
 In GeoZL 0.38, `GpuDecoder.decompress` returned NumPy arrays on the host. Now it
 returns `geozl.GpuArray`. CUDA, HIP and Metal samples stay on the card. Vulkan
-samples come to host memory because PyTorch cannot read its buffers directly.
+samples come to host memory because PyTorch cannot read its buffers directly. On
+Intel, `GpuDecoder(sycl_queue=queue)` shares the Vulkan memory with PyTorch.
 
 When the samples stay on the card, all the arrays from one call must fit there.
 GeoZL 0.38 needed room for one batch. If they do not fit, use fewer frames per

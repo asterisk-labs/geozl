@@ -46,6 +46,12 @@ static void delete_legacy(DLManagedTensor *self) { release(self->manager_ctx); }
 static int locate(const GeozlGpuMemory *memory, size_t offset,
                   DLTensor *tensor) {
   const GeozlGpuBackendOps *ops = memory->ops;
+  // The address already names the GPU to a SYCL library.
+  if (memory->import != NULL) {
+    tensor->device = (DLDevice){kDLOneAPI, 0};
+    tensor->data = (uint8_t *)memory->import->pointer + offset;
+    return 1;
+  }
   if (ops->dlpackDevice == 0)
     return 0;
   uint8_t *data = ops->memory_data(memory);
@@ -72,9 +78,10 @@ void *geozl_gpu_dlpack(GeozlGpuMemory *memory, size_t offset, size_t count,
                     "GPU memory cannot be exported to DLPack");
     return NULL;
   }
-  // DLPack wants no pointer in an empty tensor.
+  // DLPack wants no pointer in an empty tensor. PyTorch refuses that from SYCL,
+  // where it finds the GPU with the pointer. The offset could be past the end.
   if (count == 0) {
-    tensor.data = NULL;
+    tensor.data = memory->import != NULL ? memory->import->pointer : NULL;
     tensor.byte_offset = 0;
   }
   Export *out = calloc(1, sizeof(*out));

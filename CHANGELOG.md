@@ -69,7 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   copy, for PyTorch on Intel. `geozl_gpu_sycl_device` finds the queue's Vulkan
   device. GeoZL uses the SYCL and Level Zero libraries that the process has loaded,
   so it does not depend on them.
-- `geozl_gpu_dlpack` describes GeoZL's CUDA, HIP or Metal memory as a DLPack
+- Python `GpuDecoder(sycl_queue=queue)` shares memory with PyTorch on Intel.
+  `torch.from_dlpack(x)` then gives an `xpu` tensor without a copy.
+- `geozl_gpu_dlpack` describes GeoZL's CUDA, HIP, Metal or SYCL memory as a DLPack
   object, which another library reads without a copy. The object keeps the memory
   alive after the decoder is destroyed. `geozl_gpu_idle` tells when a decode may
   write to that memory again.

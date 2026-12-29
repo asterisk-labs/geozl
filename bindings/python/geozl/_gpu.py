@@ -11,7 +11,7 @@ from ._2d import show_notice
 from ._chain_codecs import whole_number
 from ._error import GeoZLError
 from ._ffi import _load_lib_full, _ptr, ffi
-from ._gpu_array import CardPixels, GpuArray, HostPixels, download, error_text
+from ._gpu_array import SYCL, CardPixels, GpuArray, HostPixels, download, error_text
 
 # These device types use the DLPack values from geozl/gpu.h.
 _DEVICES = {"cuda": 2, "vulkan": 7, "metal": 8, "hip": 10}
@@ -44,15 +44,22 @@ class GpuDecoder:
     keeps up to about twice ``max_batch_bytes``, and always the memory of the
     last two batches, until it closes. In a loop, make ``max_batch_bytes`` at
     least the size of a request.
+
+    For PyTorch on Intel, pass ``torch.xpu.current_stream().sycl_queue`` as
+    ``sycl_queue``. The decoder opens that GPU with Vulkan and leaves its
+    arrays on the card. Keep the queue alive until the decoder closes. GeoZL
+    waits only for this queue before it frees the arrays, so keep those that
+    another stream reads until that work has ended.
     """
 
     __slots__ = ("device", "index", "_gpu", "_memory", "_memory_bytes",
-                 "_blocks", "_max", "_verify", "_lock", "_lib")
+                 "_blocks", "_max", "_verify", "_lock", "_lib", "_queue")
 
     def __init__(self, device: str = "vulkan", index: int | np.integer = 0, *,
                  threads: int | np.integer = 1,
                  max_batch_bytes: int | np.integer = 256 << 20,
-                 verify: bool | np.bool_ = True) -> None:
+                 verify: bool | np.bool_ = True,
+                 sycl_queue: int | np.integer | None = None) -> None:
         if device not in _DEVICES:
             raise ValueError("device must be cuda, hip, metal or vulkan, got "
                              f"{device!r}")
@@ -63,6 +70,12 @@ class GpuDecoder:
         self.index = whole_number(index, "index", 0)
         threads = whole_number(threads, "threads", 1, _SIZE_MAX)
         self._max = whole_number(max_batch_bytes, "max_batch_bytes", 1, _SIZE_MAX)
+        self._queue = ffi.NULL
+        if sycl_queue is not None:
+            if device != "vulkan" or self.index != 0:
+                raise ValueError("sycl_queue needs the vulkan device and finds its index")
+            self._queue = ffi.cast(
+                "void*", whole_number(sycl_queue, "sycl_queue", 1, _SIZE_MAX))
         self._lib = _load_lib_full()
         self._gpu = ffi.NULL
         self._memory = ffi.NULL
@@ -72,6 +85,11 @@ class GpuDecoder:
         if not self._lib.geozl_gpu_available(_DEVICES[device]):
             raise GeoZLError(f"libgeozl was built without {device} support")
         err = ffi.new("char[]", 512)
+        if self._queue != ffi.NULL:
+            self.index = self._lib.geozl_gpu_sycl_device(self._queue, err, len(err))
+            if self.index < 0:
+                raise GeoZLError("geozl.GpuDecoder could not find the GPU of "
+                                 f"sycl_queue. {error_text(err)}")
         gpu = self._lib.geozl_gpu_create(_DEVICES[device], self.index, threads,
                                          self._max, int(verify), err, len(err))
         if gpu == ffi.NULL:
@@ -185,7 +203,7 @@ class GpuDecoder:
         todo = [frame for frame in zip(buffers, sizes, offsets, strict=True)
                 if frame[1] > 0]
         pixels: CardPixels | HostPixels
-        if self.device in _ON_CARD:
+        if self._queue != ffi.NULL or self.device in _ON_CARD:
             memory, pixels = self._take(total)
             notice = self._decode(memory, total, todo, dt.itemsize)
         else:
@@ -217,10 +235,10 @@ class GpuDecoder:
         else:
             self._blocks.remove(block)
             memory, size, _ = block
-        pixels = CardPixels(memory, (_DEVICES[self.device], self.index),
-                            f"{self.device}:{self.index}")
-        # Metal cannot tell when a framework has finished with a block, so each batch
-        # gets new memory there.
+        place = SYCL if self._queue != ffi.NULL else (_DEVICES[self.device], self.index)
+        pixels = CardPixels(memory, place, f"{self.device}:{self.index}")
+        # Metal and SYCL cannot tell when a framework has finished with a block, so
+        # each batch gets new memory there.
         if idle(memory):
             self._blocks.append((memory, size, weakref.ref(pixels.life)))
         # Two blocks take turns in a loop that still holds the last batch.
@@ -233,11 +251,15 @@ class GpuDecoder:
     def _alloc(self, size: int) -> Any:
         lib, err = self._lib, ffi.new("char[]", 512)
         size = max(size, 1)
-        memory = lib.geozl_gpu_alloc(self._gpu, size, err, len(err))
-        if memory == ffi.NULL and self._blocks:
-            # What the card lacks may be in the blocks that wait for a batch.
-            self._blocks.clear()
+        if self._queue == ffi.NULL:
             memory = lib.geozl_gpu_alloc(self._gpu, size, err, len(err))
+            if memory == ffi.NULL and self._blocks:
+                # What the card lacks may be in the blocks that wait for a batch.
+                self._blocks.clear()
+                memory = lib.geozl_gpu_alloc(self._gpu, size, err, len(err))
+        else:
+            memory = lib.geozl_gpu_alloc_sycl(self._gpu, size, self._queue,
+                                              ffi.new("void**"), err, len(err))
         if memory == ffi.NULL:
             raise GeoZLError(f"geozl.GpuDecoder could not allocate device "
                              f"memory. {error_text(err)}")
