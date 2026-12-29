@@ -167,6 +167,8 @@ class _Card:
 
 @pytest.fixture
 def card(monkeypatch):
+    if not hasattr(_ffi._load_lib_full(), "geozl_gpu_capsule_destructor"):
+        pytest.skip("no GPU backend in this build")
     card = _Card()
     geozl._gpu_array._capsule()  # This one stays for the other tests.
     for module in (geozl._gpu, geozl._gpu_array):
