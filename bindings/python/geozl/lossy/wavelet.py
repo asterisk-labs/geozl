@@ -155,7 +155,7 @@ class Wavelet:
         if np.dtype(dtype) not in (np.dtype("uint16"), np.dtype("int16")):
             raise ValueError(f"{_NAME} takes uint16 or int16 samples, not {dtype}")
         self._dtype = dtype_code(dtype)
-        lowest = int(np.iinfo(np.dtype(dtype)).min)
+        lowest = 0 if np.dtype(dtype).kind == "u" else -32768
         self._nodata = nodata_bits(lowest if nodata is None else nodata, dtype)
 
     def __call__(self, compressor, successor):
