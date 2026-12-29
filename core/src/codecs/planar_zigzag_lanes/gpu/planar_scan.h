@@ -9,7 +9,9 @@
 
 // Planes wider than one segment of the scan kernels take the row and column
 // passes instead of scan_planes. CUDA caps grid Y at 65535, and those passes
-// cover four rows or 128 columns per group.
+// cover four rows or 128 columns per group. The limit of rows is for
+// scan_planes too. There one wave adds the rows of a plane one after another,
+// so a tiny frame with millions of rows would keep the GPU busy for long.
 #define GEOZL_GPU_SCAN_SEGMENT 256
 #define GEOZL_GPU_SCAN_MAX_ROWS ((size_t)65535 * 4)
 #define GEOZL_GPU_SCAN_MAX_WIDTH ((size_t)65535 * 128)
@@ -35,8 +37,9 @@ typedef struct {
 } GeozlGpuPlanePlan;
 
 // A checked planar shape returns zero when it should decode on the host.
-// Very short planes could need more task bytes than decoded data. Outside
-// Metal, gridLimited also rejects shapes beyond the grid limits above.
+// Very short planes could need more task bytes than decoded data, and very tall
+// ones would keep the GPU busy for long. gridLimited, set outside Metal, also
+// rejects planes that are too wide for a grid.
 int geozl_gpu_plane_shape_fits(const GeozlGpuFrameShape *frame,
                                int gridLimited);
 

@@ -144,7 +144,8 @@ static int check_allocation_failure(void) {
   return 0;
 }
 
-// 262140 rows and 8388480 columns are the largest that need 65535 groups.
+// 262140 rows and 8388480 columns are the largest that need 65535 groups. The
+// limit of rows is for narrow planes too, where one wave takes every row.
 static int check_shape_limits(void) {
   const struct {
     GeozlGpuFrameShape frame;
@@ -155,7 +156,11 @@ static int check_shape_limits(void) {
       {{0, 2 * 255, 255, 2}, 0},
       {{0, 2 * 256, 256, 2}, 1},
       {{0, 2 * 256, 1, 2}, 1},
-      {{0, (size_t)256 * 1048576, 256, 1}, 1},
+      {{0, 262140, 1, 1}, 1},
+      {{0, 262141, 1, 1}, 0},
+      {{0, (size_t)256 * 262140, 256, 1}, 1},
+      {{0, (size_t)256 * 1048576, 256, 1}, 0},
+      {{0, (size_t)2 * 256 * 262141, 256, 2}, 0},
       {{0, (size_t)257 * 262140, 257, 1}, 1},
       {{0, (size_t)257 * 262141, 257, 1}, 0},
       {{0, 8388480, 8388480, 1}, 1},
@@ -167,12 +172,14 @@ static int check_shape_limits(void) {
       return 1;
     }
   }
-  // Metal has no such grid, so only short planes leave the device there.
+  // Metal has no such grid, so a wide plane stays on the device there.
   const GeozlGpuFrameShape wide = {0, 8388481, 8388481, 1};
   const GeozlGpuFrameShape tall = {0, (size_t)257 * 262141, 257, 1};
+  const GeozlGpuFrameShape narrow = {0, 262141, 1, 1};
   const GeozlGpuFrameShape shortPlanes = {0, 2 * 255, 255, 2};
   if (!geozl_gpu_plane_shape_fits(&wide, 0) ||
-      !geozl_gpu_plane_shape_fits(&tall, 0) ||
+      geozl_gpu_plane_shape_fits(&tall, 0) ||
+      geozl_gpu_plane_shape_fits(&narrow, 0) ||
       geozl_gpu_plane_shape_fits(&shortPlanes, 0)) {
     fprintf(stderr, "a backend with no grid limit took the wrong route\n");
     return 1;
