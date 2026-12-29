@@ -161,11 +161,12 @@ fn probe${size}(@builtin(local_invocation_id) id : vec3u, @builtin(subgroup_invo
       }),
 
     // Each module starts with the bindings of its kernels, as in "// store 0r 1w 12u".
+    // Emscripten 4.0.19 adds leading spaces to the binding comments of probeCode.
     async build({device, modules, choose, baseLayout}, name, kernels) {
       const types = {r: 'read-only-storage', w: 'storage', u: 'uniform'};
       const bindings = {};
       let code = modules[name];
-      for (const [, kernel, list] of code.matchAll(/^\/\/ (\w+)((?: \d+[rwu])+)$/gm)) {
+      for (const [, kernel, list] of code.matchAll(/^ *\/\/ (\w+)((?: \d+[rwu])+)$/gm)) {
         bindings[kernel] = list.trim().split(' ').map((use) => ({binding: parseInt(use, 10), type: types[use.at(-1)]}));
       }
       if (choose && code.includes('enable subgroups;')) {
