@@ -13,7 +13,6 @@ Base.hash(c::Codec, h::UInt) = hash(_fields(c), hash(typeof(c), h))
 
 abstract type _Quantizer <: Codec end
 abstract type _Predictor <: Codec end
-abstract type _EarthCompress <: Codec end
 abstract type _OpenZLCodec <: Codec end
 
 function _number(value, name)
@@ -188,44 +187,100 @@ lane with its own codes. On a CPU it also decodes faster than
 struct Lanes <: Codec end
 
 """
+    Group(bands; rmse, predicted_by = ())
+
+Bands of a tile that [`Wavelet`](@ref) codes together.
+
+`bands` are the places of 1 to 8 that look alike and have pixels of the same size,
+counted from 1. `rmse` is the largest root mean square error of the group, in units
+of the samples. It is measured over many samples, so a single one can be further off.
+
+`predicted_by` has the groups that predict this one, or their places in the list
+of `Wavelet`, counted from 1. They go before it, and have at most 16 bands in all.
+"""
+struct Group
+    bands::Tuple{Vararg{Int}}
+    rmse::Real
+    predicted_by::Tuple{Vararg{Union{Int,Group}}}
+
+    function Group(bands; rmse, predicted_by = ())
+        length(bands) <= 8 ||
+            throw(ArgumentError("a group takes 1 to 8 bands, got $(length(bands))"))
+        return new(Tuple(_whole(band, "bands", 1:64) for band in bands),
+                   _number(rmse, "rmse"),
+                   Tuple(group isa Group ? group : _whole(group, "predicted_by", 1:8)
+                         for group in _several(predicted_by)))
+    end
+end
+
+# One group needs no list.
+_several(groups) = groups isa Group ? (groups,) : groups
+
+Base.:(==)(a::Group, b::Group) =
+    a.bands == b.bands && isequal(a.rmse, b.rmse) && a.predicted_by == b.predicted_by
+Base.hash(g::Group, h::UInt) = hash((g.bands, g.rmse, g.predicted_by), hash(Group, h))
+
+# Where the groups that predict one are in the list. Their bands tell them apart.
+function _places(some, groups)
+    places = map(some) do group
+        group isa Group ? findfirst(g -> g.bands == group.bands, groups) : group
+    end
+    nothing in places &&
+        throw(ArgumentError("`predicted_by` has a group that is not in the list"))
+    return Tuple(sort!(unique(places)))
+end
+
+"""
+    Wavelet(groups)
+
+Store a `UInt16` or `Int16` satellite image with all its bands and an error that
+you choose, and end a chain. Every band goes in one of the `groups`, a list of
+[`Group`](@ref).
+
+A sample of 0 has no data in `UInt16`, and one of -32768 in `Int16`. Put
+[`Nodata(v)`](@ref Nodata) in front for another value.
+"""
+struct Wavelet <: Codec
+    groups::Tuple{Vararg{Group}}
+
+    function Wavelet(groups)
+        groups = _several(groups)
+        for group in groups
+            group isa Group ||
+                throw(ArgumentError("Wavelet takes a list of Group, not $(repr(group))"))
+        end
+        return new(Tuple(Group(g.bands; rmse = g.rmse, predicted_by = _places(g.predicted_by, groups))
+                         for g in groups))
+    end
+end
+
+"""
     EcL1C(; rmse)
 
-Store the 13 bands of Sentinel-2 L1C as one `UInt16` tile, and end a chain. The
-root mean square error is `rmse` at most, in units of the samples. It is measured
-over many samples of bands that look alike, so a single one can be further off.
-A sample of 0 has no data.
+Return the [`Wavelet`](@ref) for the 13 bands of Sentinel-2 L1C. `rmse` is the
+largest root mean square error of the bands of reflectance, in units of the samples.
+A sample of 0 has no data in `UInt16`. In `Int16` it is a number like the others,
+unless `Nodata(0)` goes in front.
 """
-struct EcL1C <: _EarthCompress
-    rmse::Real
-    EcL1C(; rmse) = new(_number(rmse, "rmse"))
-end
+EcL1C(; rmse) = _product("EcL1C", rmse)
 
 """
     EcL2A(; rmse)
 
-Store the 12 bands of Sentinel-2 L2A, as [`EcL1C`](@ref) does.
+The same as [`EcL1C`](@ref) for the 12 bands of Sentinel-2 L2A.
 """
-struct EcL2A <: _EarthCompress
-    rmse::Real
-    EcL2A(; rmse) = new(_number(rmse, "rmse"))
-end
+EcL2A(; rmse) = _product("EcL2A", rmse)
 
 """
     EcLandsatL1(; rmse)
 
-Store the 11 bands of Landsat 8 and 9 Level 1, as [`EcL1C`](@ref) does.
+The same as [`EcL1C`](@ref) for the 11 bands of Landsat 8 and 9 Level 1.
 """
-struct EcLandsatL1 <: _EarthCompress
-    rmse::Real
-    EcLandsatL1(; rmse) = new(_number(rmse, "rmse"))
-end
+EcLandsatL1(; rmse) = _product("EcLandsatL1", rmse)
 
 """
     EcLandsatL2(; rmse)
 
-Store the 8 bands of Landsat 8 and 9 Level 2, as [`EcL1C`](@ref) does.
+The same as [`EcL1C`](@ref) for the 8 bands of Landsat 8 and 9 Level 2.
 """
-struct EcLandsatL2 <: _EarthCompress
-    rmse::Real
-    EcLandsatL2(; rmse) = new(_number(rmse, "rmse"))
-end
+EcLandsatL2(; rmse) = _product("EcLandsatL2", rmse)

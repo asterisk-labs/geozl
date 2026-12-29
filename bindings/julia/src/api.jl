@@ -6,7 +6,7 @@ const _CODES = Dict{DataType,Cint}(
 
 """
 The eleven element types whose values GeoZL reads, 8 to 64 bit integers and 16
-to 64 bit floats. [`Nodata`](@ref), the quantizers and the `Ec` codecs need one of
+to 64 bit floats. [`Nodata`](@ref), the quantizers and [`Wavelet`](@ref) need one of
 them. The others also take any primitive element of 1, 2, 4 or 8 bytes other than
 a pointer, or a `Complex` of one.
 """

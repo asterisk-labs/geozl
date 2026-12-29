@@ -1,6 +1,7 @@
 using GeoZL
-using GeoZL: Average, Categorical, Delta, EcL1C, EcL2A, EcLandsatL1, EcLandsatL2, Lanes, Med,
-             Nodata, OpenZL, Pfor, Planar, QuantLinear, QuantLog, QuantSqrt, Sparse, WpStatic
+using GeoZL: Average, Categorical, Delta, EcL1C, EcL2A, EcLandsatL1, EcLandsatL2, Group, Lanes,
+             Med, Nodata, OpenZL, Pfor, Planar, QuantLinear, QuantLog, QuantSqrt, Sparse, Wavelet,
+             WpStatic
 using SHA
 using Test
 
@@ -150,8 +151,9 @@ end
     for code in ("Nodata()", "Nodata(-9999)", "QuantLinear(2)", "QuantLinear(0.1)", "QuantLog(\"1%\")",
                  "QuantSqrt(1)", "QuantSqrt(1; a = 4, b = 1)", "Delta()", "Delta(axis = 2)", "Planar()",
                  "Planar(axis = 3)", "Med()", "Average()", "WpStatic()", "Categorical()", "Sparse()",
-                 "Pfor()", "Lanes()", "EcL1C(rmse = 20)", "EcL2A(rmse = 20)", "EcLandsatL1(rmse = 20)",
-                 "EcLandsatL2(rmse = 20)", ("OpenZL.$name()" for name in openzl)...,
+                 "Pfor()", "Lanes()", "Wavelet([Group([1]; rmse = 0.1)])",
+                 "Wavelet([Group([1, 3]; rmse = 20), Group([2]; rmse = 5, predicted_by = [1])])",
+                 ("OpenZL.$name()" for name in openzl)...,
                  "OpenZL.DivideBy(divisor = 10)", "OpenZL.TokenizeNumeric(sort = true)",
                  "OpenZL.Zstd(compression_level = 19)", "OpenZL.FieldLz(compression_level = -1)")
         @test repr(eval(Meta.parse(code))) == code
@@ -164,7 +166,7 @@ end
                    (QuantSqrt(1; a = 4, b = 1), QuantSqrt(1.0; a = 4.0, b = big(1))),
                    (EcL2A(rmse = 20), EcL2A(rmse = 20.0)))
         @test a == b && isequal(a, b) && hash(a) == hash(b)
-        ended = (a isa EcL2A ? () : (Pfor(),))
+        ended = (a isa Wavelet ? () : (Pfor(),))
         @test length(Set([GeoZL.chain(a, ended...), GeoZL.chain(b, ended...)])) == 1
     end
     @test Planar() != Med() && Planar() != Planar(axis = 3) && QuantSqrt(1) != QuantSqrt(1; a = 4, b = 1)
@@ -172,6 +174,8 @@ end
     # A name that the session did not bring in prints with its module.
     @test sprint(show, Planar(); context = :module => Base) == "GeoZL.Planar()"
     @test sprint(show, OpenZL.Zigzag(); context = :module => Base) == "GeoZL.OpenZL.Zigzag()"
+    @test sprint(show, Wavelet([Group(1; rmse = 2)]); context = :module => Base) ==
+          "GeoZL.Wavelet([GeoZL.Group([1]; rmse = 2)])"
 
     @test occursin("no codecs", message(() -> GeoZL.chain()))
     @test occursin("cannot end with Zigzag", message(() -> GeoZL.chain(Planar(), OpenZL.Zigzag())))
@@ -179,6 +183,42 @@ end
     @test occursin("goes first", message(() -> GeoZL.chain(Planar(), QuantLinear(2), OpenZL.Zstd())))
     @test occursin("positive number", message(() -> GeoZL.chain(QuantLinear(-1), OpenZL.Zstd())))
     @test occursin("such as Planar()", message(() -> GeoZL.chain(Planar, OpenZL.Zigzag(), Pfor())))
+end
+
+@testset "groups of bands" begin
+    m10 = Group([2, 3, 4, 8]; rmse = 20)
+    m20 = Group([5, 6, 7, 9, 11, 12]; rmse = 20, predicted_by = [m10])
+    m60 = Group([1, 10]; rmse = 20, predicted_by = [m20, m10])
+    @test EcL2A(rmse = 20) == Wavelet([m10, m20, m60])
+    @test Wavelet([m10, m20, m60]) ==
+          Wavelet([m10, m20, Group([1, 10]; rmse = 20, predicted_by = 1:2)])
+    @test Wavelet(m10) == Wavelet([m10])
+    @test Wavelet([m10, Group(1; rmse = 20, predicted_by = m10)]) ==
+          Wavelet([m10, Group(1; rmse = 20, predicted_by = [m10])])
+    for (codec, bands) in ((EcL1C, 13), (EcL2A, 12), (EcLandsatL1, 11), (EcLandsatL2, 8))
+        @test sort([band for g in codec(rmse = 20).groups for band in g.bands]) == 1:bands
+    end
+
+    x = cases[UInt16](smooth(48, 32, 0.0, 1.0))
+    tile = cat(x, x .÷ 0x0002, x .+ 0x0005; dims = 3)
+    chain = GeoZL.chain(Wavelet([Group([1, 3]; rmse = 3), Group(2; rmse = 9, predicted_by = 1)]))
+    back = GeoZL.decompress(UInt16, GeoZL.compress(tile, chain), size(tile)...)
+    for (bands, rmse) in (([1, 3], 3), ([2], 9))
+        a, b = Float64.(tile[:, :, bands]), Float64.(back[:, :, bands])
+        @test 0 < sqrt(sum((a .- b) .^ 2) / count(!=(0), a)) <= rmse
+    end
+
+    @test occursin("not in the list", message(() -> Wavelet([m20])))
+    @test occursin("a list of Group", message(() -> Wavelet([1])))
+    @test occursin("1 to 8 bands, got 9", message(() -> Group(1:9; rmse = 1)))
+    @test_throws ArgumentError Group([0]; rmse = 1)
+    @test_throws ArgumentError Group([1]; rmse = "1")
+    @test_throws ArgumentError Group([1]; rmse = 1, predicted_by = [9])
+    @test occursin("rmse of 0", message(() -> GeoZL.chain(EcL2A(rmse = 0))))
+    @test occursin("0 groups", message(() -> GeoZL.chain(Wavelet([]))))
+    @test occursin("9 groups", message(() -> GeoZL.chain(Wavelet([Group(1; rmse = 1) for _ in 1:9]))))
+    @test occursin("the 2nd band is in no group",
+                   message(() -> GeoZL.chain(Wavelet([Group([1, 3]; rmse = 1)]))))
 end
 
 @testset "element types" begin
@@ -527,9 +567,11 @@ pyfile(bytes) = (path = tempname(); write(path, bytes); repr(path))
 python_array(x, codecs = ()) = (a = GeoZL._samples(x, codecs);
     "np.fromfile($(pyfile(a)), '$(numpy_name(eltype(a)))').reshape($(Tuple(reverse(size(a)))))")
 
-# The chain as Python writes it, where an axis counts back from the last one.
+# The chain as Python writes it, where an axis counts back from the last one and
+# bands and groups count from 0.
 python_chain(chain) = replace(repr(chain), "GeoZL." => "", "OpenZL." => "openzl.",
-                              "axis = " => "axis=-", ";" => ",", "true" => "True")
+                              "axis = " => "axis=-", ";" => ",", "true" => "True",
+                              r"\[[\d, ]+\]" => list -> string([n - 1 for n in eval(Meta.parse(list))]))
 
 if isempty(PYTHON)
     @info "GEOZL_PYTHON not set; skipping the comparison with Python"
@@ -575,6 +617,10 @@ else
             (cube, GeoZL.chain(OpenZL.BFloat16Deconstruct(), OpenZL.Flatpack())),
             (float, GeoZL.chain(OpenZL.Float32Deconstruct(), OpenZL.Store())),
             (fill(0x07, 16, 16), GeoZL.chain(OpenZL.Constant())),
+            (cube, GeoZL.chain(Wavelet([Group([1, 3]; rmse = 3),
+                                        Group([2]; rmse = 5, predicted_by = [1])]))),
+            (reshape(cube, 24, 8, 12), GeoZL.chain(EcL2A(rmse = 5))),
+            (withmissing, GeoZL.chain(Nodata(-9999), Wavelet([Group([1]; rmse = 3)]))),
         ]
             path = tempname()
             python("""

@@ -57,7 +57,7 @@ The package calls `libgeozl` directly. It looks for the library in this order:
 
 A tile keeps its element type, with no conversion. It can be `UInt8` to `UInt64`,
 `Int8` to `Int64`, `Float16`, `Float32` or `Float64`. `Nodata`, the quantizers and
-the `Ec` codecs read the values, so they need one of these. The others also take
+`Wavelet` read the values, so they need one of these. The others also take
 any primitive element of 1, 2, 4 or 8 bytes but a pointer, such as `Bool` or
 `Char`, and a `Complex` of one.
 `GeoZL.decompress(T, frame, dims...)` decodes straight into an `Array{T}`, and
@@ -83,9 +83,10 @@ A quantizer at the start of a chain rounds the samples to make the frame smaller
 and the error has a bound. `QuantLinear(0.5)` keeps every sample within 0.5 of its
 value, and `QuantLog("1%")` within 1% of it. `QuantSqrt(1; a = 4, b = 1)` follows
 the noise of the sensor. `GeoZL.profile(tile; error = 0.5)` puts
-`QuantLinear(0.5)` in front of every chain that it tries. The `Ec` codecs, such as
-`EcL2A(rmse = 20)`, store a satellite image with all its bands and need no other
-codec.
+`QuantLinear(0.5)` in front of every chain that it tries. `Wavelet` stores a
+satellite image with all its bands and needs no other codec. `EcL2A(rmse = 20)` and
+the other `Ec` functions have the groups of bands of Sentinel-2 and Landsat, and for
+another satellite you write them, as in `Wavelet([Group(1:4; rmse = 20)])`.
 
 `GeoZL.compress(tile, chain; coeffs = [[1, 2, 3]])` attaches integer vectors to a
 frame, and `GeoZL.coeffs(frame)` reads them back.

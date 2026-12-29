@@ -110,7 +110,7 @@ back == tile                                 # true</code></pre>
         <tr><th>length</th><td>A chain has 1 to 64 codecs.</td></tr>
         <tr><th>end</th><td>The last codec is one that <a href="#codecs">ends a chain</a>, and it is the only one.</td></tr>
         <tr><th>Nodata</th><td>It goes first, because it looks for a value of the tile.</td></tr>
-        <tr><th>error</th><td>A quantizer or an <code>Ec</code> codec goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
+        <tr><th>error</th><td>A quantizer or <code>Wavelet</code> goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
       </table>
 
       <h3 id="codecs">Codecs</h3>
@@ -129,7 +129,9 @@ back == tile                                 # true</code></pre>
         <tr><th>Sparse()</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
         <tr><th>Pfor()</th><td>Ends a chain with <a href="pfor.html">bit packing</a>, which decodes fast. The name is short for patched frame of reference.</td></tr>
         <tr><th>Lanes()</th><td>Ends a chain with <a href="pivco.html">entropy coding</a> that a GPU can decode. Each byte of the sample is a lane with its own codes. It also decodes faster than <code>OpenZL.Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
-        <tr><th>EcL1C(; rmse)</th><td>Ends a chain. Takes the 13 bands of Sentinel-2 L1C as one <code>UInt16</code> tile. <code>rmse</code> is a <a href="near-lossless.html#wavelet">root mean square error</a> in units of the samples, above 0 and at most 65535.</td></tr>
+        <tr><th>Group(bands; rmse, predicted_by = ())</th><td>Some bands of a <code>Wavelet</code>, 1 to 8 with pixels of the same size. <code>bands</code> are their places in the tile, from 1. <code>rmse</code> is the largest <a href="near-lossless.html#wavelet">root mean square error</a> that they may have, in units of the samples, above 0 and at most 65535. <code>predicted_by</code> has the groups before this one that predict it, or their places in the vector, with at most 16 bands in all.</td></tr>
+        <tr><th>Wavelet(groups)</th><td>Ends a chain. Takes all the bands of a satellite image as one <code>UInt16</code> or <code>Int16</code> tile. <code>groups</code> is a <code>Group</code> or a vector of up to 8, and every band goes in one. The lowest value of the type has no data, 0 or −32768, unless <code>Nodata</code> names another one.</td></tr>
+        <tr><th>EcL1C(; rmse)</th><td>Returns the <code>Wavelet</code> with the groups of Sentinel-2 L1C, for a tile of its 13 bands. <code>rmse</code> is the error of the bands of reflectance, and the others may have <a href="near-lossless.html#wavelet">a part of it</a>.</td></tr>
         <tr><th>EcL2A(; rmse)</th><td>The same for the 12 bands of Sentinel-2 L2A.</td></tr>
         <tr><th>EcLandsatL1(; rmse)</th><td>The same for the 11 bands of Landsat 8 and 9 Level 1.</td></tr>
         <tr><th>EcLandsatL2(; rmse)</th><td>The same for the 8 bands of Landsat 8 and 9 Level 2.</td></tr>
@@ -169,7 +171,7 @@ frame = GeoZL.compress(bands, band_before)</code></pre>
 <pre><code class="sig language-julia">GeoZL.compress(x, chain::Chain; coeffs=nothing) -&gt; Vector{UInt8}</code></pre>
       <p>Compresses one tile with a chain and returns the frame. The columns, rows and bands come from <code>size(x)</code>. A vector is a single row, so it has no row above for <code>Planar()</code>.</p>
       <table class="spec">
-        <tr><th>x</th><td>An array of <code>UInt8</code> to <code>UInt64</code>, <code>Int8</code> to <code>Int64</code>, <code>Float16</code>, <code>Float32</code> or <code>Float64</code>, possibly with <code>missing</code>. Without <code>Nodata</code>, a quantizer or an <code>Ec</code> codec in the chain, it can also have any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such as <code>Bool</code> or <code>Char</code>, or a <code>Complex</code> of one. A struct is refused, since it may hold padding.</td></tr>
+        <tr><th>x</th><td>An array of <code>UInt8</code> to <code>UInt64</code>, <code>Int8</code> to <code>Int64</code>, <code>Float16</code>, <code>Float32</code> or <code>Float64</code>, possibly with <code>missing</code>. Without <code>Nodata</code>, a quantizer or <code>Wavelet</code> in the chain, it can also have any other primitive element of 1, 2, 4 or 8 bytes but a pointer, such as <code>Bool</code> or <code>Char</code>, or a <code>Complex</code> of one. A struct is refused, since it may hold padding.</td></tr>
         <tr><th>chain</th><td>A <a href="#types"><code>Chain</code></a> from <code>chain</code> or <code>profile</code>.</td></tr>
         <tr><th>coeffs</th><td>A vector or tuple of integer vectors stored in the frame header, read back with <a href="#coeffs"><code>coeffs</code></a>. GeoZL gives them no meaning.</td></tr>
       </table>
@@ -214,7 +216,7 @@ frame = GeoZL.compress(tile, rows[1].chain)</code></pre>
       <table class="spec">
         <tr><th>Chain</th><td>What <code>chain</code> returns. Its only field, <code>codecs</code>, is a tuple of <code>Codec</code> values. Two chains with the same codecs are equal.</td></tr>
         <tr><th>Profile</th><td>What <code>profile</code> returns, a vector of named tuples with the fields <code>chain</code>, <code>bytes</code>, <code>ratio</code>, <code>encode_mbps</code>, <code>decode_mbps</code>, <code>shannon_pct</code> and <code>gpu</code>. <code>shannon_pct</code> is the order 0 entropy of the bytes of the tile as a percentage of the frame size, and passes 100 when the frame is smaller than that. <code>gpu</code> says whether a <a href="api-gpu.html#routing">GPU</a> can decode the frame. It also keeps <code>dims</code>, <code>dtype</code>, the name of the element type, <code>raw_bytes</code> and <code>reps</code>. It prints as a table with one line per chain. The codecs that <code>nodata</code> and <code>error</code> put in every chain are once, in the title of the first column.</td></tr>
-        <tr><th>Sample</th><td>The union of the eleven element types that <code>Nodata</code>, the quantizers and the <code>Ec</code> codecs take.</td></tr>
+        <tr><th>Sample</th><td>The union of the eleven element types that <code>Nodata</code>, the quantizers and <code>Wavelet</code> read. <code>Wavelet</code> takes <code>UInt16</code> and <code>Int16</code>.</td></tr>
         <tr><th>GeoZLError</th><td><code>GeoZLError(code, message)</code>, thrown when the library refuses a tile or a frame other than as an invalid request. <code>code</code> is the ZL error code as an <code>Int</code>, or <code>nothing</code> when the refusal has none, and <code>message</code> carries the library's text.</td></tr>
       </table>
 

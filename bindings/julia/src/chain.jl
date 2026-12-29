@@ -1,7 +1,7 @@
 # The numbers of geozl_codec_kind in geozl/chain.h.
 const _KINDS = Dict{DataType,Cint}([
     zip((Nodata, QuantLinear, QuantLog, QuantSqrt, Delta, Planar, Med, Average, WpStatic,
-         Categorical, Sparse, Pfor, Lanes, EcL1C, EcL2A, EcLandsatL1, EcLandsatL2), 0:16)...,
+         Categorical, Sparse, Pfor, Lanes, Wavelet), 0:13)...,
     zip((OpenZL.Zigzag, OpenZL.DeltaInt, OpenZL.DivideBy, OpenZL.RangePack,
          OpenZL.TransposeSplit, OpenZL.TokenizeNumeric, OpenZL.Float16Deconstruct,
          OpenZL.BFloat16Deconstruct, OpenZL.Float32Deconstruct, OpenZL.Entropy, OpenZL.Huffman,
@@ -14,7 +14,6 @@ _arguments(c::Union{QuantLinear,QuantLog}) = repr(c.max_error)
 _arguments(c::QuantSqrt) =
     repr(c.max_error) * (c.a === nothing ? "" : "; a = $(repr(c.a)), b = $(repr(c.b))")
 _arguments(c::_Predictor) = c == typeof(c)() ? "" : "axis = $(c.axis)"
-_arguments(c::_EarthCompress) = "rmse = $(repr(c.rmse))"
 _arguments(c::OpenZL.DivideBy) = c.divisor === nothing ? "" : "divisor = $(c.divisor)"
 _arguments(c::OpenZL.TokenizeNumeric) = c.sort ? "sort = true" : ""
 _arguments(c::Union{OpenZL.Zstd,OpenZL.FieldLz}) =
@@ -22,6 +21,29 @@ _arguments(c::Union{OpenZL.Zstd,OpenZL.FieldLz}) =
 
 # The type prints with its module when the session did not import the name.
 Base.show(io::IO, c::Codec) = print(io, typeof(c), "(", _arguments(c), ")")
+
+function _show_list(io, list)
+    print(io, "[")
+    join(io, list, ", ")
+    print(io, "]")
+end
+
+function Base.show(io::IO, g::Group)
+    print(io, Group, "(")
+    _show_list(io, g.bands)
+    print(io, "; rmse = ", repr(g.rmse))
+    if !isempty(g.predicted_by)
+        print(io, ", predicted_by = ")
+        _show_list(io, g.predicted_by)
+    end
+    print(io, ")")
+end
+
+function Base.show(io::IO, c::Wavelet)
+    print(io, Wavelet, "(")
+    _show_list(io, c.groups)
+    print(io, ")")
+end
 
 function Base.show(io::IO, c::_OpenZLCodec)
     name = sprint(print, typeof(c); context = io)
@@ -31,6 +53,19 @@ function Base.show(io::IO, c::_OpenZLCodec)
     end
     print(io, name, "(", _arguments(c), ")")
 end
+
+# wavelet_group in geozl/wavelet_params.h.
+struct _CGroup
+    num_planes::UInt8
+    planes::NTuple{8,UInt8}
+    predicted_by::UInt8
+    rmse::Cdouble
+end
+
+_CGroup() = _CGroup(0, ntuple(zero, 8), 0, 0)
+_CGroup(g::Group) =
+    _CGroup(length(g.bands), ntuple(k -> get(g.bands, k, 1) - 1, 8),
+            sum(place -> 1 << (place - 1), g.predicted_by; init = 0), g.rmse)
 
 # geozl_codec in geozl/chain.h.
 struct _CCodec
@@ -43,11 +78,15 @@ struct _CCodec
     divisor::UInt64
     level::Cint
     sort::Cint
+    num_groups::Csize_t
+    groups::NTuple{8,_CGroup}
 end
 
+# The check of the chain refuses more than 8 groups.
 _c_codec(c::Codec; axis = 0, error = 0, a = 0, b = 0, nodata = 0, divisor = 0, level = 0,
-         sort = 0) =
-    _CCodec(_KINDS[typeof(c)], axis, error, a, b, nodata, divisor, level, sort)
+         sort = 0, groups = ()) =
+    _CCodec(_KINDS[typeof(c)], axis, error, a, b, nodata, divisor, level, sort,
+            length(groups), ntuple(k -> k <= length(groups) ? _CGroup(groups[k]) : _CGroup(), 8))
 
 _to_c(T, c::Codec) = _c_codec(c)
 _to_c(T, c::Nodata) = _c_codec(c; nodata = _nodata_bits(T, c.value))
@@ -56,7 +95,7 @@ _to_c(T, c::QuantLog) = _c_codec(c; error = _percent(c.max_error))
 _to_c(T, c::QuantSqrt) =
     _c_codec(c; error = c.max_error, a = something(c.a, 0), b = something(c.b, 0))
 _to_c(T, c::_Predictor) = _c_codec(c; axis = -c.axis)
-_to_c(T, c::_EarthCompress) = _c_codec(c; error = c.rmse)
+_to_c(T, c::Wavelet) = _c_codec(c; groups = c.groups)
 _to_c(T, c::OpenZL.DivideBy) = _c_codec(c; divisor = something(c.divisor, 0))
 _to_c(T, c::OpenZL.TokenizeNumeric) = _c_codec(c; sort = c.sort)
 _to_c(T, c::Union{OpenZL.Zstd,OpenZL.FieldLz}) =
@@ -65,10 +104,20 @@ _to_c(T, c::Union{OpenZL.Zstd,OpenZL.FieldLz}) =
 # A list of codecs as C reads it for samples of type T.
 function _c_chain(::Type{T}, codecs) where {T}
     for c in codecs
-        T <: Sample || !(c isa Union{Nodata,_Quantizer,_EarthCompress}) ||
+        T <: Sample || !(c isa Union{Nodata,_Quantizer,Wavelet}) ||
             throw(ArgumentError("$(nameof(typeof(c))) does not take $T samples"))
     end
     return _CCodec[_to_c(T, c) for c in codecs]
+end
+
+# The groups of a satellite, from the table of the C library.
+function _product(name, rmse)
+    out = Ref{_CCodec}()
+    ccall(_sym(:geozl_2d_product_c), Cint, (Cstring, Cdouble, Ref{_CCodec}), name,
+          _number(rmse, "rmse"), out)
+    return Wavelet([Group(Int.(g.planes[1:g.num_planes]) .+ 1; rmse = g.rmse,
+                          predicted_by = findall(k -> g.predicted_by >> (k - 1) & 1 == 1, 1:8))
+                    for g in out[].groups[1:out[].num_groups]])
 end
 
 """
@@ -126,8 +175,9 @@ and [`OpenZL.Zigzag`](@ref) writes what is left without a sign. They take any
 order.
 
 [`Categorical`](@ref), [`Sparse`](@ref), [`Pfor`](@ref) and [`Lanes`](@ref) end a
-chain. So do [`EcL1C`](@ref), [`EcL2A`](@ref), [`EcLandsatL1`](@ref) and
-[`EcLandsatL2`](@ref), which store a satellite image with all its bands.
+chain. So does [`Wavelet`](@ref), which stores a satellite image with all its bands.
+[`EcL1C`](@ref), [`EcL2A`](@ref), [`EcLandsatL1`](@ref) and [`EcLandsatL2`](@ref)
+return the one for the bands of a satellite.
 
 [`GeoZL.OpenZL`](@ref) has the codecs of OpenZL that a chain takes, some for the
 middle and some for the end.
