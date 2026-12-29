@@ -134,9 +134,10 @@ class GpuDecoder:
         with self._lock:
             self._free_staging()
             self._blocks.clear()
-            if self._gpu != ffi.NULL:
-                self._lib.geozl_gpu_destroy(self._gpu)
-                self._gpu = ffi.NULL
+            # After a Ctrl+C in this call, __del__ closes again.
+            gpu, self._gpu = self._gpu, ffi.NULL
+            if gpu != ffi.NULL:
+                self._lib.geozl_gpu_destroy(gpu)
 
     def decompress(self, frames: Sequence[Any],
                    dtype: DTypeLike) -> list[GpuArray]:

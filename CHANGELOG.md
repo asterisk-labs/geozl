@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Python could crash at exit on an NVIDIA card when a program left a Vulkan
   `GpuDecoder` open. GeoZL now closes it before Python ends.
+- Ctrl+C while a Python `GpuDecoder` was closing could crash the program.
 
 ## [0.39.0] - 2026-12-29
 

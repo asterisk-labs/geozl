@@ -876,6 +876,21 @@ def test_a_full_card_gets_the_free_blocks_back(card):
             gpu.decompress([_frame(raster, *CHAIN)], np.uint16)
 
 
+def test_ctrl_c_in_close_does_not_destroy_the_decoder_twice(card, monkeypatch):
+    destroyed = []
+
+    def destroy(gpu):
+        destroyed.append(gpu)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(card, "geozl_gpu_destroy", destroy)
+    gpu = geozl.GpuDecoder("cuda")
+    with pytest.raises(KeyboardInterrupt):
+        gpu.close()
+    gpu.close()
+    assert len(destroyed) == 1
+
+
 _ENDS_OPEN = """
 import sys, threading
 sys.path.insert(0, sys.argv[1])
