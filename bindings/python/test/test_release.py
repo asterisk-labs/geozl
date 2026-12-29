@@ -1,6 +1,8 @@
 import json
 import re
+import runpy
 import subprocess
+import zipfile
 from pathlib import Path
 
 from tools.sync_r_vendor import r_package_version
@@ -49,3 +51,18 @@ def test_r_check_status_needs_a_complete_known_result(tmp_path):
         log.write_text(text, encoding="utf-8")
         result = subprocess.run(("sh", script, log), capture_output=True, check=False)
         assert (result.returncode == 0) is passes
+
+
+def test_the_wheel_check_refuses_a_library_without_gpu_support(tmp_path):
+    script = runpy.run_path(str(ROOT / "bindings/python/check_wheel.py"))
+    without = (ROOT / "core/src/api/gpu_unavailable.c").read_bytes()
+    name = "geozl/_lib/geozl.dll"
+    for library, problems in ((b"", []),
+                              (without, [f"{name} was built without GPU support"])):
+        path = tmp_path / "geozl.whl"
+        with zipfile.ZipFile(path, "w") as wheel:
+            wheel.writestr("geozl.dist-info/METADATA", "")
+            for notice in script["NOTICES"]:
+                wheel.writestr(f"geozl.dist-info/licenses/{notice}", "")
+            wheel.writestr(name, library)
+        assert script["check"](path) == problems

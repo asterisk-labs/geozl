@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `profile` also tries the previous band and says which frames a GPU can decode.
 - AMD GPU decoding through HIP on Linux x86-64, including Python wheels and
   `GpuDecoder("hip")`. It needs ROCm 7 or later at run time.
-- GPU decoding builds on Windows with CUDA and Vulkan.
+- GPU decoding on Windows with CUDA and Vulkan, also in the Python wheel.
 - JavaScript `createGpuDecoder` decodes into a browser `GPUBuffer` with WebGPU.
 - `contrib/blosc` decodes Blosc 1 chunks compressed with Zstd into GPU memory
   through CUDA, HIP, Metal and Vulkan. No package ships it.

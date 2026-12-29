@@ -221,7 +221,8 @@ jobs:
           cmake -S core -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
                 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded \
-                -DGEOZL_BUILD_FULL=ON -DGEOZL_BUILD_KERNELS_SHARED=ON
+                -DGEOZL_BUILD_FULL=ON -DGEOZL_BUILD_KERNELS_SHARED=ON \
+                -DGEOZL_BUILD_GPU=ON
           cmake --build build
           dependents=$(dumpbin -nologo -dependents build/geozl.dll build/geozl_kernels.dll)
           echo "$dependents"

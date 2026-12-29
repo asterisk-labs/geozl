@@ -12,10 +12,15 @@ NOTICES = ("LICENSE", "NOTICE", "LICENSE.OpenZL", "LICENSE.xxHash",
 
 LIB_SUFFIXES = (".so", ".dylib", ".dll")
 
+# Match gpu_unavailable.c to reject wheels built without GPU support.
+NO_GPU = b"GPU support is not built in"
+
 
 def check(path: Path) -> list[str]:
     with zipfile.ZipFile(path) as wheel:
         names = set(wheel.namelist())
+        libs = {n: wheel.read(n) for n in sorted(names)
+                if n.startswith("geozl/_lib/") and n.endswith(LIB_SUFFIXES)}
     bad = []
 
     dist_info = {n.split("/")[0] for n in names if n.endswith(".dist-info/METADATA")}
@@ -28,10 +33,10 @@ def check(path: Path) -> list[str]:
         if want not in names:
             bad.append(f"missing {want}")
 
-    libs = [n for n in names
-            if n.startswith("geozl/_lib/") and n.endswith(LIB_SUFFIXES)]
     if not libs:
         bad.append("no native library under geozl/_lib/")
+    bad += [f"{name} was built without GPU support"
+            for name, library in libs.items() if NO_GPU in library]
 
     return bad
 

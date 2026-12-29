@@ -278,8 +278,8 @@ CMake project `core/` (C11, CMake 3.21+). Options:
 | `GEOZL_SANITIZE` | `OFF` | ASan and UBSan |
 | `GEOZL_WERROR` | `OFF` | warnings as errors on geozl targets |
 | `GEOZL_BUILD_FUZZERS` | `OFF` | libFuzzer harnesses (clang) |
-| `GEOZL_BUILD_GPU` | `OFF` | Metal on macOS, CUDA, HIP and Vulkan on Linux; requires `GEOZL_BUILD_FULL` |
-| `GEOZL_GPU_VULKAN` | `ON` on Linux, `OFF` on macOS | Enable Vulkan in a GPU build; macOS uses MoltenVK |
+| `GEOZL_BUILD_GPU` | `OFF` | Metal on macOS, CUDA, HIP and Vulkan on Linux, CUDA and Vulkan on Windows; requires `GEOZL_BUILD_FULL` |
+| `GEOZL_GPU_VULKAN` | `ON` on Linux and Windows, `OFF` on macOS | Enable Vulkan in a GPU build; macOS uses MoltenVK |
 | `GEOZL_GPU_HIP` | `ON` on x86-64 Linux, `OFF` elsewhere | Enable HIP in a GPU build; needs no ROCm to build |
 | `GEOZL_BUILD_WASM` | `OFF` | wasm64 JavaScript module; needs an Emscripten toolchain and `GEOZL_BUILD_FULL` |
 

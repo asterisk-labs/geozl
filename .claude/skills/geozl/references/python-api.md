@@ -26,8 +26,8 @@ pip install geozl
   Linux x86-64 and macOS arm64 `openzl>=0.3,<0.4`.
 - Wheels exist for Linux x86-64 and arm64 (manylinux 2.28), macOS arm64 and Windows x86-64.
   Elsewhere, build from a checkout (`make python FULL=ON`, see `contributing.md`).
-- Linux x86-64 wheels include CUDA, HIP and Vulkan GPU decode; Linux arm64 wheels
-  include CUDA and Vulkan. macOS arm64 wheels include Metal.
+- Linux x86-64 wheels include CUDA, HIP and Vulkan GPU decode; Linux arm64 and
+  Windows wheels include CUDA and Vulkan. macOS arm64 wheels include Metal.
 - Two native libraries ship inside the wheel under `geozl/_lib/`:
   `libgeozl_kernels` (pure C transforms, loaded at import) and `libgeozl` (links
   OpenZL, loaded lazily by the high-level functions).

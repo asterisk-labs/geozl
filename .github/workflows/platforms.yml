@@ -73,7 +73,8 @@ jobs:
       - name: Build
         run: |
           cmake -S core -B core/build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-                -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+                -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl `
+                -DGEOZL_BUILD_GPU=ON
           cmake --build core/build
 
       - name: Stage the libraries and install geozl

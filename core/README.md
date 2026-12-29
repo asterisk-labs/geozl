@@ -73,8 +73,8 @@ elsewhere. Building needs no ROCm. At run time HIP loads `libamdhip64.so.7` and
 hipRTC compiles the shipped HIP source for the card at first use.
 Vulkan opens its loader at run time and reports unsupported device
 features and limits when it opens a device. Its `vulkan_api.h` declarations
-let it build without Vulkan headers. Linux GPU builds include Vulkan, and
-`-DGEOZL_GPU_VULKAN=ON` adds it on macOS through MoltenVK.
+let it build without Vulkan headers. Linux and Windows GPU builds include Vulkan,
+and `-DGEOZL_GPU_VULKAN=ON` adds it on macOS through MoltenVK.
 
 How each kernel splits its work is described in
 [GPU internals](../docs/gpu-internals.html).

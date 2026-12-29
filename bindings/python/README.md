@@ -91,7 +91,7 @@ On an Intel card open `geozl.GpuDecoder(sycl_queue=queue)`, where `queue` is
 `torch.xpu.current_stream().sycl_queue`.
 
 Prebuilt wheels are published for Linux x86-64 with CUDA, HIP and Vulkan,
-Linux arm64 with CUDA and Vulkan, macOS arm64 with Metal and Windows x86-64.
+Linux arm64 and Windows x86-64 with CUDA and Vulkan, and macOS arm64 with Metal.
 Use `geozl.GpuDecoder("hip")` on an AMD GPU with ROCm 7 or later. Device decode
 needs a compatible GPU. A source install on
 another platform has to build the native library first; see the build
