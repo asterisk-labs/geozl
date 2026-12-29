@@ -23,12 +23,14 @@ import openzl.ext as zl
 
 import geozl
 import geozl.lossless as gl
+import geozl.lossy as gy
 from geozl import (
     Average,
     Delta,
     EcL1C,
     EcL2A,
     EcLandsatL1,
+    Group,
     Lanes,
     Med,
     Nodata,
@@ -37,9 +39,9 @@ from geozl import (
     QuantLinear,
     QuantLog,
     QuantSqrt,
+    Wavelet,
     WpStatic,
 )
-from geozl.lossy import Group, Wavelet
 from geozl.openzl import Entropy, TransposeSplit, Zigzag, Zstd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,7 +51,7 @@ NOTE = ("One frame per wire layout the current readers decode. "
         "tools/write_golden.py keeps frames marked legacy from earlier releases "
         "and writes the others. See docs/compatibility.md before touching.")
 
-LOSSY = QuantLinear, QuantLog, QuantSqrt, EcL1C, EcL2A, EcLandsatL1
+LOSSY = QuantLinear, QuantLog, QuantSqrt, Wavelet
 
 
 def field(rows=64, cols=64, planes=1, noise=32, seed=1):
@@ -269,15 +271,21 @@ def build():
     holes[1, (row - 150) ** 2 + (col - 150) ** 2 < 80 ** 2] = 0
     holes[2, (row - 150) ** 2 + (col - 150) ** 2 < 90 ** 2] = 0
     frame("wavelet-holes-uint16", "wavelet", "holes of some bands in a large tile",
-          holes, data=low_level(lambda c: Wavelet(
-              300, 3, [Group([0, 1, 2], 4)], np.uint16)(c, zl.graphs.Store()), holes, lossy=True))
+          holes, data=low_level(lambda c: gy.Wavelet(300, 3, Group([0, 1, 2], 4), np.uint16)(
+              c, zl.graphs.Store()), holes, lossy=True))
+    signed = scene(3, 90, 130, step=1)
+    repeat_coarse(signed, {4: (2,)})
+    signed = np.where(signed == 0, -28672, signed - 1500).astype(np.int16)
+    fine = Group([0, 1], rmse=9)
+    frame("wavelet-int16", "wavelet", "samples counted from a sentinel", signed,
+          (Nodata(-28672), Wavelet([fine, Group([2], rmse=20, predicted_by=[fine])])))
     noise = (field(noise=60000) + 1).astype(np.uint16)
     for name, layout, first in (("stored", "tile of plain samples", noise),
                                 ("empty", "tiles without data", noise * 0)):
         a, groups = np.stack([first, noise * 0]), [Group([0], .4), Group([1], .4)]
         frame(f"wavelet-{name}-uint16", "wavelet", layout, a,
-              data=low_level(lambda c, groups=groups: Wavelet(
-                  w, 2, groups, np.uint16)(c, zl.graphs.Store()), a, lossy=True))
+              data=low_level(lambda c, groups=groups: gy.Wavelet(w, 2, groups, np.uint16)(
+                  c, zl.graphs.Store()), a, lossy=True))
 
     # The frame header comment that carries coefficient vectors.
     frame("coeffs-uint16", "coeffs", "frame header comment", u16,
@@ -295,7 +303,9 @@ def needs_geozl(raw):
 
 
 def verify(f):
-    arr, raw, first = f["arr"], f["data"], f["chain"] and f["chain"][0]
+    arr, raw, codecs = f["arr"], f["data"], list(f["chain"] or [None])
+    hole = codecs.pop(0).value if isinstance(codecs[0], Nodata) else 0
+    first = codecs[0]
     assert f["codec"] == "none" or needs_geozl(raw), f["name"]
     out = geozl.decompress(raw).view(arr.dtype).reshape(arr.shape)
     if not isinstance(first, LOSSY):
@@ -311,8 +321,11 @@ def verify(f):
             bound = first.max_error * np.sqrt(first.a + first.b * x)
             assert np.all(np.abs(x - y) <= bound), f["name"]
         else:
-            assert np.array_equal(x == 0, y == 0), f["name"]
-            assert np.mean((x - y)[x != 0] ** 2) <= first.rmse ** 2, f["name"]
+            assert np.array_equal(x == hole, y == hole), f["name"]
+            for group in first.groups:
+                a, b = x[list(group.bands)], y[list(group.bands)]
+                seen = np.sum(a != hole)
+                assert np.sum((a - b) ** 2) <= group.rmse ** 2 * seen, f["name"]
         assert not np.array_equal(x, y), f"{f['name']} is lossless"
     check = f["check"]
     if check and check[0] == "lanes":

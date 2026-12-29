@@ -1167,8 +1167,51 @@
       "sha256_frame": "77bebee70a7eecf8bcb353a04bbf7fbdb13201200c05a9b842375d09cb0047ec",
       "chain": [
         {
-          "name": "EcL1C",
-          "rmse": 4
+          "name": "Wavelet",
+          "groups": [
+            {
+              "bands": [
+                1,
+                2,
+                3,
+                7
+              ],
+              "rmse": 4.0,
+              "predicted_by": []
+            },
+            {
+              "bands": [
+                4,
+                5,
+                6,
+                8,
+                11,
+                12
+              ],
+              "rmse": 4.0,
+              "predicted_by": [
+                0
+              ]
+            },
+            {
+              "bands": [
+                0,
+                9
+              ],
+              "rmse": 4.0,
+              "predicted_by": [
+                0,
+                1
+              ]
+            },
+            {
+              "bands": [
+                10
+              ],
+              "rmse": 0.8,
+              "predicted_by": []
+            }
+          ]
         }
       ]
     },
@@ -1188,8 +1231,44 @@
       "sha256_frame": "fb82297bb237d52fb532ecb5422d3d7501ce2767044f54b4c123c8280ff69c91",
       "chain": [
         {
-          "name": "EcL2A",
-          "rmse": 12
+          "name": "Wavelet",
+          "groups": [
+            {
+              "bands": [
+                1,
+                2,
+                3,
+                7
+              ],
+              "rmse": 12.0,
+              "predicted_by": []
+            },
+            {
+              "bands": [
+                4,
+                5,
+                6,
+                8,
+                10,
+                11
+              ],
+              "rmse": 12.0,
+              "predicted_by": [
+                0
+              ]
+            },
+            {
+              "bands": [
+                0,
+                9
+              ],
+              "rmse": 12.0,
+              "predicted_by": [
+                0,
+                1
+              ]
+            }
+          ]
         }
       ]
     },
@@ -1209,8 +1288,46 @@
       "sha256_frame": "fc766f69e982df6222cabd3ec5c52b7b42c2680ab335712ebeeb4ca59d10f2f0",
       "chain": [
         {
-          "name": "EcLandsatL1",
-          "rmse": 50
+          "name": "Wavelet",
+          "groups": [
+            {
+              "bands": [
+                7
+              ],
+              "rmse": 50.0,
+              "predicted_by": []
+            },
+            {
+              "bands": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ],
+              "rmse": 50.0,
+              "predicted_by": [
+                0
+              ]
+            },
+            {
+              "bands": [
+                8
+              ],
+              "rmse": 10.0,
+              "predicted_by": []
+            },
+            {
+              "bands": [
+                9,
+                10
+              ],
+              "rmse": 39.0,
+              "predicted_by": []
+            }
+          ]
         }
       ]
     },
@@ -1228,6 +1345,49 @@
       "written_by": "geozl 0.38.0",
       "sha256_decoded": "138ed92c4fff214643041ce385be1fbbd451cf1ba1fe2c5cf2df990394acce4a",
       "sha256_frame": "e85f24216d6d63b1b2fb4f88b990179e7b63760dcdee9a993e1acb0c578ee76f"
+    },
+    {
+      "name": "wavelet-int16",
+      "file": "wavelet-int16.zl",
+      "codec": "wavelet",
+      "layout": "samples counted from a sentinel",
+      "dtype": "int16",
+      "shape": [
+        3,
+        90,
+        130
+      ],
+      "written_by": "geozl 0.39.0",
+      "sha256_decoded": "070f9137ff426ebe3c28e9a9bcfab542bdf5032195450bdb8c33d15e3aedee52",
+      "sha256_frame": "552139aeec2b27bf9b26873406e94df271d609e4266f3a9e1a08749d3aa4fd31",
+      "chain": [
+        {
+          "name": "Nodata",
+          "value": -28672
+        },
+        {
+          "name": "Wavelet",
+          "groups": [
+            {
+              "bands": [
+                0,
+                1
+              ],
+              "rmse": 9,
+              "predicted_by": []
+            },
+            {
+              "bands": [
+                2
+              ],
+              "rmse": 20,
+              "predicted_by": [
+                0
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "wavelet-stored-uint16",
