@@ -7,13 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-28
+
 ### Breaking
 
 - Chains of codecs replace the text recipes in C and in every binding.
   `geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.openzl.Entropy())` lists the
   codecs in order and `geozl.compress(tile, chain)` runs them. `geozl.graph` and its
   `Graph` objects are gone, and so are the `error=` texts, `width=`, `planes=` and
-  `prior=`. The frame format does not change.
+  `prior=`. What `profile` returns has no attributes with those names either. The
+  frame format does not change.
   [From recipes to chains](docs/compatibility.md#from-recipes-to-chains) gives the chain
   of each recipe.
 - In JavaScript, `compress` takes the `chain`, the `shape` of the tile and its `dtype`
@@ -24,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `geozl.lossy.QuantLinear(2, "uint16")`. `Noise.recipe` is gone. Pass `a` and `b`.
   In C, `geozl_node_quant` takes a `geozl_codec` in place of a text.
 - `geozl_2d_bench_c` takes a chain and the shape of the tile.
-  `geozl_2d_candidate_c` replaces `geozl_2d_grid_c`.
+  `geozl_2d_candidate_c` replaces `geozl_2d_grid_c` and gives chains in place of names,
+  so `GEOZL_2D_NAME_MAX` is gone.
 - A quantizer refuses a tile with an infinity, unless `Nodata` marks it. It used to
   come back as a finite value.
 - `compress`, `profile` and `fit_noise` refuse a NumPy masked array with masked
@@ -1149,7 +1153,8 @@ First release.
   `register_decoders` for reading frames back.
 - A libFuzzer harness over the decode path.
 
-[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/asterisk-labs/geozl/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/asterisk-labs/geozl/compare/v0.38.0...v0.39.0
 [0.38.0]: https://github.com/asterisk-labs/geozl/compare/v0.37.0...v0.38.0
 [0.37.0]: https://github.com/asterisk-labs/geozl/compare/v0.36.0...v0.37.0
 [0.36.0]: https://github.com/asterisk-labs/geozl/compare/v0.35.0...v0.36.0
