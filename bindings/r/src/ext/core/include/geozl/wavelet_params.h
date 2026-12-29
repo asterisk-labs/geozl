@@ -7,8 +7,8 @@
 // Planes that look alike and are coded together, with the root mean square
 // error they may have, in units of the samples. The codec cuts a group into
 // tiles, and every tile holds the error over all the pixels of its planes that
-// have data. A plane whose pixels repeat is measured on its own grid, where
-// each of them counts once.
+// have data. The planes of a group should have pixels of the same size. When
+// all of them repeat theirs, each one counts once.
 //
 // A group can be predicted from groups that come before it, which have at most
 // 16 planes in all and which the reader then needs too. One whose pixels do not

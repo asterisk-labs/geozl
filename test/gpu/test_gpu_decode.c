@@ -392,6 +392,10 @@ static const Scene scenes[] = {
     {{.kind = GEOZL_CODEC_EC_L1C, .error = 9},
      {13, 61, 140},
      {6, 1, 1, 1, 2, 2, 2, 1, 2, 6, 6, 2, 2}},
+    // pixels 4 and 5 times as large, which those satellites do not have
+    {{.kind = GEOZL_CODEC_EC_L2A, .error = 9},
+     {12, 83, 121},
+     {5, 1, 1, 1, 4, 4, 4, 1, 4, 5, 4, 4}},
 };
 #define SCENES (sizeof(scenes) / sizeof(scenes[0]))
 
@@ -956,8 +960,8 @@ static int check_batch_limit(GeozlGpu *gpu) {
   if (add_frame(&batch, &planarPforChain, &shape, 2) != 0)
     return 1;
   GeozlGpuFrame frames[2] = {batch.frames[0], batch.frames[0]};
-  frames[0].decodedBytes = 600 * 1024;
-  frames[1].decodedBytes = 600 * 1024;
+  frames[0].decodedBytes = 1200 * 1024;
+  frames[1].decodedBytes = 1200 * 1024;
   const GeozlGpuCopy copy = {0, 0, 0, 2, 0, 0, 2, 1, 1};
   char error[512];
   GeozlGpuMemory *memory = geozl_gpu_alloc(gpu, 2, error, sizeof(error));
@@ -1401,7 +1405,7 @@ int main(void) {
   }
   char error[512];
   GeozlGpu *gpu =
-      geozl_gpu_create(testDevice, 0, 4, 1 << 20, 1, error, sizeof(error));
+      geozl_gpu_create(testDevice, 0, 4, 2 << 20, 1, error, sizeof(error));
   if (gpu == NULL) {
     fprintf(stderr, "test_gpu_decode: %s\n", error);
     return 1;

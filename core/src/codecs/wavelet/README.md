@@ -14,10 +14,10 @@ pixels.
 
 The input is a tensor, a stack of planes of 16 bits with one band in each. A
 band with large pixels comes repeated until it fills its plane. The encoder
-finds how many values a pixel fills along a side, its `repeat`, and codes each
-pixel once. The planes of a group have pixels of the same size and are coded
-together. A group is cut in tiles of up to 512 x 512 pixels, and each tile goes
-through six steps.
+finds how many values a pixel fills along a side, its `repeat`, 1 to 6, and
+codes each pixel once. The planes of a group have pixels of the same size and are
+coded together. A group is cut in tiles of up to 512 x 512 pixels, and each tile
+goes through six steps.
 
 1. Shift the bands until their clouds match, when that pays. Every band sees a
    high cloud from another angle, so it stands somewhere else in each one.

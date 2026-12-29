@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In C, `GEOZL_NODATA_VALUE_LOWEST` makes `geozl_node_nodata` fill the holes with the
   lowest value of the type, which `geozl_node_wavelet` takes for no data.
 
+### Changed
+
+- `Wavelet` finds pixels 4 and 5 times larger than the finest ones and codes them
+  once. A group with such pixels predicts only groups with pixels of the same size.
+  GeoZL 0.39.0 reads these frames.
+
 ### Fixed
 
 - A tile with `Nodata` of a value other than 0 before an `Ec` codec could come back

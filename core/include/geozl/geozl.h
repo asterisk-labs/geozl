@@ -91,12 +91,12 @@ GEOZL_API ZL_NodeID geozl_node_quant_sqrt(ZL_Compressor *c,
 // Build the node of a lossy codec for the bands of satellite images. The stream
 // holds planes rasters of uint16 samples in rows of width, 64 of them at most,
 // and every plane goes in exactly one group. The planes of a group are coded
-// together and may be predicted from groups before it. A plane whose pixels
-// repeat 2, 3 or 6 times in both directions is coded once for each. The root
-// mean square error is rmse at most in each tile the codec cuts, over the
-// pixels of the group that have data, where a repeated one counts once. A
-// sample of 0 has no data and comes back as 0, all the others come back as 1 or
-// more. The output is compressed, so its successor is store. Disable
+// together and may be predicted from groups before it. When all of them repeat
+// their pixels up to 6 times in both directions, each one is coded once. The
+// root mean square error is rmse at most in each tile the codec cuts, over the
+// pixels of the group that have data, where those count once too. A sample of 0
+// has no data and comes back as 0, all the others come back as 1 or more. The
+// output is compressed, so its successor is store. Disable
 // ZL_CParam_contentChecksum.
 // Returns ZL_NODE_ILLEGAL when c is NULL, width is 0 or over 2^20, or the
 // groups break one of these rules or a limit in wavelet_params.h.

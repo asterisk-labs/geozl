@@ -415,7 +415,6 @@ static uint16_t *fill_wild(const tensor *t) {
 
 // A tensor of any shape with any groups can be coded
 static void wild(void) {
-  static const int repeats[4] = {1, 2, 3, 6};
   tensor t = {.rows = 1 + dice(dice(3) ? 80 : 8),
               .cols = 1 + dice(dice(3) ? 80 : 8),
               .numGroups = 1 + (int)dice(4)};
@@ -426,7 +425,7 @@ static void wild(void) {
       group->planes[k] = (unsigned char)t.planes++;
     group->predictedBy = (unsigned char)dice(1u << g);
     group->rmse = .3 * (1 << dice(12));
-    t.repeat[g] = repeats[dice(4)];
+    t.repeat[g] = 1 + (int)dice(6);
   }
   uint16_t *x = fill_wild(&t);
   paths(&t, x);

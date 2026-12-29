@@ -4,8 +4,8 @@
 //
 // 1. wavelet_groups_refused checks the groups that the caller asks for.
 // 2. set_grids finds the grid of every group. A band that was coarser than the
-//    tensor fills it with pixels that repeat over squares of 2, 3 or 6 values,
-//    and only one value of each square has to be coded.
+//    tensor fills it with pixels that repeat over squares of up to 6 x 6
+//    values, and only one value of each square has to be coded.
 // 3. The groups are coded in order, because a group may be predicted by the
 //    ones before it, its references. find_anchor compares both to know where
 //    the centers of the coarser pixels are.
@@ -132,7 +132,6 @@ static int find_offset(const uint8_t *changes, int n, int repeat) {
 // group. One pixel for each value always does.
 static int find_repeat(wavelet_grid *grid, const uint16_t *x, int rows,
                        int cols) {
-  static const int repeats[4] = {6, 3, 2, 1};
   const size_t plane = (size_t)rows * (size_t)cols;
   uint8_t *changes = calloc((size_t)rows + (size_t)cols, 1);
   if (changes == NULL)
@@ -140,8 +139,7 @@ static int find_repeat(wavelet_grid *grid, const uint16_t *x, int rows,
   for (int i = 0; i < grid->numPlanes; ++i)
     mark_changes(changes, changes + rows, x + grid->planes[i] * plane, rows,
                  cols);
-  for (int i = 0; i < 4; ++i) {
-    grid->repeat = repeats[i];
+  for (grid->repeat = WV_MAX_REPEAT; grid->repeat > 0; --grid->repeat) {
     grid->offset[0] = find_offset(changes, rows, grid->repeat);
     grid->offset[1] = find_offset(changes + rows, cols, grid->repeat);
     if (grid->offset[0] >= 0 && grid->offset[1] >= 0)
