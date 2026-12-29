@@ -95,16 +95,42 @@ GeoZL 0.38 named a graph with text and built it from the first tile. A chain lis
 codecs as objects, with those of OpenZL in `geozl.openzl`, and the same one serves tiles
 of different shapes. The wire format stays the same.
 
-| GeoZL 0.38 | Chain |
+Replace each recipe word with its codec in the same order. For example,
+`"planar>zigzag>pfor"` becomes
+`geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.Pfor())`.
+The names are the same in R, as in `openzl$Zigzag()`, and in Julia, as in
+`GeoZL.OpenZL.Zigzag()`. Both count axes from 1, starting with the pixels of a
+row. There, `axis=-2` is `axis = 2`. For a tile of bands, rows and columns,
+`axis=0` is `axis = 3`.
+
+| Word in GeoZL 0.38 | Codec |
 | --- | --- |
-| `"planar>zigzag>transpose>entropy"` | `geozl.chain(geozl.Planar(), geozl.openzl.Zigzag(), geozl.openzl.TransposeSplit(), geozl.openzl.Entropy())` |
-| `"id>zstd"` | `geozl.chain(geozl.openzl.Zstd())` |
-| `"delta_w>zigzag>pfor"` | `geozl.chain(geozl.Delta(), geozl.openzl.Zigzag(), geozl.Pfor())` |
-| `"delta_n>zigzag>pfor"` | `geozl.chain(geozl.Delta(axis=-2), geozl.openzl.Zigzag(), geozl.Pfor())` |
-| `"delta_1d>pfor"` | `geozl.chain(geozl.openzl.DeltaInt(), geozl.Pfor())` |
-| `"tokenize>id>zstd"` | `geozl.chain(geozl.openzl.TokenizeNumeric(sort=True), geozl.openzl.Zstd())` |
-| `error=2` | `geozl.QuantLinear(2)` before the predictor |
-| `error="1%"` | `geozl.QuantLog("1%")` before the predictor |
+| `id` | none |
+| `planar` | `geozl.Planar()` |
+| `med` | `geozl.Med()` |
+| `average` | `geozl.Average()` |
+| `wp_static` | `geozl.WpStatic()` |
+| `delta_w` | `geozl.Delta()` |
+| `delta_n` | `geozl.Delta(axis=-2)` |
+| `delta_1d` | `geozl.openzl.DeltaInt()` |
+| `tokenize` | `geozl.openzl.TokenizeNumeric(sort=True)` |
+| `zigzag` | `geozl.openzl.Zigzag()` |
+| `transpose` | `geozl.openzl.TransposeSplit()` |
+| `entropy` | `geozl.openzl.Entropy()` |
+| `zstd` | `geozl.openzl.Zstd()` |
+| `field_lz` | `geozl.openzl.FieldLz()` |
+| `pfor` | `geozl.Pfor()` |
+| `lanes` | `geozl.Lanes()` |
+| `categorical` | `geozl.Categorical()` |
+| `sparse` | `geozl.Sparse()` |
+
+The other arguments become codecs or come from the tile.
+
+| GeoZL 0.38 | Now |
+| --- | --- |
+| `error=2` or `error="LINEAR:MAX_ERROR=2"` | `geozl.QuantLinear(2)` before the predictor |
+| `error="1%"` or `error="LOG:MAX_ERROR=1%"` | `geozl.QuantLog("1%")` before the predictor |
+| `error="SQRT:MAX_ERROR=1N,A=4,B=1"` | `geozl.QuantSqrt(1, a=4, b=1)` before the predictor |
 | `error=noise.recipe(1)` | `geozl.QuantSqrt(1, a=noise.a, b=noise.b)` before the predictor |
 | `nodata=-9999` | `geozl.Nodata(-9999)` at the front |
 | `width=Y * X, planes=1` | `axis=0` in the predictor |
