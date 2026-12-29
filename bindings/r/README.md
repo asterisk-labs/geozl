@@ -84,9 +84,10 @@ A quantizer at the start of a chain rounds the samples to make the frame smaller
 and the error has a bound. `QuantLinear(0.5)` keeps every sample within 0.5 of its
 value, and `QuantLog("1%")` within 1% of it. `QuantSqrt(1, a = 4, b = 1)` follows
 the noise of the sensor. `geozl_profile(tile, error = 0.5)` puts
-`QuantLinear(0.5)` in front of every chain that it tries. The `Ec` codecs, such as
-`EcL2A(rmse = 20)`, store a satellite image with all its bands and need no other
-codec.
+`QuantLinear(0.5)` in front of every chain that it tries. `Wavelet` stores a
+satellite image with all its bands and needs no other codec. `EcL2A(rmse = 20)` and
+the other `Ec` functions have the groups of bands of Sentinel-2 and Landsat, and for
+another satellite you write them, as in `Wavelet(list(Group(1:4, rmse = 20)))`.
 
 torch for R has no uint16, uint32 or uint64 tensors. Read other types without a
 copy with `torch_tensor_from_buffer(geozl_decompress(frame, as = "raw"), shape,

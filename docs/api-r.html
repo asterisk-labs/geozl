@@ -112,7 +112,7 @@ e$code                                       # 10</code></pre>
         <tr><th>length</th><td>A chain has 1 to 64 codecs.</td></tr>
         <tr><th>end</th><td>The last codec is one that <a href="#codecs">ends a chain</a>, and it is the only one.</td></tr>
         <tr><th>Nodata</th><td>It goes first, because it looks for a value of the tile.</td></tr>
-        <tr><th>error</th><td>A quantizer or an <code>Ec</code> codec goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
+        <tr><th>error</th><td>A quantizer or <code>Wavelet</code> goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
       </table>
 
       <h3 id="codecs">Codecs</h3>
@@ -131,7 +131,9 @@ e$code                                       # 10</code></pre>
         <tr><th>Sparse()</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
         <tr><th>Pfor()</th><td>Ends a chain with <a href="pfor.html">bit packing</a>, which decodes fast. The name is short for patched frame of reference.</td></tr>
         <tr><th>Lanes()</th><td>Ends a chain with <a href="pivco.html">entropy coding</a> that a GPU can decode. Each byte of the sample is a lane with its own codes. It also decodes faster than <code>openzl$Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
-        <tr><th>EcL1C(rmse)</th><td>Ends a chain. Takes the 13 bands of Sentinel-2 L1C as one <code>uint16</code> tile. <code>rmse</code> is a <a href="near-lossless.html#wavelet">root mean square error</a> in units of the samples, above 0 and at most 65535.</td></tr>
+        <tr><th>Group(bands, rmse, predicted_by = NULL)</th><td>Some bands of a <code>Wavelet</code>, 1 to 8 with pixels of the same size. <code>bands</code> are their places in the tile, from 1. <code>rmse</code> is the largest <a href="near-lossless.html#wavelet">root mean square error</a> that they may have, in units of the samples, above 0 and at most 65535. <code>predicted_by</code> has the groups before this one that predict it, or their places in the list, with at most 16 bands in all.</td></tr>
+        <tr><th>Wavelet(groups)</th><td>Ends a chain. Takes all the bands of a satellite image as one <code>uint16</code> or <code>int16</code> tile. <code>groups</code> is a <code>Group</code> or a list of up to 8, and every band goes in one. The lowest value of the type has no data, 0 or −32768, unless <code>Nodata</code> names another one.</td></tr>
+        <tr><th>EcL1C(rmse)</th><td>Returns the <code>Wavelet</code> with the groups of Sentinel-2 L1C, for a tile of its 13 bands. <code>rmse</code> is the error of the bands of reflectance, and the others may have <a href="near-lossless.html#wavelet">a part of it</a>.</td></tr>
         <tr><th>EcL2A(rmse)</th><td>The same for the 12 bands of Sentinel-2 L2A.</td></tr>
         <tr><th>EcLandsatL1(rmse)</th><td>The same for the 11 bands of Landsat 8 and 9 Level 1.</td></tr>
         <tr><th>EcLandsatL2(rmse)</th><td>The same for the 8 bands of Landsat 8 and 9 Level 2.</td></tr>

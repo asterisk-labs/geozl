@@ -370,12 +370,14 @@ SEXP geozl_r_unpack(SEXP bytes, SEXP dtype_s, SEXP as_s, SEXP nodata_s) {
   return out;
 }
 
-// A chain from the columns that .fields() writes, nine numbers for each codec.
+// A chain from the list that .fields() writes, nine numbers for each codec and
+// eleven for each of its groups.
 static const geozl_codec *chain_arg(SEXP s, int d, size_t *codecs) {
-  const double *f = REAL(s);
-  *codecs = (size_t)XLENGTH(s) / 9;
+  *codecs = (size_t)XLENGTH(s);
   geozl_codec *chain = (geozl_codec *)R_alloc(*codecs, sizeof(geozl_codec));
-  for (size_t i = 0; i < *codecs; ++i, f += 9)
+  for (size_t i = 0; i < *codecs; ++i) {
+    const SEXP fields = VECTOR_ELT(s, (R_xlen_t)i);
+    const double *f = REAL(fields);
     chain[i] = (geozl_codec){
         .kind = (int)f[0],
         .axis = (int)f[1],
@@ -386,8 +388,41 @@ static const geozl_codec *chain_arg(SEXP s, int d, size_t *codecs) {
         .divisor = (uint64_t)f[6],
         .level = (int)f[7],
         .sort = (int)f[8],
+        .numGroups = (size_t)(XLENGTH(fields) - 9) / 11,
     };
+    f += 9;
+    // The check of the chain refuses a longer list.
+    for (size_t g = 0; g < chain[i].numGroups && g < WAVELET_MAX_GROUPS;
+         ++g, f += 11) {
+      wavelet_group *group = &chain[i].groups[g];
+      group->numPlanes = (unsigned char)f[0];
+      for (int k = 0; k < WAVELET_MAX_GROUP_PLANES; ++k)
+        group->planes[k] = (unsigned char)f[1 + k];
+      group->predictedBy = (unsigned char)f[9];
+      group->rmse = f[10];
+    }
+  }
   return chain;
+}
+
+// The groups of a satellite in the numbers that chain_arg reads, one in each
+// column.
+SEXP geozl_r_product(SEXP name, SEXP rmse) {
+  geozl_codec codec;
+  if (geozl_2d_product_c(CHAR(STRING_ELT(name, 0)), Rf_asReal(rmse), &codec))
+    fail("there is no satellite %s", CHAR(STRING_ELT(name, 0)));
+  SEXP out = PROTECT(Rf_allocMatrix(REALSXP, 11, (int)codec.numGroups));
+  double *f = REAL(out);
+  for (size_t g = 0; g < codec.numGroups; ++g, f += 11) {
+    const wavelet_group *group = &codec.groups[g];
+    f[0] = group->numPlanes;
+    for (int k = 0; k < WAVELET_MAX_GROUP_PLANES; ++k)
+      f[1 + k] = group->planes[k];
+    f[9] = group->predictedBy;
+    f[10] = group->rmse;
+  }
+  UNPROTECT(1);
+  return out;
 }
 
 // The dimensions of a tile in C order, the reverse of R's.
@@ -637,6 +672,7 @@ SEXP geozl_r_coeffs(SEXP frame) {
 static const R_CallMethodDef methods[] = {
     {"geozl_r_pack", (DL_FUNC)&geozl_r_pack, 3},
     {"geozl_r_unpack", (DL_FUNC)&geozl_r_unpack, 4},
+    {"geozl_r_product", (DL_FUNC)&geozl_r_product, 2},
     {"geozl_r_chain_check", (DL_FUNC)&geozl_r_chain_check, 1},
     {"geozl_r_compress", (DL_FUNC)&geozl_r_compress, 5},
     {"geozl_r_decompress", (DL_FUNC)&geozl_r_decompress, 3},

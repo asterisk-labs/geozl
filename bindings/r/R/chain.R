@@ -1,9 +1,8 @@
 # The numbers of geozl_codec_kind in geozl/chain.h.
 .kinds <- c(
-  structure(0:16, names = c(
+  structure(0:13, names = c(
     "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Delta", "Planar", "Med",
-    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
-    "EcL2A", "EcLandsatL1", "EcLandsatL2")),
+    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "Wavelet")),
   structure(100:118, names = paste0("openzl.", c(
     "Zigzag", "DeltaInt", "DivideBy", "RangePack", "TransposeSplit",
     "TokenizeNumeric", "Float16Deconstruct", "BFloat16Deconstruct",
@@ -47,6 +46,30 @@
     stop("`max_error` is a percentage of each sample, such as \"1%\"",
          call. = FALSE)
   number / 100
+}
+
+# Where the groups that predict one are in the list. Their bands tell them apart.
+.places <- function(some, groups) {
+  bands <- lapply(groups, `[[`, "bands")
+  places <- vapply(some, function(group) {
+    if (!inherits(group, "geozl_group"))
+      return(group)
+    place <- Position(function(b) identical(b, group$bands), bands)
+    if (is.na(place))
+      stop("`predicted_by` has a group that is not in the list", call. = FALSE)
+    as.double(place)
+  }, 0)
+  sort(unique(places))
+}
+
+# The groups of a satellite, from the table of the C library.
+.product <- function(name, rmse) {
+  found <- .Call(geozl_r_product, name, .number(rmse, "rmse"))
+  Wavelet(lapply(seq_len(ncol(found)), function(k) {
+    g <- found[, k]
+    Group(g[1 + seq_len(g[[1L]])] + 1, rmse = g[[11L]],
+          predicted_by = which(bitwAnd(g[[10L]], 2^(0:7)) != 0))
+  }))
 }
 
 #' Chain codecs to compress a tile
@@ -96,11 +119,16 @@
 #' * `Lanes()` is entropy coding that a GPU can decode. Each byte of the sample is
 #'   a lane with its own codes. On a CPU it also decodes faster than
 #'   `openzl$Entropy()`, for a slightly larger frame.
+#' * `Wavelet()` stores a uint16 or int16 satellite image with all its bands and
+#'   an error that you choose. It takes a list of `Group()`, each with up to 8
+#'   bands that look alike and have pixels of the same size, and a group can
+#'   predict the ones after it. It reads the values of the tile, so only `Nodata()`
+#'   can go before it. A sample of 0 has no data in uint16, and one of -32768 in
+#'   int16. `Nodata(v)` names another value.
 #' * `EcL1C(rmse = 20)`, `EcL2A(rmse = 20)`, `EcLandsatL1(rmse = 20)` and
-#'   `EcLandsatL2(rmse = 20)` store a uint16 image with all its bands, the 13 of
-#'   Sentinel-2 L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1
-#'   or the 8 of their Level 2. They read the values of the tile, so only
-#'   `Nodata()` can go before them. A sample of 0 has no data for them.
+#'   `EcLandsatL2(rmse = 20)` are the `Wavelet()` of the 13 bands of Sentinel-2
+#'   L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1 and the 8
+#'   of their Level 2.
 #'
 #' A chain also takes codecs of OpenZL, the library under GeoZL. They are in
 #' [openzl], such as `openzl$Zigzag()` and `openzl$Entropy()`.
@@ -117,6 +145,11 @@
 #' @param rmse The largest root mean square error, in units of the samples. It is
 #'   measured over many samples of bands that look alike, so a single one can be
 #'   further off.
+#' @param groups A `Group()` or a list of up to 8. Every band of the tile goes in
+#'   one.
+#' @param bands The places of the bands of a group in the tile, counted from 1.
+#' @param predicted_by The groups that predict this one, or their places in the
+#'   list, counted from 1. They go before it, and have at most 16 bands in all.
 #' @return `geozl_chain()` returns a `geozl_chain`, a list of codecs, and the
 #'   others return a codec. Both are plain data and print as the code that builds
 #'   them. One chain serves tiles of different shapes and types.
@@ -126,6 +159,11 @@
 #'
 #' # Lossy, with each pixel predicted from the previous band.
 #' geozl_chain(QuantLinear(2), Planar(axis = 3), openzl$Zigzag(), Pfor())
+#'
+#' # The seven bands of a satellite that has no codec of its own.
+#' fine <- Group(1:2, rmse = 20)
+#' coarse <- Group(3:7, rmse = 20, predicted_by = list(fine))
+#' geozl_chain(Wavelet(list(fine, coarse)))
 #' @export
 geozl_chain <- function(...) {
   chain <- structure(unname(list(...)), class = "geozl_chain")
@@ -207,23 +245,62 @@ Lanes <- function() .codec("Lanes")
 
 #' @rdname geozl_chain
 #' @export
-EcL1C <- function(rmse) .codec("EcL1C", rmse = .number(rmse, "rmse"))
+Group <- function(bands, rmse, predicted_by = NULL) {
+  if (length(bands) > 8L)
+    stop(sprintf("a group takes 1 to 8 bands, not %d", length(bands)),
+         call. = FALSE)
+  if (inherits(predicted_by, "geozl_group"))
+    predicted_by <- list(predicted_by)
+  structure(list(
+    bands = vapply(bands, .whole, 0, "bands", to = 64),
+    rmse = .number(rmse, "rmse"),
+    predicted_by = lapply(predicted_by, function(group)
+      if (inherits(group, "geozl_group")) group else
+        .whole(group, "predicted_by", to = 8))
+  ), class = "geozl_group")
+}
+
+# c() would mix the fields of the groups in one list.
+#' @export
+c.geozl_group <- function(...) list(...)
 
 #' @rdname geozl_chain
 #' @export
-EcL2A <- function(rmse) .codec("EcL2A", rmse = .number(rmse, "rmse"))
+Wavelet <- function(groups) {
+  if (inherits(groups, "geozl_group"))
+    groups <- list(groups)
+  if (!is.list(groups) || !all(vapply(groups, inherits, NA, "geozl_group")))
+    stop("Wavelet takes a list of groups, such as list(Group(1, rmse = 20))",
+         call. = FALSE)
+  .codec("Wavelet", groups = lapply(groups, function(group) {
+    group$predicted_by <- .places(group$predicted_by, groups)
+    group
+  }))
+}
 
 #' @rdname geozl_chain
 #' @export
-EcLandsatL1 <- function(rmse) .codec("EcLandsatL1", rmse = .number(rmse, "rmse"))
+EcL1C <- function(rmse) .product("EcL1C", rmse)
 
 #' @rdname geozl_chain
 #' @export
-EcLandsatL2 <- function(rmse) .codec("EcLandsatL2", rmse = .number(rmse, "rmse"))
+EcL2A <- function(rmse) .product("EcL2A", rmse)
+
+#' @rdname geozl_chain
+#' @export
+EcLandsatL1 <- function(rmse) .product("EcLandsatL1", rmse)
+
+#' @rdname geozl_chain
+#' @export
+EcLandsatL2 <- function(rmse) .product("EcLandsatL2", rmse)
 
 # An argument as code. A number gets the digits that it needs to read back the
 # same.
 .argument <- function(value) {
+  if (is.list(value))
+    return(sprintf("list(%s)", paste(vapply(value, format, ""), collapse = ", ")))
+  if (length(value) != 1L)
+    return(sprintf("c(%s)", paste(vapply(value, .argument, ""), collapse = ", ")))
   if (is.character(value))
     return(dQuote(value, FALSE))
   if (is.logical(value))
@@ -245,12 +322,20 @@ format.geozl_codec <- function(x, ...) {
       next
     text <- .argument(x[[name]])
     # The first argument of these goes without its name.
-    if (!name %in% c("value", "max_error"))
+    if (!name %in% c("value", "max_error", "groups"))
       text <- paste(name, "=", text)
     args <- c(args, text)
   }
   sprintf("%s(%s)", sub("openzl.", "openzl$", x$name, fixed = TRUE),
           paste(args, collapse = ", "))
+}
+
+#' @export
+format.geozl_group <- function(x, ...) {
+  others <- if (length(x$predicted_by))
+    paste(", predicted_by =", .argument(x$predicted_by))
+  sprintf("Group(%s, rmse = %s%s)", .argument(x$bands), .argument(x$rmse),
+          if (is.null(others)) "" else others)
 }
 
 #' @export
@@ -266,17 +351,24 @@ format.geozl_chain <- function(x, ...)
 #' @export
 print.geozl_chain <- print.geozl_codec
 
-# A geozl_codec of geozl/chain.h in each column. The value of Nodata goes as a
-# number, because its bits depend on the dtype.
-.fields <- function(codecs) vapply(codecs, function(codec) {
+#' @export
+print.geozl_group <- print.geozl_codec
+
+# The numbers of each geozl_codec of geozl/chain.h, and those of the groups of
+# Wavelet after them. The value of Nodata goes as a number, because its bits
+# depend on the dtype.
+.fields <- function(codecs) lapply(codecs, function(codec) {
   # $a would find axis.
   field <- function(name) if (is.null(codec[[name]])) 0 else codec[[name]]
-  error <- field(if (startsWith(codec$name, "Ec")) "rmse" else "max_error")
+  error <- field("max_error")
   if (is.character(error))
     error <- .percent(error)
   c(.kinds[[codec$name]], -field("axis"), error, field("a"), field("b"),
-    field("value"), field("divisor"), field("compression_level"), field("sort"))
-}, numeric(9))
+    field("value"), field("divisor"), field("compression_level"), field("sort"),
+    unlist(lapply(codec[["groups"]], function(group)
+      c(length(group$bands), c(group$bands, rep(1, 8))[1:8] - 1,
+        sum(2^(group$predicted_by - 1)), group$rmse))))
+})
 
 # The lossless chains that are worth a try on a tile, each a list of codecs.
 .candidates <- function(full, dt, dims) {

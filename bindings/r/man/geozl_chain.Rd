@@ -15,6 +15,8 @@
 \alias{Sparse}
 \alias{Pfor}
 \alias{Lanes}
+\alias{Group}
+\alias{Wavelet}
 \alias{EcL1C}
 \alias{EcL2A}
 \alias{EcLandsatL1}
@@ -49,6 +51,10 @@ Pfor()
 
 Lanes()
 
+Group(bands, rmse, predicted_by = NULL)
+
+Wavelet(groups)
+
 EcL1C(rmse)
 
 EcL2A(rmse)
@@ -72,9 +78,17 @@ in \code{QuantLog()} and a number in the other two.}
 \verb{(columns, rows, bands)} 1 is the pixel before in the row, 2 is the row above
 and 3 is the previous band.}
 
+\item{bands}{The places of the bands of a group in the tile, counted from 1.}
+
 \item{rmse}{The largest root mean square error, in units of the samples. It is
 measured over many samples of bands that look alike, so a single one can be
 further off.}
+
+\item{predicted_by}{The groups that predict this one, or their places in the
+list, counted from 1. They go before it, and have at most 16 bands in all.}
+
+\item{groups}{A \code{Group()} or a list of up to 8. Every band of the tile goes in
+one.}
 }
 \value{
 \code{geozl_chain()} returns a \code{geozl_chain}, a list of codecs, and the
@@ -130,11 +144,16 @@ fast. The name is short for patched frame of reference.
 \item \code{Lanes()} is entropy coding that a GPU can decode. Each byte of the sample is
 a lane with its own codes. On a CPU it also decodes faster than
 \code{openzl$Entropy()}, for a slightly larger frame.
+\item \code{Wavelet()} stores a uint16 or int16 satellite image with all its bands and
+an error that you choose. It takes a list of \code{Group()}, each with up to 8
+bands that look alike and have pixels of the same size, and a group can
+predict the ones after it. It reads the values of the tile, so only \code{Nodata()}
+can go before it. A sample of 0 has no data in uint16, and one of -32768 in
+int16. \code{Nodata(v)} names another value.
 \item \code{EcL1C(rmse = 20)}, \code{EcL2A(rmse = 20)}, \code{EcLandsatL1(rmse = 20)} and
-\code{EcLandsatL2(rmse = 20)} store a uint16 image with all its bands, the 13 of
-Sentinel-2 L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1
-or the 8 of their Level 2. They read the values of the tile, so only
-\code{Nodata()} can go before them. A sample of 0 has no data for them.
+\code{EcLandsatL2(rmse = 20)} are the \code{Wavelet()} of the 13 bands of Sentinel-2
+L1C, the 12 of Sentinel-2 L2A, the 11 of Landsat 8 and 9 Level 1 and the 8
+of their Level 2.
 }
 
 A chain also takes codecs of OpenZL, the library under GeoZL. They are in
@@ -146,4 +165,9 @@ chain
 
 # Lossy, with each pixel predicted from the previous band.
 geozl_chain(QuantLinear(2), Planar(axis = 3), openzl$Zigzag(), Pfor())
+
+# The seven bands of a satellite that has no codec of its own.
+fine <- Group(1:2, rmse = 20)
+coarse <- Group(3:7, rmse = 20, predicted_by = list(fine))
+geozl_chain(Wavelet(list(fine, coarse)))
 }

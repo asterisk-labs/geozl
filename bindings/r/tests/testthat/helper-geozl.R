@@ -55,8 +55,19 @@ python_json <- function(script) {
   jsonlite::fromJSON(output[[length(output)]], simplifyVector = FALSE)
 }
 
-# The chain as Python writes it, where an axis counts back from the last one.
+# The chain as Python writes it, where an axis counts back from the last one and
+# bands and groups count from 0.
 py_chain <- function(chain) {
+  last <- chain[[length(chain)]]
+  if (last$name == "Wavelet") {
+    from0 <- function(x) sprintf("[%s]", paste(x - 1, collapse = ", "))
+    groups <- vapply(last$groups, function(group)
+      sprintf("Group(%s, %.17g, %s)", from0(group$bands), group$rmse,
+              from0(group$predicted_by)), "")
+    before <- if (length(chain) == 2) sprintf("%s, ", format(chain[[1]])) else ""
+    return(sprintf("geozl.chain(%sWavelet([%s]))", before,
+                   paste(groups, collapse = ", ")))
+  }
   code <- gsub("openzl$", "openzl.", sub("geozl_", "", format(chain)),
                fixed = TRUE)
   code <- gsub(" = TRUE", "=True", gsub("axis = ", "axis=-", code))

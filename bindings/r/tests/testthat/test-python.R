@@ -58,6 +58,12 @@ cases <- list(
   list(smooth_raster(48, 40, 0, 500), "float32",
        geozl_chain(openzl$Float32Deconstruct(), openzl$Store())),
   list(matrix(7, 16, 16), "uint8", geozl_chain(openzl$Constant())),
+  list(cube, "uint16",
+       geozl_chain(Wavelet(list(Group(c(1, 3), rmse = 3),
+                                Group(2, rmse = 5, predicted_by = 1))))),
+  list(array(cube, c(24, 8, 12)), "uint16", geozl_chain(EcL2A(rmse = 5))),
+  list(marked, "int16",
+       geozl_chain(Nodata(-9999), Wavelet(list(Group(1, rmse = 3))))),
   list(matrix(integer(), 0, 8), "int16", geozl_chain(openzl$Zstd()))
 )
 

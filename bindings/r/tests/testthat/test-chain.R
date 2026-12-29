@@ -3,8 +3,10 @@ test_that("codecs and chains print as the code that builds them", {
               "QuantLog(\"1%\")", "QuantSqrt(1)", "QuantSqrt(1, a = 4, b = 1)",
               "Delta()", "Delta(axis = 2)", "Planar()", "Planar(axis = 3)",
               "Med()", "Average()", "WpStatic()", "Categorical()", "Sparse()",
-              "Pfor()", "Lanes()", "EcL1C(rmse = 20)", "EcL2A(rmse = 20)",
-              "EcLandsatL1(rmse = 20)", "EcLandsatL2(rmse = 20)",
+              "Pfor()", "Lanes()", "Wavelet(list(Group(1, rmse = 0.1)))",
+              paste("Wavelet(list(Group(c(1, 3), rmse = 20),",
+                    "Group(2, rmse = 5, predicted_by = 1),",
+                    "Group(4, rmse = 5, predicted_by = c(1, 2))))"),
               paste0("openzl$", names(openzl), "()"),
               "openzl$TokenizeNumeric(sort = TRUE)",
               "openzl$DivideBy(divisor = 10)",
@@ -28,6 +30,33 @@ test_that("a chain that no tile can use is refused", {
   expect_error(geozl_chain(Planar(), QuantLinear(2), Pfor()), "goes first")
   expect_error(geozl_chain(QuantLinear(-1), Pfor()), "positive number")
   expect_error(geozl_chain(Planar, Pfor()), "such as Planar\\(\\)")
+  expect_error(geozl_chain(EcL2A(rmse = 0)), "rmse of 0")
+  expect_error(geozl_chain(Wavelet(list())), "0 groups")
+  expect_error(geozl_chain(Wavelet(rep(list(Group(1, rmse = 1)), 9))), "9 groups")
+  expect_error(geozl_chain(Wavelet(list(Group(c(1, 3), rmse = 1)))),
+               "the 2nd band is in no group")
+})
+
+test_that("a satellite is the list of its groups", {
+  m10 <- Group(c(2, 3, 4, 8), rmse = 20)
+  m20 <- Group(c(5, 6, 7, 9, 11, 12), rmse = 20, predicted_by = m10)
+  m60 <- Group(c(1, 10), rmse = 20, predicted_by = list(m20, m10))
+  expect_identical(EcL2A(rmse = 20), Wavelet(list(m10, m20, m60)))
+  for (before in list(1:2, c(m10, m20))) {
+    last <- Group(c(1, 10), rmse = 20, predicted_by = before)
+    expect_identical(EcL2A(rmse = 20), Wavelet(c(m10, m20, last)))
+  }
+  expect_identical(Wavelet(m10), Wavelet(list(m10)))
+  bands <- function(codec) sort(unlist(lapply(codec$groups, `[[`, "bands")))
+  expect_equal(bands(EcL1C(20)), 1:13)
+  expect_equal(bands(EcLandsatL1(20)), 1:11)
+  expect_equal(bands(EcLandsatL2(20)), 1:8)
+  expect_error(Wavelet(list(m20)), "not in the list")
+  expect_error(Wavelet(1), "a list of groups")
+  expect_error(Group(0, rmse = 1), "`bands` must be a whole number")
+  expect_error(Group(1:9, rmse = 1), "1 to 8 bands")
+  expect_error(Group(1, rmse = "1"), "`rmse` must be a single number")
+  expect_error(Group(1, rmse = 1, predicted_by = 0), "`predicted_by` must be")
 })
 
 test_that("a codec checks its arguments", {
