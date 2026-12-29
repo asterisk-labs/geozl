@@ -50,7 +50,8 @@ def _sig_lines(body: str, kind: str) -> list[str]:
 
 def _codec_rows(html_text: str) -> list[str]:
     """The codecs of a chain, which a page shows in a table, one in a row."""
-    return re.findall(r"<tr><th>([\w.$]+\(.*?\))</th>", html_text)
+    rows = re.findall(r"<tr><th>([\w.$]+\(.*?\)(?: -&gt; \w+)?)</th>", html_text)
+    return [html.unescape(row) for row in rows]
 
 
 def _plain_signature(obj: object, *, drop_self: bool) -> str:

@@ -12,6 +12,7 @@ from ._chain_codecs import (
     EcL2A,
     EcLandsatL1,
     EcLandsatL2,
+    Group,
     Lanes,
     Med,
     Nodata,
@@ -21,6 +22,7 @@ from ._chain_codecs import (
     QuantLog,
     QuantSqrt,
     Sparse,
+    Wavelet,
     WpStatic,
 )
 from ._coeffs import coeffs
@@ -66,8 +68,8 @@ __all__ = [
     "profile", "chain", "compress", "decompress", "Chain", "ProfileResults",
     # the codecs of a chain, with those of OpenZL in their own module
     "Nodata", "QuantLinear", "QuantLog", "QuantSqrt", "Delta", "Planar", "Med",
-    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "EcL1C",
-    "EcL2A", "EcLandsatL1", "EcLandsatL2", "openzl",
+    "Average", "WpStatic", "Categorical", "Sparse", "Pfor", "Lanes", "Wavelet",
+    "Group", "EcL1C", "EcL2A", "EcLandsatL1", "EcLandsatL2", "openzl",
     # everything else
     "GeoZLError", "GpuDecoder", "GpuArray", *_LOW_LEVEL, "lossy", "coeffs",
     "register_decoders", "simd_info", "__version__",

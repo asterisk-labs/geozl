@@ -75,6 +75,7 @@ int quant_sqrt_encode(void* dst, const void* src, const quant_sqrt_params* p, in
 int quant_sqrt_decode(void* dst, const void* src, const quant_sqrt_params* p, int dtype, size_t nb_elts);
 
 // wavelet, a codec of its own for tensors of satellite bands
+#define WAVELET_MAX_GROUPS 8
 #define WAVELET_MAX_GROUP_PLANES 8
 typedef struct { unsigned char numPlanes; unsigned char planes[WAVELET_MAX_GROUP_PLANES]; unsigned char predictedBy; double rmse; } wavelet_group;
 int wavelet_groups_refused(const wavelet_group* groups, size_t numGroups, size_t planes, char* err, size_t errSize);
@@ -100,10 +101,11 @@ int geozl_2d_decompress_c(const void* frame, size_t frame_size, void* dst, size_
 int geozl_2d_frame_coeffs_c(const void* frame, size_t frame_size, void* dst, size_t dst_capacity, size_t* out_size);
 
 #define GEOZL_CHAIN_MAX 64
-typedef struct { int kind; int axis; double error; double a; double b; uint64_t nodata; uint64_t divisor; int level; int sort; } geozl_codec;
+typedef struct { int kind; int axis; double error; double a; double b; uint64_t nodata; uint64_t divisor; int level; int sort; size_t numGroups; wavelet_group groups[WAVELET_MAX_GROUPS]; } geozl_codec;
 int geozl_2d_chain_check_c(const geozl_codec* chain, size_t length, char* err_ctx, size_t err_ctx_size);
 int geozl_2d_chain_on_gpu_c(const geozl_codec* chain, size_t length, int dtype);
 size_t geozl_2d_candidate_c(size_t index, int full, int dtype, const size_t* shape, size_t ndim, geozl_codec* chain, size_t capacity);
+int geozl_2d_product_c(const char* name, double rmse, geozl_codec* codec);
 int geozl_2d_compress_c(const geozl_codec* chain, size_t length, int dtype, const size_t* shape, size_t ndim, const void* src, const void* coeffs, size_t coeffs_size, void* dst, size_t dst_capacity, size_t* out_size, char* err_ctx, size_t err_ctx_size);
 int geozl_2d_bench_c(const geozl_codec* chain, size_t length, int dtype, const size_t* shape, size_t ndim, const void* src, size_t reps, int checksum, int verify, size_t* comp_size, double* enc_sec, double* dec_sec, char* err_ctx, size_t err_ctx_size);
 

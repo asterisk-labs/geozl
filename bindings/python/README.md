@@ -58,10 +58,11 @@ chain = geozl.chain(
 rows = geozl.profile(tile, error=2, nodata=0)
 ```
 
-`EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` code all the bands of a
-Sentinel-2 or Landsat image together and hold a root mean square error. The tile
-is `uint16` with one plane for each band, and the bands of coarser pixels are
-repeated to the finest grid.
+`Wavelet` codes all the bands of a satellite image together and holds a root mean
+square error in each group of bands. `EcL1C`, `EcL2A`, `EcLandsatL1` and
+`EcLandsatL2` have the groups of Sentinel-2 and Landsat, and `geozl.Group` writes
+those of another satellite. The tile is `uint16` or `int16` with one plane for each
+band, and the bands of coarser pixels are repeated to the finest grid.
 
 ```python
 bands = np.fromfile("l2a.raw", dtype=np.uint16).reshape(12, 1024, 1024)

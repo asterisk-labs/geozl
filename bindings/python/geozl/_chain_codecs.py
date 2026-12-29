@@ -1,13 +1,15 @@
 import math
 import operator
 import sys
-from dataclasses import dataclass, field, fields
+from collections.abc import Sequence
+from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, ClassVar
 
 import numpy as np
 
 from ._dtype import is_nan, nodata_bits, refuse_non_number
+from ._ffi import ffi, lib
 
 Number = int | float | np.integer | np.floating
 
@@ -54,8 +56,15 @@ def percent(value: Any) -> float:
                      f"got {value!r}")
 
 
+def _several(value: Any) -> tuple:
+    """Return a list as a tuple, and anything else as a tuple of one."""
+    return tuple(value) if np.iterable(value) else (value,)
+
+
 def _code(value: Any) -> str:
     """Return the code of an argument. Python has no name ``inf``."""
+    if isinstance(value, tuple):
+        return f"[{', '.join(map(repr, value))}]"
     return f"float('{value}')" if value in (math.inf, -math.inf) else repr(value)
 
 
@@ -273,52 +282,122 @@ class Lanes(Codec):
 
 
 @dataclass(frozen=True, repr=False)
-class _EarthCompress(Codec):
-    _reads_values = True
-    rmse: Number = field(kw_only=True)
+class Group:
+    """Bands of a tile that ``Wavelet`` codes together.
+
+    ``bands`` are the places of 1 to 8 that look alike and have pixels of the same
+    size, counted from 0. ``rmse`` is the largest root mean square error of the group
+    in units of the samples, up to 65535. The codec cuts a group into tiles, and
+    every one holds the error over its pixels that have data. A pixel that repeats
+    over several samples counts once.
+
+    ``predicted_by`` has the groups that predict this one, which go before it in the
+    list of ``Wavelet`` and have at most 16 bands in all. It takes them or their
+    places in that list, counted from 0. One whose pixels do not fit a whole number
+    of times in those of this group is left out.
+    """
+
+    bands: int | np.integer | Sequence[int | np.integer]
+    rmse: Number
+    predicted_by: "Group | int | np.integer | Sequence[Group | int | np.integer]" = ()
 
     def __post_init__(self) -> None:
+        bands = tuple(whole_number(band, "bands", 0, 63) for band in _several(self.bands))
+        if len(bands) > 8:
+            raise ValueError(f"a group takes 1 to 8 bands, got {len(bands)}")
+        object.__setattr__(self, "bands", bands)
         object.__setattr__(self, "rmse", plain_number(self.rmse, "rmse"))
+        object.__setattr__(self, "predicted_by", tuple(
+            other if isinstance(other, Group) else whole_number(other, "predicted_by", 0, 7)
+            for other in _several(self.predicted_by)))
 
-    def _fill(self, c: Any, dtype: np.dtype | None) -> None:
-        c.error = self.rmse
+    def __repr__(self) -> str:
+        others = f", predicted_by={_code(self.predicted_by)}" if self.predicted_by else ""
+        return f"geozl.Group({_code(self.bands)}, rmse={self.rmse!r}{others})"
+
+
+def _places(some: Any, groups: Sequence[Group]) -> list[int]:
+    """Return where some groups are in a list. Their bands tell them apart."""
+    bands = [group.bands for group in groups]
+    try:
+        return sorted({bands.index(group.bands) if isinstance(group, Group) else int(group)
+                       for group in some})
+    except ValueError:
+        raise ValueError("predicted_by has a group that is not in the list") from None
 
 
 @dataclass(frozen=True, repr=False)
-class EcL1C(_EarthCompress):
-    """End a chain with the 13 bands of Sentinel-2 L1C, from one ``uint16`` tile.
+class Wavelet(Codec):
+    """End a chain with the bands of a satellite image, in ``uint16`` or ``int16``.
 
-    ``rmse`` is the largest root mean square error, in units of the samples. It is
-    measured over many samples of bands that look alike, so a single one can be
-    further off. A sample of 0 has no data.
+    The tile is ``(bands, rows, columns)``, and every band goes in one of the
+    ``groups``. A band with larger pixels than the others repeats them. The error
+    of a group is measured over many samples, so a single one can be further off.
+
+    A sample of 0 has no data in ``uint16``, and one of -32768 in ``int16``. It
+    comes back as it was. Put ``Nodata(v)`` in front for another value.
     """
 
     _kind = 13
+    _reads_values = True
+    groups: Group | Sequence[Group]
+
+    def __post_init__(self) -> None:
+        groups = _several(self.groups)
+        for group in groups:
+            if not isinstance(group, Group):
+                raise TypeError(f"Wavelet takes a list of geozl.Group, got {group!r}")
+        object.__setattr__(self, "groups", tuple(
+            replace(group, predicted_by=_places(group.predicted_by, groups))
+            for group in groups))
+
+    def _fill(self, c: Any, dtype: np.dtype | None) -> None:
+        groups = _several(self.groups)
+        c.numGroups = len(groups)
+        for group, out in zip(groups, c.groups, strict=False):  # C refuses more
+            out.numPlanes, out.rmse = len(group.bands), group.rmse
+            out.planes[0:len(group.bands)] = group.bands
+            for place in group.predicted_by:
+                out.predictedBy |= 1 << place
 
 
-@dataclass(frozen=True, repr=False)
-class EcL2A(_EarthCompress):
+def _product(name: str, rmse: Number) -> Wavelet:
+    c = ffi.new("geozl_codec*")
+    lib.geozl_2d_product_c(name.encode(), plain_number(rmse, "rmse"), c)
+    return Wavelet([
+        Group(tuple(g.planes[0:g.numPlanes]), g.rmse,
+              tuple(k for k in range(8) if g.predictedBy >> k & 1))
+        for g in c.groups[0:c.numGroups]])
+
+
+def EcL1C(*, rmse: Number) -> Wavelet:
+    """Return the ``Wavelet`` for the 13 bands of Sentinel-2 L1C.
+
+    ``rmse`` is the largest root mean square error of the bands of reflectance, in
+    units of the samples. A sample of 0 has no data in ``uint16``. In ``int16`` it is
+    a number like the others, unless ``Nodata(0)`` goes in front.
+    """
+    return _product("EcL1C", rmse)
+
+
+def EcL2A(*, rmse: Number) -> Wavelet:
     """The same as ``EcL1C`` for the 12 bands of Sentinel-2 L2A."""
+    return _product("EcL2A", rmse)
 
-    _kind = 14
 
-
-@dataclass(frozen=True, repr=False)
-class EcLandsatL1(_EarthCompress):
+def EcLandsatL1(*, rmse: Number) -> Wavelet:
     """The same as ``EcL1C`` for the 11 bands of Landsat 8 and 9 Level 1."""
+    return _product("EcLandsatL1", rmse)
 
-    _kind = 15
 
-
-@dataclass(frozen=True, repr=False)
-class EcLandsatL2(_EarthCompress):
+def EcLandsatL2(*, rmse: Number) -> Wavelet:
     """The same as ``EcL1C`` for the 8 bands of Landsat 8 and 9 Level 2."""
+    return _product("EcLandsatL2", rmse)
 
-    _kind = 16
 
+PRODUCTS = EcL1C, EcL2A, EcLandsatL1, EcLandsatL2
 
 CODECS: tuple[type[Codec], ...] = (
     Nodata, QuantLinear, QuantLog, QuantSqrt, Delta, Planar, Med, Average,
-    WpStatic, Categorical, Sparse, Pfor, Lanes, EcL1C, EcL2A, EcLandsatL1,
-    EcLandsatL2,
+    WpStatic, Categorical, Sparse, Pfor, Lanes, Wavelet,
 )

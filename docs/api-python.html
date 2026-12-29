@@ -108,12 +108,12 @@ chain = geozl.chain(
         <tr><th>length</th><td>A chain has 1 to 64 codecs.</td></tr>
         <tr><th>end</th><td>The last codec is one that <a href="#codecs">ends a chain</a>, and it is the only one.</td></tr>
         <tr><th>Nodata</th><td>It goes first, because it looks for a value of the tile.</td></tr>
-        <tr><th>error</th><td>A quantizer or an <code>Ec</code> codec goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
+        <tr><th>error</th><td>A quantizer or <code>Wavelet</code> goes first or right after <code>Nodata</code>, because its error is in units of the tile.</td></tr>
       </table>
       <p>Raises <code>TypeError</code> for something that is not a codec and <code>ValueError</code>, with what to write in its place, for a chain that breaks one of them or a bound that is not a positive number.</p>
 
       <h3 id="codecs">Codecs</h3>
-      <p>Each one is a small class in <code>geozl</code>. Two codecs with the same arguments are equal. <a href="guide.html#chain">Choosing a chain</a> says in a line what each one is for.</p>
+      <p>Two codecs with the same arguments are equal. <a href="guide.html#chain">Choosing a chain</a> says in a line what each one is for.</p>
       <table class="spec codecs">
         <tr><th>geozl.Nodata(value=None)</th><td>Moves the samples equal to <code>value</code> to a mask and fills their place from the neighbours. They come back exactly. Without a <code>value</code> it takes every NaN of a float tile.</td></tr>
         <tr><th>geozl.QuantLinear(max_error)</th><td>An absolute bound, <code>|x − x̂| ≤ max_error</code>.</td></tr>
@@ -128,10 +128,12 @@ chain = geozl.chain(
         <tr><th>geozl.Sparse()</th><td>Ends a chain where one value fills most of the tile. It stores the other values and the distances between them.</td></tr>
         <tr><th>geozl.Pfor()</th><td>Ends a chain with <a href="pfor.html">bit packing</a>, which decodes fast. The name is short for patched frame of reference.</td></tr>
         <tr><th>geozl.Lanes()</th><td>Ends a chain with <a href="pivco.html">entropy coding</a> that a GPU can decode. Each byte of the sample is a lane with its own codes. It also decodes faster than <code>openzl.Entropy()</code> on a CPU, for a slightly larger frame.</td></tr>
-        <tr><th>geozl.EcL1C(*, rmse)</th><td>Ends a chain. Takes the 13 bands of Sentinel-2 L1C as one <code>uint16</code> tile. <code>rmse</code> is a <a href="near-lossless.html#wavelet">root mean square error</a> in units of the samples, above 0 and at most 65535.</td></tr>
-        <tr><th>geozl.EcL2A(*, rmse)</th><td>The same for the 12 bands of Sentinel-2 L2A.</td></tr>
-        <tr><th>geozl.EcLandsatL1(*, rmse)</th><td>The same for the 11 bands of Landsat 8 and 9 Level 1.</td></tr>
-        <tr><th>geozl.EcLandsatL2(*, rmse)</th><td>The same for the 8 bands of Landsat 8 and 9 Level 2.</td></tr>
+        <tr><th>geozl.Group(bands, rmse, predicted_by=())</th><td>Some bands of a <code>Wavelet</code>, 1 to 8 with pixels of the same size. <code>bands</code> are their places in the tile, from 0. <code>rmse</code> is the largest <a href="near-lossless.html#wavelet">root mean square error</a> that they may have, in units of the samples, above 0 and at most 65535. <code>predicted_by</code> has the groups before this one that predict it, or their places in the list, with at most 16 bands in all. One whose pixels do not fit a whole number of times in those of this group is left out.</td></tr>
+        <tr><th>geozl.Wavelet(groups)</th><td>Ends a chain. Takes all the bands of a satellite image as one <code>uint16</code> or <code>int16</code> tile. <code>groups</code> is a <code>Group</code> or a list of up to 8, and every band goes in one. The lowest value of the type has no data, 0 or −32768, unless <code>Nodata</code> names another one.</td></tr>
+        <tr><th>geozl.EcL1C(*, rmse) -&gt; Wavelet</th><td>The <code>Wavelet</code> with the groups of Sentinel-2 L1C, for a tile of its 13 bands. <code>rmse</code> is the error of the bands of reflectance, and the others may have <a href="near-lossless.html#wavelet">a part of it</a>.</td></tr>
+        <tr><th>geozl.EcL2A(*, rmse) -&gt; Wavelet</th><td>The same for the 12 bands of Sentinel-2 L2A.</td></tr>
+        <tr><th>geozl.EcLandsatL1(*, rmse) -&gt; Wavelet</th><td>The same for the 11 bands of Landsat 8 and 9 Level 1.</td></tr>
+        <tr><th>geozl.EcLandsatL2(*, rmse) -&gt; Wavelet</th><td>The same for the 8 bands of Landsat 8 and 9 Level 2.</td></tr>
       </table>
       <p><code>axis</code> counts the axes of the tile as NumPy does. On a <code>(bands, rows, columns)</code> tile, <code>Planar()</code> looks at the row above and <code>Planar(axis=0)</code> at the band before.</p>
 <pre><code class="language-python">bands = np.stack([tile, tile + 40, tile + 90])
@@ -194,7 +196,7 @@ frame = geozl.compress(bands, band_before)</code></pre>
     verify=False) -&gt; ProfileResults</code></pre>
       <p>Compresses and decompresses <code>tile</code> with the chains that suit it and returns one row per chain, sorted by compression ratio. Timing runs in C and keeps the fastest of <code>reps</code> round trips.</p>
       <table class="spec">
-        <tr><th>full</th><td>By default it tries the usual endings, alone and after <code>Planar()</code>, from the row above and from the band before. They are the codecs of GeoZL that end a chain, but for the <code>Ec</code> ones, and <code>openzl.Entropy()</code>, <code>openzl.Zstd()</code> and <code>openzl.FieldLz()</code>. <code>True</code> adds the other predictors. A tile of one axis gets <code>Delta()</code> in place of <code>Planar()</code>.</td></tr>
+        <tr><th>full</th><td>By default it tries the usual endings, alone and after <code>Planar()</code>, from the row above and from the band before. They are the codecs of GeoZL that end a chain, except <code>Wavelet</code>, and <code>openzl.Entropy()</code>, <code>openzl.Zstd()</code> and <code>openzl.FieldLz()</code>. <code>True</code> adds the other predictors. A tile of one axis gets <code>Delta()</code> in place of <code>Planar()</code>.</td></tr>
         <tr><th>error</th><td>Puts a quantizer in every chain. A number is <code>QuantLinear</code>, a text such as <code>"1%"</code> is <code>QuantLog</code>, and any of the three can be given as it is. <code>None</code> and 0 are lossless.</td></tr>
         <tr><th>nodata</th><td>Puts <code>Nodata(nodata)</code> at the front of every chain.</td></tr>
         <tr><th>reps</th><td>Round trips timed per chain, a whole number from 1 to 2147483647.</td></tr>
@@ -249,7 +251,7 @@ geozl.coeffs(frame)                         # ((1, 2, 3), (4,))</code></pre>
       <p>The type <code>geozl.chain</code> returns. It is a tuple of codecs and holds no state, so it can be compared, hashed, pickled and shared by threads. <code>print</code> shows the code that builds it, which runs after <code>import geozl</code>.</p>
 <pre><code class="sig language-python">geozl.Chain.to_list() -&gt; list[dict[str, Any]]
 geozl.Chain.from_list(items) -&gt; Chain</code></pre>
-      <p><code>to_list</code> gives the names and arguments of the codecs as a list that JSON can hold, and <code>from_list</code> reads it back. JSON has no infinity, so <code>Nodata(float("inf"))</code> keeps its value there as the text <code>"Infinity"</code>, or <code>"-Infinity"</code> for the negative one. The JavaScript package takes the same list. Frames do not need it, because each one carries the graph that decodes it.</p>
+      <p><code>to_list</code> gives the names and arguments of the codecs as a list that JSON can hold, and <code>from_list</code> reads it back. It also takes the four <code>Ec</code> names with their <code>rmse</code>, as GeoZL 0.39 saved them. JSON has no infinity, so <code>Nodata(float("inf"))</code> keeps its value there as the text <code>"Infinity"</code>, or <code>"-Infinity"</code> for the negative one. The JavaScript package takes the same list. Frames do not need it, because each one carries the graph that decodes it.</p>
 <pre><code class="language-python">chain = geozl.chain(
     geozl.Planar(axis=0),
     geozl.openzl.Zigzag(),
@@ -350,14 +352,13 @@ geozl.lossy.QuantSqrt(max_error, a, b, dtype)</code></pre>
       <p>The three quantizers as nodes, called like the lossless ones. <code>max_error</code> is what the <a href="#codecs">codec of the same name</a> takes, and <code>dtype</code> is the type of the samples, which the stream does not say. The grid is resolved from each stream they encode. A node cannot fit <code>a</code> and <code>b</code>, so <code>QuantSqrt</code> needs both.</p>
       <p>The compression context must disable the content checksum with <code>cctx.set_parameter(zl.CParam.ContentChecksum, 2)</code>, and without it <code>cctx.compress</code> raises <code>RuntimeError</code>. The constructors raise <code>TypeError</code> for a bound of another type and <code>ValueError</code> for one that is not valid or a dtype without a kernel. The nodes do not mask NaN, so put <code>geozl.lossless.Nodata</code> in front of them. The decoders are <code>QuantLinearDecoder</code>, <code>QuantLogDecoder</code> and <code>QuantSqrtDecoder</code>.</p>
 <pre><code class="sig language-python">geozl.lossy.Wavelet(width, planes, groups, dtype, nodata=None)
-geozl.lossy.Group(planes, rmse, predicted_by=())
 geozl.lossy.WaveletDecoder(groups=None)</code></pre>
-      <p><code>Wavelet</code> is the node behind the <code>Ec</code> codecs, for any set of bands. The stream holds <code>planes</code> rasters of <code>dtype</code>, <code>uint16</code> or <code>int16</code>, in rows of <code>width</code>, and every plane goes in one <code>Group</code>. The <code>planes</code> of a group are 1 to 8 places in the raster, <code>rmse</code> is the largest root mean square error of any of its tiles, in units of the samples, and <code>predicted_by</code> lists the groups before it that predict it, with at most 16 planes in all. One whose pixels do not fit a whole number of times in those of the group is left out. The error is taken over the pixels that have data, and a repeated pixel counts once. A sample equal to <code>nodata</code> has no data and comes back as it was, and no sample can be below it. Without one it is the lowest value of the type, 0 or −32768.</p>
+      <p>The node behind <code>geozl.Wavelet</code>. The stream holds <code>planes</code> rasters of <code>dtype</code>, <code>uint16</code> or <code>int16</code>, in rows of <code>width</code>, and every plane goes in one <a href="#codecs"><code>geozl.Group</code></a>. A sample equal to <code>nodata</code> has no data and comes back as it was, and no sample can be below it. Without one it is the lowest value of the type, 0 or −32768. The error is taken over the pixels that have data, and a repeated pixel counts once.</p>
       <p>The output is already compressed, so give the node a <code>Store</code> successor. It needs the content checksum disabled like the quantizers, and <code>ValueError</code> says which group is wrong. <code>WaveletDecoder</code> takes the places of the groups to read. <code>None</code> reads every group, and an empty list reads none. The planes of the others are filled with the sample that has no data in the frame, and only the groups that predict a wanted one are decoded with it. Register it before <code>geozl.register_decoders</code>, because OpenZL keeps the first decoder of each codec.</p>
 <pre><code class="language-python">y, x = np.mgrid[0:256, 0:256]
 bands = np.stack([1000 + 40 * b + 3 * x + 2 * y for b in range(6)]).astype(np.uint16)
-fine = geozl.lossy.Group([0, 1, 2, 3], rmse=20)
-rest = geozl.lossy.Group([4, 5], rmse=10, predicted_by=[fine])
+fine = geozl.Group([0, 1, 2, 3], rmse=20)
+rest = geozl.Group([4, 5], rmse=10, predicted_by=[fine])
 
 c = zl.Compressor()
 node = geozl.lossy.Wavelet(256, planes=6, groups=[fine, rest], dtype="uint16")

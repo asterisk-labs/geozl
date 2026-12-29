@@ -1,18 +1,27 @@
 import math
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import fields
 from typing import Any
 
 import numpy as np
 
 from . import _chain_codecs, openzl
-from ._chain_codecs import Codec, _Predictor
+from ._chain_codecs import PRODUCTS, Codec, Group, _Predictor
 from ._ffi import ffi, lib
 
 CODECS = _chain_codecs.CODECS + openzl.CODECS
 
 # JSON has no infinity, so a list holds the text that Zarr writes for one.
 _INFINITIES = {math.inf: "Infinity", -math.inf: "-Infinity"}
+
+
+def _plain(value: Any) -> Any:
+    """Return an argument of a codec as JSON holds it."""
+    if isinstance(value, Group):
+        return {f.name: _plain(getattr(value, f.name)) for f in fields(value)}
+    if isinstance(value, tuple):
+        return [_plain(item) for item in value]
+    return _INFINITIES.get(value, value)
 
 
 class Chain(tuple[Codec, ...]):
@@ -42,14 +51,15 @@ class Chain(tuple[Codec, ...]):
     def to_list(self) -> list[dict[str, Any]]:
         """Return the chain as a list that JSON can hold."""
         return [{"name": codec._name()}
-                | {f.name: _INFINITIES.get(value, value) for f in fields(codec)
+                | {f.name: _plain(value) for f in fields(codec)
                    if (value := getattr(codec, f.name)) is not None}
                 for codec in self]
 
     @classmethod
     def from_list(cls, items: Iterable[Mapping[str, Any]]) -> "Chain":
         """Return the chain that ``to_list`` wrote."""
-        types = {codec._name(): codec for codec in CODECS}
+        types: dict[str, Callable[..., Codec]] = {codec._name(): codec for codec in CODECS}
+        types |= {product.__name__: product for product in PRODUCTS}
         chain = []
         for item in items:
             args = dict(item)
@@ -58,6 +68,8 @@ class Chain(tuple[Codec, ...]):
                 raise ValueError(f"there is no codec {name!r}")
             if args.get("value") in _INFINITIES.values():
                 args["value"] = float(args["value"])
+            if "groups" in args:
+                args["groups"] = [Group(**group) for group in args["groups"]]
             chain.append(types[name](**args))
         return cls(chain)
 

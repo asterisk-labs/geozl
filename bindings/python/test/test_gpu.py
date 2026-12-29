@@ -30,9 +30,12 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     EcL2A,
     EcLandsatL1,
     EcLandsatL2,
+    Group,
     Lanes,
+    Nodata,
     Pfor,
     Planar,
+    Wavelet,
     _ffi,
 )
 from geozl.openzl import Zigzag, Zstd  # noqa: E402  after importorskip, on purpose
@@ -239,10 +242,18 @@ def _scene(bands, shape=(150, 200)):
 
 @functools.cache
 def _satellite_frames():
-    """One frame of each satellite codec. Several tests read them, and they take
-    seconds to write."""
-    return [_frame(_scene(bands), codec(rmse=20)) for codec, bands in (
+    """One frame of each satellite and one of three pixel sizes, 4 times as large
+    and 5. Several tests read them, and they take seconds to write."""
+    frames = [_frame(_scene(bands), codec(rmse=20)) for codec, bands in (
         (EcL1C, 13), (EcL2A, 12), (EcLandsatL1, 11), (EcLandsatL2, 8))]
+    scene = _scene(6)
+    for bands, times in (slice(2, 4), 4), (slice(4, 6), 5):
+        few = scene[bands, ::times, ::times]
+        scene[bands] = few.repeat(times, 1).repeat(times, 2)[:, :150, :200]
+    fine = Group([0, 1], rmse=20)
+    groups = [fine, Group([2, 3], rmse=20, predicted_by=[fine]),
+              Group([4, 5], rmse=20, predicted_by=[fine])]
+    return [*frames, _frame(scene, Wavelet(groups))]
 
 
 def test_satellite_codecs_match_the_cpu_decoder(decoder):
@@ -251,6 +262,16 @@ def test_satellite_codecs_match_the_cpu_decoder(decoder):
     for frame, out in zip(frames, got, strict=True):
         np.testing.assert_array_equal(out.numpy(),
                                       geozl.decompress(frame).view(np.uint16))
+
+
+def test_int16_of_a_satellite_goes_to_the_cpu(decoder):
+    scene = _scene(6)
+    signed = np.where(scene == 0, -28672, scene - 1000.0).astype(np.int16)
+    fine = Group([0, 1], rmse=20)
+    codecs = Nodata(-28672), Wavelet([fine, Group([2, 3, 4, 5], rmse=20, predicted_by=[fine])])
+    frames = [_frame(signed, *codecs), _frame(_raster(np.int16), *CHAIN)]
+    for frame, out in zip(frames, decoder.decompress(frames, np.int16), strict=True):
+        np.testing.assert_array_equal(out.numpy(), geozl.decompress(frame).view(np.int16))
 
 
 def test_reads_the_golden_frames(decoder):

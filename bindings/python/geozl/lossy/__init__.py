@@ -10,14 +10,14 @@ try:
     from .quant_linear import QuantLinear, QuantLinearDecoder
     from .quant_log import QuantLog, QuantLogDecoder
     from .quant_sqrt import QuantSqrt, QuantSqrtDecoder
-    from .wavelet import Group, Wavelet, WaveletDecoder
+    from .wavelet import Wavelet, WaveletDecoder
 except ModuleNotFoundError as exc:
     if exc.name != "openzl":
         raise
     _DECODERS: tuple[type, ...] = ()
     _NODES = ("QuantLinear", "QuantLinearDecoder", "QuantLog",
               "QuantLogDecoder", "QuantSqrt", "QuantSqrtDecoder",
-              "Group", "Wavelet", "WaveletDecoder")
+              "Wavelet", "WaveletDecoder")
 
     def __getattr__(name: str) -> Any:
         # Name the missing package, as importing the node's module would.
@@ -30,4 +30,4 @@ else:
                  WaveletDecoder)
     __all__ += ["QuantLinear", "QuantLinearDecoder", "QuantLog",
                 "QuantLogDecoder", "QuantSqrt", "QuantSqrtDecoder",
-                "Group", "Wavelet", "WaveletDecoder"]
+                "Wavelet", "WaveletDecoder"]

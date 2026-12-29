@@ -1,11 +1,11 @@
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import DTypeLike
 from openzl import ext as _ext
 
-from .._chain_codecs import Number, plain_number, whole_number
+from .. import _chain_codecs
+from .._chain_codecs import Group, whole_number
 from .._codec import _CHECKSUM_DISABLE
 from .._dtype import dtype_code, nodata_bits
 from .._ffi import _ptr, ffi, lib
@@ -24,47 +24,12 @@ _DESC = _ext.MultiInputCodecDescription(
 )
 
 
-@dataclass(frozen=True, eq=False)
-class Group:
-    """Planes that ``Wavelet`` codes together.
-
-    ``planes`` are 1 to 8 places in the raster, counted from 0. ``rmse`` is the
-    largest root mean square error of the group in units of the samples, up to
-    65535. Every tile holds it over the pixels that have data, on the grid of
-    the group, where a repeated pixel counts once. ``predicted_by`` lists the
-    groups that predict this one, the same objects that ``Wavelet`` gets before
-    it, with at most 16 planes in all. One whose pixels do not fit a whole number
-    of times in those of this group is left out.
-    """
-
-    planes: Sequence[int | np.integer]
-    rmse: Number
-    predicted_by: Sequence["Group"] = ()
-
-
-def _pack(groups: Sequence[Group], planes: int):
+def _pack(groups: Group | Sequence[Group], planes: int):
     """The groups as the kernels take them, or a ValueError with the reason."""
-    out = ffi.new("wavelet_group[]", max(len(groups), 1))
-    for i, group in enumerate(groups):
-        if not 1 <= len(group.planes) <= 8:
-            raise ValueError(f"{_NAME}: group {i} has {len(group.planes)} "
-                             "planes, a group takes 1 to 8")
-        for k, plane in enumerate(group.planes):
-            if not 0 <= plane < planes:
-                raise ValueError(f"{_NAME}: group {i} names plane {plane} and "
-                                 f"there are {planes}")
-            out[i].planes[k] = plane
-        out[i].numPlanes = len(group.planes)
-        out[i].rmse = plain_number(group.rmse, "rmse")
-        for other in group.predicted_by:
-            at = next((k for k in range(min(i, _MAX_GROUPS))
-                       if groups[k] is other), None)
-            if at is None:
-                raise ValueError(f"{_NAME}: group {i} is predicted by one that "
-                                 "does not come before")
-            out[i].predictedBy |= 1 << at
+    out = ffi.new("geozl_codec*")
+    _chain_codecs.Wavelet(groups)._fill(out, None)
     err = ffi.new("char[]", 128)
-    if lib.wavelet_groups_refused(out, len(groups), planes, err, len(err)):
+    if lib.wavelet_groups_refused(out.groups, out.numGroups, planes, err, len(err)):
         raise ValueError(f"{_NAME}: {ffi.string(err).decode()}")
     return out
 
@@ -109,7 +74,7 @@ class _Encoder(_ext.CustomEncoder):
             _bytes(out.mut_content), size, header, header_size,
             ffi.cast("const uint16_t*", _ptr(inp.content.as_nparray())),
             self._planes, rows, self._width, self._dtype, self._nodata,
-            self._groups, len(self._groups))
+            self._groups.groups, self._groups.numGroups)
         if failed == _MEMORY:
             raise MemoryError(f"{_NAME} ran out of memory")
         if failed:
@@ -172,21 +137,21 @@ class Wavelet:
     """Code the bands of satellite images with a root mean square error.
 
     The stream holds ``planes`` rasters of ``dtype``, uint16 or int16, in rows of
-    ``width``, and every plane goes in one of ``groups``. A sample equal to ``nodata``
-    has no data and comes back as it was, and none can be under it. It is the lowest
-    value of ``dtype`` by default, 0 or -32768. The successor gets compressed bytes,
-    so give it ``Store``.
+    ``width``, and every plane goes in one of ``groups``, each a ``geozl.Group``.
+    A sample equal to ``nodata`` has no data and comes back as it was, and none can
+    be under it. It is the lowest value of ``dtype`` by default, 0 or -32768. The
+    successor gets compressed bytes, so give it ``Store``.
     """
 
     def __init__(self, width: int | np.integer, planes: int | np.integer,
-                 groups: Sequence[Group], dtype: DTypeLike,
+                 groups: Group | Sequence[Group], dtype: DTypeLike,
                  nodata: int | np.integer | None = None):
         self._width = whole_number(width, "width")
         self._planes = whole_number(planes, "planes", 0)
         if not 1 <= self._width <= 1 << 20:
             raise ValueError(f"{_NAME}: a row has 1 to {1 << 20} samples, not "
                              f"{width}")
-        self._groups = _pack(list(groups), self._planes)
+        self._groups = _pack(groups, self._planes)
         if np.dtype(dtype) not in (np.dtype("uint16"), np.dtype("int16")):
             raise ValueError(f"{_NAME} takes uint16 or int16 samples, not {dtype}")
         self._dtype = dtype_code(dtype)
@@ -202,4 +167,4 @@ class Wavelet:
         return compressor.build_static_graph(node, [successor], name=_NAME)
 
 
-__all__ = ["Group", "Wavelet", "WaveletDecoder"]
+__all__ = ["Wavelet", "WaveletDecoder"]

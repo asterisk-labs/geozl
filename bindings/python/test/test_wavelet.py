@@ -1,4 +1,4 @@
-"""The wavelet codec from Python, as a node with groups and as the Ec codecs."""
+"""The wavelet codec from Python, at the end of a chain and as a node."""
 import typing
 
 import numpy as np
@@ -12,10 +12,11 @@ from geozl import (  # noqa: E402  after importorskip, on purpose
     EcL2A,
     EcLandsatL1,
     EcLandsatL2,
+    Group,
     Nodata,
     _2d,
 )
-from geozl.lossy import Group, Wavelet, WaveletDecoder  # noqa: E402
+from geozl.lossy import Wavelet, WaveletDecoder  # noqa: E402
 
 try:
     _2d._load_lib_full()
@@ -107,11 +108,40 @@ def test_an_ec_codec_holds_its_error_and_keeps_the_zeros(codec):
     assert np.array_equal(_read(frame).reshape(raster.shape), back)
 
 
-def test_an_ec_codec_writes_the_frame_of_its_groups():
+def test_a_chain_writes_the_frame_of_its_groups():
     raster = _l2a()
     frame = _write(raster, _l2a_groups())
+    assert _frame(raster, geozl.Wavelet(_l2a_groups())) == frame
     assert _frame(raster, EcL2A(rmse=20)) == frame
     assert np.array_equal(geozl.decompress(frame).view(np.uint16), _read(frame))
+
+
+def test_a_chain_takes_the_bands_of_any_satellite():
+    raster = _scene(20, {2: tuple(range(8, 12)), 4: tuple(range(12, 20))})
+    groups = [Group(range(8), rmse=9), Group(range(8, 12), rmse=20, predicted_by=[0]),
+              Group(range(12, 20), rmse=30, predicted_by=[0, 1])]
+    back = geozl.decompress(_frame(raster, geozl.Wavelet(groups)))
+    back = back.view(np.uint16).reshape(raster.shape)
+    assert np.array_equal(raster == 0, back == 0)
+    for group in groups:
+        bands = list(group.bands)
+        assert group.rmse / 2 < _rmse(raster[bands], back[bands]) <= group.rmse
+
+
+@pytest.mark.parametrize("times", range(2, 7))
+def test_a_pixel_that_repeats_is_coded_once(times):
+    one = geozl.Wavelet([Group([0], rmse=20)])
+    few = _scene(1, {})
+    many = few.repeat(times, 1).repeat(times, 2)
+    assert len(_frame(many, one)) < len(_frame(few, one)) + 40
+
+
+def test_a_chain_takes_a_tile_of_one_band():
+    band = _scene(1, {})[0]
+    one = geozl.Wavelet([Group([0], rmse=20)])
+    assert _frame(band, one) == _frame(band[None], one)
+    with pytest.raises(ValueError, match="rows and columns"):
+        _frame(band.reshape(-1), one)
 
 
 def test_every_group_holds_its_own_error():
@@ -120,8 +150,8 @@ def test_every_group_holds_its_own_error():
               Group([0, 9], 10)]
     back = _read(_write(raster, groups)).reshape(raster.shape)
     for group in groups:
-        planes = list(group.planes)
-        got = _rmse(raster[planes], back[planes])
+        bands = list(group.bands)
+        got = _rmse(raster[bands], back[bands])
         assert group.rmse / 2 < got <= group.rmse
 
 
@@ -163,6 +193,57 @@ def test_a_sentinel_of_0_needs_no_mask_of_its_own():
             == _frame(raster, EcL2A(rmse=20)))
 
 
+@pytest.mark.parametrize("nodata", [-28672, -9999, -32768])
+def test_int16_counts_from_its_sample_without_data(nodata):
+    raster = _signed(_l2a(), nodata)
+    assert -1000 < raster[raster != nodata].min() < 0
+    frame = _frame(raster, Nodata(nodata), EcL2A(rmse=20))
+    back = geozl.decompress(frame).view(np.int16).reshape(raster.shape)
+    assert np.array_equal(raster == nodata, back == nodata)
+    for group in EcL2A(rmse=20).groups:
+        bands = list(group.bands)
+        assert 10 < _rmse(raster[bands], back[bands], nodata) <= 20
+    # The tiles are those of the distances, and 4 bytes of the header say it.
+    plain = _frame((raster - np.int32(nodata)).astype(np.uint16), EcL2A(rmse=20))
+    apart = geozl.decompress(plain).view(np.uint16).reshape(raster.shape)
+    assert np.array_equal(back - np.int32(nodata), apart)
+    assert len(frame) == len(plain) + 4
+    assert _write(raster, _l2a_groups(), nodata) == frame
+    assert np.array_equal(_read(frame).view(np.int16).reshape(raster.shape), back)
+
+
+def test_int16_without_a_sentinel_keeps_its_lowest_value():
+    raster = _signed(_l2a(), -32768)
+    assert (_frame(raster, EcL2A(rmse=20))
+            == _frame(raster, Nodata(-32768), EcL2A(rmse=20))
+            == _write(raster, _l2a_groups()))
+
+
+def test_a_sample_under_the_sentinel_sends_it_to_a_mask():
+    raster = _signed(_l2a(), -9999)
+    raster[:, 40, 7:9] = -32768, -10000
+    back = geozl.decompress(_frame(raster, Nodata(-9999), EcL2A(rmse=20)))
+    back = back.view(np.int16).reshape(raster.shape)
+    for sample in -9999, -32768:
+        assert np.array_equal(raster == sample, back == sample)
+    seen = np.where(raster == -32768, -9999, raster)
+    assert _rmse(seen, back, -9999) <= 20
+    with pytest.raises(Exception, match="a sample is under the one without data"):
+        _write(raster, _l2a_groups(), -9999)
+
+
+@pytest.mark.parametrize("codecs,nodata", [
+    ([], -32768), ([Nodata(0)], 0), ([Nodata(-9999)], -9999)], ids=str)
+def test_int16_ends_at_its_last_value(codecs, nodata):
+    raster = np.minimum(_scene(1, {}) * 16.5, 32767).astype(np.int16)
+    raster[raster == 0] = nodata
+    assert np.mean(raster == 32767) > 0.1
+    back = geozl.decompress(_frame(raster, *codecs, geozl.Wavelet([Group([0], 300)])))
+    back = back.view(np.int16).reshape(raster.shape)
+    assert np.array_equal(raster == nodata, back == nodata)
+    assert _rmse(raster, back, nodata) <= 300
+
+
 def test_an_empty_stream_round_trips():
     empty = np.empty((12, 0, 72), np.uint16)
     frame = _write(empty, _l2a_groups())
@@ -171,10 +252,10 @@ def test_an_empty_stream_round_trips():
 
 
 @pytest.mark.parametrize("tile,reason", [
-    (np.ones((11, 64, 64), np.uint16), "EcL2A.*12 bands.*11"),
-    (np.ones((12, 64, 64), np.int16), "EcL2A.*uint16"),
-    (np.ones((12, 64, 64), np.float32), "EcL2A.*uint16"),
-], ids=["bands", "int16", "float32"])
+    (np.ones((11, 64, 64), np.uint16), "Wavelet.*12 bands.*11"),
+    (np.ones((12, 64, 64), np.int8), "Wavelet.*uint16 or int16"),
+    (np.ones((12, 64, 64), np.float32), "Wavelet.*uint16 or int16"),
+], ids=["bands", "int8", "float32"])
 def test_an_ec_codec_refuses_a_tile_of_another_product(tile, reason):
     with pytest.raises(ValueError, match=reason):
         _frame(tile, EcL2A(rmse=20))
@@ -184,9 +265,8 @@ def test_an_ec_codec_refuses_a_tile_of_another_product(tile, reason):
     ([], "groups"),
     ([Group([0, 1], 20)], "the 3rd band is in no group"),
     ([Group([0, 1, 2], 20), Group([1], 20)], "the 2nd band is named twice"),
-    ([Group([0, 1, 3], 20)], "names plane 3 and there are 3"),
-    ([Group([0, 1, -1], 20)], "names plane -1 and there are 3"),
-    ([Group([], 20), Group([0, 1, 2], 20)], "group 0 has 0 planes"),
+    ([Group([0, 1, 3], 20)], "the 1st group names the 4th band, and there are 3"),
+    ([Group([], 20), Group([0, 1, 2], 20)], "the 1st group has 0 bands"),
     ([Group([0, 1, 2], 0)], "rmse of 0"),
     ([Group([0, 1, 2], float("nan"))], "rmse of"),
     ([Group([0, 1, 2], 65536)], "at most 65535"),
@@ -234,7 +314,7 @@ def test_a_node_names_a_number_that_c_cannot_hold():
     with pytest.raises(ValueError, match="^planes must be from 0 to 2147483647, got "):
         Wavelet(64, 2**64, [Group([0], 20)], "uint16")
     with pytest.raises(ValueError, match="^rmse does not fit a float64$"):
-        Wavelet(64, 1, [Group([0], 10**400)], "uint16")
+        Group([0], 10**400)
 
 
 def test_a_node_takes_the_integers_of_numpy():
@@ -249,7 +329,7 @@ def test_a_decoder_takes_the_integers_of_numpy():
 
 
 @pytest.mark.parametrize("call, name", [
-    (Group, "planes"), (Wavelet.__init__, "width"), (Wavelet.__init__, "planes"),
+    (Group, "bands"), (Wavelet.__init__, "width"), (Wavelet.__init__, "planes"),
     (WaveletDecoder.__init__, "groups"),
 ])
 def test_the_hints_take_the_integers_of_numpy(call, name):

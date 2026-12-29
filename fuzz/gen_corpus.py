@@ -72,8 +72,8 @@ def main(outdir):
     fine = 1000 + 9 * x + 5 * y + lane_rng.normal(0, 20, (64, 64))
     bands = np.stack([fine, 0.7 * fine, np.kron(fine[::2, ::2], np.ones((2, 2)))])
     bands[:, 40:, 50:] = 0
-    first = geozl.lossy.Group([0, 1], rmse=12)
-    groups = [first, geozl.lossy.Group([2], rmse=12, predicted_by=[first])]
+    first = geozl.Group([0, 1], rmse=12)
+    groups = [first, geozl.Group([2], rmse=12, predicted_by=[first])]
     signed = np.where(bands == 0, -9999, bands - 1500).astype(np.int16)
 
     # One seed per decode path, a mutator will not invent a coherent header
