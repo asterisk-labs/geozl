@@ -1,6 +1,7 @@
 #include "chain_graph.h"
-#include "products.h"
 
+#include "codecs/wavelet/groups.h"
+#include "codecs/wavelet/layout.h" // WAVELET_MAX_EXTENT
 #include "common/fail.h"
 #include "common/half.h"
 #include "geozl/dtype.h"
@@ -153,6 +154,7 @@ typedef struct {
   geozl_codec quant;         // the quantizer of the chain with its a and b
   geozl_quant_params params; // and its grid
   int nanHoles;              // the quantizer meets a NaN that no Nodata marks
+  uint16_t waveletNodata;    // the sample that Wavelet takes for no data
   char *err;
   size_t errSize;
 } builder;
@@ -228,12 +230,14 @@ static ZL_GraphID mask_graph(const builder *b, geozl_nodata_mode mode,
 
 static ZL_GraphID nodata_graph(const builder *b, ZL_GraphID rest) {
   // The decoder refuses an empty mask.
-  if (geozl_chain_skips_nodata(b->chain) || b->tile->numElts == 0)
+  if (b->tile->numElts == 0)
     return rest;
   const uint64_t bits = b->chain[0].nodata;
   const int next = b->chain[1].kind;
-  if (geozl_codec_is_ec(next))
-    return mask_graph(b, GEOZL_NODATA_VALUE_LOWEST, bits, INFINITY, rest);
+  if (next == GEOZL_CODEC_WAVELET)
+    return (uint16_t)bits == b->waveletNodata
+               ? rest
+               : mask_graph(b, GEOZL_NODATA_VALUE_LOWEST, bits, INFINITY, rest);
   const double hole = sample_value(b->tile->dtype, bits);
   const double reach =
       geozl_codec_is_quant(next) ? geozl_quant_reach(&b->quant, hole) : 0.0;
@@ -318,6 +322,57 @@ static ZL_NodeID openzl_node(ZL_Compressor *c, const geozl_codec *codec,
     return ZL_RES_isError(sorted) ? ZL_NODE_ILLEGAL : ZL_RES_value(sorted);
   }
   return ZL_MAKE_NODE_ID(id);
+}
+
+// The last two axes of a tile are its rows and columns, and the others count
+// its bands.
+static int bands_refused(const builder *b, size_t bands) {
+  const geozl_tile *tile = b->tile;
+  if (tile->dtype != GEOZL_DT_U16 && tile->dtype != GEOZL_DT_I16)
+    return geozl_fail(b->err, b->errSize,
+                      "Wavelet takes uint16 or int16 samples");
+  if (tile->ndim < 2)
+    return geozl_fail(b->err, b->errSize,
+                      "Wavelet takes a tile with rows and columns. Reshape it");
+  size_t planes = 1;
+  for (size_t i = 0; i + 2 < tile->ndim; ++i)
+    planes *= tile->shape[i];
+  if (planes != bands)
+    return geozl_fail(b->err, b->errSize,
+                      "Wavelet takes a tile with the %zu bands of its groups, "
+                      "and this one has %zu",
+                      bands, planes);
+  for (size_t i = tile->ndim - 2; i < tile->ndim; ++i)
+    if (tile->shape[i] == 0 || tile->shape[i] > WAVELET_MAX_EXTENT)
+      return geozl_fail(b->err, b->errSize,
+                        "Wavelet takes 1 to %d rows and columns, not %zu",
+                        WAVELET_MAX_EXTENT, tile->shape[i]);
+  return 0;
+}
+
+// In uint16 it is 0. In int16 it is the sample of Nodata when no other one is
+// under it, and otherwise the lowest value, which leaves Nodata to a mask.
+static uint16_t wavelet_nodata(const geozl_codec *first,
+                               const geozl_tile *tile) {
+  const uint16_t *x = tile->src;
+  if (tile->dtype != GEOZL_DT_I16)
+    return 0;
+  // With the sign turned, the order is that of unsigned numbers.
+  uint16_t nodata =
+      first->kind == GEOZL_CODEC_NODATA ? (uint16_t)first->nodata ^ 0x8000 : 0;
+  for (size_t i = 0; i < tile->numElts; ++i)
+    nodata = (x[i] ^ 0x8000) < nodata ? 0 : nodata;
+  return nodata ^ 0x8000;
+}
+
+static ZL_GraphID wavelet_graph(const builder *b, const geozl_codec *codec) {
+  const size_t bands = wavelet_groups_planes(codec->groups, codec->numGroups);
+  if (bands_refused(b, bands))
+    return ZL_GRAPH_ILLEGAL;
+  const ZL_NodeID node = geozl_node_wavelet(
+      b->c, (uint32_t)row_length(b->tile), (uint32_t)bands, codec->groups,
+      codec->numGroups, b->tile->dtype, b->waveletNodata);
+  return node_graph(b->c, node, ZL_GRAPH_STORE);
 }
 
 static ZL_GraphID build(const builder *b, size_t i, stream in);
@@ -448,8 +503,8 @@ static ZL_GraphID build(const builder *b, size_t i, stream in) {
     return node_graph2(c, geozl_node_lanes(c), ZL_GRAPH_ENTROPY,
                        ZL_GRAPH_STORE);
 
-  default:
-    return geozl_product_graph(c, codec, b->tile, b->err, b->errSize);
+  default: // GEOZL_CODEC_WAVELET
+    return wavelet_graph(b, codec);
   }
 }
 
@@ -481,6 +536,8 @@ ZL_GraphID geozl_chain_graph(ZL_Compressor *c, const geozl_codec *chain,
       return ZL_GRAPH_ILLEGAL;
     b.nanHoles = range.anyNan && !nanMarked;
   }
+  if (chain[length - 1].kind == GEOZL_CODEC_WAVELET)
+    b.waveletNodata = wavelet_nodata(&chain[0], tile);
   const stream samples = {.width = geozl_dtype_width(tile->dtype)};
   return build(&b, 0, samples);
 }

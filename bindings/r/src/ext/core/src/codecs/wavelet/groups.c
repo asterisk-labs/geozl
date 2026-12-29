@@ -79,3 +79,13 @@ int wavelet_groups_refused(const wavelet_group *groups, size_t numGroups,
                         ending(k + 1));
   return 0;
 }
+
+size_t wavelet_groups_planes(const wavelet_group *groups, size_t numGroups) {
+  size_t planes = 1;
+  for (size_t i = 0; i < numGroups && i < WAVELET_MAX_GROUPS; ++i)
+    for (int k = 0; k < groups[i].numPlanes && k < WAVELET_MAX_GROUP_PLANES;
+         ++k)
+      if (groups[i].planes[k] >= planes)
+        planes = (size_t)groups[i].planes[k] + 1;
+  return planes;
+}

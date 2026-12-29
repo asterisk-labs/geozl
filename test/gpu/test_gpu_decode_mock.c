@@ -1167,7 +1167,8 @@ int main(void) {
     return 1;
   }
   lanesFrame = (GeozlGpuFrame){lanesData, lanesSize, FRAME_BYTES};
-  const geozl_codec landsat = {.kind = GEOZL_CODEC_EC_LANDSAT_L2, .error = 9};
+  geozl_codec landsat;
+  geozl_2d_product_c("EcLandsatL2", 9, &landsat);
   const size_t shape[] = {8, ROWS * WIDTH / 64, 8};
   char problem[256];
   size_t waveletSize = 0;

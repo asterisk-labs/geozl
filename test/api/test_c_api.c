@@ -169,8 +169,8 @@ static void a_quantizer_meets_nan_and_infinity(void) {
 // What depends on the tile is refused here, and geozl_2d_chain_check_c refuses
 // the rest without a tile.
 static void a_tile_can_refuse_its_chain(void) {
-  static const geozl_codec product[] = {
-      {.kind = GEOZL_CODEC_EC_L2A, .error = 20}};
+  static const geozl_codec oneBand = {
+      .kind = GEOZL_CODEC_WAVELET, .numGroups = 1, .groups = {{1, {0}, 0, 20}}};
   static const size_t flat[] = {N}, few[] = {64};
   static const float wide[64];
   static unsigned char frame[2 * sizeof src];
@@ -185,9 +185,16 @@ static void a_tile_can_refuse_its_chain(void) {
   rc = geozl_2d_compress_c(entropy, 1, GEOZL_DT_F32, few, 1, wide, NULL, 0,
                            frame, sizeof frame, &size, err, sizeof err);
   REFUSED(rc, ZL_ErrorCode_graph_invalid, "Transpose");
-  rc = geozl_2d_compress_c(product, 1, GEOZL_DT_U16, shape, 2, src, NULL, 0,
+  geozl_codec product;
+  geozl_2d_product_c("EcL2A", 20, &product);
+  rc = geozl_2d_compress_c(&product, 1, GEOZL_DT_U16, shape, 2, src, NULL, 0,
                            frame, sizeof frame, &size, err, sizeof err);
   REFUSED(rc, ZL_ErrorCode_graph_invalid, "12 bands");
+  for (size_t ndim = 0; ndim < 2; ++ndim) {
+    rc = geozl_2d_compress_c(&oneBand, 1, GEOZL_DT_U16, flat, ndim, src, NULL,
+                             0, frame, sizeof frame, &size, err, sizeof err);
+    REFUSED(rc, ZL_ErrorCode_graph_invalid, "rows and columns");
+  }
   rc = geozl_2d_compress_c(planar, 2, GEOZL_DT_U16, shape, 2, src, NULL, 0,
                            frame, sizeof frame, &size, err, sizeof err);
   REFUSED(rc, ZL_ErrorCode_parameter_invalid, "cannot end with Zigzag");

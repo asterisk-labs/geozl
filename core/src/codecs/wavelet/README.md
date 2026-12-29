@@ -4,7 +4,10 @@ A lossy codec for all the bands of a satellite image at once. You give it the
 bands in groups, and for each group an error in the units of its pixels. The
 root mean square error of every tile that comes back, over all its bands
 together, is at most that. A pixel of 0 has no data, here it is called a hole,
-and it always comes back as 0.
+and it always comes back as 0. In int16 a hole has the lowest value, or the one
+of a `Nodata` before the codec when no pixel is below it. The encoder counts every
+pixel from there, so inside the codec a hole is 0 too. When some pixel is below
+it, `Nodata` keeps those holes in a mask of its own.
 
 This page is the map of the folder. [`spec.md`](spec.md) is the contract, with
 every byte that the codec writes and every operation that turns them into
@@ -44,9 +47,11 @@ machines give the same pixels. The encoder runs the same code in two places.
 decoded as soon as it is written, because the next group is predicted from the
 pixels that the decoder will have and not from the original ones.
 
-[`products.c`](../../api/products.c) has the groups of four products, for the
-codecs `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` of a chain. The bands
-that see the ground take all of their `rmse`, the cirrus and thermal ones a part.
+The codec knows no satellite, it takes groups from its caller. `Wavelet` of a
+chain takes them as a list, and [`products.c`](../../api/products.c) has those of
+four products under a name, `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2`. The
+bands that see the ground take all of their `rmse`, the cirrus and thermal ones a
+part.
 
 | Product | Group | Predicted by | Error |
 | --- | --- | --- | --- |

@@ -2,6 +2,7 @@
 #define GEOZL_CHAIN_H
 
 #include "geozl/export.h"
+#include "geozl/wavelet_params.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -30,12 +31,9 @@ typedef enum {
   GEOZL_CODEC_SPARSE = 10,
   GEOZL_CODEC_PFOR = 11,
   GEOZL_CODEC_LANES = 12,
-  // These end it too. They take the bands of a satellite product and bound the
-  // root mean square error of each wavelet block.
-  GEOZL_CODEC_EC_L1C = 13,
-  GEOZL_CODEC_EC_L2A = 14,
-  GEOZL_CODEC_EC_LANDSAT_L1 = 15,
-  GEOZL_CODEC_EC_LANDSAT_L2 = 16,
+  // This one ends it too. It takes the bands of a satellite image in groups and
+  // bounds the root mean square error of each group.
+  GEOZL_CODEC_WAVELET = 13,
 
   // The codecs of OpenZL that fit in a chain, named as in its Python package.
   GEOZL_OPENZL_ZIGZAG = 100,
@@ -68,7 +66,7 @@ typedef enum {
 typedef struct {
   int kind;        // geozl_codec_kind
   int axis;        // DELTA to WP_STATIC, from the last axis when negative
-  double error;    // QUANT_LINEAR to QUANT_SQRT, or the rmse of an EC codec
+  double error;    // QUANT_LINEAR to QUANT_SQRT
   double a, b;     // QUANT_SQRT, both 0 to fit them to each tile
   uint64_t nodata; // NODATA, the bits of the sample. Any NaN means every NaN
 
@@ -76,14 +74,18 @@ typedef struct {
                     // read as an unsigned number
   int level;        // ZSTD and FIELD_LZ, 0 for the default of OpenZL
   int sort;         // TOKENIZE_NUMERIC, nonzero to sort its table of values
+
+  // WAVELET. Every band of the tile goes in one group, counted from 0.
+  size_t numGroups;
+  wavelet_group groups[WAVELET_MAX_GROUPS];
 } geozl_codec;
 
-// Check the order of the codecs and the numbers of a quantizer or an EC codec,
-// before there is a tile. Return nonzero, with the reason in errCtx, when one
-// is wrong. NODATA goes first, a quantizer or an EC codec first or right after
-// it, and the codec that ends the chain last. The others take any order and can
-// repeat. geozl_2d_compress_c also refuses what depends on the tile, such as an
-// axis that it lacks.
+// Check the order of the codecs, the numbers of a quantizer and the groups of
+// WAVELET, before there is a tile. Return nonzero, with the reason in errCtx,
+// when one is wrong. NODATA goes first, a quantizer or WAVELET first or right
+// after it, and the codec that ends the chain last. The others take any order
+// and can repeat. geozl_2d_compress_c also refuses what depends on the tile,
+// such as an axis that it lacks.
 GEOZL_API int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
                                      char *errCtx, size_t errCtxSize);
 
@@ -98,6 +100,12 @@ GEOZL_API int geozl_2d_chain_on_gpu_c(const geozl_codec *chain, size_t length,
 GEOZL_API size_t geozl_2d_candidate_c(size_t index, int full, int dtype,
                                       const size_t *shape, size_t ndim,
                                       geozl_codec *chain, size_t capacity);
+
+// Write to codec the WAVELET of a satellite product, with the groups that suit
+// its bands. name is "EcL1C", "EcL2A", "EcLandsatL1" or "EcLandsatL2", and rmse
+// is the error of its bands of reflectance. Return nonzero for another name.
+GEOZL_API int geozl_2d_product_c(const char *name, double rmse,
+                                 geozl_codec *codec);
 
 #if defined(__cplusplus)
 }

@@ -1,6 +1,7 @@
 #include "chain.h"
 #include "quant.h"
 
+#include "codecs/wavelet/groups.h"
 #include "common/fail.h"
 #include "geozl/dtype.h"
 
@@ -18,10 +19,7 @@ static const char *const kNames[] = {
     [GEOZL_CODEC_SPARSE] = "Sparse",
     [GEOZL_CODEC_PFOR] = "Pfor",
     [GEOZL_CODEC_LANES] = "Lanes",
-    [GEOZL_CODEC_EC_L1C] = "EcL1C",
-    [GEOZL_CODEC_EC_L2A] = "EcL2A",
-    [GEOZL_CODEC_EC_LANDSAT_L1] = "EcLandsatL1",
-    [GEOZL_CODEC_EC_LANDSAT_L2] = "EcLandsatL2",
+    [GEOZL_CODEC_WAVELET] = "Wavelet",
 
     [GEOZL_OPENZL_ZIGZAG] = "Zigzag",
     [GEOZL_OPENZL_DELTA_INT] = "DeltaInt",
@@ -51,15 +49,10 @@ const char *geozl_codec_name(int kind) {
 
 int geozl_chain_is_lossy(const geozl_codec *chain, size_t length) {
   for (size_t i = 0; i < length; ++i)
-    if (geozl_codec_is_quant(chain[i].kind) || geozl_codec_is_ec(chain[i].kind))
+    if (geozl_codec_is_quant(chain[i].kind) ||
+        chain[i].kind == GEOZL_CODEC_WAVELET)
       return 1;
   return 0;
-}
-
-int geozl_chain_skips_nodata(const geozl_codec *chain) {
-  return chain[0].kind == GEOZL_CODEC_NODATA &&
-         (chain[0].nodata & UINT16_MAX) == 0 &&
-         geozl_codec_is_ec(chain[1].kind);
 }
 
 int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
@@ -84,7 +77,7 @@ int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
       return geozl_fail(
           errCtx, errCtxSize,
           "Nodata looks for a value of the tile, so it goes first");
-    if ((geozl_codec_is_quant(kind) || geozl_codec_is_ec(kind)) && i != 0 &&
+    if ((geozl_codec_is_quant(kind) || kind == GEOZL_CODEC_WAVELET) && i != 0 &&
         !(i == 1 && chain[0].kind == GEOZL_CODEC_NODATA))
       return geozl_fail(errCtx, errCtxSize,
                         "the error of %s is in units of the tile, so it goes "
@@ -104,10 +97,12 @@ int geozl_2d_chain_check_c(const geozl_codec *chain, size_t length,
     if (geozl_codec_is_quant(kind) &&
         geozl_quant_refused(&chain[i], errCtx, errCtxSize))
       return 1;
-    if (geozl_codec_is_ec(kind) &&
-        !(chain[i].error > 0.0 && chain[i].error <= UINT16_MAX))
-      return geozl_fail(errCtx, errCtxSize,
-                        "rmse must be positive and at most %d", UINT16_MAX);
+    if (kind == GEOZL_CODEC_WAVELET &&
+        wavelet_groups_refused(
+            chain[i].groups, chain[i].numGroups,
+            wavelet_groups_planes(chain[i].groups, chain[i].numGroups), errCtx,
+            errCtxSize))
+      return 1;
   }
   return 0;
 }
@@ -148,9 +143,9 @@ int geozl_2d_chain_on_gpu_c(const geozl_codec *chain, size_t length,
   if (geozl_2d_chain_check_c(chain, length, NULL, 0) != 0)
     return 0;
   const int last = chain[length - 1].kind;
-  if (geozl_codec_is_ec(last))
+  if (last == GEOZL_CODEC_WAVELET) // a Nodata of 0 leaves no mask
     return dtype == GEOZL_DT_U16 &&
-           (length == 1 || geozl_chain_skips_nodata(chain));
+           (length == 1 || (uint16_t)chain[0].nodata == 0);
   // Only a lone ending or its joined Planar and Zigzag form can run on the GPU.
   if (length != 1 && !(length == 3 && chain[0].kind == GEOZL_CODEC_PLANAR &&
                        chain[1].kind == GEOZL_OPENZL_ZIGZAG))

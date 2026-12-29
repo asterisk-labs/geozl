@@ -681,6 +681,7 @@ static void refusals(void) {
                   wrong[i].why));
   CHECK(refused(NULL, 1, 1, "groups"));
   CHECK(wavelet_groups_refused(scene.groups, 4, 13, NULL, 0) == 0);
+  CHECK(wavelet_groups_planes(scene.groups, 4) == 13);
   CHECK(wavelet_groups_refused(&(wavelet_group){1, {0}, 0, 65535}, 1, 1, NULL,
                                0) == 0);
 

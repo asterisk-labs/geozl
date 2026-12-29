@@ -160,6 +160,7 @@ list(APPEND GEOZL_BINDINGS src/codecs/lanes/pivco_lanes.c)
 list(APPEND GEOZL_KERNELS
     src/api/chain.c
     src/api/coeffs.c
+    src/api/products.c
     src/api/quant.c
     src/codecs/wp_static/train_wp_static.c
     src/codecs/quant_linear/quant_linear_spec.c
@@ -222,7 +223,6 @@ if(GEOZL_BUILD_FULL)
         src/api/2d.c
         src/api/chain_graph.c
         src/api/dctx_pool.c
-        src/api/products.c
         src/api/encoder_registry.c
         src/api/decoder_registry.c)
     add_library(geozl::geozl ALIAS geozl)

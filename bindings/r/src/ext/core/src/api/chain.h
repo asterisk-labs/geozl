@@ -29,13 +29,8 @@ static inline int geozl_codec_is_quant(int kind) {
   return kind >= GEOZL_CODEC_QUANT_LINEAR && kind <= GEOZL_CODEC_QUANT_SQRT;
 }
 
-static inline int geozl_codec_is_ec(int kind) {
-  return kind >= GEOZL_CODEC_EC_L1C && kind <= GEOZL_CODEC_EC_LANDSAT_L2;
-}
-
 static inline int geozl_codec_is_ending(int kind) {
-  return (kind >= GEOZL_CODEC_CATEGORICAL &&
-          kind <= GEOZL_CODEC_EC_LANDSAT_L2) ||
+  return (kind >= GEOZL_CODEC_CATEGORICAL && kind <= GEOZL_CODEC_WAVELET) ||
          kind >= GEOZL_OPENZL_ENTROPY;
 }
 
@@ -44,10 +39,6 @@ static inline int geozl_codec_is_ending(int kind) {
 const char *geozl_codec_name(int kind);
 
 int geozl_chain_is_lossy(const geozl_codec *chain, size_t length);
-
-// The EC codecs give back every 0 by themselves, so a NODATA of 0 before one
-// adds nothing.
-int geozl_chain_skips_nodata(const geozl_codec *chain);
 
 // Nonzero, with a message in err, for an axis that the tile does not have or
 // that is too long.

@@ -145,7 +145,8 @@ static uint32_t hill(size_t at, size_t half) {
 
 // A satellite image for the wavelet codec
 typedef struct {
-  geozl_codec product;
+  const char *product;
+  double rmse;
   Shape shape;
   uint8_t repeat[13]; // of each plane, samples of a pixel along an axis. 0 is 1
 } Scene;
@@ -192,8 +193,8 @@ static int add_scene(Batch *batch, const Scene *scene) {
   }
   if (source != NULL)
     repeat_pixels(source, scene);
-  const Chain chain = {
-      geozl_codec_name(scene->product.kind), 1, {scene->product}};
+  Chain chain = {scene->product, 1, {{0}}};
+  geozl_2d_product_c(scene->product, scene->rmse, &chain.codecs[0]);
   if (add_tensor(batch, &chain, shape, 2, (uint8_t *)source) != 0)
     return 1;
   if (repeat_pixels((uint16_t *)batch->decoded[batch->count - 1], scene))
@@ -383,19 +384,15 @@ static int check_plane_heights(GeozlGpu *gpu, size_t bytes) {
 }
 
 static const Scene scenes[] = {
-    {{.kind = GEOZL_CODEC_EC_L1C, .error = 20}, {13, 70, 200}, {0}},
-    {{.kind = GEOZL_CODEC_EC_L2A, .error = 3}, {12, 96, 64}, {0}},
-    {{.kind = GEOZL_CODEC_EC_LANDSAT_L1, .error = 100}, {11, 65, 131}, {0}},
-    {{.kind = GEOZL_CODEC_EC_LANDSAT_L2, .error = 72.7}, {8, 40, 90}, {0}},
-    {{.kind = GEOZL_CODEC_EC_L2A, .error = 0.1}, {12, 5, 7}, {0}},
+    {"EcL1C", 20, {13, 70, 200}, {0}},
+    {"EcL2A", 3, {12, 96, 64}, {0}},
+    {"EcLandsatL1", 100, {11, 65, 131}, {0}},
+    {"EcLandsatL2", 72.7, {8, 40, 90}, {0}},
+    {"EcL2A", 0.1, {12, 5, 7}, {0}},
     // the bands of 60, 20 and 10 m as they come
-    {{.kind = GEOZL_CODEC_EC_L1C, .error = 9},
-     {13, 61, 140},
-     {6, 1, 1, 1, 2, 2, 2, 1, 2, 6, 6, 2, 2}},
+    {"EcL1C", 9, {13, 61, 140}, {6, 1, 1, 1, 2, 2, 2, 1, 2, 6, 6, 2, 2}},
     // pixels 4 and 5 times as large, which those satellites do not have
-    {{.kind = GEOZL_CODEC_EC_L2A, .error = 9},
-     {12, 83, 121},
-     {5, 1, 1, 1, 4, 4, 4, 1, 4, 5, 4, 4}},
+    {"EcL2A", 9, {12, 83, 121}, {5, 1, 1, 1, 4, 4, 4, 1, 4, 5, 4, 4}},
 };
 #define SCENES (sizeof(scenes) / sizeof(scenes[0]))
 

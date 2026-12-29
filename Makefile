@@ -114,6 +114,7 @@ CTEST_KERNELS := $(filter-out $(CTEST_WAVELET), \
                    $(wildcard $(CORE)/src/codecs/*/decode_*_kernel.c)) \
                  $(CORE)/src/api/chain.c \
                  $(CORE)/src/api/coeffs.c \
+                 $(CORE)/src/api/products.c \
                  $(CORE)/src/api/quant.c \
                  $(WAVELET)/groups.c \
                  $(CORE)/src/codecs/wp_static/train_wp_static.c \
