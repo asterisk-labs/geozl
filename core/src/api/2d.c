@@ -12,6 +12,7 @@
 #include "chain_graph.h"
 #include "common/fail.h" // geozl_fail
 #include "dctx_pool.h"
+#include "openzl_error.h"
 
 #include <float.h>
 #include <stdint.h>
@@ -73,7 +74,7 @@ static int contains(const char *s, const char *end, const char *needle,
 // lines, then optional graph, node and transform lines and a stack trace with
 // build paths (common/errors.c). Keep the code, the message when it says
 // something and the node name, on one line.
-static void zl_err(char *dst, size_t cap, ZL_Report r, const char *ctx) {
+void geozl_openzl_error(char *dst, size_t cap, ZL_Report r, const char *ctx) {
   static const char *const fields[] = {"\nGraph ID: ", "\nNode name: ",
                                        "\nNode ID: ", "\nTransform ID: ",
                                        "\nStack Trace:"};
@@ -260,7 +261,8 @@ static int compress_tile(const geozl_codec *chain, size_t length,
   }
   r = ZL_Compressor_selectStartingGraphID(c, graph);
   if (ZL_isError(r)) {
-    zl_err(err, errSize, r, ZL_Compressor_getErrorContextString(c, r));
+    geozl_openzl_error(err, errSize, r,
+                       ZL_Compressor_getErrorContextString(c, r));
     goto done;
   }
 
@@ -283,7 +285,7 @@ static int compress_tile(const geozl_codec *chain, size_t length,
         values_refused(chain, length, ctx, err, errSize))
       r = ZL_returnError(ZL_ErrorCode_graph_invalid);
     else
-      zl_err(err, errSize, r, ctx);
+      geozl_openzl_error(err, errSize, r, ctx);
   } else if (outSize != NULL) {
     *outSize = ZL_validResult(r);
   }
@@ -404,7 +406,8 @@ static ZL_Report decoder_open(ZL_DCtx **out, char *errCtx, size_t errCtxSize) {
   }
   ZL_Report r = geozl_register_decoders(dctx);
   if (ZL_isError(r)) {
-    zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(dctx, r));
+    geozl_openzl_error(errCtx, errCtxSize, r,
+                       ZL_DCtx_getErrorContextString(dctx, r));
     ZL_DCtx_free(dctx);
     return r;
   }
@@ -434,7 +437,8 @@ static ZL_Report decoder_run(ZL_DCtx *dctx, int verify, const void *frame,
     r = ZL_DCtx_decompressTyped(dctx, &info, dst, dstCapacity, frame,
                                 frameSize);
   if (ZL_isError(r))
-    zl_err(errCtx, errCtxSize, r, ZL_DCtx_getErrorContextString(dctx, r));
+    geozl_openzl_error(errCtx, errCtxSize, r,
+                       ZL_DCtx_getErrorContextString(dctx, r));
   else
     *decodedSize = (size_t)info.decompressedByteSize;
   return r;

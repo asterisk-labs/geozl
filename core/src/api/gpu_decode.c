@@ -4,6 +4,7 @@
 
 #include "codec_list.h"
 #include "legacy/legacy.h"
+#include "openzl_error.h"
 #include "runtime/codec.h"
 #include "runtime/modules.h"
 #include "runtime/platform.h"
@@ -616,7 +617,7 @@ typedef struct {
   atomic_int legacy; // carry a worker's notice to the calling thread
   pthread_mutex_t lock;
   size_t errorFrame;
-  char error[256];
+  char error[288];
 } Pass;
 
 typedef struct {
@@ -635,9 +636,13 @@ static int host_decode(Worker *worker, const GeozlGpuFrame *frame, void *dst,
   ZL_OutputInfo info;
   const ZL_Report report = ZL_DCtx_decompressTyped(
       worker->dctx, &info, dst, frame->decodedBytes, frame->data, frame->size);
-  if (ZL_isError(report))
+  if (ZL_isError(report)) {
+    char reason[256];
+    geozl_openzl_error(reason, sizeof(reason), report,
+                       ZL_DCtx_getErrorContextString(worker->dctx, report));
     return geozl_gpu_error(error, errorCapacity, "OpenZL decode failed: %s",
-                           ZL_DCtx_getErrorContextString(worker->dctx, report));
+                           reason);
+  }
   if (info.type != ZL_Type_numeric ||
       !width_ok(info.fixedWidth, elementBytes, sampleBytes) ||
       info.decompressedByteSize != frame->decodedBytes)
@@ -693,7 +698,7 @@ static void capture_frame(Pass *pass, Worker *worker, size_t i) {
 static void *run_pass(void *opaque) {
   PassThread *thread = opaque;
   Pass *pass = thread->pass;
-  char message[224];
+  char message[sizeof(pass->error)];
   for (;;) {
     const size_t next = atomic_fetch_add(&pass->next, 1);
     if (next >= pass->count || atomic_load(&pass->failed))

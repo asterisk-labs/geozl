@@ -787,6 +787,29 @@ static void check_tall_copies(const Run *run) {
   free((void *)frame.data);
 }
 
+// A frame that fails on the CPU says the same line as geozl_2d_decompress_c.
+static void check_host_text(const Run *run) {
+  const uint8_t samples[64] = {1, 2, 3};
+  uint8_t decoded[64];
+  GeozlGpuFrame frame = store_frame(samples, 1, sizeof(samples));
+  frame.size -= 8;
+  char reason[256] = "", want[300], error[512] = "";
+  size_t size;
+  check(run, "a cut frame on the CPU",
+        geozl_2d_decompress_c(frame.data, frame.size, decoded, sizeof(decoded),
+                              &size, 0, reason, sizeof(reason)) == 0,
+        reason, NULL);
+  snprintf(want, sizeof(want), "frame 0: OpenZL decode failed: %s", reason);
+  const GeozlGpuCopy copy = {
+      .sourceStep = 1, .destinationStep = 1, .width = 64, .rows = 1};
+  check(run, "a cut frame",
+        geozl_gpu_decode(run->gpu, &frame, 1, &copy, 1, 1, 1, &run->target,
+                         NULL, NULL, error, sizeof(error)),
+        error, want);
+  check(run, "the whole text", strcmp(error, want) != 0, error, NULL);
+  free((void *)frame.data);
+}
+
 // threads is a limit, so any number is good.
 static void check_many_threads(const Run *run) {
   char error[256] = "";
@@ -1145,6 +1168,7 @@ int main(void) {
     for (size_t bytes = 1; bytes <= 16; bytes *= 2)
       check_place(&run, bytes);
     check_tall_copies(&run);
+    check_host_text(&run);
     check_many_threads(&run);
     check_other_devices(&run);
     check_export(&run);
