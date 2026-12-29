@@ -97,7 +97,7 @@
         </div>
         <figcaption>Each step is reversible. The last step compresses the small numbers and zeros.</figcaption>
       </figure>
-      <p>Each frame stores its graph, so a reader knows how to decode it and looks up the codecs by CTid. A shipped CTid is never renumbered or reused.</p>
+      <p>Each frame stores its graph, so a reader knows how to decode it. The graph gives each codec a number called a <b>CTid</b>. The reader uses that number to find its decoder. A shipped CTid is never renumbered or reused.</p>
       <p>Graphs can vary between frames. A DEM and a land cover map can use different graphs. They can also vary by band, season or location, including ocean, mountain and city tiles. Frames for a training loop can use codecs that a GPU decodes.</p>
       <p>A graph without branches is a <b>chain</b>, one codec after another. You write its codecs in the order the tile goes through them. This is the graph of the figure.</p>
       <div class="code-tabs">
