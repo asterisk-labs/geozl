@@ -103,6 +103,27 @@ The C source API in `geozl/geozl.h` and `geozl/gpu.h`, the C ABI and the Python
 API may change in any release before 1.0. Recompile C applications after an
 update. See [C API stability](c-api.md).
 
+### From one codec for each satellite to groups
+
+In GeoZL 0.39.0 a chain had one codec for each satellite product, with its groups
+of bands inside the library. Now there is one codec, `Wavelet`, and the groups are
+its argument. `EcL2A(rmse=20)` is written as before and gives the same frame, but it
+is a function that returns the `Wavelet` of that product, and that is what a chain
+prints and saves.
+
+`Chain.from_list` still reads a chain that 0.39.0 saved with one of the four names.
+GeoZL 0.39.0 cannot read a saved chain with `Wavelet`. It can read its frames, except
+those of int16 samples. A chain with one of the four that Python pickled does not load
+either, so save chains with `to_list`.
+
+| GeoZL 0.39.0 | Now |
+| --- | --- |
+| `geozl.EcL2A`, a class with an `rmse` | a function that returns a `geozl.Wavelet` with its `groups` |
+| `geozl.lossy.Group(planes, rmse)` | `geozl.Group(bands, rmse)` |
+| `geozl.lossy.Wavelet(width, planes, groups)` | the same with `"uint16"` at the end |
+| `GEOZL_CODEC_EC_L1C` and the other three kinds of C | `GEOZL_CODEC_WAVELET` with its groups, which `geozl_2d_product_c` writes by name |
+| `geozl_node_wavelet(c, width, planes, groups, numGroups)` | the same with `GEOZL_DT_U16, 0` at the end |
+
 ### From recipes to chains
 
 GeoZL 0.38 named a graph with text and built it from the first tile. A chain lists

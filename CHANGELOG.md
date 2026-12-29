@@ -9,12 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- `geozl.lossy.Wavelet` needs the type of the samples.
-- In C, `geozl_node_wavelet` takes a type and a sample without data.
+- `EcL1C`, `EcL2A`, `EcLandsatL1` and `EcLandsatL2` are functions that return a
+  `Wavelet` with the groups of bands of their product. They are written as before and
+  give the same frames, but a chain prints and saves the `Wavelet`. `from_list` still
+  reads what 0.39.0 saved, and 0.39.0 cannot read a list with `Wavelet`.
+- `geozl.lossy.Group` is now `geozl.Group`, with `bands` in place of `planes`, and
+  `geozl.lossy.Wavelet` needs the type of the samples.
+- In C, `GEOZL_CODEC_WAVELET` replaces the four `GEOZL_CODEC_EC_` kinds, and
+  `geozl_2d_product_c` writes one with the groups of a product. `geozl_codec` has two
+  more fields for them, and `geozl_node_wavelet` takes a type and a sample without
+  data.
 
 ### Added
 
-- `Wavelet` takes int16 samples, as MODIS and HLS have them. GeoZL 0.39.0 refuses these
+- `Wavelet` in a chain, in C and in every binding. It takes the bands of any satellite
+  as a list of `Group`, each with its own error and the groups that predict it.
+- `Wavelet` takes int16 samples, as MODIS and HLS have them. `Nodata(-28672)` or
+  another value below all the others needs no mask there. GeoZL 0.39.0 refuses these
   frames, and a GPU decoder sends them to the CPU.
 - In C, `GEOZL_NODATA_VALUE_LOWEST` makes `geozl_node_nodata` fill the holes with the
   lowest value of the type, which `geozl_node_wavelet` takes for no data.
