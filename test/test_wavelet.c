@@ -662,12 +662,13 @@ static void refusals(void) {
   } wrong[] = {
       {1, 0, {{0}}, "0 groups"},
       {1, 9, {{0}}, "9 groups"},
-      {65, 1, {{0}}, "65 planes"},
-      {1, 1, {{0, {0}, 0, 1}}, "has 0 planes"},
-      {1, 1, {{9, {0, 1, 2, 3, 4, 5, 6, 7}, 0, 1}}, "has 9 planes"},
-      {2, 1, {{1, {0}, 0, 1}}, "plane 1 is in no group"},
-      {1, 1, {{1, {200}, 0, 1}}, "names plane 200"},
-      {2, 2, {{2, {0, 1}, 0, 1}, {1, {1}, 0, 1}}, "twice"},
+      {65, 1, {{0}}, "65 bands"},
+      {1, 1, {{0, {0}, 0, 1}}, "the 1st group has 0 bands"},
+      {1, 1, {{9, {0, 1, 2, 3, 4, 5, 6, 7}, 0, 1}}, "has 9 bands"},
+      {2, 1, {{1, {0}, 0, 1}}, "the 2nd band is in no group"},
+      {1, 1, {{1, {200}, 0, 1}}, "names the 201st band, and there are 1"},
+      {2, 2, {{2, {0, 1}, 0, 1}, {1, {1}, 0, 1}}, "2nd band is named twice"},
+      {13, 1, {{1, {12}, 0, 1}}, "the 1st band is in no group"},
       {1, 1, {{1, {0}, 1, 1}}, "does not come before"},
       {2, 2, {{1, {0}, 2, 1}, {1, {1}, 0, 1}}, "does not come before"},
       {1, 1, {{1, {0}, 0, 0}}, "rmse of 0"},
@@ -692,7 +693,7 @@ static void refusals(void) {
   many[3].predictedBy = 3;
   CHECK(wavelet_groups_refused(many, 4, 25, NULL, 0) == 0);
   many[3].predictedBy = 7;
-  CHECK(refused(many, 4, 25, "predicted by 24 planes"));
+  CHECK(refused(many, 4, 25, "the 4th group is predicted by 24 bands"));
 
   CHECK(wavelet_encode_bound(1, 1 << 20, 1) != 0);
   CHECK(wavelet_encode_bound(1, 1, 1 << 20) != 0);

@@ -182,8 +182,8 @@ def test_an_ec_codec_refuses_a_tile_of_another_product(tile, reason):
 
 @pytest.mark.parametrize("groups,reason", [
     ([], "groups"),
-    ([Group([0, 1], 20)], "plane 2 is in no group"),
-    ([Group([0, 1, 2], 20), Group([1], 20)], "plane 1 is in a group twice"),
+    ([Group([0, 1], 20)], "the 3rd band is in no group"),
+    ([Group([0, 1, 2], 20), Group([1], 20)], "the 2nd band is named twice"),
     ([Group([0, 1, 3], 20)], "names plane 3 and there are 3"),
     ([Group([0, 1, -1], 20)], "names plane -1 and there are 3"),
     ([Group([], 20), Group([0, 1, 2], 20)], "group 0 has 0 planes"),
