@@ -1,5 +1,6 @@
-// The mock records batches instead of running kernels. It checks deferred
-// errors, failed waits, invalid calls and overlapping calls without a device.
+// The mock records batches instead of running kernels, and only place does its
+// work. It checks deferred errors, failed waits, invalid calls and overlapping
+// calls without a device.
 // Every device type uses it. gpu_decode.c keeps CUDA and HIP batches queued
 // until a later call.
 
@@ -80,6 +81,10 @@ typedef struct {
 static int refuse, failPlace, failWait, hold, held, released;
 static size_t lanesBatches;
 static atomic_int memories;
+// What the place batches started, and the widest row that one group took.
+static size_t placeGroups;
+static unsigned placeHeight;
+static uint32_t placeWidth;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static int failures;
@@ -189,12 +194,39 @@ static void set_strip_status(const GeozlGpuBatch *batch) {
   }
 }
 
+static uint8_t *buffer_data(const GeozlGpuBuffer *buffer) {
+  if (buffer->memory == NULL)
+    return buffer->host;
+  return (uint8_t *)((const MockMemory *)buffer->memory)->data +
+         buffer->memoryOffset;
+}
+
+// The kernel of place.slang, whose groups take four rows of a copy.
+static void place(const GeozlGpuBatch *batch,
+                  const GeozlGpuDispatch *dispatch) {
+  const uint8_t *source = buffer_data(&batch->buffers[0]);
+  const uint32_t *copy = batch->buffers[1].host;
+  uint8_t *target = buffer_data(&batch->buffers[2]);
+  const size_t bytes = batch->buffers[0].elementBytes;
+  for (size_t i = 0; i < dispatch->groupsX; ++i, copy += 8) {
+    const uint32_t width = copy[6], rows = copy[7];
+    for (uint32_t r = 0; r < rows && r / 4 < dispatch->groupsY; ++r)
+      for (uint32_t x = 0; x < width; ++x)
+        memcpy(target + (copy[3] + r * copy[4] + x * copy[5]) * bytes,
+               source + (copy[0] + r * copy[1] + x * copy[2]) * bytes, bytes);
+    if (width > placeWidth)
+      placeWidth = width;
+  }
+  if (dispatch->groupsY > placeHeight)
+    placeHeight = dispatch->groupsY;
+  placeGroups += (size_t)dispatch->groupsX * dispatch->groupsY;
+}
+
 // A refused PFOR batch writes the staged status as its kernel would.
 static int batch_enqueue(GeozlGpuBatch *batch,
                          const GeozlGpuDispatch dispatches[],
                          size_t dispatchCount, void *stream, char *error,
                          size_t errorCapacity) {
-  (void)dispatches;
   (void)dispatchCount;
   (void)stream;
   (void)error;
@@ -202,6 +234,8 @@ static int batch_enqueue(GeozlGpuBatch *batch,
   const int kind = ((MockProgram *)batch->program)->kind;
   if (kind == WAVELET)
     set_strip_status(batch);
+  if (kind == PLACE)
+    place(batch, dispatches);
   if (kind != PFOR)
     return 0;
   pthread_mutex_lock(&lock);
@@ -599,6 +633,160 @@ static void check_wavelet(const Run *run) {
   synchronize_expect(run, "synchronize again", NULL);
 }
 
+// A frame that only the CPU decodes. The caller frees its data.
+static GeozlGpuFrame store_frame(const uint8_t *samples, size_t bytes,
+                                 size_t count) {
+  static const geozl_codec store = {.kind = GEOZL_OPENZL_STORE};
+  const int dtype = bytes == 1   ? GEOZL_DT_U8
+                    : bytes == 2 ? GEOZL_DT_U16
+                    : bytes == 4 ? GEOZL_DT_U32
+                                 : GEOZL_DT_U64;
+  const size_t capacity = ZL_compressBound(count * bytes);
+  GeozlGpuFrame frame = {malloc(capacity), 0, count * bytes};
+  char error[256] = "out of memory";
+  if (frame.data == NULL ||
+      geozl_2d_compress_c(&store, 1, dtype, &count, 1, samples, NULL, 0,
+                          (void *)frame.data, capacity, &frame.size, error,
+                          sizeof(error)) != 0) {
+    fprintf(stderr, "test_gpu_decode_mock: %s\n", error);
+    exit(1);
+  }
+  return frame;
+}
+
+// Decodes on the CPU and compares every byte of the target with what the copies
+// ask for. A row that one group takes has to be short, and most limits the
+// groups, since a tall copy must not start idle ones for the others.
+static void place_expect(const Run *run, const char *step, size_t bytes,
+                         const GeozlGpuFrame *frames, size_t frameCount,
+                         const uint8_t *const samples[],
+                         const GeozlGpuCopy *copies, size_t copyCount,
+                         size_t targetBytes, size_t most) {
+  char error[256] = "";
+  GeozlGpuMemory *memory =
+      geozl_gpu_alloc(run->gpu, targetBytes, error, sizeof(error));
+  uint8_t *want = calloc(1, targetBytes);
+  if (memory == NULL || want == NULL) {
+    fprintf(stderr, "test_gpu_decode_mock: out of memory\n");
+    exit(1);
+  }
+  for (size_t i = 0; i < copyCount; ++i) {
+    const GeozlGpuCopy *copy = &copies[i];
+    for (size_t r = 0; r < copy->rows; ++r)
+      for (size_t x = 0; x < copy->width; ++x)
+        memcpy(want + copy->destination + r * copy->destinationRow +
+                   x * copy->destinationStep,
+               samples[copy->frame] + copy->source + r * copy->sourceRow +
+                   x * copy->sourceStep,
+               bytes);
+  }
+  const GeozlGpuTarget target = {geozl_gpu_pointer(memory), 0, targetBytes,
+                                 NULL};
+  placeGroups = placeHeight = placeWidth = 0;
+  check(run, step,
+        geozl_gpu_decode(run->gpu, frames, frameCount, copies, copyCount, bytes,
+                         bytes == 16 ? 8 : bytes, &target, NULL, NULL, error,
+                         sizeof(error)) != 0 ||
+            geozl_gpu_synchronize(run->gpu, error, sizeof(error)) != 0,
+        error, NULL);
+  if (memcmp(target.memory, want, targetBytes) != 0 || placeWidth > 4096 ||
+      placeHeight > 65535 || placeGroups > most) {
+    fprintf(stderr,
+            "test_gpu_decode_mock: %s, %s, %zu bytes: %s pixels, rows of %u, "
+            "%u groups high, %zu groups\n",
+            run->device, step, bytes,
+            memcmp(target.memory, want, targetBytes) == 0 ? "right" : "wrong",
+            (unsigned)placeWidth, placeHeight, placeGroups);
+    ++failures;
+  }
+  free(want);
+  geozl_gpu_free(memory);
+}
+
+// One row for each frame, as the bindings ask, around the width that is cut and
+// with a sample between them so that nothing is aligned. Then copies with steps
+// and with rows.
+static void check_place(const Run *run, size_t bytes) {
+  static const uint32_t sizes[] = {40001, 1, 1023, 1024, 1025, 2048, 9000, 16};
+  enum { SIZES = sizeof(sizes) / sizeof(sizes[0]), SMALL = 250 };
+  static uint8_t noise[40001 * 16 + SIZES * 16];
+  for (size_t i = 0; i < sizeof(noise); ++i)
+    noise[i] = (uint8_t)(i * 167 + i / 251);
+  GeozlGpuFrame frames[SIZES - 1 + SMALL];
+  const uint8_t *samples[SIZES - 1 + SMALL];
+  GeozlGpuCopy copies[SIZES + SMALL];
+  size_t count = 0, at = bytes;
+  for (size_t f = 0; f < SIZES - 1 + SMALL; ++f) {
+    const size_t k = f < SIZES ? f : SIZES - 1;
+    samples[f] = noise + 16 * k;
+    frames[f] = f == k ? store_frame(samples[f], bytes == 16 ? 8 : bytes,
+                                     sizes[k] * (bytes == 16 ? 2 : 1))
+                       : frames[k];
+    copies[count++] = (GeozlGpuCopy){.frame = f,
+                                     .sourceStep = bytes,
+                                     .destination = at,
+                                     .destinationStep = bytes,
+                                     .width = sizes[k],
+                                     .rows = 1};
+    at += (sizes[k] + 1) * bytes;
+  }
+  // Every other sample of the frame of 9000 to every third one, and 37 columns
+  // of the 90 rows that it has after them.
+  copies[6].width = 4500;
+  copies[6].sourceStep = 2 * bytes;
+  copies[6].destinationStep = 3 * bytes;
+  copies[6].destination = at;
+  at += 3 * 4500 * bytes;
+  copies[count++] = (GeozlGpuCopy){.frame = 6,
+                                   .source = 5 * bytes,
+                                   .sourceRow = 100 * bytes,
+                                   .sourceStep = bytes,
+                                   .destination = at,
+                                   .destinationRow = 41 * bytes,
+                                   .destinationStep = bytes,
+                                   .width = 37,
+                                   .rows = 90};
+  at += 41 * 90 * bytes;
+  place_expect(run, "rows and small frames", bytes, frames, SIZES - 1 + SMALL,
+               samples, copies, count, at, 600);
+  for (size_t k = 0; k < SIZES; ++k)
+    free((void *)frames[k].data);
+}
+
+// A grid takes 65535 groups of four rows, so this copy needs two of them. The
+// other one has two rows.
+static void check_tall_copies(const Run *run) {
+  enum { ROWS_OF_ONE = 300001 };
+  static uint8_t noise[ROWS_OF_ONE];
+  for (size_t i = 0; i < sizeof(noise); ++i)
+    noise[i] = (uint8_t)(i * 167 + i / 251);
+  const GeozlGpuFrame frame = store_frame(noise, 1, ROWS_OF_ONE);
+  const uint8_t *const samples[] = {noise};
+  const GeozlGpuCopy copies[] = {{.frame = 0,
+                                  .sourceRow = 1,
+                                  .sourceStep = 1,
+                                  .destination = 5,
+                                  .destinationRow = 2,
+                                  .destinationStep = 1,
+                                  .width = 1,
+                                  .rows = ROWS_OF_ONE},
+                                 {.frame = 0,
+                                  .source = 3,
+                                  .sourceRow = 7,
+                                  .sourceStep = 1,
+                                  .destination = 1,
+                                  .destinationRow = 2,
+                                  .destinationStep = 1,
+                                  .width = 1,
+                                  .rows = 2}};
+  const size_t bytes = 5 + 2 * (size_t)ROWS_OF_ONE;
+  place_expect(run, "a tall copy", 1, &frame, 1, samples, copies, 1, bytes,
+               2 * 65535);
+  place_expect(run, "a tall copy and a short one", 1, &frame, 1, samples,
+               copies, 2, bytes, 2 * 75001);
+  free((void *)frame.data);
+}
+
 // A decoder downloads the memory of its own device and backend only.
 static void check_other_devices(const Run *run) {
   const int other = run->type == GEOZL_GPU_DEVICE_CUDA ? GEOZL_GPU_DEVICE_HIP
@@ -940,6 +1128,9 @@ int main(void) {
     check_overlap(&run);
     check_lanes(&run);
     check_wavelet(&run);
+    for (size_t bytes = 1; bytes <= 16; bytes *= 2)
+      check_place(&run, bytes);
+    check_tall_copies(&run);
     check_other_devices(&run);
     check_export(&run);
     check_dlpack(&run);

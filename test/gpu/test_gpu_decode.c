@@ -487,6 +487,32 @@ static int check_host_widths(GeozlGpu *gpu) {
   return failed;
 }
 
+// place cuts a long row into shorter ones and a rest. Every frame lands one
+// sample after the end of the last one, so nothing is aligned.
+static int check_long_rows(GeozlGpu *gpu, size_t sampleBytes,
+                           size_t elementBytes) {
+  static const uint32_t widths[] = {9001, 1, 1023, 1024, 1025, 2048, 3000};
+  enum { FRAMES = 2 * sizeof(widths) / sizeof(widths[0]) };
+  Batch batch = {0};
+  int failed = 0;
+  for (size_t i = 0; i < FRAMES && !failed; ++i) {
+    const Shape row = {1, 1,
+                       (uint32_t)(widths[i / 2] * sampleBytes / elementBytes)};
+    // The host decodes the first one of each width.
+    failed = add_frame(&batch, i % 2 == 0 ? &zstdChain : &planarPforChain, &row,
+                       elementBytes);
+    batch.targetBytes += sampleBytes;
+    if (!failed)
+      add_whole_copy(&batch, i, sampleBytes);
+  }
+  char name[32];
+  snprintf(name, sizeof(name), "long rows u%zu", sampleBytes * 8);
+  if (!failed)
+    failed = run(gpu, &batch, sampleBytes, elementBytes, name);
+  clear(&batch);
+  return failed;
+}
+
 // If set, want must appear in the error.
 static int refuses_with(GeozlGpu *gpu, const Batch *batch,
                         const GeozlGpuCopy *copy, size_t decodedBytes,
@@ -1384,15 +1410,18 @@ int main(void) {
       check_mixed(gpu, 2) || check_mixed(gpu, 1) ||
       check_plane_heights(gpu, 1) || check_plane_heights(gpu, 2) ||
       check_plane_heights(gpu, 4) || check_host_widths(gpu) ||
-      check_refusals(gpu) || check_download_refusals(gpu) ||
-      check_download_ranges() || check_capture_errors(gpu) ||
-      check_segmented_frames(gpu, 1) || check_segmented_frames(gpu, 2) ||
-      check_forced_host(gpu) || check_direct(gpu, 1) || check_direct(gpu, 2) ||
-      check_direct(gpu, 4) || check_waves(gpu, 1) || check_waves(gpu, 2) ||
-      check_waves(gpu, 4) || check_mixed(gpu, 4) || check_plane_limits() ||
-      check_kernel_refusals() || check_batch_limit(gpu) ||
-      check_frame_status(gpu, 1) || check_frame_status(gpu, 2) ||
-      check_planner_status() || check_wavelet(gpu) || check_damaged_wavelet();
+      check_long_rows(gpu, 1, 1) || check_long_rows(gpu, 2, 2) ||
+      check_long_rows(gpu, 4, 4) || check_long_rows(gpu, 8, 4) ||
+      check_long_rows(gpu, 16, 4) || check_refusals(gpu) ||
+      check_download_refusals(gpu) || check_download_ranges() ||
+      check_capture_errors(gpu) || check_segmented_frames(gpu, 1) ||
+      check_segmented_frames(gpu, 2) || check_forced_host(gpu) ||
+      check_direct(gpu, 1) || check_direct(gpu, 2) || check_direct(gpu, 4) ||
+      check_waves(gpu, 1) || check_waves(gpu, 2) || check_waves(gpu, 4) ||
+      check_mixed(gpu, 4) || check_plane_limits() || check_kernel_refusals() ||
+      check_batch_limit(gpu) || check_frame_status(gpu, 1) ||
+      check_frame_status(gpu, 2) || check_planner_status() ||
+      check_wavelet(gpu) || check_damaged_wavelet();
   geozl_gpu_destroy(gpu);
   if (failed) {
     fprintf(stderr, "test_gpu_decode: failed\n");

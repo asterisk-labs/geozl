@@ -41,6 +41,8 @@ enum { SOURCE_DEVICE, SOURCE_HOST, SOURCE_FALLBACK, SOURCES };
 // step across a row 128 samples at a time, which must not wrap 32 bits.
 #define PLACE_MAX_ROWS ((size_t)65535 * 4)
 #define PLACE_MAX_WIDTH (UINT32_MAX - 128u)
+// Only one group works on a row, so a single long row is cut at this width.
+#define PLACE_ROW 1024u
 // Device frames share 32-bit sample and byte offsets in their kernels.
 #define DEVICE_BUDGET ((size_t)UINT32_MAX - 4096)
 
@@ -762,7 +764,7 @@ typedef struct {
   size_t bytes;
   PlaceCopy *copies;
   size_t copyCount;
-  uint32_t maxRows;
+  size_t rowsPerCopy; // a multiple of 4
 } PlaceSource;
 
 static int queue(Wave *wave, Queued queued, const GeozlGpuDispatch dispatches[],
@@ -809,32 +811,50 @@ static int ensure_scratch(GeozlGpu *gpu, size_t bytes, void *stream,
   return gpu->scratch == NULL;
 }
 
-// Splits copies taller than one grid can cover and converts them to samples.
+static int is_long_row(const GeozlGpuCopy *copy) {
+  return copy->rows == 1 && copy->width > PLACE_ROW;
+}
+
+// Converts a copy to samples. A long row becomes rows of PLACE_ROW samples and
+// their rest, and copies taller than rowsPerCopy become several.
 static int add_place_copies(PlaceSource *source, const GeozlGpuCopy *copy,
                             size_t frameBase, size_t sampleBytes) {
-  for (size_t row = 0; row < copy->rows; row += PLACE_MAX_ROWS) {
-    const uint32_t rows = (uint32_t)(
-        copy->rows - row < PLACE_MAX_ROWS ? copy->rows - row : PLACE_MAX_ROWS);
-    const size_t from = frameBase + copy->source + row * copy->sourceRow;
-    const size_t to = copy->destination + row * copy->destinationRow;
-    const size_t fromEnd = span_end(from, rows, copy->sourceRow, copy->width,
-                                    copy->sourceStep, sampleBytes);
-    const size_t toEnd = span_end(to, rows, copy->destinationRow, copy->width,
-                                  copy->destinationStep, sampleBytes);
-    if (fromEnd / sampleBytes > UINT32_MAX || toEnd / sampleBytes > UINT32_MAX)
-      return 1;
-    source->copies[source->copyCount++] = (PlaceCopy){
-        (uint32_t)(from / sampleBytes),
-        rows > 1 ? (uint32_t)(copy->sourceRow / sampleBytes) : 0,
-        copy->width > 1 ? (uint32_t)(copy->sourceStep / sampleBytes) : 0,
-        (uint32_t)(to / sampleBytes),
-        rows > 1 ? (uint32_t)(copy->destinationRow / sampleBytes) : 0,
-        copy->width > 1 ? (uint32_t)(copy->destinationStep / sampleBytes) : 0,
-        copy->width,
-        rows,
-    };
-    if (rows > source->maxRows)
-      source->maxRows = rows;
+  const size_t from = frameBase + copy->source, to = copy->destination;
+  const size_t fromEnd = span_end(from, copy->rows, copy->sourceRow,
+                                  copy->width, copy->sourceStep, sampleBytes);
+  const size_t toEnd =
+      span_end(to, copy->rows, copy->destinationRow, copy->width,
+               copy->destinationStep, sampleBytes);
+  if (fromEnd / sampleBytes > UINT32_MAX || toEnd / sampleBytes > UINT32_MAX)
+    return 1;
+  PlaceCopy piece = {
+      (uint32_t)(from / sampleBytes),
+      copy->rows > 1 ? (uint32_t)(copy->sourceRow / sampleBytes) : 0,
+      copy->width > 1 ? (uint32_t)(copy->sourceStep / sampleBytes) : 0,
+      (uint32_t)(to / sampleBytes),
+      copy->rows > 1 ? (uint32_t)(copy->destinationRow / sampleBytes) : 0,
+      copy->width > 1 ? (uint32_t)(copy->destinationStep / sampleBytes) : 0,
+      copy->width,
+      copy->rows,
+  };
+  if (is_long_row(copy)) {
+    PlaceCopy rest = piece;
+    piece.sourceRow = PLACE_ROW * piece.sourceStep;
+    piece.destinationRow = PLACE_ROW * piece.destinationStep;
+    piece.width = PLACE_ROW;
+    piece.rows = copy->width / PLACE_ROW;
+    rest.source += piece.rows * piece.sourceRow;
+    rest.destination += piece.rows * piece.destinationRow;
+    rest.width = copy->width % PLACE_ROW;
+    if (rest.width != 0)
+      source->copies[source->copyCount++] = rest;
+  }
+  const uint32_t most = (uint32_t)source->rowsPerCopy;
+  for (uint32_t left = piece.rows; left != 0; left -= piece.rows) {
+    piece.rows = left < most ? left : most;
+    source->copies[source->copyCount++] = piece;
+    piece.source += piece.rows * piece.sourceRow;
+    piece.destination += piece.rows * piece.destinationRow;
   }
   return 0;
 }
@@ -895,10 +915,6 @@ static int direct_targets(const GeozlGpuFrame frames[], size_t frameCount,
   }
   free(spans);
   return direct;
-}
-
-static size_t piece_count(const GeozlGpuCopy *copy) {
-  return ((size_t)copy->rows + PLACE_MAX_ROWS - 1) / PLACE_MAX_ROWS;
 }
 
 // SOURCES when there is nothing to place, after a failure or direct output.
@@ -1205,11 +1221,15 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       bases[i] += scratchOffsets[routes[i] - ROUTE_DEVICE];
   }
 
-  size_t pieces[SOURCES] = {0};
+  size_t counts[SOURCES] = {0}, rows[SOURCES] = {0};
   for (size_t i = 0; i < copyCount; ++i) {
     const int source = source_of(routes[copies[i].frame], direct);
-    if (source != SOURCES &&
-        add_size(&pieces[source], piece_count(&copies[i]))) {
+    if (source == SOURCES)
+      continue;
+    ++counts[source];
+    if (add_size(&rows[source], is_long_row(&copies[i])
+                                    ? copies[i].width / PLACE_ROW
+                                    : copies[i].rows)) {
       geozl_gpu_error(error, errorCapacity, "GPU batch is too large");
       goto done;
     }
@@ -1219,13 +1239,21 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
   sources[SOURCE_HOST] = (PlaceSource){.host = host, .bytes = hostBytes};
   sources[SOURCE_FALLBACK] =
       (PlaceSource){.host = fallback, .bytes = fallbackBytes};
+  // place starts the same number of groups for every copy, and a short one
+  // leaves most of them idle. So a copy covers the mean height, up to the limit
+  // of a grid, and a taller one becomes several.
   for (size_t s = 0; s < SOURCES; ++s) {
-    if (pieces[s] == 0)
+    if (counts[s] == 0)
       continue;
+    const size_t mean = (rows[s] - 1) / counts[s] + 1;
+    sources[s].rowsPerCopy =
+        mean < PLACE_MAX_ROWS ? round_up(mean, 4) : PLACE_MAX_ROWS;
+    // Leave room for the short last piece of each copy and the rest of a long row.
+    const size_t most = rows[s] / sources[s].rowsPerCopy + 2 * counts[s];
     sources[s].copies =
-        pieces[s] > SIZE_MAX / sizeof(PlaceCopy)
+        most > SIZE_MAX / sizeof(PlaceCopy)
             ? NULL
-            : geozl_gpu_arena_alloc(staging, pieces[s] * sizeof(PlaceCopy));
+            : geozl_gpu_arena_alloc(staging, most * sizeof(PlaceCopy));
     if (sources[s].copies == NULL) {
       geozl_gpu_error(error, errorCapacity, "%s",
                       geozl_gpu_arena_error(staging));
@@ -1297,7 +1325,8 @@ static int decode(GeozlGpu *gpu, const GeozlGpuFrame frames[],
       goto done;
     }
     const GeozlGpuDispatch dispatch = {0, (unsigned)source->copyCount,
-                                       (source->maxRows + 3) / 4, 128};
+                                       (unsigned)(source->rowsPerCopy / 4),
+                                       128};
     const Queued queued = {
         geozl_gpu_batch_create(place, buffers, 3, error, errorCapacity), NULL,
         NULL};
