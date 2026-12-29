@@ -48,7 +48,16 @@ browser and only compiles the programs. Run
 exports the memory, but the CI host cannot read it. On Windows with an NVIDIA
 card, it must print the same after reading through CUDA. Run
 `build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its
-backend. `make r` compares R with Python, and `make r-check` leaves that
+backend.
+
+No CI job opens a card from Python. Run its tests on each of those machines, with
+PyTorch installed and `GEOZL_TEST_GPU` set to `cuda`, `hip`, `metal` or `vulkan`.
+
+```bash
+GEOZL_TEST_GPU=cuda python -m pytest bindings/python/test/test_gpu.py
+```
+
+`make r` compares R with Python, and `make r-check` leaves that
 comparison out. Require `Status: OK` from `make r-check`. Run the CI platform
 matrix for Linux arm64, macOS x86-64 and Windows.
 
@@ -61,8 +70,9 @@ install and smoke-test the artifacts in clean environments.
 1. Move the candidate notes into the dated 0.39.0 changelog entry. State the
    compatibility direction of any wire change.
 2. Set `VERSION` and update the version named in `.claude/skills/geozl/SKILL.md`.
-   Run `python tools/sync_r_vendor.py` to synchronize R, Julia and npm.
-   `test_release.py` checks their versions.
+   Run `python tools/sync_r_vendor.py` to synchronize R, Julia, npm and Rust.
+   `test_release.py` checks their versions. Then build the Rust crates once, which
+   updates their versions in `Cargo.lock`.
 3. Re-run the validation gates on that exact tree. Review the release
    workflow's dry-run artifacts.
 4. Push a `v0.39.0` tag only when publication is intended. The tag workflow
