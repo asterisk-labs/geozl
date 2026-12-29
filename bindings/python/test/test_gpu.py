@@ -14,6 +14,7 @@ import json
 import os
 import pickle
 import threading
+import types
 import warnings
 from pathlib import Path
 
@@ -389,6 +390,14 @@ def test_every_error_of_c_gives_that_number(card, text, want):
         with pytest.raises(geozl.GeoZLError) as raised:
             gpu.decompress([good, empty, good, empty, good, empty, good], np.uint16)
     assert str(raised.value).endswith(f". {want}")
+
+
+@pytest.mark.parametrize("system, want", [
+    ("darwin", "metal"), ("linux", "vulkan"), ("win32", "vulkan")])
+def test_the_default_device_is_one_that_the_system_has(card, monkeypatch, system, want):
+    monkeypatch.setattr(geozl._gpu, "sys", types.SimpleNamespace(platform=system))
+    with geozl.GpuDecoder() as gpu:
+        assert gpu.device == want
 
 
 def test_refuses_bad_arguments():

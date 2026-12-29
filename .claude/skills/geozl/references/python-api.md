@@ -181,9 +181,10 @@ geozl.decompress(frame, *, verify=True, max_output_size=None) -> np.ndarray
 
 ### `GpuDecoder` and `GpuArray`
 
-`geozl.GpuDecoder(device="vulkan", index=0, *, threads=1,
+`geozl.GpuDecoder(device=None, index=0, *, threads=1,
 max_batch_bytes=268435456, verify=True, sycl_queue=None)` needs a GPU-enabled
 `libgeozl` and a device it can open. Choose `"vulkan"`, `"cuda"`, `"hip"` or `"metal"`;
+`None` is `"metal"` on a Mac and `"vulkan"` elsewhere, and
 `"hip"` needs ROCm 7 or later at run time. Its `decompress(frames, dtype)`
 returns one flat `geozl.GpuArray` per frame in input order, once their decode has
 finished. Frames without a GPU path decode through OpenZL on up to `threads` host

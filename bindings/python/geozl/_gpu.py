@@ -1,4 +1,5 @@
 import re
+import sys
 import threading
 import weakref
 from collections.abc import Sequence
@@ -30,9 +31,10 @@ class GpuDecoder:
     """Decode frames on a GPU into arrays for PyTorch and other frameworks.
 
     Choose ``"vulkan"``, ``"cuda"``, ``"hip"`` or ``"metal"`` with ``device``
-    and select a device with ``index``. Vulkan can reach supported integrated and
-    discrete GPUs. Frames without a GPU path decode on up to ``threads`` host
-    threads before their samples are copied to the device.
+    and select a device with ``index``. The default is ``"metal"`` on a Mac and
+    ``"vulkan"`` elsewhere, which can reach supported integrated and discrete
+    GPUs. Frames without a GPU path decode on up to ``threads`` host threads
+    before their samples are copied to the device.
 
     Reuse the decoder across calls to keep its device resources. Each GPU
     batch decodes up to ``max_batch_bytes``. Larger requests split at frame
@@ -56,11 +58,14 @@ class GpuDecoder:
     __slots__ = ("device", "index", "_gpu", "_memory", "_memory_bytes",
                  "_blocks", "_max", "_verify", "_lock", "_lib", "_queue")
 
-    def __init__(self, device: str = "vulkan", index: int | np.integer = 0, *,
+    def __init__(self, device: str | None = None, index: int | np.integer = 0, *,
                  threads: int | np.integer = 1,
                  max_batch_bytes: int | np.integer = 256 << 20,
                  verify: bool | np.bool_ = True,
                  sycl_queue: int | np.integer | None = None) -> None:
+        if device is None:
+            on_metal = sys.platform == "darwin" and sycl_queue is None
+            device = "metal" if on_metal else "vulkan"
         if device not in _DEVICES:
             raise ValueError("device must be cuda, hip, metal or vulkan, got "
                              f"{device!r}")
