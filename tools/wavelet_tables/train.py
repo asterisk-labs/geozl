@@ -109,7 +109,8 @@ def build(folder, jobs):
         "encode_wavelet_kernel.c": {"wv_encode": "watch_encode"},
     }
     codec = CORE / "src/codecs/wavelet"
-    files = [CORE / "src/common/simd.c", codec / "layout.c", *codec.glob("*_kernel.c")]
+    files = [CORE / "src/common/simd.c", codec / "groups.c", codec / "layout.c",
+             *codec.glob("*_kernel.c")]
     files += [*codec.glob("decode/*.c"), *codec.glob("encode/*.c"), *HERE.glob("*.c")]
     compiler = os.environ.get("CC", "cc")
     flags = ["-std=c11", "-O3", "-fPIC", "-ffp-contract=off", "-fno-math-errno"]

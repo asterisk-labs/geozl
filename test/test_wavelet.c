@@ -2,6 +2,7 @@
 #include "codecs/wavelet/decode/synth.h"
 #include "codecs/wavelet/decode_wavelet_kernel.h"
 #include "codecs/wavelet/encode_wavelet_kernel.h"
+#include "codecs/wavelet/groups.h"
 #include "common/endian.h"
 #include "common/simd.h"
 #include "geozl/dtype.h"

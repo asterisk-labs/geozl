@@ -5,12 +5,6 @@
 
 #include "codecs/wavelet/layout.h"
 
-// Every plane goes in one group, and the groups before one may predict it with
-// 16 planes at most. Returns nonzero when these groups break a rule, with a
-// line about it in err, which may be NULL.
-int wavelet_groups_refused(const wavelet_group *groups, size_t numGroups,
-                           size_t planes, char *err, size_t errSize);
-
 // Room for the payload of any tensor of this shape, 0 for one that the codec
 // does not take
 size_t wavelet_encode_bound(size_t planes, size_t rows, size_t cols);

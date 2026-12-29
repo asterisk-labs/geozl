@@ -115,6 +115,7 @@ CTEST_KERNELS := $(filter-out $(CTEST_WAVELET), \
                  $(CORE)/src/api/chain.c \
                  $(CORE)/src/api/coeffs.c \
                  $(CORE)/src/api/quant.c \
+                 $(WAVELET)/groups.c \
                  $(CORE)/src/codecs/wp_static/train_wp_static.c \
                  $(CORE)/src/codecs/quant_linear/quant_linear_spec.c \
                  $(CORE)/src/codecs/quant_sqrt/quant_sqrt_spec.c \

@@ -171,7 +171,8 @@ list(APPEND GEOZL_KERNELS
 # A codec of many files, its two kernels are only the way in.
 file(GLOB GEOZL_WAVELET_PARTS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
     CONFIGURE_DEPENDS src/codecs/wavelet/decode/*.c src/codecs/wavelet/encode/*.c)
-list(APPEND GEOZL_KERNELS src/codecs/wavelet/layout.c ${GEOZL_WAVELET_PARTS})
+list(APPEND GEOZL_KERNELS src/codecs/wavelet/groups.c
+    src/codecs/wavelet/layout.c ${GEOZL_WAVELET_PARTS})
 # Decoders of retired codecs, which GeoZL 1.0 deletes.
 list(APPEND GEOZL_BINDINGS src/legacy/legacy.c)
 list(APPEND GEOZL_KERNELS src/legacy/planar_zigzag.c src/legacy/med_zigzag.c)
