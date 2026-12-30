@@ -23,6 +23,8 @@ on:
       - 'core/src/codecs/wavelet/**'
       - 'core/CMakeLists.txt'
       - 'contrib/blosc/**'
+      - 'bindings/python/geozl/_gpu*.py'
+      - 'bindings/python/test/test_gpu.py'
       - 'extern/openzl'
       - '.github/workflows/gpu.yml'
       # The rented cards do not run WebGPU. The last match of a path decides.

@@ -50,8 +50,9 @@ card, it must print the same after reading through CUDA. Run
 `build-blosc/test_blosc` on every card, with `GEOZL_TEST_GPU` naming its
 backend.
 
-No CI job opens a card from Python. Run its tests on each of those machines, with
-PyTorch installed and `GEOZL_TEST_GPU` set to `cuda`, `hip`, `metal` or `vulkan`.
+CI runs the Python GPU tests on its cards, but only the Mac and the T4 with Linux
+have PyTorch there. Run them with PyTorch on the other cards too, and set
+`GEOZL_TEST_GPU` to `cuda`, `hip` or `vulkan`.
 
 ```bash
 GEOZL_TEST_GPU=cuda python -m pytest bindings/python/test/test_gpu.py
