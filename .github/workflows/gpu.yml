@@ -84,15 +84,3 @@ jobs:
           result=$(card '"\(.conclusion) \(.html_url)"')
           echo "$result"
           [[ $result == success* ]]
-
-  # Not on push yet. GitHub's Mac has a virtual GPU that may not run our kernels.
-  metal:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-      - run: |
-          make -C bench check-runtime-metal build/test_gpu_decode
-          bench/build/test_gpu_decode

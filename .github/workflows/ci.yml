@@ -193,7 +193,6 @@ jobs:
       - name: Install build tools
         run: python -m pip install --upgrade pip cmake
 
-      # No usable GPU here, so only the tests that need no device run.
       - name: Build the GPU runtime and run the host tests
         run: >-
           make -C bench check build/test_gpu_decode build/test_gpu_export
@@ -216,6 +215,23 @@ jobs:
           cmake -S contrib/blosc -B build-blosc -DGEOZL_WERROR=ON
           cmake --build build-blosc --parallel 4
           build-blosc/test_chunk
+
+      # GitHub's Macs have a virtual GPU. Its Linux machines have none.
+      - name: Decode with Metal from C and from Python
+        if: runner.os == 'macOS'
+        env:
+          GEOZL_TEST_GPU: metal
+        run: |
+          make -C bench check-runtime-metal check-gpu-decode
+          for test in pfor_decode pfor_list pivco_decode pivco_e2e; do
+            make -C bench "build/test_${test}_metal"
+            "bench/build/test_${test}_metal" core/modules
+          done
+          build-blosc/test_blosc
+          python -m pip install numpy cffi pytest torch
+          python -c 'import torch; assert torch.backends.mps.is_available()'
+          make python CMAKE_FLAGS=-DGEOZL_BUILD_GPU=ON
+          python -m pytest -rs bindings/python/test/test_gpu.py
 
       # It reads sizes and offsets of chunks that may be damaged.
       - name: Run that test under ASan and UBSan

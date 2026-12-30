@@ -171,7 +171,8 @@ those targets showed.
 CI rebuilds all five targets and compares them byte for byte with
 `core/modules`. Chrome compiles WGSL on a software GPU and builds its pipelines,
 except those of `wavelet`, which take minutes there. CUDA, HIP and Vulkan tests
-run on real cards. Metal and WebGPU tests run by hand on a Mac.
+run on real cards, and Metal tests on GitHub's Macs, which have a virtual GPU.
+WebGPU tests run by hand on a Mac.
 
 ## The Python side
 
