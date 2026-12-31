@@ -290,6 +290,7 @@ CMake project `core/` (C11, CMake 3.21+). Options:
 | `GEOZL_GPU_VULKAN` | `ON` on Linux and Windows, `OFF` on macOS | Enable Vulkan in a GPU build; macOS uses MoltenVK |
 | `GEOZL_GPU_HIP` | `ON` on x86-64 Linux, `OFF` elsewhere | Enable HIP in a GPU build; needs no ROCm to build |
 | `GEOZL_BUILD_WASM` | `OFF` | wasm64 JavaScript module; needs an Emscripten toolchain and `GEOZL_BUILD_FULL` |
+| `GEOZL_WASM32` | `OFF` | builds that module for wasm32; `GEOZL_OPENZL_DIR` has to be the patched copy that `make wasm` writes |
 
 At run time, HIP loads `libamdhip64.so.7` and `libhiprtc.so.7` from ROCm 7 or
 later, also looking in `/opt/rocm/lib`.

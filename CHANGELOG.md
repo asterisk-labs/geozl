@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The npm package also has a wasm32 module, so it runs without WebAssembly Memory64,
+  as in Safari and Node.js 22. `createGeoZL` loads the module that the runtime can
+  run, and `memory64` chooses it by hand. Both write the same frames, and wasm32 takes
+  tiles under 512 MiB. It uses OpenZL with `tools/wasm/openzl-32bit.patch`, which
+  corrects its sizes and bit streams for 32-bit pointers.
+
 ### Fixed
 
 - `QuantSqrt` now preserves integers when their error bound is below one. Rounding

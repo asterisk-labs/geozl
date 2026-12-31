@@ -67,7 +67,7 @@
     <article class="content">
       <h1>JavaScript</h1>
       <ul class="facts">
-        <li>Package <code>@asterisk-labs/geozl</code> on <a href="https://www.npmjs.com/package/@asterisk-labs/geozl" rel="noopener noreferrer">npm</a>, built for wasm64 and Node.js 24 or newer.</li>
+        <li>Package <code>@asterisk-labs/geozl</code> on <a href="https://www.npmjs.com/package/@asterisk-labs/geozl" rel="noopener noreferrer">npm</a>, for browsers and Node.js 22 or newer.</li>
       </ul>
       <aside class="series" aria-label="Section">
         <p class="series-title">API, in seven pages</p>
@@ -85,7 +85,7 @@
 
       <h2 class="part" id="install">Install</h2>
 <pre><code class="language-sh">npm install @asterisk-labs/geozl</code></pre>
-      <p>It needs a runtime with WebAssembly Memory64, such as Node.js 24 or newer. In a browser, serve the package files together, or set <code>wasmUrl</code> if <code>geozl.wasm</code> lives elsewhere. A page without a bundler does not know the package by its name, so import <code>geozl_api.js</code> by its path. TypeScript declarations ship in <code>geozl_api.d.ts</code>.</p>
+      <p>It has a module for runtimes with WebAssembly Memory64, <code>geozl.wasm</code>, and one for the rest, such as Safari and Node.js 22, <code>geozl32.wasm</code>. <a href="#createGeoZL"><code>createGeoZL</code></a> loads the one that runs. Both write the same frames, and <code>geozl32.wasm</code> takes tiles under 512 MiB. In a browser, serve the package files together, or set <code>wasmUrl</code> and <code>wasm32Url</code> if they live elsewhere. A page without a bundler does not know the package by its name, so import <code>geozl_api.js</code> by its path. TypeScript declarations ship in <code>geozl_api.d.ts</code>.</p>
 <pre><code class="language-ts">import {createGeoZL} from '@asterisk-labs/geozl';
 
 const tile = new Uint16Array(256 * 256);
@@ -162,7 +162,9 @@ const back = new Uint16Array(
 <pre><code class="sig language-ts">createGeoZL(options?: GeoZLOptions): Promise&lt;GeoZL&gt;</code></pre>
       <p>Loads the WebAssembly module and resolves to an object with <code>compress</code>, <code>decompress</code> and <code>createGpuDecoder</code>. Each call to <code>createGeoZL</code> loads its own module.</p>
       <table class="spec">
+        <tr><th>memory64</th><td><code>true</code> loads <code>geozl.wasm</code> and <code>false</code> loads <code>geozl32.wasm</code>. By default it depends on whether the runtime has Memory64.</td></tr>
         <tr><th>wasmUrl</th><td>Where to fetch <code>geozl.wasm</code>. Defaults to the file beside <code>geozl_api.js</code>.</td></tr>
+        <tr><th>wasm32Url</th><td>Where to fetch <code>geozl32.wasm</code>, with the same default.</td></tr>
         <tr><th>locateFile</th><td>Emscripten's file locator, for full control over where the module's files come from.</td></tr>
         <tr><th>others</th><td>Passed to the Emscripten module factory.</td></tr>
       </table>

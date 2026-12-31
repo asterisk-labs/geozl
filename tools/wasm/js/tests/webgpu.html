@@ -4,9 +4,11 @@
 <!-- Compare GPU and CPU pixels when 32-lane subgroups are available.
 Otherwise check WGSL compilation. -->
 <script type="module">
-  import createModule from '../geozl.js';
   import {createGeoZL} from '../geozl_api.js';
   import programs from '../geozl_wgsl.js';
+
+  const memory64 = new URLSearchParams(location.search).get('bits') !== '32';
+  const {default: createModule} = await import(memory64 ? '../geozl.js' : '../geozl32.js');
 
   let passed = 0;
   let failed = 0;
@@ -354,7 +356,7 @@ Otherwise check WGSL compilation. -->
     say(`FAILED outside a test\n  ${error.message}`);
   });
   let module;
-  const geozl = await createGeoZL({preRun: (own) => (module = own)});
+  const geozl = await createGeoZL({memory64, preRun: (own) => (module = own)});
   await check('a GPU that GeoZL cannot use', async () => {
     const open = (least, most, ...features) => {
       const adapterInfo = {subgroupMinSize: least, subgroupMaxSize: most};

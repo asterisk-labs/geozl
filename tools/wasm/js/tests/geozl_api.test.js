@@ -3,13 +3,19 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {describe, it} from 'node:test';
 
-import createModule from '../geozl.js';
-import {createGeoZL} from '../geozl_api.js';
+import {createGeoZL as create} from '../geozl_api.js';
 
 const golden = process.env.GEOZL_GOLDEN_DIR;
 assert.ok(golden, 'GEOZL_GOLDEN_DIR is required');
 
-describe('GeoZL wasm64', () => {
+// The module to test, 64 or 32.
+const bits = process.env.GEOZL_WASM_BITS ?? '64';
+const wide = bits === '64';
+const word = wide ? BigInt : Number;
+const {default: createModule} = await import(wide ? '../geozl.js' : '../geozl32.js');
+const createGeoZL = (options) => create({memory64: wide, ...options});
+
+describe(`GeoZL wasm${bits}`, () => {
   it('roundtrips a uint16 raster', async () => {
     const geozl = await createGeoZL();
     const data = new Uint8Array(64 * 64 * 2);
@@ -27,8 +33,8 @@ describe('GeoZL wasm64', () => {
   });
 
   it('takes the wasm location as a URL object', async () => {
-    const url = new URL('../geozl.wasm', import.meta.url);
-    for (const options of [{wasmUrl: url}, {locateFile: () => url}]) {
+    const url = new URL(wide ? '../geozl.wasm' : '../geozl32.wasm', import.meta.url);
+    for (const options of [wide ? {wasmUrl: url} : {wasm32Url: url}, {locateFile: () => url}]) {
       const geozl = await createGeoZL(options);
       const data = new Uint8Array(64);
       const frame = geozl.compress(data, {chain: [{name: 'openzl.Zstd'}], shape: [8, 8], dtype: 'uint8'});
@@ -223,8 +229,9 @@ describe('GeoZL wasm64', () => {
 
   it('says that there is no memory for the frames of the GPU decoder', async () => {
     const mod = await createModule();
-    const error = mod._geozl_wasm_malloc(256n);
-    assert.equal(mod._geozl_wasm_gpu_decode(0n, 0n, 0n, 2n ** 60n, 1n, 0n, 0n, error, 256n), 1);
+    const [none, one, room, frames] = [0, 1, 256, wide ? 2 ** 60 : 2 ** 30].map(word);
+    const error = mod._geozl_wasm_malloc(room);
+    assert.equal(mod._geozl_wasm_gpu_decode(none, none, none, frames, one, none, none, error, room), 1);
     assert.equal(mod.UTF8ToString(Number(error)), 'out of memory');
   });
 

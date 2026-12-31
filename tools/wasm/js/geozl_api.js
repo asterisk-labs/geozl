@@ -231,6 +231,7 @@ function packChain(chain, dtype, product) {
 }
 
 function loadSize(mod, ptr) {
+  if (mod._geozl_wasm_word_bytes() === 4) return mod.HEAPU32[ptr / 4];
   const value = mod.HEAPU64[Math.floor(ptr / 8)];
   if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new Error('wasm result is too large for JavaScript');
@@ -239,21 +240,33 @@ function loadSize(mod, ptr) {
 }
 
 function createMemory(mod) {
-  const wasm64 = (value) => BigInt(value);
+  // wasm64 takes pointers and sizes as BigInt, wasm32 as numbers.
+  const wide = mod._geozl_wasm_word_bytes() === 8;
+  const word = wide ? BigInt : Number;
+  const words = (values) => new Uint8Array((wide ? BigUint64Array : Uint32Array).from(values, word).buffer);
+  // wasm32 returns what is past 2 GiB as a negative number.
+  const toNumber = (value) => (wide ? Number(value) : value >>> 0);
   const malloc = (size) => {
-    const ptr = Number(mod._geozl_wasm_malloc(wasm64(size)));
+    const ptr = toNumber(mod._geozl_wasm_malloc(word(size)));
     if (!ptr) throw new Error('wasm malloc failed');
     return ptr;
   };
   const free = (ptr) => {
-    if (ptr) mod._geozl_wasm_free(wasm64(ptr));
+    if (ptr) mod._geozl_wasm_free(word(ptr));
   };
   const writeBytes = (bytes) => {
     const ptr = malloc(bytes.length);
     mod.HEAPU8.set(bytes, ptr);
     return ptr;
   };
-  return {wasm64, malloc, free, writeBytes};
+  return {wide, word, words, toNumber, malloc, free, writeBytes};
+}
+
+// OpenZL patched for 32 bits refuses a larger stream.
+function checkTile(mem, bytes) {
+  if (!mem.wide && bytes >= 2 ** 29) {
+    throw new RangeError(`wasm32 takes tiles under 512 MiB, and this one has ${bytes} bytes`);
+  }
 }
 
 function nativeError(mod, ptr, operation, code) {
@@ -266,7 +279,7 @@ function nativeError(mod, ptr, operation, code) {
 function decodedSize(mod, mem, ptr, length) {
   const outSizePtr = mem.malloc(8);
   try {
-    const code = mod._geozl_wasm_frame_dsize(mem.wasm64(ptr), mem.wasm64(length), mem.wasm64(outSizePtr));
+    const code = mod._geozl_wasm_frame_dsize(mem.word(ptr), mem.word(length), mem.word(outSizePtr));
     if (code !== 0) {
       const error = new Error(`decompress failed: unreadable frame (ZL error ${code})`);
       error.code = code;
@@ -288,14 +301,14 @@ function decodeFrame(mod, mem, framePtr, length, size, verify) {
     outSizePtr = mem.malloc(8);
     errorCtxPtr = mem.malloc(ERROR_BYTES);
     const code = mod._geozl_wasm_decompress(
-      mem.wasm64(framePtr),
-      mem.wasm64(length),
-      mem.wasm64(dstPtr),
-      mem.wasm64(size),
-      mem.wasm64(outSizePtr),
+      mem.word(framePtr),
+      mem.word(length),
+      mem.word(dstPtr),
+      mem.word(size),
+      mem.word(outSizePtr),
       verify ? 1 : 0,
-      mem.wasm64(errorCtxPtr),
-      mem.wasm64(ERROR_BYTES),
+      mem.word(errorCtxPtr),
+      mem.word(ERROR_BYTES),
     );
     if (code !== 0) throw nativeError(mod, errorCtxPtr, 'decompress', code);
     const outSize = loadSize(mod, outSizePtr);
@@ -368,27 +381,25 @@ async function openGpuDecoder(mod, mem, device, most, verify, leave) {
     let framesPtr = 0;
     let offsetsPtr = 0;
     try {
-      framesPtr = mem.writeBytes(
-        new Uint8Array(BigUint64Array.from(full.flatMap(({ptr, length, size}) => [ptr, length, size]), BigInt).buffer),
-      );
-      offsetsPtr = mem.writeBytes(new Uint8Array(BigUint64Array.from(full, ({offset}) => BigInt(offset)).buffer));
+      framesPtr = mem.writeBytes(mem.words(full.flatMap(({ptr, length, size}) => [ptr, length, size])));
+      offsetsPtr = mem.writeBytes(mem.words(full.map(({offset}) => offset)));
       const queued =
         full.length === 0 ||
         mod._geozl_wasm_gpu_decode(
           decoder,
-          mem.wasm64(framesPtr),
-          mem.wasm64(offsetsPtr),
-          mem.wasm64(full.length),
-          mem.wasm64(width),
-          mem.wasm64(target),
-          mem.wasm64(buffer.size),
-          mem.wasm64(errorPtr),
-          mem.wasm64(ERROR_BYTES),
+          mem.word(framesPtr),
+          mem.word(offsetsPtr),
+          mem.word(full.length),
+          mem.word(width),
+          mem.word(target),
+          mem.word(buffer.size),
+          mem.word(errorPtr),
+          mem.word(ERROR_BYTES),
         ) === 0;
       if (!queued) fail(full);
       showNotice(mod);
       await gpu.settled(index);
-      if (mod._geozl_wasm_gpu_synchronize(decoder, mem.wasm64(errorPtr), mem.wasm64(ERROR_BYTES)) !== 0) fail(full);
+      if (mod._geozl_wasm_gpu_synchronize(decoder, mem.word(errorPtr), mem.word(ERROR_BYTES)) !== 0) fail(full);
       return batch.map(({offset, size}) => ({buffer, byteOffset: offset, byteLength: size, dtype}));
     } catch (error) {
       buffer.destroy();
@@ -472,10 +483,10 @@ async function openGpuDecoder(mod, mem, device, most, verify, leave) {
     index = gpu.addDevice(device, programs);
     decoder = mod._geozl_wasm_gpu_create(
       index,
-      mem.wasm64(maxBatchBytes),
+      mem.word(maxBatchBytes),
       verify ? 1 : 0,
-      mem.wasm64(errorPtr),
-      mem.wasm64(ERROR_BYTES),
+      mem.word(errorPtr),
+      mem.word(ERROR_BYTES),
     );
     if (!decoder) fail();
     await gpu.built(index);
@@ -506,15 +517,27 @@ async function openGpuDecoder(mod, mem, device, most, verify, leave) {
   });
 }
 
+// Whether this runtime has Memory64, asked with a module that is only a 64-bit memory.
+const hasMemory64 = () =>
+  WebAssembly.validate(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 5, 3, 1, 4, 1]));
+
 async function loadModule(options) {
+  const {
+    memory64 = hasMemory64(),
+    wasmUrl = new URL('./geozl.wasm', import.meta.url).href,
+    wasm32Url = new URL('./geozl32.wasm', import.meta.url).href,
+    locateFile,
+    ...moduleOptions
+  } = options;
   let factory;
   try {
-    ({default: factory} = await import('./geozl.js'));
+    // A bundler finds the files by these literals.
+    ({default: factory} = await (memory64 ? import('./geozl.js') : import('./geozl32.js')));
   } catch (cause) {
-    throw new Error('geozl.js is missing; run `make wasm` first', {cause});
+    throw new Error(`${memory64 ? 'geozl' : 'geozl32'}.js is missing; run \`make wasm\` first`, {cause});
   }
-  const {wasmUrl = new URL('./geozl.wasm', import.meta.url).href, locateFile, ...moduleOptions} = options;
-  const locate = locateFile ?? ((path, prefix = '') => (path.endsWith('.wasm') ? wasmUrl : `${prefix}${path}`));
+  const url = memory64 ? wasmUrl : wasm32Url;
+  const locate = locateFile ?? ((path, prefix = '') => (path.endsWith('.wasm') ? url : `${prefix}${path}`));
   return factory({
     ...moduleOptions,
     locateFile: (path, prefix) => String(locate(path, prefix)),
@@ -529,7 +552,7 @@ export async function createGeoZL(options = {}) {
   const product = (name, rmse) => {
     const namePtr = mem.writeBytes(new TextEncoder().encode(`${name}\0`));
     const codecPtr = mem.malloc(CODEC_BYTES);
-    mod._geozl_wasm_product(mem.wasm64(namePtr), rmse, mem.wasm64(codecPtr));
+    mod._geozl_wasm_product(mem.word(namePtr), rmse, mem.word(codecPtr));
     const codec = mod.HEAPU8.slice(codecPtr, codecPtr + CODEC_BYTES);
     mem.free(namePtr);
     mem.free(codecPtr);
@@ -554,11 +577,12 @@ export async function createGeoZL(options = {}) {
         );
       }
 
-      const bound = mod._geozl_wasm_compress_bound(mem.wasm64(data.length));
-      if (bound === 0n || bound > BigInt(Number.MAX_SAFE_INTEGER)) {
+      checkTile(mem, data.length);
+      const bound = mod._geozl_wasm_compress_bound(mem.word(data.length));
+      const capacity = mem.toNumber(bound);
+      if (capacity === 0 || capacity > Number.MAX_SAFE_INTEGER) {
         throw new Error('data is too large to compress');
       }
-      const capacity = Number(bound);
       let chainPtr = 0;
       let shapePtr = 0;
       let srcPtr = 0;
@@ -567,23 +591,23 @@ export async function createGeoZL(options = {}) {
       let errorCtxPtr = 0;
       try {
         chainPtr = mem.writeBytes(packChain(chain, dtype, product));
-        shapePtr = mem.writeBytes(new Uint8Array(BigUint64Array.from(shape, BigInt).buffer));
+        shapePtr = mem.writeBytes(mem.words(shape));
         srcPtr = mem.writeBytes(data);
         dstPtr = mem.malloc(capacity);
         outSizePtr = mem.malloc(8);
         errorCtxPtr = mem.malloc(ERROR_BYTES);
         const code = mod._geozl_wasm_compress(
-          mem.wasm64(chainPtr),
-          mem.wasm64(chain.length),
+          mem.word(chainPtr),
+          mem.word(chain.length),
           Object.keys(DTYPES).indexOf(dtype),
-          mem.wasm64(shapePtr),
-          mem.wasm64(shape.length),
-          mem.wasm64(srcPtr),
-          mem.wasm64(dstPtr),
-          mem.wasm64(capacity),
-          mem.wasm64(outSizePtr),
-          mem.wasm64(errorCtxPtr),
-          mem.wasm64(ERROR_BYTES),
+          mem.word(shapePtr),
+          mem.word(shape.length),
+          mem.word(srcPtr),
+          mem.word(dstPtr),
+          mem.word(capacity),
+          mem.word(outSizePtr),
+          mem.word(errorCtxPtr),
+          mem.word(ERROR_BYTES),
         );
         if (code !== 0) throw nativeError(mod, errorCtxPtr, 'compress', code);
         const outSize = loadSize(mod, outSizePtr);
@@ -614,6 +638,7 @@ export async function createGeoZL(options = {}) {
         if (maxOutputSize !== null && size > maxOutputSize) {
           throw new Error(`frame declares ${size} bytes, above maxOutputSize ${maxOutputSize}`);
         }
+        checkTile(mem, size);
         return decodeFrame(mod, mem, framePtr, frame.length, size, verify);
       } finally {
         mem.free(framePtr);

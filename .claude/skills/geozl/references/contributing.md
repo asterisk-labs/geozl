@@ -57,7 +57,7 @@ bindings/python/
   test/                 pytest suites, golden/ frames and manifest
   pyproject.toml        hatchling, version from ../../VERSION
 bindings/r/ bindings/julia/  R and Julia packages
-tools/wasm/             wasm64 JavaScript package
+tools/wasm/             JavaScript package, wasm64 and wasm32
 tools/wavelet_tables/   fits the tables of the wavelet codec to images
 bench/                  GPU benchmarks and the Makefile that runs test/gpu
 contrib/blosc/          Blosc chunks with Zstd opened on the GPU, in no package
@@ -316,7 +316,7 @@ CI (`.github/workflows/ci.yml`) on every push and pull request:
 - ISA matrix: scalar (`-DGEOZL_NO_SIMD`), sse2 and avx2 (runtime cap `GEOZL_SIMD`), neon (macOS).
 
 Platforms (`platforms.yml`, alpha): Linux arm64, macOS x86-64 and Windows, where OpenZL
-publishes no Python wheel, plus wasm and R on Windows.
+publishes no Python wheel, plus wasm64, wasm32 and R on Windows.
 
 Fuzzing (`fuzz.yml`): replay of `fuzz/replay` on relevant pushes and pull requests; nightly
 `make fuzz-check` at 420 seconds per target with a cached corpus. Targets: `decode`,

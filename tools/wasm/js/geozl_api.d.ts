@@ -191,7 +191,16 @@ export interface GeoZL {
 }
 
 export interface GeoZLOptions {
+  /**
+   * Whether to load `geozl.wasm`, which needs WebAssembly Memory64, or
+   * `geozl32.wasm`. By default it depends on the runtime. Both write the same
+   * frames, and the second one takes tiles under 512 MiB.
+   */
+  memory64?: boolean;
+  /** Where `geozl.wasm` is. */
   wasmUrl?: string | URL;
+  /** Where `geozl32.wasm` is. */
+  wasm32Url?: string | URL;
   locateFile?: (path: string, prefix?: string) => string | URL;
   [option: string]: unknown;
 }

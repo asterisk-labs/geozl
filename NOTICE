@@ -12,10 +12,11 @@ Licensed under the BSD 3-Clause License, see LICENSE.
 
 Only LZ4's BSD-licensed `lib` directory is built.
 
-The npm package adds what Emscripten links. `geozl.wasm` contains musl and
-`geozl.js` is Emscripten's runtime. `geozl.wasm` also contains LLVM compiler-rt
-builtins, whose LLVM exception needs no notice in compiled form, and dlmalloc,
-which is in the public domain.
+The npm package adds what Emscripten links. `geozl.wasm` and `geozl32.wasm`
+contain musl, and `geozl.js` and `geozl32.js` are Emscripten's runtime. Both
+modules also contain LLVM compiler-rt builtins, whose LLVM exception needs no
+notice in compiled form, and dlmalloc, which is in the public domain.
+`geozl32.wasm` has OpenZL with the changes of `tools/wasm/openzl-32bit.patch`.
 
   musl                    MIT              licenses/LICENSE.musl
   Emscripten              MIT or NCSA      licenses/LICENSE.Emscripten

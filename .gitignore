@@ -101,6 +101,7 @@ oom-*
 *.tif
 .vscode/settings.json
 *.patch
+!tools/wasm/openzl-32bit.patch
 *.jp2
 
 .coverage

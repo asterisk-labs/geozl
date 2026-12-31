@@ -1,0 +1,1482 @@
+Lets OpenZL b7f498b0 run with 32-bit pointers. The frames are the same bytes as on
+64 bits. A stream has less than 512 MiB and a frame the format 15 or later.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d40a6c8f..564a1c8c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -41,8 +41,7 @@ set(OPENZL_SUPPORT_SHARED_LIBRARY "${OPENZL_BUILD_SHARED_LIBS}")
+ # OpenZL currently requires a 64-bit platform. 32-bit is unsupported,
+ # so Emscripten builds must use wasm64.
+ if(EMSCRIPTEN)
+-    add_compile_options(-sMEMORY64=1)
+-    add_link_options(-sMEMORY64=1 -sWASM_BIGINT=1)
++    add_link_options(-sWASM_BIGINT=1)
+ 
+     # Training throws across the binding and uses std::thread, so these flags
+     # must apply to every object linked into the WASM artifact.
+diff --git a/include/openzl/zl_version.h b/include/openzl/zl_version.h
+index 1cd57b10..dfc3b090 100644
+--- a/include/openzl/zl_version.h
++++ b/include/openzl/zl_version.h
+@@ -4,6 +4,7 @@
+ #define ZSTRONG_ZS2_VERSION_H
+ 
+ #include <stddef.h>
++#include <stdint.h>
+ 
+ #include "openzl/zl_errors.h"
+ 
+@@ -46,7 +47,12 @@ extern "C" {
+ /// to x + 1 will make ZStrong refuse to decompress version X.
+ /// You must be certain that no data still exists in version X
+ /// before bumping this number to X+1.
+-#define ZL_MIN_FORMAT_VERSION (8)
++#if SIZE_MAX < UINT64_MAX
++// The codecs retired before version 15 do not run on 32 bits.
++#    define ZL_MIN_FORMAT_VERSION (15)
++#else
++#    define ZL_MIN_FORMAT_VERSION (8)
++#endif
+ 
+ /// The maximum supported version for encoding & decoding.
+ ///
+diff --git a/src/openzl/codecs/common/bitstream/bf_bitstream.h b/src/openzl/codecs/common/bitstream/bf_bitstream.h
+index 889bbb24..646b4382 100644
+--- a/src/openzl/codecs/common/bitstream/bf_bitstream.h
++++ b/src/openzl/codecs/common/bitstream/bf_bitstream.h
+@@ -15,7 +15,7 @@
+ ZL_BEGIN_C_DECLS
+ 
+ typedef struct {
+-    size_t container;
++    uint64_t container;
+     size_t nbBits;
+     uint8_t* ptr;
+     uint8_t* limit;
+@@ -64,7 +64,7 @@ ZL_INLINE ZL_Report ZS_BitCStreamBF_finish(ZS_BitCStreamBF* bits);
+  * @param nbBits Number of bits to write.
+  */
+ ZL_INLINE void
+-ZS_BitCStreamBF_write(ZS_BitCStreamBF* bits, size_t value, size_t nbBits);
++ZS_BitCStreamBF_write(ZS_BitCStreamBF* bits, uint64_t value, size_t nbBits);
+ 
+ /**
+  * Writes the whole bytes currently buffered in the container out to @p dst,
+@@ -77,7 +77,7 @@ ZL_INLINE void ZS_BitCStreamBF_flush(ZS_BitCStreamBF* bits);
+ ZL_INLINE ZS_BitCStreamBF ZS_BitCStreamBF_init(uint8_t* dst, size_t dstCapacity)
+ {
+     uint8_t* end   = dst + dstCapacity;
+-    uint8_t* limit = dst + sizeof(size_t);
++    uint8_t* limit = dst + sizeof(uint64_t);
+     return (ZS_BitCStreamBF){ .container = 0,
+                               .nbBits    = 0,
+                               .ptr       = dst + dstCapacity,
+@@ -87,10 +87,10 @@ ZL_INLINE ZS_BitCStreamBF ZS_BitCStreamBF_init(uint8_t* dst, size_t dstCapacity)
+ }
+ 
+ ZL_INLINE void
+-ZS_BitCStreamBF_write(ZS_BitCStreamBF* bits, size_t value, size_t nbBits)
++ZS_BitCStreamBF_write(ZS_BitCStreamBF* bits, uint64_t value, size_t nbBits)
+ {
+     ZL_ASSERT_LE(bits->nbBits + nbBits, ZS_BITSTREAM_WRITE_MAX_BITS);
+-    size_t const mask = ((1ULL << nbBits) - 1);
++    uint64_t const mask = ((1ULL << nbBits) - 1);
+     bits->container   = (bits->container << nbBits) | (value & mask);
+     bits->nbBits += nbBits;
+ }
+@@ -102,16 +102,16 @@ ZL_INLINE void ZS_BitCStreamBF_flush(ZS_BitCStreamBF* bits)
+     const size_t kContainerNbBits    = sizeof(bits->container) * 8;
+     const size_t kContainerShiftMask = kContainerNbBits - 1;
+     if (ZL_LIKELY(bits->ptr > bits->limit)) {
+-        const size_t toWrite = bits->container
++        const uint64_t toWrite = bits->container
+                 << ((kContainerNbBits - bits->nbBits) & kContainerShiftMask);
+-        ZL_writeLE64(bits->ptr - sizeof(size_t), toWrite);
++        ZL_writeLE64(bits->ptr - sizeof(uint64_t), toWrite);
+     } else {
+         if (ZL_UNLIKELY(bits->begin > bits->ptr - nbBytes)) {
+             // This is basically a failure condition, we will make a best effort
+             // to write as much data as possible.
+             nbBytes = (size_t)(bits->ptr - bits->begin);
+         }
+-        size_t toWrite = bits->container
++        uint64_t toWrite = bits->container
+                 >> ((bits->nbBits - nbBytes * 8) & kContainerShiftMask);
+         ZL_writeLE64_N(bits->ptr - nbBytes, toWrite, nbBytes);
+     }
+@@ -161,7 +161,7 @@ ZS_BitDStreamBF_init(const uint8_t* src, size_t capacity);
+  * @param nbBits Number of bits to read (at most #ZS_BITSTREAM_READ_MAX_BITS).
+  * @return The decoded value in its low @p nbBits bits.
+  */
+-ZL_INLINE size_t ZS_BitDStreamBF_read(ZS_BitDStreamBF* bits, size_t nbBits);
++ZL_INLINE uint64_t ZS_BitDStreamBF_read(ZS_BitDStreamBF* bits, size_t nbBits);
+ 
+ /**
+  * Refills the container from the source to keep enough bits available between
+@@ -192,7 +192,7 @@ ZS_BitDStreamBF_init(const uint8_t* src, size_t capacity)
+     return (ZS_BitDStreamBF){ .bits = bits };
+ }
+ 
+-ZL_INLINE size_t ZS_BitDStreamBF_read(ZS_BitDStreamBF* bits, size_t nbBits)
++ZL_INLINE uint64_t ZS_BitDStreamBF_read(ZS_BitDStreamBF* bits, size_t nbBits)
+ {
+     return ZS_BitDStreamFF_read(&bits->bits, nbBits);
+ }
+diff --git a/src/openzl/codecs/common/bitstream/ff_bitstream.h b/src/openzl/codecs/common/bitstream/ff_bitstream.h
+index 1d603f98..08ebcf25 100644
+--- a/src/openzl/codecs/common/bitstream/ff_bitstream.h
++++ b/src/openzl/codecs/common/bitstream/ff_bitstream.h
+@@ -13,11 +13,11 @@
+ 
+ ZL_BEGIN_C_DECLS
+ 
+-#define ZS_BITSTREAM_WRITE_MAX_BITS (sizeof(size_t) * 8 - 1)
+-#define ZS_BITSTREAM_READ_MAX_BITS (sizeof(size_t) * 8)
++#define ZS_BITSTREAM_WRITE_MAX_BITS (sizeof(uint64_t) * 8 - 1)
++#define ZS_BITSTREAM_READ_MAX_BITS (sizeof(uint64_t) * 8)
+ 
+ typedef struct {
+-    size_t container;
++    uint64_t container;
+     size_t nbBits;
+     uint8_t* ptr;
+     uint8_t* limit;
+@@ -61,7 +61,7 @@ ZL_INLINE ZL_Report ZS_BitCStreamFF_finish(ZS_BitCStreamFF* bits);
+  * @param nbBits Number of bits to write.
+  */
+ ZL_INLINE void
+-ZS_BitCStreamFF_write(ZS_BitCStreamFF* bits, size_t value, size_t nbBits);
++ZS_BitCStreamFF_write(ZS_BitCStreamFF* bits, uint64_t value, size_t nbBits);
+ 
+ /**
+  * Writes the whole bytes currently buffered in the container out to @p dst,
+@@ -124,12 +124,12 @@ ZL_INLINE void ZS_BitCStreamFF_writeExpGolomb(
+         value = value >> order;
+     }
+     uint32_t const nbits = (uint32_t)ZL_highbit32(value + 1);
+-    ZS_BitCStreamFF_write(bits, (size_t)1 << nbits, nbits + 1);
++    ZS_BitCStreamFF_write(bits, (uint64_t)1 << nbits, nbits + 1);
+     ZS_BitCStreamFF_write(bits, value + 1, nbits);
+ }
+ 
+ typedef struct {
+-    size_t container;
++    uint64_t container;
+     size_t nbBitsRead;
+     uint8_t const* ptr;
+     uint8_t const* limit;
+@@ -172,7 +172,7 @@ ZL_INLINE ZL_Report ZS_BitDStreamFF_finish(ZS_BitDStreamFF const* bits);
+  * @param nbBits Number of bits to read (at most #ZS_BITSTREAM_READ_MAX_BITS).
+  * @return The decoded value in its low @p nbBits bits.
+  */
+-ZL_INLINE size_t ZS_BitDStreamFF_read(ZS_BitDStreamFF* bits, size_t nbBits);
++ZL_INLINE uint64_t ZS_BitDStreamFF_read(ZS_BitDStreamFF* bits, size_t nbBits);
+ 
+ /**
+  * Returns the next @p nbBits bits without consuming them.
+@@ -181,7 +181,7 @@ ZL_INLINE size_t ZS_BitDStreamFF_read(ZS_BitDStreamFF* bits, size_t nbBits);
+  * @param nbBits Number of bits to inspect.
+  * @return The peeked value in its low @p nbBits bits.
+  */
+-ZL_INLINE size_t
++ZL_INLINE uint64_t
+ ZS_BitDStreamFF_peek(ZS_BitDStreamFF const* bits, size_t nbBits);
+ 
+ /**
+@@ -244,8 +244,9 @@ ZS_BitDStreamFF_readExpGolomb(ZS_BitDStreamFF* bits, size_t order)
+ 
+ ZL_INLINE ZS_BitCStreamFF ZS_BitCStreamFF_init(uint8_t* dst, size_t dstCapacity)
+ {
+-    const size_t limit =
+-            dstCapacity < sizeof(size_t) ? 0 : dstCapacity - sizeof(size_t) + 1;
++    const size_t limit = dstCapacity < sizeof(uint64_t)
++            ? 0
++            : dstCapacity - sizeof(uint64_t) + 1;
+     return (ZS_BitCStreamFF){
+         .container = 0,
+         .nbBits    = 0,
+@@ -265,17 +266,17 @@ ZL_INLINE ZL_Report ZS_BitCStreamFF_finish(ZS_BitCStreamFF* bits)
+     if (bytesToWrite) {
+         ZL_ASSERT_EQ(
+                 bits->container,
+-                bits->container & (((size_t)1 << bits->nbBits) - 1));
++                bits->container & (((uint64_t)1 << bits->nbBits) - 1));
+         ZL_writeLE64_N(bits->ptr, bits->container, bytesToWrite);
+     }
+     return ZL_returnValue((size_t)(bits->ptr - bits->begin) + bytesToWrite);
+ }
+ 
+ ZL_INLINE void
+-ZS_BitCStreamFF_write(ZS_BitCStreamFF* bits, size_t value, size_t nbBits)
++ZS_BitCStreamFF_write(ZS_BitCStreamFF* bits, uint64_t value, size_t nbBits)
+ {
+     ZL_ASSERT_LE(bits->nbBits + nbBits, ZS_BITSTREAM_WRITE_MAX_BITS);
+-    size_t const mask = (((size_t)1 << nbBits) - 1);
++    uint64_t const mask = (((uint64_t)1 << nbBits) - 1);
+     bits->container |= (value & mask) << bits->nbBits;
+     bits->nbBits += nbBits;
+ }
+@@ -286,7 +287,7 @@ ZL_INLINE void ZS_BitCStreamFF_flush(ZS_BitCStreamFF* bits)
+         return;
+     }
+     size_t const nbBytes = bits->nbBits >> 3;
+-    ZL_writeLEST(bits->ptr, bits->container);
++    ZL_writeLE64(bits->ptr, bits->container);
+     bits->ptr += nbBytes;
+     bits->nbBits &= 7;
+     bits->container >>= (nbBytes << 3);
+@@ -311,7 +312,7 @@ ZL_INLINE uint8_t* ZS_BitCStreamFF_reserveAlignedBits(
+         return NULL;
+     }
+ 
+-    ZL_ASSERT_LE(bufferedBytes, sizeof(size_t));
++    ZL_ASSERT_LE(bufferedBytes, sizeof(uint64_t));
+     if (bufferedBytes != 0) {
+         ZL_writeLE64_N(bits->ptr, bits->container, bufferedBytes);
+         bits->ptr += bufferedBytes;
+@@ -333,7 +334,7 @@ ZL_INLINE void ZS_BitCStreamFF_commitReservedBits(ZS_BitCStreamFF* bits)
+         bits->container = 0;
+         return;
+     }
+-    bits->container = bits->ptr[0] & (((size_t)1 << bits->nbBits) - 1);
++    bits->container = bits->ptr[0] & (((uint64_t)1 << bits->nbBits) - 1);
+ }
+ 
+ /**
+@@ -344,14 +345,15 @@ ZL_INLINE void ZS_BitCStreamFF_commitReservedBits(ZS_BitCStreamFF* bits)
+  * container and a full-width load would read out of bounds.
+  *
+  * @param src Source bytes.
+- * @param nbBytes Number of bytes to load; must be < sizeof(size_t).
++ * @param nbBytes Number of bytes to load; must be < sizeof(uint64_t).
+  * @return The loaded bytes packed little-endian into the low bits of the word.
+  */
+-ZL_INLINE size_t ZS_BitDStreamFF_loadPartial(uint8_t const* src, size_t nbBytes)
++ZL_INLINE uint64_t
++ZS_BitDStreamFF_loadPartial(uint8_t const* src, size_t nbBytes)
+ {
+-    size_t container = 0;
++    uint64_t container = 0;
+     for (size_t i = 0; i < nbBytes; ++i) {
+-        container |= (size_t)src[i] << (i << 3);
++        container |= (uint64_t)src[i] << (i << 3);
+     }
+     return container;
+ }
+@@ -359,12 +361,12 @@ ZL_INLINE size_t ZS_BitDStreamFF_loadPartial(uint8_t const* src, size_t nbBytes)
+ ZL_INLINE ZS_BitDStreamFF
+ ZS_BitDStreamFF_init(uint8_t const* src, size_t srcSize)
+ {
+-    if (ZL_LIKELY(srcSize >= sizeof(size_t))) {
++    if (ZL_LIKELY(srcSize >= sizeof(uint64_t))) {
+         ZS_BitDStreamFF bits = {
+-            .container  = ZL_readLEST(src),
++            .container  = ZL_readLE64(src),
+             .nbBitsRead = 0,
+             .ptr        = src,
+-            .limit      = src + srcSize - sizeof(size_t) + 1,
++            .limit      = src + srcSize - sizeof(uint64_t) + 1,
+             .end        = src + srcSize,
+             .begin      = src,
+         };
+@@ -373,7 +375,7 @@ ZS_BitDStreamFF_init(uint8_t const* src, size_t srcSize)
+         uint8_t const* const end = srcSize > 0 ? src + srcSize : src;
+         ZS_BitDStreamFF bits     = {
+                 .container  = ZS_BitDStreamFF_loadPartial(src, srcSize),
+-                .nbBitsRead = (sizeof(size_t) - srcSize) * 8,
++                .nbBitsRead = (sizeof(uint64_t) - srcSize) * 8,
+                 .ptr        = end,
+                 .limit      = src,
+                 .end        = end,
+@@ -392,20 +394,20 @@ ZL_INLINE ZL_Report ZS_BitDStreamFF_finish(ZS_BitDStreamFF const* bits)
+     size_t bytesRead = (size_t)(bits->ptr - bits->begin);
+     bytesRead += bits->nbBitsRead >> 3;
+     bytesRead += (bits->nbBitsRead & 7) != 0;
+-    if ((size_t)(bits->end - bits->begin) < sizeof(size_t)) {
+-        bytesRead -= sizeof(size_t);
++    if ((size_t)(bits->end - bits->begin) < sizeof(uint64_t)) {
++        bytesRead -= sizeof(uint64_t);
+     }
+     return ZL_returnValue(bytesRead);
+ }
+ 
+-ZL_INLINE size_t ZS_BitDStreamFF_read(ZS_BitDStreamFF* bits, size_t nbBits)
++ZL_INLINE uint64_t ZS_BitDStreamFF_read(ZS_BitDStreamFF* bits, size_t nbBits)
+ {
+-    size_t const value = ZS_BitDStreamFF_peek(bits, nbBits);
++    uint64_t const value = ZS_BitDStreamFF_peek(bits, nbBits);
+     ZS_BitDStreamFF_skip(bits, nbBits);
+     return value;
+ }
+ 
+-ZL_INLINE size_t
++ZL_INLINE uint64_t
+ ZS_BitDStreamFF_peek(ZS_BitDStreamFF const* bits, size_t nbBits)
+ {
+ #if ZL_HAS_BMI2
+@@ -413,7 +415,7 @@ ZS_BitDStreamFF_peek(ZS_BitDStreamFF const* bits, size_t nbBits)
+ #else
+     // return _bzhi_u64(bits->container, nbBits);
+     // return bits->container << (64 - nbBits) >> (64 - nbBits);
+-    return bits->container & (((size_t)1 << (nbBits & 63)) - 1);
++    return bits->container & (((uint64_t)1 << (nbBits & 63)) - 1);
+ #endif
+ }
+ 
+@@ -429,7 +431,7 @@ ZL_INLINE void ZS_BitDStreamFF_reload(ZS_BitDStreamFF* bits)
+     if (ZL_LIKELY(ptr < bits->limit)) {
+         bits->ptr = ptr;
+         bits->nbBitsRead &= 7;
+-        bits->container = ZL_readLEST(ptr) >> bits->nbBitsRead;
++        bits->container = ZL_readLE64(ptr) >> bits->nbBitsRead;
+         return;
+     }
+ 
+@@ -444,7 +446,7 @@ ZL_INLINE void ZS_BitDStreamFF_reload(ZS_BitDStreamFF* bits)
+     size_t const skippedBits  = (size_t)((ptr - tail) << 3);
+     bits->ptr                 = ptr;
+     bits->nbBitsRead &= 7;
+-    bits->container = ZL_readLEST(tail) >> (bits->nbBitsRead + skippedBits);
++    bits->container = ZL_readLE64(tail) >> (bits->nbBitsRead + skippedBits);
+ }
+ 
+ ZL_INLINE uint8_t const* ZS_BitDStreamFF_popAlignedBits(
+@@ -467,8 +469,8 @@ ZL_INLINE uint8_t const* ZS_BitDStreamFF_popAlignedBits(
+ 
+     size_t consumedBits =
+             (size_t)(bits->ptr - bits->begin) * 8 + bits->nbBitsRead;
+-    if (streamSize < sizeof(size_t)) {
+-        consumedBits -= sizeof(size_t) * 8;
++    if (streamSize < sizeof(uint64_t)) {
++        consumedBits -= sizeof(uint64_t) * 8;
+     }
+ 
+     size_t const bitSize = streamSize * 8;
+@@ -488,16 +490,16 @@ ZL_INLINE uint8_t const* ZS_BitDStreamFF_popAlignedBits(
+     uint8_t const* const pos = bits->begin + bitPos / 8;
+     size_t const bitShift    = bitPos & 7;
+ 
+-    if (streamSize >= sizeof(size_t)) {
++    if (streamSize >= sizeof(uint64_t)) {
+         // Refill the 64-bit window at `pos`, clamping the load back from the
+         // end when fewer than 8 bytes remain; the matching shift exposes the
+         // same bit either way. A shift of the full word width (the whole
+         // stream consumed) leaves an empty window.
+-        uint8_t const* const tail = bits->end - sizeof(size_t);
++        uint8_t const* const tail = bits->end - sizeof(uint64_t);
+         uint8_t const* const load = pos <= tail ? pos : tail;
+         size_t const shift        = bitPos - (size_t)(load - bits->begin) * 8;
+         bits->container =
+-                shift < sizeof(size_t) * 8 ? ZL_readLEST(load) >> shift : 0;
++                shift < sizeof(uint64_t) * 8 ? ZL_readLE64(load) >> shift : 0;
+         bits->nbBitsRead = bitShift;
+         bits->ptr        = pos;
+     } else {
+@@ -505,7 +507,7 @@ ZL_INLINE uint8_t const* ZS_BitDStreamFF_popAlignedBits(
+         size_t const remaining = (size_t)(bits->end - pos);
+         bits->container        = ZS_BitDStreamFF_loadPartial(pos, remaining);
+         bits->container >>= bitShift;
+-        bits->nbBitsRead = (sizeof(size_t) - remaining) * 8 + bitShift;
++        bits->nbBitsRead = (sizeof(uint64_t) - remaining) * 8 + bitShift;
+         bits->ptr        = bits->end;
+     }
+     return out;
+diff --git a/src/openzl/codecs/concat/decode_concat_binding.c b/src/openzl/codecs/concat/decode_concat_binding.c
+index 4ad7105a..537b9c29 100644
+--- a/src/openzl/codecs/concat/decode_concat_binding.c
++++ b/src/openzl/codecs/concat/decode_concat_binding.c
+@@ -42,7 +42,7 @@ ZL_Report DI_concat(
+         size_t bytePos          = 0;
+         for (size_t n = 0; n < nbRegens; n++) {
+             size_t const rSize = regenSizes[n];
+-            ZL_ERR_IF_GT(rPos + rSize, nbElts, corruption);
++            ZL_ERR_IF_GT(rSize, nbElts - rPos, corruption);
+             size_t byteSize = 0;
+             for (size_t i = rPos; i < rPos + rSize; i++) {
+                 byteSize += strLens[i];
+@@ -62,8 +62,7 @@ ZL_Report DI_concat(
+     } else {
+         for (size_t n = 0; n < nbRegens; n++) {
+             size_t const rSize = regenSizes[n];
+-            ZL_ERR_IF_GT(
+-                    rPos + rSize * eltWidth, nbElts * eltWidth, corruption);
++            ZL_ERR_IF_GT(rSize, nbElts - rPos / eltWidth, corruption);
+             ZL_Output* out = DI_outStream_asReference(
+                     dictx, (int)n, concatenated, rPos, eltWidth, rSize);
+             ZL_ERR_IF_NULL(out, allocation);
+diff --git a/src/openzl/codecs/constant/decode_constant_binding.c b/src/openzl/codecs/constant/decode_constant_binding.c
+index 97ac881a..270d9cf3 100644
+--- a/src/openzl/codecs/constant/decode_constant_binding.c
++++ b/src/openzl/codecs/constant/decode_constant_binding.c
+@@ -31,6 +31,7 @@ ZL_Report DI_constant_typed(ZL_Decoder* dictx, const ZL_Input* ins[])
+     ZL_TRY_LET(uint64_t, dstNbElts, ZL_varintDecode(&hdrStart, hdrEnd));
+     ZL_ERR_IF_NE(hdrStart, hdrEnd, corruption);
+     ZL_ERR_IF_LT(dstNbElts, 1, corruption);
++    ZL_ERR_IF_GT(dstNbElts, SIZE_MAX, corruption);
+ 
+     ZL_Output* const out =
+             ZL_Decoder_create1OutStream(dictx, dstNbElts, eltWidth);
+diff --git a/src/openzl/codecs/conversion/decode_conversion_binding.c b/src/openzl/codecs/conversion/decode_conversion_binding.c
+index f0c99853..8870eaf8 100644
+--- a/src/openzl/codecs/conversion/decode_conversion_binding.c
++++ b/src/openzl/codecs/conversion/decode_conversion_binding.c
+@@ -156,6 +156,7 @@ ZL_Report DI_revert_struct_to_serial(ZL_Decoder* di, const ZL_Input* ins[])
+     ZL_ERR_IF(ZL_RES_isError(r), srcSize_tooSmall);
+     uint64_t const eltSize = ZL_RES_value(r);
+     ZL_ERR_IF_EQ(eltSize, 0, header_unknown, "eltSize must not be 0");
++    ZL_ERR_IF_GT(eltSize, SIZE_MAX, header_unknown);
+     ZL_ERR_IF_NE(
+             MEM_ptrDistance(header.start, ptr),
+             header.size,
+diff --git a/src/openzl/codecs/dispatchN_byTag/decode_dispatchN_byTag_binding.c b/src/openzl/codecs/dispatchN_byTag/decode_dispatchN_byTag_binding.c
+index 8badccce..41bd86e0 100644
+--- a/src/openzl/codecs/dispatchN_byTag/decode_dispatchN_byTag_binding.c
++++ b/src/openzl/codecs/dispatchN_byTag/decode_dispatchN_byTag_binding.c
+@@ -8,6 +8,7 @@
+ #include "openzl/common/logging.h"            // ZL_DLOG
+ #include "openzl/decompress/dictx.h"          // DI_getFrameFormatVersion
+ #include "openzl/shared/numeric_operations.h" // NUMOP_*
++#include "openzl/shared/overflow.h"           // ZL_overflowAddST
+ #include "openzl/zl_data.h"                   // ZS2_Data_*
+ 
+ // DI_dispatchN_byTag design notes:
+@@ -53,7 +54,10 @@ ZL_Report DI_dispatchN_byTag(
+         // Must be validated
+         ZL_ASSERT_NN(inVariable[n]);
+         ZL_ERR_IF_NE(ZL_Input_type(inVariable[n]), ZL_Type_serial, corruption);
+-        total += ZL_Input_numElts(inVariable[n]);
++        ZL_ERR_IF(
++                ZL_overflowAddST(
++                        total, ZL_Input_numElts(inVariable[n]), &total),
++                corruption);
+     }
+     ZL_Output* const out = ZL_Decoder_create1OutStream(dictx, total, 1);
+     ZL_ERR_IF_NULL(out, allocation);
+@@ -81,13 +85,21 @@ ZL_Report DI_dispatchN_byTag(
+     for (size_t n = 0; n < nbInVariable; n++) {
+         srcs[n] = ZL_Input_ptr(inVariable[n]);
+     }
+-    rangePackDecode(
+-            segmentSizes,
+-            sizeof(*segmentSizes),
+-            ZL_Input_ptr(segSizes),
+-            ZL_Input_eltWidth(segSizes),
+-            nbSegments,
+-            0);
++    if (ZL_Input_eltWidth(segSizes) > sizeof(*segmentSizes)) {
++        const uint64_t* const wide = ZL_Input_ptr(segSizes);
++        for (size_t n = 0; n < nbSegments; n++) {
++            ZL_ERR_IF_GT(wide[n], SIZE_MAX, corruption);
++            segmentSizes[n] = (size_t)wide[n];
++        }
++    } else {
++        rangePackDecode(
++                segmentSizes,
++                sizeof(*segmentSizes),
++                ZL_Input_ptr(segSizes),
++                ZL_Input_eltWidth(segSizes),
++                nbSegments,
++                0);
++    }
+     rangePackDecode(
+             bufIndex,
+             sizeof(*bufIndex),
+@@ -104,7 +116,10 @@ ZL_Report DI_dispatchN_byTag(
+ 
+     /* Check validity of segment sizes */
+     for (size_t n = 0; n < nbSegments; n++) {
+-        srcSizes[bufIndex[n]] += segmentSizes[n];
++        size_t* const srcSize = &srcSizes[bufIndex[n]];
++        ZL_ERR_IF(
++                ZL_overflowAddST(*srcSize, segmentSizes[n], srcSize),
++                corruption);
+     }
+     for (size_t n = 0; n < nbInVariable; n++) {
+         if (srcSizes[n] != ZL_Input_numElts(inVariable[n])) {
+diff --git a/src/openzl/codecs/dispatch_string/decode_dispatch_string_binding.c b/src/openzl/codecs/dispatch_string/decode_dispatch_string_binding.c
+index 115541f2..103cf6a8 100644
+--- a/src/openzl/codecs/dispatch_string/decode_dispatch_string_binding.c
++++ b/src/openzl/codecs/dispatch_string/decode_dispatch_string_binding.c
+@@ -7,6 +7,7 @@
+ #include "openzl/common/assertion.h"
+ #include "openzl/decompress/dictx.h"
+ #include "openzl/shared/histogram.h"
++#include "openzl/shared/overflow.h"
+ 
+ ZL_Report DI_dispatch_string(
+         ZL_Decoder* dictx,
+@@ -90,7 +91,12 @@ ZL_Report DI_dispatch_string(
+                     "Invalid index stream");
+         }
+         for (size_t i = 0; i < nbVariableSrcs; i++) {
+-            totalSize += ZL_Input_contentSize(variableSrcs[i]);
++            ZL_ERR_IF(
++                    ZL_overflowAddST(
++                            totalSize,
++                            ZL_Input_contentSize(variableSrcs[i]),
++                            &totalSize),
++                    corruption);
+             ZL_ERR_IF_NE(
+                     ZL_Input_numElts(variableSrcs[i]),
+                     histogram->count[i],
+@@ -100,6 +106,12 @@ ZL_Report DI_dispatch_string(
+         }
+     }
+ 
++    size_t dstCapacity;
++    ZL_ERR_IF(
++            ZL_overflowAddST(
++                    totalSize, ZL_DISPATCH_STRING_BLK_SIZE, &dstCapacity),
++            corruption);
++
+     // input stream massaging
+     const char** srcBuffers =
+             ZL_Decoder_getScratchSpace(dictx, nbVariableSrcs * sizeof(void*));
+@@ -116,8 +128,8 @@ ZL_Report DI_dispatch_string(
+         srcNbStrs[i]  = ZL_Input_numElts(variableSrcs[i]);
+     }
+ 
+-    ZL_Output* const dst = ZL_Decoder_create1StringStream(
+-            dictx, nbStrs, totalSize + ZL_DISPATCH_STRING_BLK_SIZE);
++    ZL_Output* const dst =
++            ZL_Decoder_create1StringStream(dictx, nbStrs, dstCapacity);
+     ZL_ERR_IF_NULL(dst, allocation);
+ 
+     if (is16bitDispatch) {
+diff --git a/src/openzl/codecs/entropy/decode_entropy_binding.c b/src/openzl/codecs/entropy/decode_entropy_binding.c
+index 35ef7d65..4d0b0ca3 100644
+--- a/src/openzl/codecs/entropy/decode_entropy_binding.c
++++ b/src/openzl/codecs/entropy/decode_entropy_binding.c
+@@ -90,7 +90,9 @@ ZL_Report DI_fse_v2(ZL_Decoder* dictx, const ZL_Input* in[])
+                 nbStates == 2 || nbStates == 4,
+                 corruption,
+                 "Unsupported number of states");
+-        dstSize = ZL_readLE64_N(ptr, header.size - 1);
++        uint64_t const size = ZL_readLE64_N(ptr, header.size - 1);
++        ZL_ERR_IF_GT(size, SIZE_MAX, corruption);
++        dstSize = (size_t)size;
+         ZL_ERR_IF_LT(dstSize, 2, corruption, "Must have at least 2 elements");
+     }
+ 
+@@ -307,7 +309,9 @@ ZL_Report DI_huffman_v2(ZL_Decoder* dictx, const ZL_Input* in[])
+         uint8_t const* ptr = (uint8_t const*)header.start;
+         x4                 = (*ptr & 0x1) != 0;
+         ++ptr;
+-        dstSize = ZL_readLE64_N(ptr, header.size - 1);
++        uint64_t const size = ZL_readLE64_N(ptr, header.size - 1);
++        ZL_ERR_IF_GT(size, SIZE_MAX, corruption);
++        dstSize = (size_t)size;
+         ZL_ERR_IF_LT(dstSize, 2, corruption, "Must have at least 2 elements");
+     }
+ 
+@@ -437,7 +441,9 @@ ZL_Report DI_huffman_struct_v2(ZL_Decoder* dictx, const ZL_Input* in[])
+         uint8_t const* ptr = (uint8_t const*)header.start;
+         x4                 = (*ptr & 0x1) != 0;
+         ++ptr;
+-        dstSize = ZL_readLE64_N(ptr, header.size - 1);
++        uint64_t const size = ZL_readLE64_N(ptr, header.size - 1);
++        ZL_ERR_IF_GT(size, SIZE_MAX, corruption);
++        dstSize = (size_t)size;
+         ZL_ERR_IF_LT(dstSize, 2, corruption, "Must have at least 2 elements");
+     }
+ 
+diff --git a/src/openzl/codecs/entropy/decode_huffman_kernel.c b/src/openzl/codecs/entropy/decode_huffman_kernel.c
+index 79704670..e899780a 100644
+--- a/src/openzl/codecs/entropy/decode_huffman_kernel.c
++++ b/src/openzl/codecs/entropy/decode_huffman_kernel.c
+@@ -216,7 +216,7 @@ ZL_Report ZS_largeHuffmanDecodeUsingDTableX4(
+         uint32_t const dstSize = ZL_RC_popCE32(src);
+         uint32_t const srcSize = ZL_RC_popCE32(src);
+         if (ZL_RC_avail(src) < srcSize
+-            || capacity < (size_t)(dstSize + (dstEnd - dst))) {
++            || capacity - (size_t)(dstEnd - dst) < dstSize) {
+             ZL_ERR(GENERIC);
+         }
+         if (ERR_isError(
+@@ -228,7 +228,7 @@ ZL_Report ZS_largeHuffmanDecodeUsingDTableX4(
+     }
+     dsts[4] = dstEnd;
+ 
+-    if (ZL_64bits()) {
++    if (sizeof(dstreams[0].bitContainer) == 8) {
+         if (tableLog <= 14) {
+             return ZS_largeHuffmanDecodeX4_body(
+                     dsts, dstreams, dtable, tableLog, 4);
+@@ -273,7 +273,7 @@ ZL_Report ZS_largeHuffmanDecodeUsingDTable(
+ 
+     ZL_RC_advance(src, srcSize);
+ 
+-    if (ZL_64bits()) {
++    if (sizeof(dstream.bitContainer) == 8) {
+         if (tableLog <= 14) {
+             ZS_largeHuffmanDecode_body(
+                     dst, dstSize, &dstream, dtable, tableLog, 4);
+diff --git a/src/openzl/codecs/entropy/encode_huffman_kernel.c b/src/openzl/codecs/entropy/encode_huffman_kernel.c
+index 6c566f02..2b9952f3 100644
+--- a/src/openzl/codecs/entropy/encode_huffman_kernel.c
++++ b/src/openzl/codecs/entropy/encode_huffman_kernel.c
+@@ -458,7 +458,7 @@ ZL_Report ZS_largeHuffmanEncodeUsingCTable(
+         ZL_ERR(GENERIC);
+     }
+ 
+-    if (ZL_64bits()) {
++    if (sizeof(cstream.bitContainer) == 8) {
+         if (maxNbBits <= 14) {
+             ZS_largeHuffmanEncodeUsingCTable_body(
+                     &cstream, src, size, ctable, 4);
+diff --git a/src/openzl/codecs/lz/decode_field_lz.c b/src/openzl/codecs/lz/decode_field_lz.c
+index 0087351a..c265d5aa 100644
+--- a/src/openzl/codecs/lz/decode_field_lz.c
++++ b/src/openzl/codecs/lz/decode_field_lz.c
+@@ -10,6 +10,12 @@
+ #include "openzl/shared/utils.h"
+ #include "openzl/zl_errors.h"
+ 
++// The address n bytes after a pointer, which cannot wrap on 32 bits.
++ZL_FORCE_INLINE uint64_t addr(void const* ptr, uint64_t n)
++{
++    return (uint64_t)(uintptr_t)ptr + n;
++}
++
+ #if ZL_HAS_AVX2
+ 
+ #    include <immintrin.h>
+@@ -237,8 +243,9 @@ ZL_FORCE_INLINE ZL_Report ZL_FieldLz_decompress_impl2(
+                                 "Not enough extra literal lengths");
+                         uint32_t const extra = *ells++ << kEltBits;
+                         if (ZL_UNLIKELY(
+-                                    out + extra >= outLimit
+-                                    || lits + extra >= litsLimit)) {
++                                    addr(out, extra) >= addr(outLimit, 0)
++                                    || addr(lits, extra)
++                                            >= addr(litsLimit, 0))) {
+                             // TODO: Do we want to avoid the extra copies?
+                             --ells;
+                             out -= llen;
+@@ -285,10 +292,12 @@ ZL_FORCE_INLINE ZL_Report ZL_FieldLz_decompress_impl2(
+                                     srcSize_tooSmall,
+                                     "Not enough extra match lengths");
+                             uint32_t const extra = *emls++ << kEltBits;
+-                            if (ZL_UNLIKELY(out + extra >= outLimit)) {
++                            if (ZL_UNLIKELY(
++                                        addr(out, extra)
++                                        >= addr(outLimit, 0))) {
+                                 ZL_ERR_IF_GT(
+-                                        out + extra,
+-                                        outEnd,
++                                        addr(out, extra),
++                                        addr(outEnd, 0),
+                                         internalBuffer_tooSmall,
+                                         "Match too long");
+                                 ZS_safecopy(
+@@ -316,10 +325,10 @@ ZL_FORCE_INLINE ZL_Report ZL_FieldLz_decompress_impl2(
+                                 "Not enough extra match lengths");
+                         uint32_t const extra = *emls++ << kEltBits;
+                         plen += extra;
+-                        if (ZL_UNLIKELY(out + plen >= outLimit)) {
++                        if (ZL_UNLIKELY(addr(out, plen) >= addr(outLimit, 0))) {
+                             ZL_ERR_IF_GT(
+-                                    out + plen,
+-                                    outEnd,
++                                    addr(out, plen),
++                                    addr(outEnd, 0),
+                                     internalBuffer_tooSmall,
+                                     "Match too long");
+                             ZS_safecopy(out, match, plen, ZS_wo_src_before_dst);
+@@ -365,14 +374,17 @@ ZL_FORCE_INLINE ZL_Report ZL_FieldLz_decompress_impl2(
+ 
+             //> Ensure we have output space
+             ZL_ERR_IF_GT(
+-                    out + llen + mlen,
+-                    outEnd,
++                    addr(out, (uint64_t)llen + mlen),
++                    addr(outEnd, 0),
+                     internalBuffer_tooSmall,
+                     "Output buffer too small");
+ 
+             //> Copy literals
+             ZL_ERR_IF_GT(
+-                    lits + llen, litsEnd, srcSize_tooSmall, "Too few literals");
++                    addr(lits, llen),
++                    addr(litsEnd, 0),
++                    srcSize_tooSmall,
++                    "Too few literals");
+ 
+             ZS_safecopy(out, lits, llen, ZS_wo_no_overlap);
+             lits += llen;
+diff --git a/src/openzl/codecs/lz/decode_lz_binding.c b/src/openzl/codecs/lz/decode_lz_binding.c
+index 1cc60d59..39354e86 100644
+--- a/src/openzl/codecs/lz/decode_lz_binding.c
++++ b/src/openzl/codecs/lz/decode_lz_binding.c
+@@ -87,6 +87,7 @@ ZL_Report DI_fieldLz(ZL_Decoder* dictx, const ZL_Input* ins[])
+             ZL_ERR(GENERIC);
+         }
+         dstEltsCapacity = ZL_RES_value(r);
++        ZL_ERR_IF_GT(dstEltsCapacity, SIZE_MAX, corruption);
+     }
+ 
+     ZL_Output* dst =
+@@ -136,6 +137,7 @@ ZL_Report DI_lz(ZL_Decoder* dictx, const ZL_Input* ins[])
+             uint64_t, dstSize, ZL_varintDecode(&headerStart, headerEnd));
+     ZL_ERR_IF_NE(
+             headerStart, headerEnd, corruption, "LZ: header leftover bytes");
++    ZL_ERR_IF_GT(dstSize, SIZE_MAX, corruption);
+ 
+     ZL_Output* dst = ZL_Decoder_create1OutStream(dictx, dstSize, 1);
+     ZL_ERR_IF_NULL(dst, allocation);
+diff --git a/src/openzl/codecs/lz/decode_lz_kernel.c b/src/openzl/codecs/lz/decode_lz_kernel.c
+index 12bb0311..40a262b4 100644
+--- a/src/openzl/codecs/lz/decode_lz_kernel.c
++++ b/src/openzl/codecs/lz/decode_lz_kernel.c
+@@ -374,13 +374,13 @@ static ZL_LzError ZL_Lz_decode_sequence(
+     assert(*litPos <= numLiterals);
+ 
+     // Must handle integer overflow for these values
+-    ptrdiff_t const litLen = (ptrdiff_t)ZL_readN(
++    int64_t const litLen = (int64_t)ZL_readN(
+             (const uint8_t*)literalLengths + seq * literalLengthsEltWidth,
+             (size_t)literalLengthsEltWidth);
+-    ptrdiff_t const offset = (ptrdiff_t)ZL_readN(
++    int64_t const offset = (int64_t)ZL_readN(
+             (const uint8_t*)offsets + seq * offsetsEltWidth,
+             (size_t)offsetsEltWidth);
+-    ptrdiff_t const matchLen = (ptrdiff_t)ZL_readN(
++    int64_t const matchLen = (int64_t)ZL_readN(
+             (const uint8_t*)matchLengths + seq * matchLengthsEltWidth,
+             (size_t)matchLengthsEltWidth);
+ 
+diff --git a/src/openzl/codecs/partition/encode_partition_kernel.c b/src/openzl/codecs/partition/encode_partition_kernel.c
+index f26359b2..46afbe72 100644
+--- a/src/openzl/codecs/partition/encode_partition_kernel.c
++++ b/src/openzl/codecs/partition/encode_partition_kernel.c
+@@ -67,11 +67,11 @@ static void ZL_partitionWriteBits(
+         size_t nbBits)
+ {
+     if (nbBits <= ZL_PARTITION_BITS_SPLIT) {
+-        ZS_BitCStreamFF_write(bitstream, (size_t)offset, nbBits);
++        ZS_BitCStreamFF_write(bitstream, offset, nbBits);
+     } else {
+-        ZS_BitCStreamFF_write(bitstream, (size_t)offset, 32);
++        ZS_BitCStreamFF_write(bitstream, offset, 32);
+         ZS_BitCStreamFF_flush(bitstream);
+-        ZS_BitCStreamFF_write(bitstream, (size_t)(offset >> 32), nbBits - 32);
++        ZS_BitCStreamFF_write(bitstream, offset >> 32, nbBits - 32);
+     }
+ }
+ 
+diff --git a/src/openzl/codecs/prefix/decode_prefix_binding.c b/src/openzl/codecs/prefix/decode_prefix_binding.c
+index f67caa69..48c2373c 100644
+--- a/src/openzl/codecs/prefix/decode_prefix_binding.c
++++ b/src/openzl/codecs/prefix/decode_prefix_binding.c
+@@ -29,6 +29,7 @@ ZL_Report DI_prefix(ZL_Decoder* dictx, const ZL_Input* ins[])
+ 
+     size_t const dstSize =
+             ZS_calcOriginalPrefixSize(matchSizesSrc, eltWidthsSum, nbElts);
++    ZL_ERR_IF_EQ(dstSize, SIZE_MAX, corruption);
+     ZL_Output* const out = ZL_Decoder_create1OutStream(dictx, dstSize, 1);
+     ZL_ERR_IF_NULL(
+             out,
+diff --git a/src/openzl/codecs/prefix/decode_prefix_kernel.c b/src/openzl/codecs/prefix/decode_prefix_kernel.c
+index 861956a4..63ab1bea 100644
+--- a/src/openzl/codecs/prefix/decode_prefix_kernel.c
++++ b/src/openzl/codecs/prefix/decode_prefix_kernel.c
+@@ -13,10 +13,12 @@ size_t ZS_calcOriginalPrefixSize(
+         size_t const eltWidthsSum,
+         size_t const nbElts)
+ {
+-    ZL_ASSERT(sizeof(size_t) == 8);
+     size_t dstSize = eltWidthsSum;
+     for (size_t i = 0; i < nbElts; i++) {
+-        dstSize += (size_t)matchSizes[i];
++        // Only a 32-bit size_t can overflow. No stream has SIZE_MAX bytes.
++        if (ZL_overflowAddST(dstSize, matchSizes[i], &dstSize)) {
++            return SIZE_MAX;
++        }
+     }
+     return dstSize;
+ }
+diff --git a/src/openzl/codecs/range_pack/decode_range_pack_kernel.c b/src/openzl/codecs/range_pack/decode_range_pack_kernel.c
+index d41d60e3..bf603b69 100644
+--- a/src/openzl/codecs/range_pack/decode_range_pack_kernel.c
++++ b/src/openzl/codecs/range_pack/decode_range_pack_kernel.c
+@@ -45,7 +45,7 @@ void rangePackDecode(
+         const void* src,
+         size_t srcWidth,
+         size_t nbElts,
+-        size_t dstMinValue)
++        uint64_t dstMinValue)
+ {
+     ZL_ASSERT_LE(srcWidth, dstWidth);
+ 
+diff --git a/src/openzl/codecs/range_pack/decode_range_pack_kernel.h b/src/openzl/codecs/range_pack/decode_range_pack_kernel.h
+index 663d4dd9..9e7ed053 100644
+--- a/src/openzl/codecs/range_pack/decode_range_pack_kernel.h
++++ b/src/openzl/codecs/range_pack/decode_range_pack_kernel.h
+@@ -20,7 +20,7 @@ void rangePackDecode(
+         const void* src,
+         size_t srcWidth,
+         size_t nbElts,
+-        size_t dstMinValue);
++        uint64_t dstMinValue);
+ 
+ ZL_END_C_DECLS
+ 
+diff --git a/src/openzl/codecs/range_pack/encode_range_pack_kernel.c b/src/openzl/codecs/range_pack/encode_range_pack_kernel.c
+index b77eb789..ad803d10 100644
+--- a/src/openzl/codecs/range_pack/encode_range_pack_kernel.c
++++ b/src/openzl/codecs/range_pack/encode_range_pack_kernel.c
+@@ -46,7 +46,7 @@ void rangePackEncode(
+         const void* src,
+         size_t srcWidth,
+         size_t nbElts,
+-        size_t srcMinValue)
++        uint64_t srcMinValue)
+ {
+     ZL_ASSERT_GE(srcWidth, dstWidth);
+ 
+diff --git a/src/openzl/codecs/range_pack/encode_range_pack_kernel.h b/src/openzl/codecs/range_pack/encode_range_pack_kernel.h
+index 5ec38a18..646e78e7 100644
+--- a/src/openzl/codecs/range_pack/encode_range_pack_kernel.h
++++ b/src/openzl/codecs/range_pack/encode_range_pack_kernel.h
+@@ -27,7 +27,7 @@ void rangePackEncode(
+         const void* src,
+         size_t srcWidth,
+         size_t nbElts,
+-        size_t srcMinValue);
++        uint64_t srcMinValue);
+ 
+ ZL_END_C_DECLS
+ 
+diff --git a/src/openzl/codecs/splitByStruct/decode_splitByStruct_binding.c b/src/openzl/codecs/splitByStruct/decode_splitByStruct_binding.c
+index fb298aa7..eeed7c80 100644
+--- a/src/openzl/codecs/splitByStruct/decode_splitByStruct_binding.c
++++ b/src/openzl/codecs/splitByStruct/decode_splitByStruct_binding.c
+@@ -6,6 +6,7 @@
+ #include "openzl/common/assertion.h"
+ #include "openzl/common/logging.h"   // ZL_DLOG
+ #include "openzl/decompress/dictx.h" // ZL_Decoder_getScratchSpace
++#include "openzl/shared/overflow.h"
+ #include "openzl/zl_errors.h"
+ 
+ ZL_Report DI_splitByStruct(
+@@ -43,10 +44,16 @@ ZL_Report DI_splitByStruct(
+                 nbElts,
+                 corruption,
+                 "DI_splitByStruct decoder can only work if all input streams have same nb of elts");
+-        structSize += ZL_Input_eltWidth(inFields[n]);
++        ZL_ERR_IF(
++                ZL_overflowAddST(
++                        structSize,
++                        ZL_Input_eltWidth(inFields[n]),
++                        &structSize),
++                corruption);
+         byteFields &= ZL_Input_eltWidth(inFields[n]) == 1;
+     }
+-    size_t const dstSize = nbElts * structSize;
++    size_t dstSize;
++    ZL_ERR_IF(ZL_overflowMulST(nbElts, structSize, &dstSize), corruption);
+     ZL_Output* const out = ZL_Decoder_create1OutStream(dictx, dstSize, 1);
+     ZL_ERR_IF_NULL(out, allocation);
+ 
+diff --git a/src/openzl/codecs/splitN/decode_splitN_binding.c b/src/openzl/codecs/splitN/decode_splitN_binding.c
+index 47765090..72cc5dad 100644
+--- a/src/openzl/codecs/splitN/decode_splitN_binding.c
++++ b/src/openzl/codecs/splitN/decode_splitN_binding.c
+@@ -6,6 +6,7 @@
+ 
+ #include "openzl/common/assertion.h"
+ #include "openzl/common/logging.h" // ZL_DLOG
++#include "openzl/shared/overflow.h"
+ #include "openzl/shared/varint.h"
+ 
+ // DI_splitN design notes:
+@@ -38,7 +39,8 @@ ZL_Report DI_splitN(
+                     uint64_t,
+                     eltWidth64,
+                     ZL_varintDecode(&ptr, ptr + header.size));
+-            eltWidth = eltWidth64;
++            ZL_ERR_IF_GT(eltWidth64, SIZE_MAX, corruption);
++            eltWidth = (size_t)eltWidth64;
+         } else {
+             eltWidth = 1;
+         }
+@@ -61,7 +63,10 @@ ZL_Report DI_splitN(
+                 eltWidth,
+                 node_unexpected_input_type,
+                 "SplitN widths must be homogenous");
+-        totalElts += ZL_Input_numElts(ins[n]);
++        ZL_ERR_IF(
++                ZL_overflowAddST(
++                        totalElts, ZL_Input_numElts(ins[n]), &totalElts),
++                corruption);
+     }
+     ZL_Output* const out =
+             ZL_Decoder_create1OutStream(dictx, totalElts, eltWidth);
+diff --git a/src/openzl/codecs/tokenize/decode_tokenize_binding.c b/src/openzl/codecs/tokenize/decode_tokenize_binding.c
+index ee79a2f7..d715f6db 100644
+--- a/src/openzl/codecs/tokenize/decode_tokenize_binding.c
++++ b/src/openzl/codecs/tokenize/decode_tokenize_binding.c
+@@ -66,8 +66,10 @@ ZL_Report DI_tokenizeVSF(ZL_Decoder* dictx, const ZL_Input* ins[])
+                     alphabetSize, indicesSrc, dstNbElts, idxWidth),
+             corruption);
+ 
+-    size_t const dstNbBytes = ZS_tokenizeComputeVSFContentSize(
++    uint64_t const contentSize = ZS_tokenizeComputeVSFContentSize(
+             indicesSrc, idxWidth, dstNbElts, alphabetFieldSizes, alphabetSize);
++    ZL_ERR_IF_GT(contentSize, SIZE_MAX, corruption);
++    size_t const dstNbBytes = (size_t)contentSize;
+     ZL_ERR_IF_LT(dstNbElts, alphabetSize, corruption);
+ 
+     ZL_Output* const out = ZL_Decoder_create1OutStream(dictx, dstNbBytes, 1);
+diff --git a/src/openzl/codecs/tokenize/decode_tokenize_kernel.c b/src/openzl/codecs/tokenize/decode_tokenize_kernel.c
+index aeef4eb4..2d18d005 100644
+--- a/src/openzl/codecs/tokenize/decode_tokenize_kernel.c
++++ b/src/openzl/codecs/tokenize/decode_tokenize_kernel.c
+@@ -209,7 +209,7 @@ bool ZS_tokenizeDecode(
+     }
+ }
+ 
+-size_t ZS_tokenizeComputeVSFContentSize(
++uint64_t ZS_tokenizeComputeVSFContentSize(
+         const uint8_t* const indices,
+         size_t const idxWidth,
+         size_t const nbElts,
+@@ -218,8 +218,7 @@ size_t ZS_tokenizeComputeVSFContentSize(
+ {
+     ZL_ASSERT(ZS_tokenizeValidateIndices(
+             alphabetSize, indices, nbElts, idxWidth));
+-    ZL_ASSERT_EQ(sizeof(size_t), 8);
+-    size_t totalSize = 0;
++    uint64_t totalSize = 0;
+     for (size_t i = 0; i < nbElts; ++i) {
+         totalSize += alphabetFieldSizes[readIndexAt(indices, i, idxWidth)];
+     }
+diff --git a/src/openzl/codecs/tokenize/decode_tokenize_kernel.h b/src/openzl/codecs/tokenize/decode_tokenize_kernel.h
+index c9c1ad6c..a54155fc 100644
+--- a/src/openzl/codecs/tokenize/decode_tokenize_kernel.h
++++ b/src/openzl/codecs/tokenize/decode_tokenize_kernel.h
+@@ -51,7 +51,7 @@ bool ZS_tokenizeDecode(
+  * @returns the number of bytes used by the unencoded variable-size field stream
+  *          (i.e., `ZL_Input_contentSize`)
+  */
+-size_t ZS_tokenizeComputeVSFContentSize(
++uint64_t ZS_tokenizeComputeVSFContentSize(
+         const uint8_t* indices,
+         size_t idxWidth,
+         size_t nbElts,
+diff --git a/src/openzl/codecs/zstd/decode_zstd_binding.c b/src/openzl/codecs/zstd/decode_zstd_binding.c
+index 0dec582c..69368c75 100644
+--- a/src/openzl/codecs/zstd/decode_zstd_binding.c
++++ b/src/openzl/codecs/zstd/decode_zstd_binding.c
+@@ -3,6 +3,7 @@
+ #include "openzl/codecs/zstd/decode_zstd_binding.h"
+ #include "openzl/common/debug.h"
+ #include "openzl/decompress/dictx.h"
++#include "openzl/shared/utils.h"
+ #include "openzl/shared/varint.h"
+ 
+ #ifndef ZSTD_STATIC_LINKING_ONLY
+@@ -79,6 +80,7 @@ ZL_Report DI_zstd(ZL_Decoder* dictx, ZL_Input const* ins[])
+             0,
+             corruption,
+             "content size not multiple of element width");
++    ZL_ERR_IF_GT(ZL_MAX(dstSize, dstEltWidth), SIZE_MAX, corruption);
+     size_t const dstNbElts = dstSize / dstEltWidth;
+ 
+     ZL_Output* const out =
+diff --git a/src/openzl/common/allocation.c b/src/openzl/common/allocation.c
+index 8c817576..2a3e3a59 100644
+--- a/src/openzl/common/allocation.c
++++ b/src/openzl/common/allocation.c
+@@ -197,6 +197,9 @@ static Arena kRawAllocator = {
+ typedef struct {
+     size_t index;
+     size_t size;
++#if SIZE_MAX < UINT64_MAX
++    size_t pad[2]; // keep sizeof(HeapMeta) a multiple of 16
++#endif
+ #if ZL_POISON_SUPPORTED
+     uint8_t redzone[ZL_REDZONE_SIZE];
+ #endif
+@@ -219,10 +222,6 @@ typedef struct {
+ static void*
+ ALLOC_HeapArena_allocImpl(HeapArena* arena, HeapMeta* meta, size_t size)
+ {
+-    ZL_STATIC_ASSERT(
+-            sizeof(size_t) == 8,
+-            "OpenZL currently only supports 64-bit platforms");
+-
+     if (meta == NULL) {
+         return NULL;
+     }
+diff --git a/src/openzl/common/stream.c b/src/openzl/common/stream.c
+index 14780153..e553551a 100644
+--- a/src/openzl/common/stream.c
++++ b/src/openzl/common/stream.c
+@@ -10,6 +10,7 @@
+ #include "openzl/shared/mem.h"                // ZL_memcpy
+ #include "openzl/shared/numeric_operations.h" // NUMOP_sumArray32
+ #include "openzl/shared/overflow.h"           // ZL_overflowMulST
++#include "openzl/shared/utils.h"              // ZL_MAX
+ #include "openzl/shared/xxhash.h"             // XXH3_state_t
+ #include "openzl/zl_buffer.h"                 // ZL_RBuffer
+ #include "openzl/zl_data.h"                   // ZL_DataID
+@@ -147,6 +148,26 @@ static ZL_Report STREAM_validateTypeWidth(ZL_Type type, size_t eltWidth)
+     return ZL_returnSuccess();
+ }
+ 
++/* Codecs multiply the size of a stream by up to 8 without a check, so on 32
++ * bits refuse one that would wrap. */
++static ZL_Report STREAM_checkSize(size_t eltWidth, size_t eltCount)
++{
++    ZL_RESULT_DECLARE_SCOPE_REPORT(NULL);
++    size_t bytes;
++    ZL_ERR_IF(
++            ZL_overflowMulST(eltCount, eltWidth, &bytes),
++            allocation,
++            "Allocation overflows size_t");
++    if (sizeof(size_t) < 8) {
++        ZL_ERR_IF_GE(
++                ZL_MAX(bytes, eltWidth),
++                SIZE_MAX / 8,
++                temporaryLibraryLimitation,
++                "A stream must be under 512 MiB on 32 bits");
++    }
++    return ZL_returnSuccess();
++}
++
+ /* finalize metadata for a stream that already references a buffer by setting
+  * its type, element width, and capacity, after validating the parameters */
+ ZL_Report STREAM_typeAttachedBuffer(
+@@ -158,6 +179,7 @@ ZL_Report STREAM_typeAttachedBuffer(
+     ZL_RESULT_DECLARE_SCOPE_REPORT(NULL);
+     ZL_DLOG(SEQ, "STREAM_typeAttachedBuffer (type:%u)", type);
+     ZL_ASSERT_NN(s);
++    ZL_ERR_IF_ERR(STREAM_checkSize(eltWidth, eltCapacity));
+     if (s->type != 0) {
+         ZL_DLOG(SEQ, "already initialized");
+         ZL_ERR_IF_NE(s->type, type, corruption);
+@@ -205,12 +227,8 @@ ZL_Report
+ STREAM_reserve(Stream* s, ZL_Type type, size_t eltWidth, size_t eltsCapacity)
+ {
+     ZL_RESULT_DECLARE_SCOPE_REPORT(NULL);
+-    size_t byteCapacity;
+-    ZL_ERR_IF(
+-            ZL_overflowMulST(eltsCapacity, eltWidth, &byteCapacity),
+-            allocation,
+-            "Allocation overflows size_t");
+-    ZL_ERR_IF_ERR(STREAM_reserveRawBuffer(s, byteCapacity));
++    ZL_ERR_IF_ERR(STREAM_checkSize(eltWidth, eltsCapacity));
++    ZL_ERR_IF_ERR(STREAM_reserveRawBuffer(s, eltsCapacity * eltWidth));
+     ZL_Report const r =
+             STREAM_typeAttachedBuffer(s, type, eltWidth, eltsCapacity);
+     if (ZL_isError(r)) {
+@@ -231,13 +249,13 @@ uint32_t* STREAM_reserveStringLens(Stream* stream, size_t nbStrings)
+         return NULL; // not committed yet
+     ZL_ASSERT_NN(stream->alloc);
+ 
+-    size_t byteCount;
+-    if (ZL_overflowMulST(nbStrings, sizeof(uint32_t), &byteCount)) {
++    if (ZL_isError(STREAM_checkSize(sizeof(uint32_t), nbStrings))) {
+         ZL_DLOG(ERROR,
+                 "STREAM_reserveStringLens: Integer overflow (nbStrings=%zu)",
+                 nbStrings);
+         return NULL;
+     }
++    size_t const byteCount = nbStrings * sizeof(uint32_t);
+ 
+     uint32_t* const stringLens =
+             ZL_Refcount_inArena(&stream->stringLens, stream->alloc, byteCount);
+@@ -255,6 +273,7 @@ ZL_Report
+ STREAM_reserveStrings(Stream* s, size_t numStrings, size_t bufferCapacity)
+ {
+     ZL_RESULT_DECLARE_SCOPE_REPORT(NULL);
++    ZL_ERR_IF_ERR(STREAM_checkSize(1, bufferCapacity));
+     ZL_ERR_IF_ERR(STREAM_reserveRawBuffer(s, bufferCapacity));
+     ZL_ASSERT_EQ(s->type, 0);
+     s->type = ZL_Type_string;
+@@ -287,6 +306,7 @@ static ZL_Report STREAM_referenceInternal(
+             eltCount,
+             eltWidth);
+     ZL_ERR_IF(s->writeCommitted, stream_wrongInit, "Stream already committed");
++    ZL_ERR_IF_ERR(STREAM_checkSize(eltWidth, eltCount));
+     // ZL_ASSERT(!ZL_Refcount_null(&s->buffer));
+     ZL_ERR_IF_ERR(STREAM_validateTypeWidth(type, eltWidth));
+     s->type = type;
+diff --git a/src/openzl/decompress/decode_frameheader.c b/src/openzl/decompress/decode_frameheader.c
+index c759ef65..529b261e 100644
+--- a/src/openzl/decompress/decode_frameheader.c
++++ b/src/openzl/decompress/decode_frameheader.c
+@@ -18,6 +18,7 @@
+ #include "openzl/fse/hist.h"            // HIST_count_simple
+ #include "openzl/shared/bits.h"
+ #include "openzl/shared/mem.h"    // ZL_readLE32, etc.
++#include "openzl/shared/overflow.h"
+ #include "openzl/shared/xxhash.h" // XXH3_64bits
+ #include "openzl/zl_data.h"
+ #include "openzl/zl_decompress.h" // ZS2_* public methods
+@@ -487,7 +488,12 @@ ZL_Report ZL_FrameInfo_getDecompressedSize(
+             "This frame only contains %zu outputs",
+             zfi->nbOutputs);
+     ZL_ASSERT_NN(zfi->decompressedSizes);
+-    return ZL_returnValue(zfi->decompressedSizes[outputID]);
++    ZL_ERR_IF_GT(
++            zfi->decompressedSizes[outputID],
++            SIZE_MAX,
++            temporaryLibraryLimitation,
++            "The output does not fit in the address space");
++    return ZL_returnValue((size_t)zfi->decompressedSizes[outputID]);
+ }
+ 
+ ZL_Report ZL_FrameInfo_getNumElts(const ZL_FrameInfo* zfi, int outputID)
+@@ -522,7 +528,12 @@ ZL_Report ZL_FrameInfo_getNumElts(const ZL_FrameInfo* zfi, int outputID)
+             "this method doesn't support Numeric type yet");
+ 
+     ZL_ASSERT_NN(zfi->numElts);
+-    return ZL_returnValue(zfi->numElts[outputID]);
++    ZL_ERR_IF_GT(
++            zfi->numElts[outputID],
++            SIZE_MAX,
++            temporaryLibraryLimitation,
++            "The output does not fit in the address space");
++    return ZL_returnValue((size_t)zfi->numElts[outputID]);
+ }
+ 
+ static ZL_FrameInfo* FrameInfo_clone(const ZL_FrameInfo* src)
+@@ -941,6 +952,11 @@ decompressNbVOs(uint32_t nbVOs[], size_t nbTransforms, ZL_RC* src)
+             // byte encoding.
+             ZL_ASSERT_LT(ZL_transformOutStreamsLimit(8), 128);
+             ZL_TRY_LET(uint64_t, nbVOsMinus1, ZL_RC_popVarint(src));
++            ZL_ERR_IF_GE(
++                    nbVOsMinus1,
++                    ZL_runtimeStreamLimit(ZL_MAX_FORMAT_VERSION),
++                    temporaryLibraryLimitation,
++                    "too many inputs for one codec");
+             nbVOs[u] = (uint32_t)nbVOsMinus1 + 1;
+         }
+     }
+@@ -1272,7 +1288,10 @@ static ZL_Report decodeChunkHeader_internal(
+         for (unsigned u = 0; u < nbDecoders; u++) {
+             nodes[u].trhSize  = trHeaderSizes[u];
+             nodes[u].trhStart = totalTHSize;
+-            totalTHSize += trHeaderSizes[u];
++            ZL_ERR_IF(
++                    ZL_overflowAddST(
++                            totalTHSize, trHeaderSizes[u], &totalTHSize),
++                    srcSize_tooSmall);
+         }
+         dfh->totalTHSize = totalTHSize;
+     }
+@@ -1460,7 +1479,7 @@ static ZL_Report getCompressedSizeV3orMore_inner(
+     ZL_RESULT_DECLARE_SCOPE_REPORT(NULL);
+     ZL_Report fhSize = decoder->decodeFrameHeader(
+             dfh, src, srcSize, decoder->formatVersion);
+-    size_t frameSize = 0;
++    uint64_t frameSize = 0;
+     if (ZL_isError(fhSize)) {
+         return fhSize;
+     }
+@@ -1488,7 +1507,7 @@ static ZL_Report getCompressedSizeV3orMore_inner(
+                         decoder,
+                         dfh,
+                         (const char*)src + frameSize,
+-                        srcSize - frameSize));
++                        srcSize - (size_t)frameSize));
+         frameSize += chhSize;
+ 
+         frameSize += dfh->totalTHSize;
+@@ -1506,7 +1525,7 @@ static ZL_Report getCompressedSizeV3orMore_inner(
+     }
+     ZL_ERR_IF_GT(frameSize, srcSize, srcSize_tooSmall);
+ 
+-    return ZL_returnValue(frameSize);
++    return ZL_returnValue((size_t)frameSize);
+ }
+ 
+ static ZL_Report getCompressedSizeV3orMore(
+diff --git a/src/openzl/decompress/decompress2.c b/src/openzl/decompress/decompress2.c
+index 34fc672f..38c4d8a3 100644
+--- a/src/openzl/decompress/decompress2.c
++++ b/src/openzl/decompress/decompress2.c
+@@ -769,13 +769,14 @@ static ZL_Report fillStoredStreams(
+     size_t srcPos = startPos;
+     {
+         size_t const thsize = dctx->dfh.totalTHSize;
++        ZL_ERR_IF_GT(srcPos, srcSize, srcSize_tooSmall);
++        ZL_ERR_IF_GT(thsize, srcSize - srcPos, srcSize_tooSmall);
+         dctx->thstream      = (ZL_RBuffer){
+                  .start = (const char*)src + srcPos,
+                  .size  = thsize,
+         };
+         srcPos += thsize;
+     }
+-    ZL_ERR_IF_GT(srcPos, srcSize, srcSize_tooSmall);
+ 
+     // Next we'll reference each of the stored streams in the frame
+     size_t const nbTransforms    = dctx->dfh.nbDTransforms;
+@@ -917,6 +918,7 @@ static ZL_Report fillStoredStreams(
+         // Reference the stored stream at streamIdx
+         size_t const storedSize =
+                 VECTOR_AT(dctx->dfh.storedStreamSizes, storedStreamIdx);
++        ZL_ERR_IF_GT(storedSize, srcSize - srcPos, srcSize_tooSmall);
+         ZL_DLOG(FRAME,
+                 "stored Stream %zu : size=%zu, streamNb=%zu",
+                 storedStreamIdx,
+diff --git a/src/openzl/fse/bitstream.h b/src/openzl/fse/bitstream.h
+index 38e2cb6b..ddb966c3 100644
+--- a/src/openzl/fse/bitstream.h
++++ b/src/openzl/fse/bitstream.h
+@@ -57,7 +57,7 @@ extern "C" {
+  * So the first bit sequence you add will be the last to be read, like a LIFO stack.
+  */
+ typedef struct {
+-    size_t bitContainer;
++    U64 bitContainer;
+     unsigned bitPos;
+     char*  startPtr;
+     char*  ptr;
+@@ -65,7 +65,7 @@ typedef struct {
+ } BIT_CStream_t;
+ 
+ MEM_STATIC size_t BIT_initCStream(BIT_CStream_t* bitC, void* dstBuffer, size_t dstCapacity);
+-MEM_STATIC void   BIT_addBits(BIT_CStream_t* bitC, size_t value, unsigned nbBits);
++MEM_STATIC void   BIT_addBits(BIT_CStream_t* bitC, U64 value, unsigned nbBits);
+ MEM_STATIC void   BIT_flushBits(BIT_CStream_t* bitC);
+ MEM_STATIC size_t BIT_closeCStream(BIT_CStream_t* bitC);
+ 
+@@ -74,7 +74,7 @@ MEM_STATIC size_t BIT_closeCStream(BIT_CStream_t* bitC);
+ *  `dstCapacity` must be >= sizeof(bitD->bitContainer), otherwise @return will be an error code.
+ *
+ *  bits are first added to a local register.
+-*  Local register is size_t, hence 64-bits on 64-bits systems, or 32-bits on 32-bits systems.
++*  Local register is 64-bits on every system.
+ *  Writing data into memory is an explicit operation, performed by the flushBits function.
+ *  Hence keep track how many bits are potentially stored into local register to avoid register overflow.
+ *  After a flushBits, a maximum of 7 bits might still be stored into local register.
+@@ -105,7 +105,7 @@ typedef enum { BIT_DStream_unfinished = 0,
+                /* 1,2,4,8 would be better for bitmap combinations, but slows down performance a bit ... :( */
+ 
+ MEM_STATIC size_t   BIT_initDStream(BIT_DStream_t* bitD, const void* srcBuffer, size_t srcSize);
+-MEM_STATIC size_t   BIT_readBits(BIT_DStream_t* bitD, unsigned nbBits);
++MEM_STATIC U64   BIT_readBits(BIT_DStream_t* bitD, unsigned nbBits);
+ MEM_STATIC BIT_DStream_status BIT_reloadDStream(BIT_DStream_t* bitD);
+ MEM_STATIC unsigned BIT_endOfDStream(const BIT_DStream_t* bitD);
+ MEM_STATIC unsigned BIT_endOfDStreamPassed(const BIT_DStream_t* DStream);
+@@ -113,7 +113,7 @@ MEM_STATIC unsigned BIT_endOfDStreamPassed(const BIT_DStream_t* DStream);
+ 
+ /* Start by invoking BIT_initDStream().
+ *  A chunk of the bitStream is then stored into a local register.
+-*  Local register size is 64-bits on 64-bits systems, 32-bits on 32-bits systems (size_t).
++*  Local register size is 64-bits on every system.
+ *  You can then retrieve bitFields stored into the local register, **in reverse order**.
+ *  Local register is explicitly reloaded from memory by the BIT_reloadDStream() method.
+ *  A reload guarantee a minimum of ((8*sizeof(bitD->bitContainer))-7) bits when its result is BIT_DStream_unfinished.
+@@ -125,13 +125,13 @@ MEM_STATIC unsigned BIT_endOfDStreamPassed(const BIT_DStream_t* DStream);
+ /*-****************************************
+ *  unsafe API
+ ******************************************/
+-MEM_STATIC void BIT_addBitsFast(BIT_CStream_t* bitC, size_t value, unsigned nbBits);
++MEM_STATIC void BIT_addBitsFast(BIT_CStream_t* bitC, U64 value, unsigned nbBits);
+ /* faster, but works only if value is "clean", meaning all high bits above nbBits are 0 */
+ 
+ MEM_STATIC void BIT_flushBitsFast(BIT_CStream_t* bitC);
+ /* unsafe version; does not check buffer overflow */
+ 
+-MEM_STATIC size_t BIT_readBitsFast(BIT_DStream_t* bitD, unsigned nbBits);
++MEM_STATIC U64 BIT_readBitsFast(BIT_DStream_t* bitD, unsigned nbBits);
+ /* faster, but works only if nbBits >= 1 */
+ 
+ /*=====    Local Constants   =====*/
+@@ -148,7 +148,7 @@ static const unsigned BIT_mask[] = {
+ *  bitStream encoding
+ ****************************************************************/
+ /*! BIT_initCStream() :
+- *  `dstCapacity` must be > sizeof(size_t)
++ *  `dstCapacity` must be > sizeof(bitC->bitContainer)
+  *  @return : 0 if success,
+  *            otherwise an error code (can be tested using ERR_isError()) */
+ MEM_STATIC size_t BIT_initCStream(BIT_CStream_t* bitC,
+@@ -163,7 +163,7 @@ MEM_STATIC size_t BIT_initCStream(BIT_CStream_t* bitC,
+     return 0;
+ }
+ 
+-MEM_STATIC FORCE_INLINE_ATTR size_t BIT_getLowerBits(size_t bitContainer, U32 const nbBits)
++MEM_STATIC FORCE_INLINE_ATTR U64 BIT_getLowerBits(U64 bitContainer, U32 const nbBits)
+ {
+ #if defined(STATIC_BMI2) && STATIC_BMI2 == 1 && !defined(ZSTD_NO_INTRINSICS)
+     return  _bzhi_u64(bitContainer, nbBits);
+@@ -177,7 +177,7 @@ MEM_STATIC FORCE_INLINE_ATTR size_t BIT_getLowerBits(size_t bitContainer, U32 co
+  *  can add up to 31 bits into `bitC`.
+  *  Note : does not check for register overflow ! */
+ MEM_STATIC void BIT_addBits(BIT_CStream_t* bitC,
+-                            size_t value, unsigned nbBits)
++                            U64 value, unsigned nbBits)
+ {
+     DEBUG_STATIC_ASSERT(BIT_MASK_SIZE == 32);
+     assert(nbBits < BIT_MASK_SIZE);
+@@ -190,7 +190,7 @@ MEM_STATIC void BIT_addBits(BIT_CStream_t* bitC,
+  *  works only if `value` is _clean_,
+  *  meaning all high bits above nbBits are 0 */
+ MEM_STATIC void BIT_addBitsFast(BIT_CStream_t* bitC,
+-                                size_t value, unsigned nbBits)
++                                U64 value, unsigned nbBits)
+ {
+     assert((value>>nbBits) == 0);
+     assert(nbBits + bitC->bitPos < sizeof(bitC->bitContainer) * 8);
+@@ -206,7 +206,7 @@ MEM_STATIC void BIT_flushBitsFast(BIT_CStream_t* bitC)
+     size_t const nbBytes = bitC->bitPos >> 3;
+     assert(bitC->bitPos < sizeof(bitC->bitContainer) * 8);
+     assert(bitC->ptr <= bitC->endPtr);
+-    MEM_writeLEST(bitC->ptr, bitC->bitContainer);
++    MEM_writeLE64(bitC->ptr, bitC->bitContainer);
+     bitC->ptr += nbBytes;
+     bitC->bitPos &= 7;
+     bitC->bitContainer >>= nbBytes*8;
+@@ -222,7 +222,7 @@ MEM_STATIC void BIT_flushBits(BIT_CStream_t* bitC)
+     size_t const nbBytes = bitC->bitPos >> 3;
+     assert(bitC->bitPos < sizeof(bitC->bitContainer) * 8);
+     assert(bitC->ptr <= bitC->endPtr);
+-    MEM_writeLEST(bitC->ptr, bitC->bitContainer);
++    MEM_writeLE64(bitC->ptr, bitC->bitContainer);
+     bitC->ptr += nbBytes;
+     if (bitC->ptr > bitC->endPtr) bitC->ptr = bitC->endPtr;
+     bitC->bitPos &= 7;
+@@ -259,7 +259,7 @@ MEM_STATIC size_t BIT_initDStream(BIT_DStream_t* bitD, const void* srcBuffer, si
+ 
+     if (srcSize >=  sizeof(bitD->bitContainer)) {  /* normal case */
+         bitD->ptr   = (const char*)srcBuffer + srcSize - sizeof(bitD->bitContainer);
+-        bitD->bitContainer = MEM_readLEST(bitD->ptr);
++        bitD->bitContainer = MEM_readLE64(bitD->ptr);
+         { BYTE const lastByte = ((const BYTE*)srcBuffer)[srcSize-1];
+           bitD->bitsConsumed = lastByte ? 8 - ZSTD_highbit32(lastByte) : 0;  /* ensures bitsConsumed is always set */
+           if (lastByte == 0) return ERROR(GENERIC); /* endMark not present */ }
+@@ -268,22 +268,22 @@ MEM_STATIC size_t BIT_initDStream(BIT_DStream_t* bitD, const void* srcBuffer, si
+         bitD->bitContainer = *(const BYTE*)(bitD->start);
+         switch(srcSize)
+         {
+-        case 7: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[6]) << (sizeof(bitD->bitContainer)*8 - 16);
++        case 7: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[6]) << (sizeof(bitD->bitContainer)*8 - 16);
+                 ZSTD_FALLTHROUGH;
+ 
+-        case 6: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[5]) << (sizeof(bitD->bitContainer)*8 - 24);
++        case 6: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[5]) << (sizeof(bitD->bitContainer)*8 - 24);
+                 ZSTD_FALLTHROUGH;
+ 
+-        case 5: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[4]) << (sizeof(bitD->bitContainer)*8 - 32);
++        case 5: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[4]) << (sizeof(bitD->bitContainer)*8 - 32);
+                 ZSTD_FALLTHROUGH;
+ 
+-        case 4: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[3]) << 24;
++        case 4: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[3]) << 24;
+                 ZSTD_FALLTHROUGH;
+ 
+-        case 3: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[2]) << 16;
++        case 3: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[2]) << 16;
+                 ZSTD_FALLTHROUGH;
+ 
+-        case 2: bitD->bitContainer += (size_t)(((const BYTE*)(srcBuffer))[1]) <<  8;
++        case 2: bitD->bitContainer += (U64)(((const BYTE*)(srcBuffer))[1]) <<  8;
+                 ZSTD_FALLTHROUGH;
+ 
+         default: break;
+@@ -298,12 +298,12 @@ MEM_STATIC size_t BIT_initDStream(BIT_DStream_t* bitD, const void* srcBuffer, si
+     return srcSize;
+ }
+ 
+-MEM_STATIC FORCE_INLINE_ATTR size_t BIT_getUpperBits(size_t bitContainer, U32 const start)
++MEM_STATIC FORCE_INLINE_ATTR U64 BIT_getUpperBits(U64 bitContainer, U32 const start)
+ {
+     return bitContainer >> start;
+ }
+ 
+-MEM_STATIC FORCE_INLINE_ATTR size_t BIT_getMiddleBits(size_t bitContainer, U32 const start, U32 const nbBits)
++MEM_STATIC FORCE_INLINE_ATTR U64 BIT_getMiddleBits(U64 bitContainer, U32 const start, U32 const nbBits)
+ {
+     U32 const regMask = sizeof(bitContainer)*8 - 1;
+     /* if start > regMask, bitstream is corrupted, and result is undefined */
+@@ -326,7 +326,7 @@ MEM_STATIC FORCE_INLINE_ATTR size_t BIT_getMiddleBits(size_t bitContainer, U32 c
+  *  On 32-bits, maxNbBits==24.
+  *  On 64-bits, maxNbBits==56.
+  * @return : value extracted */
+-MEM_STATIC  FORCE_INLINE_ATTR size_t BIT_lookBits(const BIT_DStream_t*  bitD, U32 nbBits)
++MEM_STATIC  FORCE_INLINE_ATTR U64 BIT_lookBits(const BIT_DStream_t*  bitD, U32 nbBits)
+ {
+     /* arbitrate between double-shift and shift+mask */
+ #if 1
+@@ -342,7 +342,7 @@ MEM_STATIC  FORCE_INLINE_ATTR size_t BIT_lookBits(const BIT_DStream_t*  bitD, U3
+ 
+ /*! BIT_lookBitsFast() :
+  *  unsafe version; only works if nbBits >= 1 */
+-MEM_STATIC size_t BIT_lookBitsFast(const BIT_DStream_t* bitD, U32 nbBits)
++MEM_STATIC U64 BIT_lookBitsFast(const BIT_DStream_t* bitD, U32 nbBits)
+ {
+     U32 const regMask = sizeof(bitD->bitContainer)*8 - 1;
+     assert(nbBits >= 1);
+@@ -358,18 +358,18 @@ MEM_STATIC FORCE_INLINE_ATTR void BIT_skipBits(BIT_DStream_t* bitD, U32 nbBits)
+  *  Read (consume) next n bits from local register and update.
+  *  Pay attention to not read more than nbBits contained into local register.
+  * @return : extracted value. */
+-MEM_STATIC FORCE_INLINE_ATTR size_t BIT_readBits(BIT_DStream_t* bitD, unsigned nbBits)
++MEM_STATIC FORCE_INLINE_ATTR U64 BIT_readBits(BIT_DStream_t* bitD, unsigned nbBits)
+ {
+-    size_t const value = BIT_lookBits(bitD, nbBits);
++    U64 const value = BIT_lookBits(bitD, nbBits);
+     BIT_skipBits(bitD, nbBits);
+     return value;
+ }
+ 
+ /*! BIT_readBitsFast() :
+  *  unsafe version; only works if nbBits >= 1 */
+-MEM_STATIC size_t BIT_readBitsFast(BIT_DStream_t* bitD, unsigned nbBits)
++MEM_STATIC U64 BIT_readBitsFast(BIT_DStream_t* bitD, unsigned nbBits)
+ {
+-    size_t const value = BIT_lookBitsFast(bitD, nbBits);
++    U64 const value = BIT_lookBitsFast(bitD, nbBits);
+     assert(nbBits >= 1);
+     BIT_skipBits(bitD, nbBits);
+     return value;
+@@ -388,7 +388,7 @@ MEM_STATIC BIT_DStream_status BIT_reloadDStreamFast(BIT_DStream_t* bitD)
+     assert(bitD->bitsConsumed <= sizeof(bitD->bitContainer)*8);
+     bitD->ptr -= bitD->bitsConsumed >> 3;
+     bitD->bitsConsumed &= 7;
+-    bitD->bitContainer = MEM_readLEST(bitD->ptr);
++    bitD->bitContainer = MEM_readLE64(bitD->ptr);
+     return BIT_DStream_unfinished;
+ }
+ 
+@@ -418,7 +418,7 @@ MEM_STATIC BIT_DStream_status BIT_reloadDStream(BIT_DStream_t* bitD)
+         }
+         bitD->ptr -= nbBytes;
+         bitD->bitsConsumed -= nbBytes*8;
+-        bitD->bitContainer = MEM_readLEST(bitD->ptr);   /* reminder : srcSize > sizeof(bitD->bitContainer), otherwise bitD->ptr == bitD->start */
++        bitD->bitContainer = MEM_readLE64(bitD->ptr);   /* reminder : srcSize > sizeof(bitD->bitContainer), otherwise bitD->ptr == bitD->start */
+         return result;
+     }
+ }
+diff --git a/src/openzl/fse/fse.h b/src/openzl/fse/fse.h
+index 0a00af2b..6324d768 100644
+--- a/src/openzl/fse/fse.h
++++ b/src/openzl/fse/fse.h
+@@ -317,7 +317,7 @@ If there is an error, the function will return an error code, which can be teste
+ *******************************************/
+ /* FSE buffer bounds */
+ #define FSE_NCOUNTBOUND 512
+-#define FSE_BLOCKBOUND(size) ((size) + ((size)>>7) + 4 /* fse states */ + sizeof(size_t) /* bitContainer */)
++#define FSE_BLOCKBOUND(size) ((size) + ((size)>>7) + 4 /* fse states */ + sizeof(U64) /* bitContainer */)
+ #define FSE_COMPRESSBOUND(size) (FSE_NCOUNTBOUND + FSE_BLOCKBOUND(size))   /* Macro version, useful for static allocation */
+ 
+ /* It is possible to statically allocate FSE CTable/DTable as a table of FSE_CTable/FSE_DTable using below macros */
+diff --git a/src/openzl/shared/data_stats.c b/src/openzl/shared/data_stats.c
+index 3e30dc8a..75ddf0d9 100644
+--- a/src/openzl/shared/data_stats.c
++++ b/src/openzl/shared/data_stats.c
+@@ -65,7 +65,7 @@ double ZL_calculateEntropy(
+                 * (LOG2_TABLE[logIndex] - clz * LOG2_TABLE_MULTIPLIER);
+     }
+     entropy = ((double)intEntropy)
+-                    / (double)(totalElements * LOG2_TABLE_MULTIPLIER)
++                    / ((double)totalElements * LOG2_TABLE_MULTIPLIER)
+             - 1;
+     return entropy;
+ }

@@ -59,7 +59,8 @@ static size_t whole_words(size_t bytes) {
 }
 
 static size_t buffer_limit(const GeozlGpuProgram *program) {
-  return (size_t)geozl_webgpu_limit(program->device);
+  const double limit = geozl_webgpu_limit(program->device);
+  return limit < (double)SIZE_MAX ? (size_t)limit : SIZE_MAX;
 }
 
 static int buffer_fits(const GeozlGpuProgram *program, size_t bytes,

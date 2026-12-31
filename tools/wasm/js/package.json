@@ -9,12 +9,15 @@
       "default": "./geozl_api.js"
     },
     "./geozl.wasm": "./geozl.wasm",
+    "./geozl32.wasm": "./geozl32.wasm",
     "./package.json": "./package.json"
   },
   "types": "./geozl_api.d.ts",
   "files": [
     "geozl.js",
     "geozl.wasm",
+    "geozl32.js",
+    "geozl32.wasm",
     "geozl_wgsl.js",
     "geozl_api.js",
     "geozl_api.d.ts",
@@ -24,7 +27,7 @@
     "licenses"
   ],
   "engines": {
-    "node": ">=24"
+    "node": ">=22"
   },
   "publishConfig": {
     "access": "public"

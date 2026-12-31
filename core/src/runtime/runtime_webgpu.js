@@ -309,8 +309,9 @@ fn probe${size}(@builtin(local_invocation_id) id : vec3u, @builtin(subgroup_invo
     if (entry === undefined) return geozlWebgpu.fail(`there is no WebGPU device ${device}`, error, capacity);
     const key = UTF8ToString(name, Number(nameSize));
     if (entry.programs[key] === undefined) {
-      const at = Number(kernels) / 8;
-      const names = Array.from(HEAPU64.subarray(at, at + count), (text) => UTF8ToString(Number(text)));
+      const texts = {{{ MEMORY64 ? 'HEAPU64' : 'HEAPU32' }}};
+      const at = Number(kernels) / {{{ POINTER_SIZE }}};
+      const names = Array.from(texts.subarray(at, at + count), (text) => UTF8ToString(Number(text)));
       const program = geozlWebgpu
         .build(entry, key, names)
         .catch(({message}) => ({error: `cannot build the program ${key}. ${message}`}));

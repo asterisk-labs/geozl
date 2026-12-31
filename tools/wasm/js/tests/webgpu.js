@@ -1,5 +1,6 @@
 // Run the browser WebGPU checks in headless Chrome.
 // CHROME selects the executable. CHROME_FLAGS adds browser flags.
+// GEOZL_WASM_BITS selects the module, 64 or 32.
 
 import {spawn} from 'node:child_process';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
@@ -57,7 +58,7 @@ const browser = spawn(
     '--no-first-run',
     '--disable-background-networking',
     ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean),
-    `http://localhost:${server.address().port}/package/tests/webgpu.html`,
+    `http://localhost:${server.address().port}/package/tests/webgpu.html?bits=${process.env.GEOZL_WASM_BITS ?? '64'}`,
   ],
   {stdio: ['ignore', 'ignore', 'pipe']},
 );

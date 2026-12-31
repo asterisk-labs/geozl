@@ -95,7 +95,7 @@ jobs:
           cargo test --manifest-path bindings/rust/Cargo.toml -p geozl
 
   wasm:
-    name: WebAssembly (wasm64)
+    name: WebAssembly
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,7 +106,6 @@ jobs:
         with:
           node-version: '24'
 
-      # OpenZL needs a 64-bit size_t, so this is wasm64 and needs Memory64 to run.
       - name: Install Emscripten
         run: |
           git clone --depth 1 --branch 4.0.19 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
@@ -115,7 +114,7 @@ jobs:
           python3 -m pip install cmake ninja
           echo "CMAKE=$(command -v cmake)" >> "$GITHUB_ENV"
 
-      - name: Build GeoZL wasm64
+      - name: Build GeoZL for wasm64 and wasm32
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make wasm
@@ -134,13 +133,15 @@ jobs:
             core/src/codecs/quant_linear/quant_linear_spec.c \
             core/src/codecs/quant_sqrt/quant_sqrt_spec.c core/src/codecs/quant_sqrt/quant_sqrt_fit.c \
             core/src/codecs/quant_log/quant_log_spec.c core/src/common/simd.c"
-          for t in test/test_*.c; do
-            n=$(basename "$t" .c)
-            case "$n" in test_wavelet) more="$wavelet" ;; *) more="" ;; esac
-            emcc -O1 -std=c11 -ffp-contract=off -pthread -sPTHREAD_POOL_SIZE=16 \
-              -sMEMORY64=1 -sSTACK_SIZE=1MB -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=16GB \
-              -Icore/include -Icore/src "$t" $kernels $more -lm -o "core/build-wasm/ctest/$n.js"
-            node "core/build-wasm/ctest/$n.js"
+          for memory in "-sMEMORY64=1 -sMAXIMUM_MEMORY=16GB" "-sMAXIMUM_MEMORY=4GB"; do
+            for t in test/test_*.c; do
+              n=$(basename "$t" .c)
+              case "$n" in test_wavelet) more="$wavelet" ;; *) more="" ;; esac
+              emcc -O1 -std=c11 -ffp-contract=off -pthread -sPTHREAD_POOL_SIZE=16 \
+                $memory -sSTACK_SIZE=1MB -sALLOW_MEMORY_GROWTH=1 \
+                -Icore/include -Icore/src "$t" $kernels $more -lm -o "core/build-wasm/ctest/$n.js"
+              node "core/build-wasm/ctest/$n.js"
+            done
           done
 
       - name: JavaScript API and released frames
@@ -157,6 +158,23 @@ jobs:
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make webgpu-test
+
+      # Node.js 22 has no Memory64, so the package has to load wasm32 there.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: JavaScript API without Memory64
+        env:
+          GEOZL_GOLDEN_DIR: ${{ github.workspace }}/bindings/python/test/golden
+        run: |
+          cd core/build-wasm/wasm
+          GEOZL_WASM_BITS=32 node --test tests/geozl_api.test.js
+          node --input-type=module -e "
+            import {createGeoZL} from './geozl_api.js';
+            await createGeoZL({locateFile: (path) => {
+              if (path !== 'geozl32.wasm') throw new Error(path);
+              return new URL(path, 'file://' + process.cwd() + '/').href;
+            }});"
 
   r-windows:
     name: R (Windows x64)

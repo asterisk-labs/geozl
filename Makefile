@@ -6,8 +6,8 @@
 # make exhaustive the C tests over every value of a type and above 4 GiB, minutes
 # make test-san   run both suites against an ASan and UBSan build
 # make docs-examples run the Python, R and Julia examples in docs/
-# make wasm       build the wasm64 JavaScript module
-# make wasm-test  build wasm64 and run its Node tests
+# make wasm       build the JavaScript package, wasm64 and wasm32
+# make wasm-test  build it and run the Node tests on both
 # make webgpu-test check WebGPU in Chrome
 # make r          test the R package from the checkout
 # make r-vendor   copy the native sources into the R source package
@@ -50,6 +50,7 @@ FUZZ_SEEDS := fuzz/replay
 FUZZ_TARGETS := roundtrip quant_linear quant_log quant_sqrt pfor decode binding coeffs gpu_plan wavelet_plan
 OPENZL     := extern/openzl
 WASM_BUILD_DIR := core/build-wasm
+WASM32_BUILD_DIR := core/build-wasm32
 PY_DIR     := bindings/python
 R_DIR      := bindings/r
 JL_DIR     := bindings/julia
@@ -159,7 +160,7 @@ else
 endif
 
 .PHONY: all build configure lib python test test-c test-san test-notebooks test-notebooks-gpu docs-examples \
-        wasm wasm-test webgpu-test fuzz fuzz-build \
+        wasm wasm64 wasm32 wasm-test webgpu-test fuzz fuzz-build \
         fuzz-seed fuzz-report fuzz-check fuzz-replay clean-fuzz \
         exhaustive r r-vendor r-check julia rust \
         install submodules clean help
@@ -263,21 +264,49 @@ test-notebooks-gpu: python
 docs-examples:
 	$(PYTHON) tools/check_docs_examples.py $(DOCS_EXAMPLES_ARGS)
 
-wasm: $(OPENZL)/CMakeLists.txt
-	$(EMCMAKE) $(CMAKE) -S $(CORE) -B $(WASM_BUILD_DIR) -G $(GEN) \
-	      -DCMAKE_BUILD_TYPE=$(BUILD) -DGEOZL_BUILD_FULL=ON \
+WASM_FLAGS = -G $(GEN) -DCMAKE_BUILD_TYPE=$(BUILD) -DGEOZL_BUILD_FULL=ON \
 	      -DGEOZL_BUILD_WASM=ON \
 	      -DGEOZL_BUILD_KERNELS_SHARED=OFF \
 	      -DZSTD_BUILD_SHARED=OFF
+OPENZL32       := $(WASM32_BUILD_DIR)/openzl
+OPENZL32_PATCH := tools/wasm/openzl-32bit.patch
+# git moves this file when the submodule goes to another commit.
+OPENZL_HEAD    := $(shell git -C $(OPENZL) rev-parse --path-format=absolute --git-path HEAD 2>/dev/null)
+
+# wasm32 needs OpenZL patched, in a copy that leaves the submodule as it is.
+$(OPENZL32)/.patched: $(OPENZL32_PATCH) $(OPENZL)/CMakeLists.txt $(OPENZL_HEAD)
+	rm -rf $(OPENZL32) && mkdir -p $(OPENZL32)
+	cd $(OPENZL) && cp -R CMakeLists.txt build-scripts deps include src tools $(abspath $(OPENZL32))
+	patch -s -F0 -p1 -d $(OPENZL32) < $(OPENZL32_PATCH)
+	touch $@
+
+# The package has both modules, and geozl_api.js loads the one that runs.
+wasm: wasm64 wasm32
+	cp $(WASM32_BUILD_DIR)/wasm/geozl32.js $(WASM32_BUILD_DIR)/wasm/geozl32.wasm $(WASM_BUILD_DIR)/wasm
+
+wasm64: $(OPENZL)/CMakeLists.txt
+	$(EMCMAKE) $(CMAKE) -S $(CORE) -B $(WASM_BUILD_DIR) $(WASM_FLAGS)
 	$(CMAKE) --build $(WASM_BUILD_DIR) --target geozl_wasm
 
+wasm32: $(OPENZL32)/.patched
+	$(EMCMAKE) $(CMAKE) -S $(CORE) -B $(WASM32_BUILD_DIR) $(WASM_FLAGS) \
+	      -DGEOZL_WASM32=ON -DGEOZL_OPENZL_DIR=$(abspath $(OPENZL32))
+	$(CMAKE) --build $(WASM32_BUILD_DIR) --target geozl_wasm_module
+
+WASM_BITS := 64 32
+
 wasm-test: wasm
-	GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
-		node --test $(WASM_BUILD_DIR)/wasm/tests/geozl_api.test.js
+	for bits in $(WASM_BITS); do \
+		GEOZL_WASM_BITS=$$bits GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
+			node --test $(WASM_BUILD_DIR)/wasm/tests/geozl_api.test.js || exit 1; \
+	done
+	node --test $(WASM_BUILD_DIR)/wasm/tests/wasm32.test.js
 
 webgpu-test: wasm
-	GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
-		node $(WASM_BUILD_DIR)/wasm/tests/webgpu.js
+	for bits in $(WASM_BITS); do \
+		GEOZL_WASM_BITS=$$bits GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
+			node $(WASM_BUILD_DIR)/wasm/tests/webgpu.js || exit 1; \
+	done
 
 # The R package builds GeoZL and OpenZL from source with their CMake files. From
 # a checkout it reads them in place; its source package carries a copy, which
@@ -432,7 +461,7 @@ install: build
 	cmake --install $(BUILD_DIR) --prefix $(PREFIX)
 
 clean: clean-fuzz
-	rm -rf core/build core/build-san $(WASM_BUILD_DIR) $(R_BUILD)
+	rm -rf core/build core/build-san $(WASM_BUILD_DIR) $(WASM32_BUILD_DIR) $(R_BUILD)
 	cd $(R_DIR) && ./cleanup
 	rm -rf $(PY_DIR)/build $(PY_DIR)/*.egg-info .pytest_cache
 	rm -f $(PY_LIB_DIR)/libgeozl_kernels* $(PY_LIB_DIR)/geozl_kernels*.dll
@@ -452,8 +481,8 @@ help:
 	@echo "make test-notebooks     run the CPU example notebooks, minutes"
 	@echo "make test-notebooks-gpu run the GPU example notebooks on a CUDA machine"
 	@echo "make docs-examples run the Python, R and Julia docs examples"
-	@echo "make wasm       build the wasm64 JavaScript module"
-	@echo "make wasm-test  build wasm64 and run its Node tests"
+	@echo "make wasm       build the JavaScript package, wasm64 and wasm32"
+	@echo "make wasm-test  build it and run the Node tests on both"
 	@echo "make webgpu-test check WebGPU in Chrome"
 	@echo "make r          test the R package from the checkout"
 	@echo "make r-vendor   copy the native sources into the R source package"

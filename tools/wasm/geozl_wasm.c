@@ -25,7 +25,10 @@ _Static_assert(sizeof(wavelet_group) == 24 &&
                    offsetof(wavelet_group, rmse) == 16,
                "wavelet_group must match packGroups in geozl_api.js");
 
-_Static_assert(sizeof(GeozlGpuFrame) == 24, "GeozlGpuFrame has another size");
+_Static_assert(sizeof(GeozlGpuFrame) == 3 * sizeof(size_t),
+               "GeozlGpuFrame has another size");
+
+EMSCRIPTEN_KEEPALIVE int geozl_wasm_word_bytes(void) { return sizeof(size_t); }
 
 EMSCRIPTEN_KEEPALIVE void *geozl_wasm_malloc(size_t size) {
   return malloc(size == 0 ? 1 : size);

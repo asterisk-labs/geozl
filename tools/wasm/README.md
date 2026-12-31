@@ -1,7 +1,7 @@
 # GeoZL for JavaScript
 
 GeoZL compresses the tiles of satellite images, elevation models and other
-rasters. This package is its C library built as a wasm64 ES module. It opens the
+rasters. This package is its C library built as a WebAssembly ES module. It opens the
 frames that Python, R and Julia write, and they open the ones written here.
 
 ```sh
@@ -46,10 +46,14 @@ as `[bands, rows, columns]`, and the last axis is contiguous. The frame stores n
 `shape` nor `dtype`, so keep both beside it. Pass `maxOutputSize` to `decompress` when
 a frame comes from somebody else.
 
-The package needs a runtime with WebAssembly Memory64 support, such as Node.js 24 or
-newer. In a browser, serve the files of the package together, or pass `wasmUrl`
-to `createGeoZL` when `geozl.wasm` lives elsewhere. A page without a bundler imports
-`geozl_api.js` by its path.
+The package runs in browsers and in Node.js 22 or newer. It has a module for runtimes
+with WebAssembly Memory64, `geozl.wasm`, and one for the rest, such as Safari and
+Node.js 22, `geozl32.wasm`. `createGeoZL` loads the one that runs. Both write the same frames, and
+`geozl32.wasm` takes tiles under 512 MiB.
+
+In a browser, serve the files of the package together, or pass `wasmUrl` and
+`wasm32Url` to `createGeoZL` when the modules live elsewhere. A page without a bundler
+imports `geozl_api.js` by its path.
 
 ## WebGPU decoding
 
@@ -68,9 +72,11 @@ lists device requirements.
 
 ## Build
 
-Building it needs Emscripten 4.0.19 or newer. The build writes the package,
-`geozl.js`, `geozl.wasm`, `geozl_api.js`, its TypeScript declarations and the GPU
-programs in `geozl_wgsl.js`, to `core/build-wasm/wasm/`. `make webgpu-test` opens
+Building it needs Emscripten 4.0.19 or newer. The build writes the package, the two
+modules with their `.js`, `geozl_api.js`, its TypeScript declarations and the GPU
+programs in `geozl_wgsl.js`, to `core/build-wasm/wasm/`. OpenZL needs 64-bit pointers,
+so `make wasm` builds `geozl32.wasm` from a copy of it with `openzl-32bit.patch`. A new
+version of OpenZL needs that patch reviewed. `make webgpu-test` opens
 Chrome without a window and compares the pixels of the GPU and the CPU. On a
 machine whose GPU cannot decode, it checks that Chrome compiles the programs.
 

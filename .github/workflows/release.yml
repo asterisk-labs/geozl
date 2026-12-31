@@ -275,9 +275,9 @@ jobs:
           if-no-files-found: error
 
   # The npm package is the wasm build directory, packed after the tests the
-  # platforms workflow runs. OpenZL needs a 64-bit size_t, so this is wasm64.
+  # platforms workflow runs. It has a module for wasm64 and one for wasm32.
   wasm:
-    name: npm package wasm64
+    name: npm package
     needs: validate
     runs-on: ubuntu-24.04
     steps:
@@ -294,7 +294,7 @@ jobs:
           "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.19
           python3 -m pip install cmake ninja
           echo "CMAKE=$(command -v cmake)" >> "$GITHUB_ENV"
-      - name: Build and test GeoZL wasm64
+      - name: Build and test GeoZL for wasm64 and wasm32
         run: |
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make wasm-test
@@ -311,13 +311,15 @@ jobs:
           test -f node_modules/@asterisk-labs/geozl/geozl_wgsl.js
           node --input-type=module -e "
             import {createGeoZL} from '@asterisk-labs/geozl';
-            const geozl = await createGeoZL();
-            const data = new Uint8Array(256 * 256 * 2).map((_, i) => i % 97);
-            const chain = [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}];
-            const frame = geozl.compress(data, {chain, shape: [256, 256], dtype: 'uint16'});
-            const back = geozl.decompress(frame, {maxOutputSize: data.length});
-            if (!back.every((v, i) => v === data[i])) throw new Error('round-trip mismatch');
-            console.log('compress', frame.length, 'bytes, round-trip ok');"
+            for (const memory64 of [true, false]) {
+              const geozl = await createGeoZL({memory64});
+              const data = new Uint8Array(256 * 256 * 2).map((_, i) => i % 97);
+              const chain = [{name: 'Planar'}, {name: 'openzl.Zigzag'}, {name: 'Pfor'}];
+              const frame = geozl.compress(data, {chain, shape: [256, 256], dtype: 'uint16'});
+              const back = geozl.decompress(frame, {maxOutputSize: data.length});
+              if (!back.every((v, i) => v === data[i])) throw new Error('round-trip mismatch');
+              console.log('compress', frame.length, 'bytes, round-trip ok');
+            }"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
