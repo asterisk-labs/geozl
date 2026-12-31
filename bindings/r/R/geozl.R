@@ -101,6 +101,8 @@ geozl_decompress <- function(frame, dtype = NULL, dim = NULL, as = NULL,
     stop("`frame` must be a raw vector", call. = FALSE)
   if (!isTRUE(verify) && !isFALSE(verify))
     stop("`verify` must be TRUE or FALSE", call. = FALSE)
+  max_output_size <- .plain(max_output_size, "max_output_size")
+  dim <- .plain(dim, "dim")
   if (!is.null(max_output_size) &&
       (!is.numeric(max_output_size) || length(max_output_size) != 1L ||
        !is.finite(max_output_size) || max_output_size < 0))

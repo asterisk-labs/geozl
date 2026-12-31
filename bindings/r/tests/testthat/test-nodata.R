@@ -115,3 +115,20 @@ test_that("NaN nodata reads every NaN of a float dtype as NA", {
     }
   }
 })
+
+test_that("a number given as integer64 is read as a number", {
+  int64 <- function(hi, lo) integer64(le64(hi, lo))
+  x <- matrix(as.double(c(NA, 1:15)), 4, 4)
+  chain <- geozl_chain(Nodata(int64(0, 9999)), openzl$Zstd())
+  expect_identical(chain, geozl_chain(Nodata(9999), openzl$Zstd()))
+  frame <- geozl_compress(x, chain, "int16")
+  dims <- integer64(c(le64(0, 4), le64(0, 4)))
+  back <- geozl_decompress(frame, "int16", dim = dims,
+                           nodata = int64(0, 9999),
+                           max_output_size = int64(0, 32))
+  expect_identical(back, x)
+  expect_error(geozl_decompress(frame, max_output_size = int64(0, 31)), "31")
+  # -9999, whose bytes are a NaN.
+  expect_identical(Nodata(int64(2^32 - 1, 2^32 - 9999)), Nodata(-9999))
+  expect_error(Nodata(int64(2^21, 1)), "more digits than a double")
+})

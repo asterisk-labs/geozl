@@ -19,13 +19,28 @@
   if (short == name) get(name) else openzl[[short]]
 }
 
+# `bit64` stores each `integer64` value in a double's bytes.
+# It reserves the smallest `integer64` value for `NA`.
+.plain <- function(value, name) {
+  if (!inherits(value, "integer64"))
+    return(value)
+  int64 <- .codes[["int64"]]
+  bytes <- .Call(geozl_r_pack, value, int64, -2^63)
+  tryCatch(.Call(geozl_r_unpack, bytes, int64, 1L, -2^63),
+           warning = function(w)
+             stop(sprintf("`%s` has more digits than a double holds",
+                          name), call. = FALSE))
+}
+
 .number <- function(value, name) {
+  value <- .plain(value, name)
   if (!is.numeric(value) || length(value) != 1L)
     stop(sprintf("`%s` must be a single number", name), call. = FALSE)
   as.double(value)
 }
 
 .whole <- function(value, name, from = 1, to = .Machine$integer.max) {
+  value <- .plain(value, name)
   if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
       value < from || value > to || value != floor(value))
     stop(sprintf("`%s` must be a whole number from %.0f to %.0f", name, from,
@@ -35,6 +50,7 @@
 
 # NA stands for NaN, the hole of a float raster.
 .nodata <- function(value) {
+  value <- .plain(value, "nodata")
   if (length(value) == 1L && is.na(value)) NaN else .number(value, "nodata")
 }
 

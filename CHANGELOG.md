@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file header.
 - In Python, `pfor_encode` and `planar_zigzag_pfor_encode` now reject masked
   samples. They previously encoded masked values as data.
+- In R, `max_output_size` and `dim` now accept `integer64` values. `Nodata` refuses
+  one that a double cannot represent exactly, instead of rounding it.
 
 ## [0.40.0] - 2026-12-29
 
