@@ -18,3 +18,29 @@ pub enum geozl_dtype {
 unsafe extern "C" {
     pub fn geozl_version() -> *const ::std::os::raw::c_char;
 }
+#[repr(C)]
+#[derive(Debug)]
+pub struct geozl_2d_graph_s {
+    _unused: [u8; 0],
+}
+pub type geozl_2d_graph = geozl_2d_graph_s;
+unsafe extern "C" {
+    pub fn geozl_2d_graph_open_c(
+        out: *mut *mut geozl_2d_graph,
+        method: *const ::std::os::raw::c_char,
+        width: u32,
+        planes: u32,
+        error: *const ::std::os::raw::c_char,
+        dtype: ::std::os::raw::c_int,
+        nodataMode: ::std::os::raw::c_int,
+        nodataBits: u64,
+        src: *const ::std::os::raw::c_void,
+        numElts: usize,
+        eltWidth: usize,
+        errCtx: *mut ::std::os::raw::c_char,
+        errCtxSize: usize,
+    ) -> ::std::os::raw::c_int;
+}
+unsafe extern "C" {
+    pub fn geozl_2d_graph_close_c(g: *mut geozl_2d_graph);
+}
