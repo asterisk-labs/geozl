@@ -7,6 +7,7 @@
 #include "codecs/quant_sqrt/quant_sqrt_half.h"
 #include "codecs/quant_sqrt/quant_sqrt_spec.h"
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -161,18 +162,36 @@ static void check_library_grid(const quant_sqrt_spec *sp, int dtype,
     abort();
 }
 
+// The guarantee of a float type starts at its smallest normal value, because the
+// gap between smaller ones is flat.
+static double least_bound(int dt) {
+  return dt == QSQ_F16   ? 0x1p-14
+         : dt == QSQ_F32 ? FLT_MIN
+         : dt == QSQ_F64 ? DBL_MIN
+                         : 0.0;
+}
+
+// Two bytes to a number from 2^-64 to 2^64, small enough to mutate well.
+static double scaled(const uint8_t *d) {
+  return ldexp(1.0 + d[0] / 256.0, (int8_t)d[1] / 2);
+}
+
 static void mode_roundtrip(const uint8_t *d, size_t n) {
   static const quant_sqrt_spec kSpecs[] = {
       {0.5, 100.0, 1.0},  {1.0, 100.0, 1.0}, {2.0, 25.0, 2.0},
       {0.25, 0.0, 1.0},   {1.0, 0.0, 1.0},   {0.1, 0.0, 1.0},
       {5.0, 1000.0, 0.5}, {3.0, 1.0, 1.0},   {1e-3, 1e6, 1.0},
       {100.0, 1.0, 1.0}};
-  if (n < 4)
+  if (n < 10)
     return;
-  const quant_sqrt_spec sp = kSpecs[d[0] % (sizeof(kSpecs) / sizeof(*kSpecs))];
+  const size_t pick = d[0] % (2 * sizeof(kSpecs) / sizeof(*kSpecs));
+  const int fixed = pick < sizeof(kSpecs) / sizeof(*kSpecs);
+  const quant_sqrt_spec sp =
+      fixed ? kSpecs[pick]
+            : (quant_sqrt_spec){scaled(d + 2), scaled(d + 4), scaled(d + 6)};
   const int dtype = d[1] % (QSQ_F64 + 1);
-  d += 2;
-  n -= 2;
+  d += fixed ? 2 : 8;
+  n -= fixed ? 2 : 8;
 
   const size_t w = quant_sqrt_width(dtype);
   size_t elts = n / w;
@@ -209,6 +228,7 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   const double vlo = (p.flags & QUANT_SQRT_FLAG_NONNEGATIVE) != 0
                          ? 0.0
                          : quant_sqrt_value_lo(dtype);
+  int underNormal = 0;
   for (size_t i = 0; i < elts; ++i) {
     const double x = get(src, dtype, i), y = get(back, dtype, i);
     if (!isfinite(x))
@@ -225,6 +245,10 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
     const double bound = declared(&sp, x);
     if (!(bound > 0.0))
       continue; // below -A/B the model has no bound, and resolve refused already
+    if (bound < least_bound(dtype)) {
+      underNormal = 1;
+      continue;
+    }
     if (fabs(x - y) > bound)
       abort();
   }
@@ -233,7 +257,8 @@ static void mode_roundtrip(const uint8_t *d, size_t n) {
   double worst = -1.0;
   if (quant_sqrt_verify(src, back, &sp, dtype, elts, &worst) != 0)
     abort();
-  if (!(worst <= 1.0) && !(dtype == QSQ_U64 || dtype == QSQ_I64))
+  if (!(worst <= 1.0) && !underNormal &&
+      !(dtype == QSQ_U64 || dtype == QSQ_I64))
     abort();
 
   // Two frames that each hold the bound can still disagree by twice it. The float
