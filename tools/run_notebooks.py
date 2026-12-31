@@ -67,6 +67,9 @@ def main():
                         help="store the outputs in the notebooks and render the pages")
     parser.add_argument("--timeout", type=int, default=1800, help="seconds per cell")
     args = parser.parse_args()
+    unknown = set(args.names) - {name for name, _, _ in render_notebooks.NOTEBOOKS}
+    if unknown:
+        parser.error("no notebook is named " + ", ".join(sorted(unknown)))
 
     failed = []
     for name, _, _ in render_notebooks.NOTEBOOKS:
