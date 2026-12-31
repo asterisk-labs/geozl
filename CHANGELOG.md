@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `QuantSqrt` now preserves integers when their error bound is below one. Rounding
   could change a sample when `x + a/b` was large. Frames written by older
   versions still decode as before.
+- Python now accepts tiles with unaligned memory, such as arrays mapped after a
+  file header.
 
 ## [0.40.0] - 2026-12-29
 

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .._dtype import dtype_code, refuse_masked, unmasked_array
+from .._dtype import contiguous, dtype_code, refuse_masked, unmasked_array
 from .._error import GeoZLError
 from .._ffi import _ptr, ffi, lib
 
@@ -62,7 +62,7 @@ def _rasters(data: np.ndarray | Iterable[ArrayLike]) -> tuple[list[np.ndarray], 
         if r.dtype != dt:
             raise ValueError(
                 f"the rasters have to share a dtype, got {dt} and {r.dtype}")
-    return [np.ascontiguousarray(r) for r in out], dt
+    return [contiguous(r) for r in out], dt
 
 
 def fit_noise(data: np.ndarray | Iterable[ArrayLike]) -> Noise:

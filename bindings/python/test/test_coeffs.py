@@ -66,12 +66,10 @@ def test_coeffs_do_not_leak_between_compressions(tile):
 
 def test_failed_compression_clears_coeffs(tile):
     base = geozl.compress(tile, CHAIN)
-    odd = np.frombuffer(bytearray(tile.nbytes + 8), np.uint8)[1:]
-    odd = odd[:tile.nbytes].view(tile.dtype)
-    assert odd.ctypes.data % tile.dtype.itemsize != 0
+    wide = geozl.chain(geozl.openzl.Float32Deconstruct(), geozl.openzl.Zstd())
 
-    with pytest.raises(ValueError, match="not aligned to its 2-byte samples"):
-        geozl.compress(odd, CHAIN, coeffs=VECTORS)
+    with pytest.raises(ValueError, match="takes samples of 4 bytes"):
+        geozl.compress(tile, wide, coeffs=VECTORS)
 
     after = geozl.compress(tile, CHAIN)
     assert geozl.coeffs(after) is None

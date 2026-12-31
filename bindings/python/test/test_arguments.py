@@ -186,6 +186,18 @@ def test_a_masked_array_without_masked_samples_is_a_tile():
         assert geozl.compress([masked, masked], CHAIN) == geozl.compress([tile, tile], CHAIN)
 
 
+def test_a_tile_past_an_odd_header_is_a_tile():
+    tile = _tile()
+    odd = np.frombuffer(b"x" + tile.tobytes(), tile.dtype, offset=1).reshape(tile.shape)
+    assert not odd.flags.aligned
+    assert geozl.compress(odd, CHAIN) == geozl.compress(tile, CHAIN)
+    assert len(geozl.profile(odd, reps=1)) == len(geozl.profile(tile, reps=1))
+    pairs = np.dtype([("a", tile.dtype), ("b", tile.dtype)])
+    move = geozl.chain(geozl.openzl.Zstd())
+    assert (geozl.compress(odd.view(pairs), move) ==
+            geozl.compress(tile.view(pairs), move))
+
+
 @pytest.mark.parametrize("value", [1, 0, None, "no", 1.0])
 def test_a_flag_must_be_a_boolean(value):
     with pytest.raises(TypeError, match="^verify must be a boolean$"):
