@@ -148,9 +148,11 @@ static double bound(const geozl_codec *quant, int dtype, double x) {
     return fabs(x) < normal ? INFINITY : quant->error * fabs(x);
   }
   default:
-    return quant->a == 0.0 && quant->b == 0.0
-               ? INFINITY // the curve came from a fit
-               : quant->error * sqrt(quant->a + quant->b * x);
+    if (quant->a == 0.0 && quant->b == 0.0)
+      return INFINITY; // the curve came from a fit
+    if (quant->a == 0.0)
+      return quant->error * sqrt(quant->b) * sqrt(x); // b * x can underflow
+    return quant->error * sqrt(quant->a + quant->b * x);
   }
 }
 
