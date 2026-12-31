@@ -22,7 +22,7 @@ OpenZL supplies `Zigzag`, `DeltaInt`, `DivideBy`, `RangePack`, `TransposeSplit`,
 `TokenizeNumeric`, the three float deconstructors and the ten endings in
 `references/chains.md` section 4.
 
-This skill describes **geozl 0.40.0** (OpenZL `b7f498b`). Check `geozl.__version__`. Up to
+This skill describes **geozl 0.41.0** (OpenZL `b7f498b`). Check `geozl.__version__`. Up to
 0.38, GeoZL took text recipes and `geozl.graph`, and `docs/compatibility.md` has the table
 from them to chains. If the version differs, trust the installed source and `CHANGELOG.md`
 over this file.

@@ -80,7 +80,7 @@ from zarr.registry import register_codec
 from zarr.storage import MemoryStore
 
 print("geozl", geozl.__version__, "· zarr", zarr.__version__,
-      "· numcodecs", numcodecs.__version__, "· xarray", xr.__version__)</code></pre><div class="nb-out"><pre class="nb-text">geozl 0.40.0 · zarr 3.4.2 · numcodecs 0.17.1 · xarray 2026.9.0</pre></div></div>
+      "· numcodecs", numcodecs.__version__, "· xarray", xr.__version__)</code></pre><div class="nb-out"><pre class="nb-text">geozl 0.41.0 · zarr 3.4.2 · numcodecs 0.17.1 · xarray 2026.9.0</pre></div></div>
 <h2 class="part">The cube</h2>
 <p>Four 10 m bands, blue, green, red and near infrared, from a clear Sentinel-2 L2A scene of 8 August 2025, read from the <a href="https://registry.opendata.aws/sentinel-2-l2a-cogs/" rel="noopener noreferrer">public copy on AWS</a>. The window is 2048×2048 pixels, 20 km on a side, with Lake Annecy and the town at its north end, in uint16 reflectance. The coordinates are the UTM metres of each pixel centre.</p>
 <div class="nb-cell"><pre><code class="language-python">base = ("https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/"
