@@ -329,7 +329,8 @@ manylinux 2.28 x86-64 and arm64, macOS 11 arm64 and Windows x86-64 are built, re
 report, profile, compress, decompress round trip), the CPU example notebooks run
 against the Linux wheel, and the wheels are published to PyPI with
 trusted publishing, plus a GitHub release with the wheels and native `libgeozl` archives;
-the wasm package then goes to npm. Record the release in `CHANGELOG.md` and `VERSION` first.
+the wasm package then goes to npm. The `julia` job waits for AsteriskRegistry to
+register the Julia version. Record the release in `CHANGELOG.md` and `VERSION` first.
 
 Example notebooks: they install the latest geozl and Rumi, so a release must not break
 them. `tools/run_notebooks.py` runs them without their install cell, against the geozl
