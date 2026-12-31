@@ -18,7 +18,8 @@ _COMPONENT = {np.complex64: np.float32, np.complex128: np.float64}
 
 def component_dtype(dtype):
     """Return the real component dtype for a complex dtype."""
-    return np.dtype(_COMPONENT[np.dtype(dtype).type])
+    dt = np.dtype(dtype)
+    return np.dtype(_COMPONENT[dt.type]).newbyteorder(dt.byteorder)
 
 
 class _Encoder(_ext.CustomEncoder):

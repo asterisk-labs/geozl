@@ -63,6 +63,7 @@ def test_a_width_that_cannot_tile_folds_to_one_row(width):
 @pytest.mark.parametrize("dtype,component", [
     (np.complex64, np.float32),
     (np.complex128, np.float64),
+    (">c8", ">f4"),
 ])
 def test_component_dtype_gives_the_real_component(dtype, component):
     assert geozl.lossless.component_dtype(dtype) == np.dtype(component)
