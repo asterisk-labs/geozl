@@ -480,6 +480,61 @@ static void the_integer_grid_does_not_move_with_the_tile(void) {
   }
 }
 
+// A bound under one asks for the sample itself, and far from -offset the doubles
+// that find the level are coarse enough to round it to a neighbour.
+static void a_bound_under_one_gives_the_sample_back(void) {
+  puts("a bound under one gives the sample back");
+
+  // The bound of the last sample is close to one.
+  static const struct {
+    int dtype;
+    quant_sqrt_spec sp;
+    double last;
+  } cases[] = {
+      {QSQ_U16, {0.999, 1, 1e-14}, 65535},
+      {QSQ_I16, {0.99, 1, 1e-14}, 32767},
+      {QSQ_I32, {1.1166421430422016e-06, 8.0081475788124866e11,
+                 0.015385848645882695}, 139800000},
+      {QSQ_U64, {1.6876590203590864e-07, 15.495471389083738,
+                 1.8106388625406007}, 19390800000000},
+      {QSQ_I64, {1.7592413532810418e-04, 4, 1.7286954301062544e-06},
+       18691200000000}};
+
+  enum { N = 60000 };
+  double *field = malloc(N * sizeof(double));
+  for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+    const double stride = cases[c].last > 1e12 ? 4999999.0 : 1.0;
+    for (int i = 0; i < N; ++i)
+      field[i] = fmax(cases[c].last - stride * (double)i, 0.0);
+    double codecWorst = -1.0;
+    const double r =
+        round_trip(cases[c].dtype, &cases[c].sp, field, N, &codecWorst);
+    CHECKF(r >= 0.0 && r <= 1.0, "%s worst %.9f", dtype_name(cases[c].dtype),
+           r);
+  }
+  free(field);
+
+  // Where no double can tell such samples apart, the tile is refused.
+  static const struct {
+    quant_sqrt_spec sp;
+    int64_t held[2], lost[2];
+  } far[] = {
+      {{1e-8, 0, 1}, {0, 1000}, {0, 1000000000000000}},
+      {{1e-3, 1e18, 1}, {0, 1000}, {-999999999999990001, -999999999999990000}},
+      {{4e-6, 1e18, 1}, {0, 1000}, {-999999999999990001, -999999999999990000}}};
+  for (size_t c = 0; c < sizeof(far) / sizeof(far[0]); ++c) {
+    char err[256] = {0};
+    quant_sqrt_stats sc;
+    quant_sqrt_params p;
+    CHECK(quant_sqrt_scan(far[c].held, QSQ_I64, 2, &sc) == 0);
+    CHECKF(quant_sqrt_resolve(&far[c].sp, QSQ_I64, &sc, &p, err, sizeof(err)) ==
+               0, "%s", err);
+    CHECK(quant_sqrt_scan(far[c].lost, QSQ_I64, 2, &sc) == 0);
+    CHECK(quant_sqrt_resolve(&far[c].sp, QSQ_I64, &sc, &p, err, sizeof(err)) ==
+          1);
+  }
+}
+
 // Near -offset the bound is small and the magnitude is not. Charging at maxAbs
 // paired with the u of the other end let an f16 grid run over. Found by the
 // fuzzer.
@@ -805,6 +860,7 @@ int main(void) {
   the_scan_reports_what_the_resolver_needs();
   the_resolver_refuses_what_the_curve_cannot_cover();
   the_integer_grid_does_not_move_with_the_tile();
+  a_bound_under_one_gives_the_sample_back();
   the_charge_is_read_at_the_worst_end();
   the_f16_rebuild_is_charged();
   the_binary32_rebuild_is_charged_below_zero();

@@ -93,7 +93,8 @@ not the one this table names.
 - Substituting `u = sqrt(x + offset)` makes the grid uniform again. `c = K * sqrt(b)`,
   `offset = a / b`, `x^ = (q * step)^2 - offset`. The header carries `step` and `offset`; `a`
   and `b` cannot be recovered from a frame.
-- Integers: `step = c / 2`, independent of the tile.
+- For integers, `step` is `c / 2` minus a rounding charge. The charge depends on the
+  type, so every tile uses the same grid.
 - Floats: `step` is `c` minus rounding charges measured over the range of the tile. f32 may
   decode in binary32 arithmetic when that costs at most a quarter of the budget; f16 always
   does, and the resolver charges it.
