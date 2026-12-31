@@ -517,9 +517,10 @@ async function openGpuDecoder(mod, mem, device, most, verify, leave) {
   });
 }
 
-// Whether this runtime has Memory64, asked with a module that is only a 64-bit memory.
+// Whether this runtime has Memory64, asked with a module that is only a table and a
+// memory of 64 bits. Node.js 22 takes the memory alone.
 const hasMemory64 = () =>
-  WebAssembly.validate(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 5, 3, 1, 4, 1]));
+  WebAssembly.validate(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 4, 4, 1, 0x70, 4, 1, 5, 3, 1, 4, 1]));
 
 async function loadModule(options) {
   const {

@@ -159,7 +159,7 @@ jobs:
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make webgpu-test
 
-      # Node.js 22 has no Memory64, so the package has to load wasm32 there.
+      # Node.js 22 has Memory64 without its tables, so the package has to load wasm32.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -170,7 +170,9 @@ jobs:
           cd core/build-wasm/wasm
           GEOZL_WASM_BITS=32 node --test tests/geozl_api.test.js
           node --input-type=module -e "
+            import {readFileSync} from 'node:fs';
             import {createGeoZL} from './geozl_api.js';
+            if (WebAssembly.validate(readFileSync('geozl.wasm'))) throw new Error('geozl.wasm runs here');
             await createGeoZL({locateFile: (path) => {
               if (path !== 'geozl32.wasm') throw new Error(path);
               return new URL(path, 'file://' + process.cwd() + '/').href;

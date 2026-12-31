@@ -48,8 +48,8 @@ a frame comes from somebody else.
 
 The package runs in browsers and in Node.js 22 or newer. It has a module for runtimes
 with WebAssembly Memory64, `geozl.wasm`, and one for the rest, such as Safari and
-Node.js 22, `geozl32.wasm`. `createGeoZL` loads the one that runs. Both write the same frames, and
-`geozl32.wasm` takes tiles under 512 MiB.
+Node.js 22, `geozl32.wasm`. `createGeoZL` loads the one that runs. Both write the same
+frames, and `geozl32.wasm` takes tiles under 512 MiB.
 
 In a browser, serve the files of the package together, or pass `wasmUrl` and
 `wasm32Url` to `createGeoZL` when the modules live elsewhere. A page without a bundler
