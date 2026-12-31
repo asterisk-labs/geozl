@@ -4,7 +4,7 @@ import numpy as np
 from openzl import ext as _ext
 
 from .._codec import planes_declared, row_width_declared
-from .._dtype import contiguous, refuse_object
+from .._dtype import contiguous, refuse_object, unmasked_array
 from .._ffi import _ptr, ffi, lib
 
 _CTID = 0x72D710
@@ -152,7 +152,7 @@ def planar_zigzag_pfor_bound(nb_elts, elt_width, width, planes=1):
 
 def planar_zigzag_pfor_encode(values, width, planes=1):
     """Encode values to the raw payload, without an OpenZL frame."""
-    flat = contiguous(values).reshape(-1)
+    flat = contiguous(unmasked_array(values, "Fill them first")).reshape(-1)
     refuse_object(flat.dtype)
     n, elt = flat.size, flat.dtype.itemsize
     row_width = row_width_declared(int(width), n)

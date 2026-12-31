@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   versions still decode as before.
 - Python now accepts tiles with unaligned memory, such as arrays mapped after a
   file header.
+- In Python, `pfor_encode` and `planar_zigzag_pfor_encode` now reject masked
+  samples. They previously encoded masked values as data.
 
 ## [0.40.0] - 2026-12-29
 

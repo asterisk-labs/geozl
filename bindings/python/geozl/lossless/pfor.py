@@ -3,7 +3,7 @@ import struct
 import numpy as np
 from openzl import ext as _ext
 
-from .._dtype import contiguous, refuse_object
+from .._dtype import contiguous, refuse_object, unmasked_array
 from .._ffi import _ptr, ffi, lib
 
 _CTID = 0x72D70D
@@ -102,7 +102,7 @@ def pfor_bound(nb_elts, elt_width):
 
 def pfor_encode(values):
     """Pack a 1-D numeric array into the raw payload, without an OpenZL frame."""
-    a = contiguous(values)
+    a = contiguous(unmasked_array(values, "Fill them first"))
     refuse_object(a.dtype)
     n, elt = a.size, a.dtype.itemsize
     cap = pfor_bound(n, elt)

@@ -149,3 +149,11 @@ def test_raw_helpers_refuse_arrays_that_hold_references():
         geozl.lossless.planar_zigzag_pfor_encode(values, 2)
     with pytest.raises(ValueError, match="references, not samples"):
         geozl.lossless.planar_zigzag_pfor_decode(b"", 4, object, 2)
+
+
+def test_raw_encoders_refuse_masked_samples():
+    values = np.ma.masked_equal(np.array([10, 20, 30, 40], dtype=np.uint16), 20)
+    with pytest.raises(ValueError, match="masked samples"):
+        geozl.lossless.pfor_encode(values)
+    with pytest.raises(ValueError, match="masked samples"):
+        geozl.lossless.planar_zigzag_pfor_encode(values, 2)
