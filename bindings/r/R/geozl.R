@@ -158,7 +158,9 @@ geozl_decompress <- function(frame, dtype = NULL, dim = NULL, as = NULL,
 #' Only the frame header is read; the payload is not decompressed.
 #'
 #' @param frame A frame, as a raw vector.
-#' @return A list of integer vectors, or `NULL` when the frame carries none.
+#' @return A list of vectors, or `NULL` when the frame carries none. Vectors are
+#'   integers unless they contain -2147483648. Those vectors are doubles because
+#'   R uses that integer for `NA`.
 #' @export
 geozl_coeffs <- function(frame) {
   if (!is.raw(frame))

@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   samples. They previously encoded masked values as data.
 - In R, `max_output_size` and `dim` now accept `integer64` values. `Nodata` refuses
   one that a double cannot represent exactly, instead of rounding it.
+- In R, `geozl_coeffs` returns -2147483648 as a double, because it is `NA` as an
+  integer of R.
 
 ## [0.40.0] - 2026-12-29
 

@@ -10,7 +10,9 @@ geozl_coeffs(frame)
 \item{frame}{A frame, as a raw vector.}
 }
 \value{
-A list of integer vectors, or \code{NULL} when the frame carries none.
+A list of vectors, or \code{NULL} when the frame carries none. Vectors are
+integers unless they contain -2147483648. Those vectors are doubles because
+R uses that integer for \code{NA}.
 }
 \description{
 Only the frame header is read; the payload is not decompressed.

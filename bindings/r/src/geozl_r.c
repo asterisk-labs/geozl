@@ -659,10 +659,18 @@ SEXP geozl_r_coeffs(SEXP frame) {
   SEXP out = PROTECT(Rf_allocVector(VECSXP, (R_xlen_t)nv));
   size_t off = 0;
   for (size_t j = 0; j < nv; ++j) {
-    SEXP v = Rf_allocVector(INTSXP, (R_xlen_t)counts[j]);
-    SET_VECTOR_ELT(out, (R_xlen_t)j, v);
+    // INT_MIN is R's integer NA.
+    int wide = 0;
     for (uint32_t i = 0; i < counts[j]; ++i)
-      INTEGER(v)[i] = vals[off + i];
+      wide |= vals[off + i] == NA_INTEGER;
+    SEXP v = Rf_allocVector(wide ? REALSXP : INTSXP, (R_xlen_t)counts[j]);
+    SET_VECTOR_ELT(out, (R_xlen_t)j, v);
+    for (uint32_t i = 0; i < counts[j]; ++i) {
+      if (wide)
+        REAL(v)[i] = vals[off + i];
+      else
+        INTEGER(v)[i] = vals[off + i];
+    }
     off += counts[j];
   }
   UNPROTECT(1);

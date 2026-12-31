@@ -12,6 +12,11 @@ test_that("coefficients round trip beside the frame", {
                    list(c(2L, 4L)))
 })
 
+test_that("the smallest int32 is not an NA", {
+  frame <- compress(coeffs = list(c(-2^31, 7), 1L))
+  expect_identical(geozl_coeffs(frame), list(c(-2^31, 7), 1L))
+})
+
 test_that("a frame without coefficients has none", {
   expect_null(geozl_coeffs(compress()))
 })
