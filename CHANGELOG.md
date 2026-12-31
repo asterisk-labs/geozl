@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one that a double cannot represent exactly, instead of rounding it.
 - In R, `geozl_coeffs` returns -2147483648 as a double, because it is `NA` as an
   integer of R.
+- `cmake --install` now installs the `OpenZL` headers included by `GeoZL` headers.
 
 ## [0.40.0] - 2026-12-29
 

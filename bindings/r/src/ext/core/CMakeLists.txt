@@ -395,6 +395,11 @@ if(GEOZL_BUILD_FULL)
     install(TARGETS geozl ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
                           LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
     install(DIRECTORY include/geozl DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    # geozl.h includes OpenZL's headers. One found on the system brings its own.
+    if(GEOZL_OPENZL_TARGET STREQUAL "openzl")
+        install(DIRECTORY ${GEOZL_OPENZL_DIR}/include/openzl
+                DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    endif()
 
     # libFuzzer harnesses over whole frames. Need clang, and GEOZL_SANITIZE=ON
     # so ASan and UBSan see the decoders. The instrumentation itself is set
