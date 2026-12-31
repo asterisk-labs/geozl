@@ -295,11 +295,12 @@ wasm32: $(OPENZL32)/.patched
 
 WASM_BITS := 64 32
 
+# One shell command, since make alone would run the folder `node` of emsdk.
 wasm-test: wasm
 	for bits in $(WASM_BITS); do \
 		GEOZL_WASM_BITS=$$bits GEOZL_GOLDEN_DIR=$(abspath $(PY_DIR)/test/golden) \
 			node --test $(WASM_BUILD_DIR)/wasm/tests/geozl_api.test.js || exit 1; \
-	done
+	done; \
 	node --test $(WASM_BUILD_DIR)/wasm/tests/wasm32.test.js
 
 webgpu-test: wasm
